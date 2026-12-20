@@ -21,6 +21,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Project")
 	void NewProject(const FString& InProjectName = TEXT("Untitled Show"));
 
+	// Session and revision prevent stale planner tabs from overwriting another edit.
+	FString PlanJson = TEXT("{}");
+	FGuid PlanSession;
+	int32 PlanRevision = 0;
+
+	/** Name a new or copied event without clearing the scene or writing to an earlier document. */
+	void SetProjectName(const FString& NewName);
+
+	static FString GetProjectsDirectory();
+	static FString LightingPracticePath();
+	bool OpenLightingPractice();
+	static bool IsProjectNameValid(const FString& Name, FString& Problem);
+	bool SaveNamedProject(const FString& Name);
+	/** Open a .tsav.bak as an unsaved copy, keeping both versions intact. */
+	bool RecoverProject(const FString& FilePath);
+
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Project")
 	void MarkDirty(bool bInDirty = true);
 
@@ -49,6 +65,9 @@ public:
 	FTSAVProjectChanged OnProjectChanged;
 
 private:
+	bool LoadInternal(const FString& TargetPath, bool bRecover);
+	void GuardWindowClose();
+
 	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Project")
 	FGuid ProjectId;
 

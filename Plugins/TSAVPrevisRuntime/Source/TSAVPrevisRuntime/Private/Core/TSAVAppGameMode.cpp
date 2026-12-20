@@ -89,18 +89,23 @@ void ATSAVAppGameMode::CreateApplicationEnvironment()
 		}
 	}
 
-	bool bHasDirectionalLight = false;
-	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	// Provide soft, neutral house light. The opposite fill keeps the front of
+	// stage and the backs of seats visible without a second bank of shadows.
+	auto AddHouseLight = [World](FRotator Direction, float Lux, bool Shadows)
 	{
-		bHasDirectionalLight = true;
-		break;
-	}
-	if (!bHasDirectionalLight)
+		auto* Actor = World->SpawnActor<ADirectionalLight>(FVector(0,0,1200), Direction);
+		if (!Actor) return;
+		auto* Light = CastChecked<UDirectionalLightComponent>(Actor->GetLightComponent());
+		Light->SetMobility(EComponentMobility::Movable);
+		Actor->Tags.Add(Shadows ? TEXT("TSAVHouseKey") : TEXT("TSAVHouseFill"));
+		Light->SetIntensity(Lux);
+		Light->SetCastShadows(Shadows);
+		Light->LightSourceAngle = 7.f;
+	};
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TSAVFixtureSheets")))
 	{
-		if (ADirectionalLight* DirectionalLight = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 1200.0f), FRotator(-48.0f, -32.0f, 0.0f)))
-		{
-			DirectionalLight->GetLightComponent()->SetIntensity(5.0f);
-		}
+		AddHouseLight(FRotator(-55, -35, 0), 135.f, true);
+		AddHouseLight(FRotator(-30, 155, 0), 82.f, false);
 	}
 
 	bool bHasSkyLight = false;
@@ -114,31 +119,6 @@ void ATSAVAppGameMode::CreateApplicationEnvironment()
 		if (ASkyLight* SkyLight = World->SpawnActor<ASkyLight>())
 		{
 			SkyLight->GetLightComponent()->SetIntensity(1.5f);
-		}
-	}
-
-	const FVector Positions[] =
-	{
-		FVector(-250.0f, -100.0f, 75.0f),
-		FVector(0.0f, 100.0f, 125.0f),
-		FVector(280.0f, -80.0f, 100.0f),
-	};
-	const FVector Scales[] =
-	{
-		FVector(1.5f, 1.5f, 1.5f),
-		FVector(2.0f, 1.0f, 2.5f),
-		FVector(1.2f, 2.2f, 2.0f),
-	};
-
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Positions); ++Index)
-	{
-		if (ATSAVSceneObjectActor* SceneObject = World->SpawnActor<ATSAVSceneObjectActor>(Positions[Index], FRotator::ZeroRotator))
-		{
-			SceneObject->SetActorScale3D(Scales[Index]);
-			if (UTSAVSceneObjectComponent* SceneObjectData = SceneObject->GetSceneObjectComponent())
-			{
-				SceneObjectData->DisplayName = FText::Format(NSLOCTEXT("TSAVPreVis", "DemoObjectName", "Demo Object {0}"), FText::AsNumber(Index + 1));
-			}
 		}
 	}
 }

@@ -25,5 +25,7 @@ public class TSAVLEDTools : ModuleRules
 		);
 
 		PrivateDependencyModuleNames.Add("MediaIOCore");
+		PrivateDependencyModuleNames.Add("ImageWrapper");
+		RuntimeDependencies.Add("$(PluginDir)/Content/FixtureLayouts/Emitters.json", StagedFileType.UFS);
 	}
 }

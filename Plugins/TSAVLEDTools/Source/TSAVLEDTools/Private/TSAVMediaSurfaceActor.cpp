@@ -12,6 +12,7 @@
 #include "MediaPlayer.h"
 #include "MediaSource.h"
 #include "MediaTexture.h"
+#include "Engine/World.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -107,7 +108,7 @@ void ATSAVMediaSurfaceActor::PlayMedia()
 		Player->PlayOnOpen = true;
 
 		UMediaSource* ActiveSource = ResolveActiveMediaSource();
-		if (ActiveSource && Player->GetUrl() != ActiveSource->GetUrl())
+		if (ActiveSource && ActiveSource->Validate() && Player->GetUrl() != ActiveSource->GetUrl())
 		{
 			Player->OpenSource(ActiveSource);
 		}
@@ -334,7 +335,10 @@ void ATSAVMediaSurfaceActor::ApplyDisplayMaterial()
 		return;
 	}
 
-	DisplayMaterialInstance->SetScalarParameterValue(TEXT("EmissiveStrength"), EmissiveStrength);
+	// The standalone stage cameras use a fixed low exposure for high-output fixtures.
+	// Keep saved LED controls and imported wall settings in their existing units.
+	const bool bStageView = GetWorld() && GetWorld()->IsGameWorld() && GetWorld()->GetMapName().Contains(TEXT("L_TSAV_App"));
+	DisplayMaterialInstance->SetScalarParameterValue(TEXT("EmissiveStrength"), EmissiveStrength * (bStageView ? 14.f : 1.f));
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("SubpixelStrength"), SubpixelLayout == ETSAVLEDSubpixelLayout::None ? 0.0f : FMath::Clamp(SubpixelStrength, 0.0f, 1.0f));
 
 	const FIntPoint SurfaceResolution = GetSurfaceResolutionPixels();
@@ -393,7 +397,7 @@ void ATSAVMediaSurfaceActor::UpdatePlayback(bool bForceReopen)
 	Player->PlayOnOpen = bAutoPlay;
 
 	UMediaSource* ActiveSource = ResolveActiveMediaSource();
-	if (!ActiveSource)
+	if (!ActiveSource || !ActiveSource->Validate())
 	{
 		if (!Player->GetUrl().IsEmpty())
 		{

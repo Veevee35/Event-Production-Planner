@@ -3,15 +3,18 @@
 #include "TSAVLEDWall.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/CollisionProfile.h"
 #include "Materials/MaterialInterface.h"
+#include "Math/RotationMatrix.h"
 #include "ProceduralMeshComponent.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "TSAVLEDPanelDefinition.h"
+#include "TSAVLEDPower.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVLEDWall)
@@ -22,8 +25,19 @@ namespace TSAVLEDWall::Private
 	constexpr int32 InternalCurveSegmentsPerHalf = 12;
 	constexpr double RadiusDecimalScale = 10000000000.0;
 
+	// Keep hinge math and cabinet indices in editor order. Seen from +X,
+	// local +Y is audience left, so a backdrop reflects Y at the output.
+	FVector ToWallSpace(FVector V, bool bAudienceOrder)
+	{
+		if (bAudienceOrder) V.Y = -V.Y;
+		return V;
+	}
+
 	struct FMeshBuffers
 	{
+		explicit FMeshBuffers(bool bInAudienceOrder) : bAudienceOrder(bInAudienceOrder) {}
+
+		const bool bAudienceOrder;
 		TArray<FVector> Vertices;
 		TArray<int32> Triangles;
 		TArray<FVector> Normals;
@@ -33,23 +47,34 @@ namespace TSAVLEDWall::Private
 
 		int32 AddVertex(const FVector& Position, const FVector& Normal, const FVector2D& UV, const FVector& Tangent)
 		{
-			const int32 Index = Vertices.Add(Position);
-			Normals.Add(Normal);
-			UVs.Add(UV);
+			const int32 Index = Vertices.Add(ToWallSpace(Position, bAudienceOrder));
+			Normals.Add(ToWallSpace(Normal, bAudienceOrder));
+			// Reverse U with the geometry to keep video readable. Its tangent
+			// then points opposite the reflected original tangent.
+			UVs.Emplace(bAudienceOrder ? 1. - UV.X : UV.X, UV.Y);
 			Colors.Add(FLinearColor::White);
-			Tangents.Emplace(Tangent, false);
+			Tangents.Emplace(bAudienceOrder ? -ToWallSpace(Tangent, true) : Tangent, false);
 			return Index;
 		}
 
 		void AddTriangle(int32 A, int32 B, int32 C)
 		{
+			if (bAudienceOrder) Swap(B, C);
 			Triangles.Append({A, B, C});
 		}
 	};
 
 	float SanitizeAngle(float Angle)
 	{
-		return FMath::Clamp(FMath::RoundToFloat(Angle * 2.0f) * 0.5f, -90.0f, 90.0f);
+		return FMath::IsFinite(Angle) ? FMath::RoundToFloat(FMath::Clamp(Angle, -90.f, 90.f) * 2.f) * .5f : 0.f;
+	}
+
+	void SanitizeBend(FTSAVLEDPanelBend& Bend)
+	{
+		Bend.Yaw = SanitizeAngle(Bend.Yaw);
+		Bend.Pitch = SanitizeAngle(Bend.Pitch);
+		Bend.CurveA = SanitizeAngle(Bend.CurveA);
+		Bend.CurveB = SanitizeAngle(Bend.CurveB);
 	}
 
 	double SanitizeRoundRadiusMeters(double RadiusMeters)
@@ -209,13 +234,6 @@ namespace TSAVLEDWall::Private
 		const FVector2D FirstHalf = GetArcDisplacementCm(0.0, AngleADegrees, HalfArcLength);
 		const double SecondAlpha = (SafeX - 0.5) * 2.0;
 		return FirstHalf + GetArcDisplacementCm(AngleADegrees, AngleBDegrees * SecondAlpha, HalfArcLength * SecondAlpha);
-	}
-
-	double GetInternalCurveNormalDeviationCm(double NormalizedX, double PanelWidthCm, float AngleADegrees, float AngleBDegrees)
-	{
-		const FVector2D Endpoint = GetInternalCurvePathPointCm(1.0, PanelWidthCm, AngleADegrees, AngleBDegrees);
-		const FVector2D Point = GetInternalCurvePathPointCm(NormalizedX, PanelWidthCm, AngleADegrees, AngleBDegrees);
-		return Point.X - Endpoint.X * FMath::Clamp(NormalizedX, 0.0, 1.0);
 	}
 
 	FVector MapCurvedPanelPoint(
@@ -674,6 +692,332 @@ namespace TSAVLEDWall::Private
 		Mesh.AddTriangle(BaseIndex, BaseIndex + 1, BaseIndex + 2);
 		Mesh.AddTriangle(BaseIndex, BaseIndex + 2, BaseIndex + 3);
 	}
+
+	struct FPanelGrid : FTSAVLEDShape
+	{
+		TArray<FVector> FrontGrid, FlatOverrideGrid;
+		TArray<bool> FlatOverrideGridValid;
+		TArray<float> ColumnStartYaws, ColumnYaws, SeamOnlyColumnYaws, RowPitches;
+
+		explicit FPanelGrid(const ATSAVLEDWall& Wall) { ReadShape(Wall); }
+		explicit FPanelGrid(const FTSAVLEDShape& Shape) : FTSAVLEDShape(Shape)
+		{
+			PanelWidthCm = FMath::Max(10.f, Shape.PanelWidthCm);
+			PanelHeightCm = FMath::Max(10.f, Shape.PanelHeightCm);
+			WallDepthCm = FMath::Max(1.f, Shape.WallDepthCm);
+			BorderCm = FMath::Max(0.f, Shape.BorderCm);
+			PanelGapCm = FMath::Max(0.f, Shape.PanelGapCm);
+		}
+
+		static bool CanPreview(const FTSAVLEDShape& Shape)
+		{
+			return Shape.Columns >= 1 && Shape.Rows >= 1 && Shape.Columns <= 64 && Shape.Rows <= 64 &&
+				FMath::IsFinite(Shape.PanelWidthCm) && FMath::IsFinite(Shape.PanelHeightCm) &&
+				FMath::IsFinite(Shape.WallDepthCm) && FMath::IsFinite(Shape.BorderCm) && FMath::IsFinite(Shape.PanelGapCm);
+		}
+		void BuildColumnTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutYawDegrees) const;
+		void BuildColumnPath(TArray<FVector>& OutEdgePositions, TArray<float>& OutStartYawDegrees, TArray<float>& OutEndYawDegrees, bool bIncludeInternalCurves) const;
+		void BuildRowTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutPitchDegrees) const;
+		void BuildGrid();
+
+		bool DoesRowIgnoreColumnCurves(int32 Row) const
+		{
+			return RowIgnoreInternalColumnCurves.IsValidIndex(Row) && RowIgnoreInternalColumnCurves[Row];
+		}
+
+		int32 GridIndex(int32 EdgeColumn, int32 EdgeRow) const { return EdgeRow * (Columns + 1) + EdgeColumn; }
+
+		ETSAVLEDPanelEdgeStyle Style(int32 Column, int32 Row) const
+		{
+			if (Column < 0 || Column >= Columns || Row < 0 || Row >= Rows) return ETSAVLEDPanelEdgeStyle::Disabled;
+			const int32 Index = Row * Columns + Column;
+			return PanelEdgeStyles.IsValidIndex(Index) ? PanelEdgeStyles[Index] : ETSAVLEDPanelEdgeStyle::Square;
+		}
+
+		bool IsPanelEnabled(int32 Column, int32 Row) const { return Style(Column, Row) != ETSAVLEDPanelEdgeStyle::Disabled; }
+
+		bool UseRectangularTrim(int32 Column, int32 Row) const
+		{
+			// Shaped backdrop cabinets already have a chamfer following their
+			// polygon. A full straight trim would cross the missing corner.
+			return !bAudienceOrder || Style(Column, Row) == ETSAVLEDPanelEdgeStyle::Square;
+		}
+
+		bool HasOverride(int32 Column, int32 Row) const
+		{
+			const int32 Index = Row * Columns + Column;
+			return PanelBends.IsValidIndex(Index) && PanelBends[Index].bEnabled;
+		}
+
+		/** A rotated cabinet no longer shares its neighbors' edges. Close the exposed trim on both sides. */
+		bool Connected(int32 Column, int32 Row, int32 AdjColumn, int32 AdjRow) const
+		{
+			return IsPanelEnabled(AdjColumn, AdjRow) && !HasOverride(Column, Row) && !HasOverride(AdjColumn, AdjRow)
+				&& DoesRowIgnoreColumnCurves(Row) == DoesRowIgnoreColumnCurves(AdjRow);
+		}
+	};
+
+	/** One occupied cabinet in the shared hinge grid. The renderer and planner use the same surface samples. */
+	struct FPanelSample
+	{
+		FVector TopLeft, TopRight, BottomRight, BottomLeft, CurveStartHorizontal;
+		float Width, AngleA, AngleB;
+		bool bCurved;
+
+		FPanelSample(const FPanelGrid& Grid, int32 Column, int32 Row)
+		{
+			const int32 TL = Grid.GridIndex(Column, Row);
+			const int32 BL = Grid.GridIndex(Column, Row + 1);
+			const bool bFlat = Grid.DoesRowIgnoreColumnCurves(Row);
+			const auto& Points = bFlat && Grid.FlatOverrideGridValid[TL] && Grid.FlatOverrideGridValid[TL+1] &&
+				Grid.FlatOverrideGridValid[BL] && Grid.FlatOverrideGridValid[BL+1] ? Grid.FlatOverrideGrid : Grid.FrontGrid;
+			TopLeft = Points[TL];
+			TopRight = Points[TL+1];
+			BottomLeft = Points[BL];
+			BottomRight = Points[BL+1];
+			Width = Grid.PanelWidthCm;
+			const FTSAVLEDPanelBend Bend = Grid.GetEffectiveBend(Column, Row);
+			AngleA = Bend.CurveA;
+			AngleB = Bend.CurveB;
+			bCurved = !FMath::IsNearlyZero(AngleA) || !FMath::IsNearlyZero(AngleB);
+			CurveStartHorizontal = FRotator(0.f, Grid.ColumnStartYaws[Column], 0.f).RotateVector(FVector::YAxisVector);
+			if (!Bend.bEnabled) return;
+
+			// Keep the grid untouched. A local override pivots about the cabinet
+			// body center, so no edit can propagate across a row or an opening.
+			FVector Across = (TopRight - TopLeft) + (BottomRight - BottomLeft);
+			if (!Across.Normalize()) Across = CurveStartHorizontal;
+			FVector Up = (TopLeft - BottomLeft) + (TopRight - BottomRight);
+			if (!Up.Normalize()) Up = FVector::ZAxisVector;
+			const FQuat Basis = FRotationMatrix::MakeFromYZ(Across, Up).ToQuat();
+			const FQuat Rotation = Basis * FRotator(Bend.Pitch, Bend.Yaw, 0.f).Quaternion();
+			const FVector FrontOffset(Grid.WallDepthCm * .5 + .2, 0., 0.);
+			const FVector Center = (TopLeft + TopRight + BottomLeft + BottomRight) * .25
+				- Basis.RotateVector(FrontOffset) + Rotation.RotateVector(FrontOffset);
+
+			// Preserve the developed width of both circular halves. Align their
+			// chord, rather than the incoming tangent, to the local cabinet yaw.
+			const FVector2D End = GetInternalCurvePathPointCm(1., Width, AngleA, AngleB);
+			const double ChordYaw = FMath::RadiansToDegrees(FMath::Atan2(-End.X, End.Y));
+			CurveStartHorizontal = Rotation.RotateVector(FRotator(0., -ChordYaw, 0.).RotateVector(FVector::YAxisVector));
+			const FVector HalfWidth = Rotation.RotateVector(FVector::YAxisVector) * (.5 * End.Size());
+			const FVector HalfHeight = Rotation.RotateVector(FVector::ZAxisVector) * (.5 * Grid.PanelHeightCm);
+			TopLeft = Center + HalfHeight - HalfWidth;
+			TopRight = Center + HalfHeight + HalfWidth;
+			BottomLeft = Center - HalfHeight - HalfWidth;
+			BottomRight = Center - HalfHeight + HalfWidth;
+		}
+
+		FVector PointAt(const FVector2D& UV) const
+		{
+			return MapCurvedPanelPoint(UV, TopLeft, TopRight, BottomRight, BottomLeft, bCurved, AngleA, AngleB, 1., 1., Width, CurveStartHorizontal);
+		}
+
+		void FrameAt(const FVector2D& UV, FVector& Position, FVector& Normal, FVector& Horizontal, FVector& Down) const
+		{
+			const double Step = .0001;
+			Position = PointAt(UV);
+			Horizontal = (PointAt({FMath::Min(UV.X + Step, 1.), UV.Y}) - PointAt({FMath::Max(UV.X - Step, 0.), UV.Y})).GetSafeNormal();
+			Down = (PointAt({UV.X, FMath::Min(UV.Y + Step, 1.)}) - PointAt({UV.X, FMath::Max(UV.Y - Step, 0.)})).GetSafeNormal();
+			Normal = FVector::CrossProduct(Down, Horizontal).GetSafeNormal();
+		}
+	};
+
+	// Cabinet faces are linear between successive vertical slices in the mesh.
+	// Only their perimeter points are needed for bounds, never an index buffer.
+	FBox MeasurePanel(const FPanelGrid& Grid, const FPanelSample& Sample, int32 Column, int32 Row)
+	{
+		FBox Box(ForceInit);
+		const float Width = Grid.PanelWidthCm, Height = Grid.PanelHeightCm, Depth = Grid.WallDepthCm;
+		const float Chamfer = FMath::Min3(Grid.BorderCm, Depth, FMath::Min(Width, Height)*.45f);
+		const auto Polygon = MakePanelPolygon(Grid.Style(Column, Row), Width, Height, Grid.RoundEdgeRadiusMeters);
+		const float BodyW = Sample.bCurved ? Width : FMath::Max(1.f, Width - Grid.PanelGapCm);
+		const float BodyH = Sample.bCurved ? Height : FMath::Max(1.f, Height - Grid.PanelGapCm);
+		const float Inset = FMath::Min(Depth, GetMaximumPolygonInset(Polygon, BodyW, BodyH) * .9f);
+		const auto Rear = MakeInsetPolygon(Polygon, BodyW, BodyH, Inset);
+		const FVector& TL = Sample.TopLeft;
+		const FVector& TR = Sample.TopRight;
+		const FVector& BL = Sample.BottomLeft;
+		const FVector& BR = Sample.BottomRight;
+		const FVector Horizontal = ((TR - TL) + (BR - BL)).GetSafeNormal();
+		const FVector Down = ((BL - TL) + (BR - TR)).GetSafeNormal();
+		const FVector Normal = FVector::CrossProduct(Down, Horizontal).GetSafeNormal();
+		const int32 Segments = InternalCurveSegmentsPerHalf * 2;
+		if (!Sample.bCurved)
+		{
+			const FVector Center = (TL + TR + BL + BR)*.25 - Normal*(Depth*.5f + .2f);
+			for (int32 I = 0; I < Polygon.Num(); ++I)
+			{
+				Box += Sample.PointAt(Polygon[I]);
+				Box += ToWorldPoint(Polygon[I], Center, Normal, Horizontal, -Down, BodyW, BodyH, Depth*.5f);
+				Box += ToWorldPoint(Rear[I], Center, Normal, Horizontal, -Down, BodyW, BodyH, Depth*.5f-Inset);
+			}
+		}
+		else
+		{
+			// Include the exact cut points from the same 24 slices as the curved
+			// body as well as the end points of each rounded or diagonal edge.
+			auto Outline = [&](const TArray<FVector2D>& Points, float Offset)
+			{
+				auto Include = [&](FVector2D UV)
+				{
+					FVector P,N,H,D;
+					Sample.FrameAt(UV,P,N,H,D);
+					if (Offset == 0.f) Box += P;
+					Box += P - N*(Offset + .2f);
+				};
+				for (int32 I = 0; I < Points.Num(); ++I)
+				{
+					const FVector2D A = Points[I], B = Points[(I+1)%Points.Num()];
+					Include(A);
+					const int32 First = FMath::FloorToInt(FMath::Min(A.X,B.X)*Segments)+1;
+					const int32 Last = FMath::CeilToInt(FMath::Max(A.X,B.X)*Segments)-1;
+					for (int32 J = First; J <= Last; ++J)
+						Include(FMath::Lerp(A,B,(double(J)/Segments-A.X)/(B.X-A.X)));
+					// The bevel strips subdivide sloping edges independently of
+					// the face cuts. Horizontal strips already use those cuts.
+					if (!FMath::IsNearlyEqual(A.Y,B.Y))
+					{
+						const int32 Next = (I + 1) % Polygon.Num();
+						const double Span = FMath::Max(FMath::Abs(Polygon[Next].X - Polygon[I].X), FMath::Abs(Rear[Next].X - Rear[I].X));
+						const int32 Steps = FMath::CeilToInt(Span*Segments);
+						for (int32 J = 1; J < Steps; ++J) Include(FMath::Lerp(A,B,double(J)/Steps));
+					}
+				}
+			};
+			Outline(Polygon,0.f);
+			Outline(Rear,Inset);
+		}
+
+		if (Chamfer <= 0.f || !Grid.UseRectangularTrim(Column, Row)) return Box;
+		auto Edge = [&](bool bVertical, bool bFar)
+		{
+			const int32 Count = !bVertical && Sample.bCurved ? Segments : 1;
+			for (int32 I = 0; I <= Count; ++I)
+			{
+				const double U = double(I)/Count, End = bFar ? 1. : 0.;
+				const FVector2D UV = bVertical ? FVector2D(End,U) : FVector2D(U,End);
+				FVector P, N = Normal, H = Horizontal, D = Down;
+				if (Sample.bCurved) Sample.FrameAt(UV,P,N,H,D);
+				else P = Sample.PointAt(UV);
+				Box += P;
+				Box += P - N*Chamfer + (bVertical ? H : D)*(bFar ? -Chamfer : Chamfer);
+			}
+		};
+		if (!Grid.Connected(Column,Row,Column,Row-1)) Edge(false,false);
+		if (!Grid.Connected(Column,Row,Column,Row+1)) Edge(false,true);
+		if (!Grid.Connected(Column,Row,Column-1,Row)) Edge(true,false);
+		if (!Grid.Connected(Column,Row,Column+1,Row)) Edge(true,true);
+		return Box;
+	}
+
+	// Follow the rear of each occupied base edge. Subdivide curved cabinets
+	// and constrain every rotated shoe to the footprint used by stage fit.
+	static void AddRail(const FPanelGrid& Grid, const FPanelSample& Sample, int32 Column, int32 Row,
+		const TArray<FVector2D>& Polygon, TArray<FTransform>& Rails)
+	{
+		double Left = 1., Right = 0.;
+		for (const auto& UV : Polygon)
+			if (FMath::IsNearlyEqual(UV.Y,1.))
+			{
+				Left = FMath::Min(Left, UV.X);
+				Right = FMath::Max(Right, UV.X);
+			}
+		if (Right <= Left) return;
+		const FBox Bounds = MeasurePanel(Grid, Sample, Column, Row);
+		const int32 Segments = Sample.bCurved ? 8 : 1;
+		const double Width = (Right - Left) * Grid.PanelWidthCm / Segments;
+		const double Height = FMath::Min(3., Grid.PanelHeightCm * .12);
+		const double Depth = FMath::Min(5., Grid.WallDepthCm * .55);
+		const FVector Size(Depth, Width * .95, Height);
+		for (int32 I=0; I<Segments; ++I)
+		{
+			FVector P,N,H,D;
+			Sample.FrameAt({FMath::Lerp(Left,Right,(I+.5)/Segments),1.},P,N,H,D);
+			if (N.IsNearlyZero()) continue;
+			const FQuat Rotation = FRotationMatrix::MakeFromYZ(H,-D).ToQuat();
+			const FVector Half = FBox(Size * -.5, Size * .5).TransformBy(FTransform(Rotation)).GetExtent();
+			const FVector Min = Bounds.Min + Half, Max = Bounds.Max - Half;
+			if (Min.X>Max.X || Min.Y>Max.Y || Min.Z>Max.Z) continue;
+			const FVector Center = P - N*(Grid.WallDepthCm - Depth*.5) - D*(Height*.5);
+			const FVector Clamped = FBox(Min,Max).GetClosestPointTo(Center);
+			// Y reflection on both sides of the rail rotation preserves positive scale.
+			const FQuat Orientation = Grid.bAudienceOrder ? FQuat(-Rotation.X, Rotation.Y, -Rotation.Z, Rotation.W) : Rotation;
+			Rails.Emplace(Orientation, ToWallSpace(Clamped, Grid.bAudienceOrder), Size * .01);
+		}
+	}
+}
+
+FTSAVLEDPanelBend FTSAVLEDShape::GetEffectiveBend(int32 Column, int32 Row) const
+{
+	using namespace TSAVLEDWall::Private;
+	FTSAVLEDPanelBend Bend;
+	if (Column < 0 || Column >= Columns || Row < 0 || Row >= Rows) return Bend;
+	const int32 Index = Row * Columns + Column;
+	if (PanelBends.IsValidIndex(Index) && PanelBends[Index].bEnabled)
+	{
+		Bend = PanelBends[Index];
+	}
+	else if (ColumnInternalCurveEnabled.IsValidIndex(Column) && ColumnInternalCurveEnabled[Column] &&
+		!(RowIgnoreInternalColumnCurves.IsValidIndex(Row) && RowIgnoreInternalColumnCurves[Row]))
+	{
+		if (ColumnInternalCurveAngleADegrees.IsValidIndex(Column)) Bend.CurveA = ColumnInternalCurveAngleADegrees[Column];
+		if (ColumnInternalCurveAngleBDegrees.IsValidIndex(Column)) Bend.CurveB = ColumnInternalCurveAngleBDegrees[Column];
+	}
+	SanitizeBend(Bend);
+	return Bend;
+}
+
+void FTSAVLEDShape::ReadShape(const ATSAVLEDWall& Wall)
+{
+	Columns = Wall.Columns;
+	Rows = Wall.Rows;
+	PanelWidthCm = Wall.GetEffectivePanelWidthCm();
+	PanelHeightCm = Wall.GetEffectivePanelHeightCm();
+	WallDepthCm = Wall.GetEffectivePanelDepthCm();
+	BorderCm = Wall.GetEffectiveBorderCm();
+	PanelGapCm = Wall.PanelGapCm;
+	RoundEdgeRadiusMeters = Wall.RoundEdgeRadiusMeters;
+	ColumnSeamAnglesDegrees = Wall.ColumnSeamAnglesDegrees;
+	RowSeamAnglesDegrees = Wall.RowSeamAnglesDegrees;
+	ColumnInternalCurveEnabled = Wall.ColumnInternalCurveEnabled;
+	ColumnInternalCurveAngleADegrees = Wall.ColumnInternalCurveAngleADegrees;
+	ColumnInternalCurveAngleBDegrees = Wall.ColumnInternalCurveAngleBDegrees;
+	RowIgnoreInternalColumnCurves = Wall.RowIgnoreInternalColumnCurves;
+	PanelEdgeStyles = Wall.PanelEdgeStyles;
+	StylesBeforeBlank = Wall.StylesBeforeBlank;
+	PanelBends = Wall.PanelBends;
+	bAudienceOrder = Wall.bAudienceOrder;
+}
+
+void FTSAVLEDShape::ApplyShape(ATSAVLEDWall& Wall) const
+{
+	Wall.bUsePanelDefinition = false;
+	Wall.ColumnAnglesDegrees.Reset();
+	Wall.ColumnInternalCurveRadiusAMeters.Reset();
+	Wall.ColumnInternalCurveRadiusBMeters.Reset();
+	Wall.Columns = Columns;
+	Wall.Rows = Rows;
+	Wall.PanelWidthCm = PanelWidthCm;
+	Wall.PanelHeightCm = PanelHeightCm;
+	Wall.WallDepthCm = WallDepthCm;
+	Wall.BorderCm = BorderCm;
+	Wall.PanelGapCm = PanelGapCm;
+	Wall.RoundEdgeRadiusMeters = RoundEdgeRadiusMeters;
+	Wall.ColumnSeamAnglesDegrees = ColumnSeamAnglesDegrees;
+	Wall.RowSeamAnglesDegrees = RowSeamAnglesDegrees;
+	Wall.ColumnInternalCurveEnabled = ColumnInternalCurveEnabled;
+	Wall.ColumnInternalCurveAngleADegrees = ColumnInternalCurveAngleADegrees;
+	Wall.ColumnInternalCurveAngleBDegrees = ColumnInternalCurveAngleBDegrees;
+	Wall.RowIgnoreInternalColumnCurves = RowIgnoreInternalColumnCurves;
+	Wall.PanelEdgeStyles = PanelEdgeStyles;
+	Wall.StylesBeforeBlank = StylesBeforeBlank;
+	Wall.PanelBends = PanelBends;
+	Wall.bAudienceOrder = bAudienceOrder;
+	// Empty curve values in legacy layouts have a special 30-degree fallback.
+	// A new draft uses zero for any unfilled half, just like the plan trace.
+	Wall.ColumnInternalCurveAngleADegrees.SetNum(FMath::Clamp(Columns,1,64));
+	Wall.ColumnInternalCurveAngleBDegrees.SetNum(FMath::Clamp(Columns,1,64));
 }
 
 ATSAVLEDWall::ATSAVLEDWall()
@@ -701,6 +1045,28 @@ ATSAVLEDWall::ATSAVLEDWall()
 	if (CubeMesh.Succeeded())
 	{
 		PanelSeams->SetStaticMesh(CubeMesh.Object);
+	}
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	TowerFrame = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FT8045 frame"));
+	TowerHardware = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FT8045 hardware"));
+	TowerTrim = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FT8045 safety pins"));
+	TowerRollers = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FT8045 rollers"));
+	FlyBars = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LED fly bars"));
+	TrussChords = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LED F34 chords and shackles"));
+	ShacklePins = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LED shackle pins"));
+	SteelSlings = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LED GAC Flex wire rope cores"));
+	for (auto* Mesh : { TowerFrame.Get(), TowerHardware.Get(), TowerTrim.Get(), TowerRollers.Get(),
+		FlyBars.Get(), TrussChords.Get(), ShacklePins.Get(), SteelSlings.Get() })
+	{
+		Mesh->SetupAttachment(SceneRoot);
+		Mesh->SetMobility(EComponentMobility::Movable);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
+		// Tilting or resizing a screen cannot tip or scale the real-world towers.
+		Mesh->SetAbsolute(false, true, true);
+		Mesh->SetStaticMesh(Mesh == TowerFrame.Get() || Mesh == TowerTrim.Get() || Mesh == FlyBars.Get() || Mesh == ShacklePins.Get() ? CubeMesh.Object : Cylinder.Object);
 	}
 }
 
@@ -739,15 +1105,15 @@ float ATSAVLEDWall::GetColumnAngleDegrees(int32 Column) const
 {
 	TArray<FVector> ColumnCenters;
 	TArray<float> ColumnYaws;
-	BuildColumnTransforms(ColumnCenters, ColumnYaws);
-	return ColumnYaws.IsValidIndex(Column) ? ColumnYaws[Column] : 0.0f;
+	TSAVLEDWall::Private::FPanelGrid(*this).BuildColumnTransforms(ColumnCenters, ColumnYaws);
+	return ColumnYaws.IsValidIndex(Column) ? (bAudienceOrder ? -ColumnYaws[Column] : ColumnYaws[Column]) : 0.0f;
 }
 
 float ATSAVLEDWall::GetRowAngleDegrees(int32 Row) const
 {
 	TArray<FVector> RowCenters;
 	TArray<float> RowPitches;
-	BuildRowTransforms(RowCenters, RowPitches);
+	TSAVLEDWall::Private::FPanelGrid(*this).BuildRowTransforms(RowCenters, RowPitches);
 	return RowPitches.IsValidIndex(Row) ? RowPitches[Row] : 0.0f;
 }
 
@@ -774,12 +1140,31 @@ void ATSAVLEDWall::RebuildPanelLayout()
 #endif
 }
 
+void ATSAVLEDWall::WriteSupportState(FJsonObject& Root) const
+{
+	Root.SetBoolField(TEXT("blackFlownTruss"), bBlackFlownTruss);
+}
+
+bool ATSAVLEDWall::ReadSupportState(const FJsonObject& Root)
+{
+	// Previous stock LED headers were always silver.
+	bool bBlack = false;
+	if (Root.HasField(TEXT("blackFlownTruss")) && !Root.TryGetBoolField(TEXT("blackFlownTruss"), bBlack)) return false;
+	bBlackFlownTruss = bBlack;
+	return true;
+}
+
 FString ATSAVLEDWall::CaptureTSAVState() const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("surface"), Super::CaptureTSAVState());
 	Root->SetStringField(TEXT("panelDefinition"), PanelDefinition ? PanelDefinition->GetPathName() : FString());
 	Root->SetBoolField(TEXT("usePanelDefinition"), bUsePanelDefinition);
+	TSAVLEDPower::Write(*Root, *this);
+	WriteSupportState(*Root);
+	Root->SetBoolField(TEXT("useFantekTowers"), bUseFantekTowers);
+	Root->SetBoolField(TEXT("flownSupport"), bFlown && !bUseFantekTowers);
+	if (bAudienceOrder) Root->SetBoolField(TEXT("audienceOrder"), true);
 	Root->SetNumberField(TEXT("columns"), Columns);
 	Root->SetNumberField(TEXT("rows"), Rows);
 	Root->SetNumberField(TEXT("panelWidthCm"), PanelWidthCm);
@@ -815,12 +1200,39 @@ FString ATSAVLEDWall::CaptureTSAVState() const
 	AddBoolArray(TEXT("ignoreColumnCurvesByRow"), RowIgnoreInternalColumnCurves);
 
 	TArray<TSharedPtr<FJsonValue>> EdgeValues;
+	TArray<TSharedPtr<FJsonValue>> RestoreValues;
 	EdgeValues.Reserve(PanelEdgeStyles.Num());
-	for (const ETSAVLEDPanelEdgeStyle Style : PanelEdgeStyles)
+	for (int32 Index = 0; Index < PanelEdgeStyles.Num(); ++Index)
 	{
+		const ETSAVLEDPanelEdgeStyle Style = PanelEdgeStyles[Index];
 		EdgeValues.Add(MakeShared<FJsonValueNumber>(static_cast<uint8>(Style)));
+		if (Style != ETSAVLEDPanelEdgeStyle::Disabled) continue;
+		// Emit in grid order so identical edits produce identical undo snapshots.
+		const auto Before = StylesBeforeBlank.FindRef(Index);
+		if (Before == ETSAVLEDPanelEdgeStyle::Square || Before >= ETSAVLEDPanelEdgeStyle::Disabled) continue;
+		const auto Object = MakeShared<FJsonObject>();
+		Object->SetNumberField(TEXT("index"), Index);
+		Object->SetNumberField(TEXT("style"), static_cast<uint8>(Before));
+		RestoreValues.Add(MakeShared<FJsonValueObject>(Object));
 	}
 	Root->SetArrayField(TEXT("panelEdgeStyles"), EdgeValues);
+	if (!RestoreValues.IsEmpty()) Root->SetArrayField(TEXT("stylesBeforeBlank"), RestoreValues);
+
+	// Save only overrides. Blanking hides an edit without discarding it.
+	TArray<TSharedPtr<FJsonValue>> BendValues;
+	for (int32 Index = 0; Index < PanelBends.Num(); ++Index)
+	{
+		const FTSAVLEDPanelBend& Bend = PanelBends[Index];
+		if (!Bend.bEnabled) continue;
+		const auto Object = MakeShared<FJsonObject>();
+		Object->SetNumberField(TEXT("index"), Index);
+		Object->SetNumberField(TEXT("yaw"), Bend.Yaw);
+		Object->SetNumberField(TEXT("pitch"), Bend.Pitch);
+		Object->SetNumberField(TEXT("curveA"), Bend.CurveA);
+		Object->SetNumberField(TEXT("curveB"), Bend.CurveB);
+		BendValues.Add(MakeShared<FJsonValueObject>(Object));
+	}
+	if (!BendValues.IsEmpty()) Root->SetArrayField(TEXT("panelBends"), BendValues);
 
 	FString Result;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Result));
@@ -834,10 +1246,23 @@ bool ATSAVLEDWall::RestoreTSAVState(const FString& State)
 	{
 		return false;
 	}
+	if (!ReadSupportState(*Root)) return false;
+	TSAVLEDPower::Read(*Root, *this);
+	// Previous event generators saved the stands as separate scene actors.
+	bUseFantekTowers = false;
+	Root->TryGetBoolField(TEXT("useFantekTowers"), bUseFantekTowers);
+	bFlown = false;
+	if (!bUseFantekTowers) Root->TryGetBoolField(TEXT("flownSupport"), bFlown);
+	// A legacy or unedited wall loaded over a custom one inherits only its shared grid.
+	PanelBends.Reset();
+	StylesBeforeBlank.Reset();
+	bAudienceOrder = false;
+	Root->TryGetBoolField(TEXT("audienceOrder"), bAudienceOrder);
 	FString SurfaceState;
 	if (!Root->TryGetStringField(TEXT("surface"), SurfaceState))
 	{
 		// Projects written before the runtime configurator stored only the base surface state.
+		UpdateGeometry();
 		return Super::RestoreTSAVState(State);
 	}
 	Super::RestoreTSAVState(SurfaceState);
@@ -901,8 +1326,39 @@ bool ATSAVLEDWall::RestoreTSAVState(const FString& State)
 			PanelEdgeStyles.Add(static_cast<ETSAVLEDPanelEdgeStyle>(FMath::Clamp(FMath::RoundToInt(Value->AsNumber()), 0, static_cast<int32>(ETSAVLEDPanelEdgeStyle::Disabled))));
 		}
 	}
+	const TArray<TSharedPtr<FJsonValue>>* RestoreValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("stylesBeforeBlank"), RestoreValues) && RestoreValues)
+	{
+		for (const auto& Value : *RestoreValues)
+		{
+			if (!Value.IsValid() || Value->Type != EJson::Object) continue;
+			const auto& Object = Value->AsObject();
+			int32 Index = INDEX_NONE, Style = 0;
+			if (Object && Object->TryGetNumberField(TEXT("index"), Index) && PanelEdgeStyles.IsValidIndex(Index) &&
+				PanelEdgeStyles[Index] == ETSAVLEDPanelEdgeStyle::Disabled && Object->TryGetNumberField(TEXT("style"), Style) &&
+				Style > 0 && Style < static_cast<int32>(ETSAVLEDPanelEdgeStyle::Disabled))
+				StylesBeforeBlank.Add(Index, static_cast<ETSAVLEDPanelEdgeStyle>(Style));
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* BendValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("panelBends"), BendValues) && BendValues)
+	{
+		PanelBends.SetNum(FMath::Clamp(Columns, 1, 64) * FMath::Clamp(Rows, 1, 64));
+		for (const auto& Value : *BendValues)
+		{
+			if (!Value.IsValid() || Value->Type != EJson::Object) continue;
+			const TSharedPtr<FJsonObject>& Object = Value->AsObject();
+			int32 Index = INDEX_NONE;
+			if (!Object || !Object->TryGetNumberField(TEXT("index"), Index) || !PanelBends.IsValidIndex(Index)) continue;
+			FTSAVLEDPanelBend& Bend = PanelBends[Index];
+			Bend.bEnabled = true;
+			Object->TryGetNumberField(TEXT("yaw"), Bend.Yaw);
+			Object->TryGetNumberField(TEXT("pitch"), Bend.Pitch);
+			Object->TryGetNumberField(TEXT("curveA"), Bend.CurveA);
+			Object->TryGetNumberField(TEXT("curveB"), Bend.CurveB);
+		}
+	}
 
-	NormalizeShapeSettings();
 	UpdateGeometry();
 	RefreshMedia();
 	return true;
@@ -916,7 +1372,7 @@ void ATSAVLEDWall::OnDisplayMaterialUpdated(UMaterialInterface* AppliedMaterial)
 	}
 }
 
-void ATSAVLEDWall::BuildColumnTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutYawDegrees) const
+void TSAVLEDWall::Private::FPanelGrid::BuildColumnTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutYawDegrees) const
 {
 	const int32 SafeColumns = FMath::Clamp(Columns, 1, 64);
 	OutFrontCenters.SetNumZeroed(SafeColumns);
@@ -935,10 +1391,10 @@ void ATSAVLEDWall::BuildColumnTransforms(TArray<FVector>& OutFrontCenters, TArra
 	}
 }
 
-void ATSAVLEDWall::BuildColumnPath(TArray<FVector>& OutEdgePositions, TArray<float>& OutStartYawDegrees, TArray<float>& OutEndYawDegrees, bool bIncludeInternalCurves) const
+void TSAVLEDWall::Private::FPanelGrid::BuildColumnPath(TArray<FVector>& OutEdgePositions, TArray<float>& OutStartYawDegrees, TArray<float>& OutEndYawDegrees, bool bIncludeInternalCurves) const
 {
 	const int32 SafeColumns = FMath::Clamp(Columns, 1, 64);
-	const float PanelWidth = GetEffectivePanelWidthCm();
+	const float PanelWidth = FMath::Max(10.f, PanelWidthCm);
 	OutEdgePositions.SetNumZeroed(SafeColumns + 1);
 	OutStartYawDegrees.SetNumZeroed(SafeColumns);
 	OutEndYawDegrees.SetNumZeroed(SafeColumns);
@@ -982,10 +1438,10 @@ void ATSAVLEDWall::BuildColumnPath(TArray<FVector>& OutEdgePositions, TArray<flo
 	}
 }
 
-void ATSAVLEDWall::BuildRowTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutPitchDegrees) const
+void TSAVLEDWall::Private::FPanelGrid::BuildRowTransforms(TArray<FVector>& OutFrontCenters, TArray<float>& OutPitchDegrees) const
 {
 	const int32 SafeRows = FMath::Clamp(Rows, 1, 64);
-	const float PanelHeight = GetEffectivePanelHeightCm();
+	const float PanelHeight = FMath::Max(10.f, PanelHeightCm);
 
 	OutFrontCenters.SetNumZeroed(SafeRows);
 	OutPitchDegrees.SetNumZeroed(SafeRows);
@@ -1020,42 +1476,16 @@ void ATSAVLEDWall::BuildRowTransforms(TArray<FVector>& OutFrontCenters, TArray<f
 	}
 }
 
-void ATSAVLEDWall::UpdateGeometry()
+void TSAVLEDWall::Private::FPanelGrid::BuildGrid()
 {
-	using namespace TSAVLEDWall::Private;
-
-	Columns = FMath::Clamp(Columns, 1, 64);
-	Rows = FMath::Clamp(Rows, 1, 64);
-	PanelGapCm = FMath::Max(PanelGapCm, 0.0f);
-	NormalizeShapeSettings();
-	const float EffectivePanelWidth = GetEffectivePanelWidthCm();
-	const float EffectivePanelHeight = GetEffectivePanelHeightCm();
-	const float EffectiveDepth = GetEffectivePanelDepthCm();
-	const float EffectiveBorder = GetEffectiveBorderCm();
-	const float CabinetWidth = FMath::Max(EffectivePanelWidth - PanelGapCm, 1.0f);
-	const float CabinetHeight = FMath::Max(EffectivePanelHeight - PanelGapCm, 1.0f);
-	const float CabinetFrontDepth = EffectiveDepth * 0.5f;
-	const float DisplayFrontDepth = CabinetFrontDepth + 0.2f;
-	const float BackDepth = -EffectiveDepth * 0.5f;
-
-	DisplaySurface->SetVisibility(false);
-	DisplaySurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	for (UStaticMeshComponent* LegacyComponent : {Backing.Get(), TopBorder.Get(), BottomBorder.Get(), LeftBorder.Get(), RightBorder.Get()})
-	{
-		LegacyComponent->SetVisibility(false);
-		LegacyComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	}
-	PanelSeams->ClearInstances();
-	PanelSeams->SetVisibility(false);
-
+	const float EffectivePanelWidth = PanelWidthCm;
+	const float EffectivePanelHeight = PanelHeightCm;
+	const float DisplayFrontDepth = WallDepthCm * .5f + .2f;
 	TArray<FVector> ColumnEdgePositions;
-	TArray<float> ColumnStartYaws;
 	TArray<float> ColumnEndYaws;
 	BuildColumnPath(ColumnEdgePositions, ColumnStartYaws, ColumnEndYaws, true);
-	TArray<float> ColumnYaws;
 	ColumnYaws.SetNumZeroed(Columns);
 	TArray<FVector> UnusedRowFrontCenters;
-	TArray<float> RowPitches;
 	BuildRowTransforms(UnusedRowFrontCenters, RowPitches);
 	TArray<FVector> ColumnHorizontals;
 	ColumnHorizontals.Reserve(Columns);
@@ -1073,21 +1503,12 @@ void ATSAVLEDWall::UpdateGeometry()
 		}
 		ColumnHorizontals.Add(ChordHorizontal);
 	}
-	auto DoesRowIgnoreColumnCurves = [this](int32 Row)
-	{
-		return RowIgnoreInternalColumnCurves.IsValidIndex(Row) && RowIgnoreInternalColumnCurves[Row];
-	};
 
 	// Build one shared front vertex grid. Each vertical grid line projects the
 	// requested row direction perpendicular to its local horizontal hinge. That
 	// prevents a panel from collapsing when simultaneous 90-degree row and
 	// column bends would otherwise align both of its axes.
-	TArray<FVector> FrontGrid;
 	FrontGrid.SetNumZeroed((Columns + 1) * (Rows + 1));
-	auto GridIndex = [this](int32 EdgeColumn, int32 EdgeRow)
-	{
-		return EdgeRow * (Columns + 1) + EdgeColumn;
-	};
 	for (int32 EdgeColumn = 0; EdgeColumn <= Columns; ++EdgeColumn)
 	{
 		FrontGrid[GridIndex(EdgeColumn, 0)] = ColumnEdgePositions[EdgeColumn];
@@ -1150,15 +1571,12 @@ void ATSAVLEDWall::UpdateGeometry()
 	// their enabled panel footprint. This is important for caps: a six-column
 	// octagonal bottom on a sixteen-column perimeter must not flatten ten empty
 	// columns or pull the perimeter wall into long transition triangles.
-	TArray<FVector> FlatOverrideGrid;
-	TArray<bool> FlatOverrideGridValid;
 	FlatOverrideGrid.SetNumZeroed(FrontGrid.Num());
 	FlatOverrideGridValid.Init(false, FrontGrid.Num());
 	TArray<FVector> SeamOnlyEdgePositions;
 	TArray<float> SeamOnlyStartYaws;
 	TArray<float> SeamOnlyEndYaws;
 	BuildColumnPath(SeamOnlyEdgePositions, SeamOnlyStartYaws, SeamOnlyEndYaws, false);
-	TArray<float> SeamOnlyColumnYaws;
 	SeamOnlyColumnYaws.SetNumZeroed(Columns);
 	for (int32 Column = 0; Column < Columns; ++Column)
 	{
@@ -1251,9 +1669,160 @@ void ATSAVLEDWall::UpdateGeometry()
 
 		GroupStartRow = GroupEndRow;
 	}
+}
 
-	FMeshBuffers DisplayMesh;
-	FMeshBuffers FrameMesh;
+void ATSAVLEDWall::TraceRow(const FTSAVLEDShape& Shape, int32 Row, TArray<TArray<FVector2D>>& OutCabinets)
+{
+	using namespace TSAVLEDWall::Private;
+	OutCabinets.Reset();
+	if (!FPanelGrid::CanPreview(Shape) || Row < 0 || Row >= Shape.Rows) return;
+	FPanelGrid Grid(Shape);
+	Grid.BuildGrid();
+	OutCabinets.SetNum(Grid.Columns);
+	for (int32 Column = 0; Column < Grid.Columns; ++Column)
+	{
+		if (!Grid.IsPanelEnabled(Column, Row)) continue;
+		const FPanelSample Sample(Grid, Column, Row);
+		const int32 Steps = Sample.bCurved ? InternalCurveSegmentsPerHalf * 2 : 1;
+		OutCabinets[Column].Reserve(Steps + 1);
+		for (int32 I = 0; I <= Steps; ++I)
+		{
+			const FVector P = ToWallSpace(Sample.PointAt({double(I)/Steps, .5}), Grid.bAudienceOrder);
+			OutCabinets[Column].Emplace(P.X, P.Y);
+		}
+	}
+}
+
+void ATSAVLEDWall::TraceColumn(const FTSAVLEDShape& Shape, int32 Column, TArray<TArray<FVector2D>>& OutCabinets)
+{
+	using namespace TSAVLEDWall::Private;
+	OutCabinets.Reset();
+	if (!FPanelGrid::CanPreview(Shape) || Column < 0 || Column >= Shape.Columns) return;
+	FPanelGrid Grid(Shape);
+	Grid.BuildGrid();
+	OutCabinets.SetNum(Grid.Rows);
+	for (int32 Row = 0; Row < Grid.Rows; ++Row)
+	{
+		if (!Grid.IsPanelEnabled(Column, Row)) continue;
+		const FPanelSample Sample(Grid, Column, Row);
+		const FVector Top = Sample.PointAt({.5, 0.}), Bottom = Sample.PointAt({.5, 1.});
+		OutCabinets[Row].Emplace(Top.X, Top.Z);
+		OutCabinets[Row].Emplace(Bottom.X, Bottom.Z);
+	}
+}
+
+FBox ATSAVLEDWall::MeasureWall(const FTSAVLEDShape& Shape, TArray<FVector2D>& Path)
+{
+	using namespace TSAVLEDWall::Private;
+	Path.Reset();
+	FBox Bounds(ForceInit);
+	if (!FPanelGrid::CanPreview(Shape)) return Bounds;
+	FPanelGrid Grid(Shape);
+	Grid.BuildGrid();
+
+	for (int32 Column = 0; Column < Grid.Columns; ++Column)
+	{
+		bool bTrace = true;
+		TOptional<FPanelSample> Previous;
+		FBox PreviousBounds(ForceInit);
+		int32 LastRow = INDEX_NONE;
+		for (int32 Row = 0; Row < Grid.Rows; ++Row)
+		{
+			if (!Grid.IsPanelEnabled(Column,Row)) continue;
+			const FPanelSample Sample(Grid,Column,Row);
+			if (bTrace)
+			{
+				const int32 Count = Sample.bCurved ? InternalCurveSegmentsPerHalf * 2 : 1;
+				for (int32 I = 0; I <= Count; ++I)
+				{
+					const FVector Front = ToWallSpace(Sample.PointAt({double(I)/Count, 0.}), Grid.bAudienceOrder);
+					const FVector2D XY(Front.X, Front.Y);
+					if (Path.IsEmpty() || !Path.Last().Equals(XY, UE_KINDA_SMALL_NUMBER)) Path.Add(XY);
+				}
+				bTrace = false;
+			}
+			// A uniform wall repeats the same geometry up to a translation.
+			// Check both curve halves and exposed trim before reusing bounds.
+			if (Previous.IsSet() &&
+				Sample.bCurved == Previous->bCurved && Grid.Style(Column,Row) == Grid.Style(Column,LastRow) &&
+				(!Sample.bCurved || (Sample.AngleA == Previous->AngleA && Sample.AngleB == Previous->AngleB &&
+					Sample.CurveStartHorizontal.Equals(Previous->CurveStartHorizontal, UE_DOUBLE_SMALL_NUMBER))) &&
+				Grid.Connected(Column,Row,Column,Row-1) == Grid.Connected(Column,LastRow,Column,LastRow-1) &&
+				Grid.Connected(Column,Row,Column,Row+1) == Grid.Connected(Column,LastRow,Column,LastRow+1) &&
+				Grid.Connected(Column,Row,Column-1,Row) == Grid.Connected(Column,LastRow,Column-1,LastRow) &&
+				Grid.Connected(Column,Row,Column+1,Row) == Grid.Connected(Column,LastRow,Column+1,LastRow))
+			{
+				const FVector Shift = Sample.TopLeft - Previous->TopLeft;
+				if ((Previous->TopRight + Shift).Equals(Sample.TopRight) &&
+					(Previous->BottomLeft + Shift).Equals(Sample.BottomLeft) &&
+					(Previous->BottomRight + Shift).Equals(Sample.BottomRight))
+				{
+					Bounds += PreviousBounds.ShiftBy(Shift);
+					continue;
+				}
+			}
+			Previous = Sample;
+			LastRow = Row;
+			PreviousBounds = MeasurePanel(Grid, Sample, Column, Row);
+			Bounds += PreviousBounds;
+		}
+	}
+	if (Grid.bAudienceOrder && Bounds.IsValid)
+	{
+		const double MinY = Bounds.Min.Y;
+		Bounds.Min.Y = -Bounds.Max.Y;
+		Bounds.Max.Y = -MinY;
+	}
+	return Bounds;
+}
+
+void ATSAVLEDWall::UpdateGeometry()
+{
+	using namespace TSAVLEDWall::Private;
+
+	Columns = FMath::Clamp(Columns, 1, 64);
+	Rows = FMath::Clamp(Rows, 1, 64);
+	TSAVLEDPower::Normalize(*this);
+	PanelGapCm = FMath::Max(PanelGapCm, 0.0f);
+	NormalizeShapeSettings();
+	const float EffectivePanelWidth = GetEffectivePanelWidthCm();
+	const float EffectivePanelHeight = GetEffectivePanelHeightCm();
+	const float EffectiveDepth = GetEffectivePanelDepthCm();
+	const float EffectiveBorder = GetEffectiveBorderCm();
+	const float CabinetWidth = FMath::Max(EffectivePanelWidth - PanelGapCm, 1.0f);
+	const float CabinetHeight = FMath::Max(EffectivePanelHeight - PanelGapCm, 1.0f);
+	const float CabinetFrontDepth = EffectiveDepth * 0.5f;
+	const float DisplayFrontDepth = CabinetFrontDepth + 0.2f;
+	const float BackDepth = -EffectiveDepth * 0.5f;
+
+	DisplaySurface->SetVisibility(false);
+	DisplaySurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	for (UStaticMeshComponent* LegacyComponent : {Backing.Get(), TopBorder.Get(), BottomBorder.Get(), LeftBorder.Get(), RightBorder.Get()})
+	{
+		LegacyComponent->SetVisibility(false);
+		LegacyComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	PanelSeams->ClearInstances();
+	PanelSeams->SetVisibility(false);
+
+	FPanelGrid Grid(*this);
+	Grid.BuildGrid();
+
+	FMeshBuffers DisplayMesh(bAudienceOrder);
+	FMeshBuffers FrameMesh(bAudienceOrder);
+	auto* Bases = GroundRails();
+	TArray<FTransform> Rails;
+	int32 BaseRow = INDEX_NONE;
+	if (Bases && !bFlown && !bUseFantekTowers)
+		for (int32 R = Rows - 1; R >= 0 && BaseRow == INDEX_NONE; --R)
+			for (int32 C = 0; C < Columns; ++C)
+				if (IsPanelEnabled(C,R)) { BaseRow = R; break; }
+	TArray<FVector2f> PanelAngles;
+	PanelAngles.SetNum(Columns * Rows);
+	SupportAnchors.Reset();
+	bNonContiguous = false;
+	TArray<int32> LastRow;
+	LastRow.Init(INDEX_NONE,Columns);
 	const float ChamferSize = FMath::Min3(EffectiveBorder, EffectiveDepth, FMath::Min(EffectivePanelWidth, EffectivePanelHeight) * 0.45f);
 	for (int32 Row = 0; Row < Rows; ++Row)
 	{
@@ -1264,57 +1833,56 @@ void ATSAVLEDWall::UpdateGeometry()
 				continue;
 			}
 
-			const bool bUseFlatOverrideGrid = DoesRowIgnoreColumnCurves(Row)
-				&& FlatOverrideGridValid[GridIndex(Column, Row)]
-				&& FlatOverrideGridValid[GridIndex(Column + 1, Row)]
-				&& FlatOverrideGridValid[GridIndex(Column + 1, Row + 1)]
-				&& FlatOverrideGridValid[GridIndex(Column, Row + 1)];
-			const TArray<FVector>& PanelGrid = bUseFlatOverrideGrid ? FlatOverrideGrid : FrontGrid;
-			const FVector TopLeft = PanelGrid[GridIndex(Column, Row)];
-			const FVector TopRight = PanelGrid[GridIndex(Column + 1, Row)];
-			const FVector BottomRight = PanelGrid[GridIndex(Column + 1, Row + 1)];
-			const FVector BottomLeft = PanelGrid[GridIndex(Column, Row + 1)];
+			const FPanelSample Sample(Grid, Column, Row);
+			const FVector& TopLeft = Sample.TopLeft;
+			const FVector& TopRight = Sample.TopRight;
+			const FVector& BottomLeft = Sample.BottomLeft;
+			const FVector& BottomRight = Sample.BottomRight;
 			const FVector Horizontal = ((TopRight - TopLeft) + (BottomRight - BottomLeft)).GetSafeNormal();
 			const FVector Down = ((BottomLeft - TopLeft) + (BottomRight - TopRight)).GetSafeNormal();
 			const FVector VerticalUp = -Down;
 			const FVector Normal = FVector::CrossProduct(Down, Horizontal).GetSafeNormal();
 			const FVector FrontCenter = (TopLeft + TopRight + BottomRight + BottomLeft) * 0.25f;
-			const bool bIgnoreInternalCurveOnRow = RowIgnoreInternalColumnCurves.IsValidIndex(Row) && RowIgnoreInternalColumnCurves[Row];
+			if (Grid.HasOverride(Column, Row))
+			{
+				const FRotator Facing = Normal.Rotation();
+				// A vertical normal has no heading. Retain the cabinet's horizontal axis at +/-90 degrees.
+				const double Yaw = Normal.SizeSquared2D() < UE_DOUBLE_SMALL_NUMBER
+					? FMath::RadiansToDegrees(FMath::Atan2(-Horizontal.X, Horizontal.Y)) : Facing.Yaw;
+				PanelAngles[Row * Columns + Column] = FVector2f(float(Yaw), float(Facing.Pitch));
+			}
+			else
+			{
+				const float Yaw = Grid.DoesRowIgnoreColumnCurves(Row) ? Grid.SeamOnlyColumnYaws[Column] : Grid.ColumnYaws[Column];
+				PanelAngles[Row * Columns + Column] = FVector2f(Yaw, Grid.RowPitches[Row]);
+			}
 			auto IsConnectedNeighbor = [&](int32 NeighborColumn, int32 NeighborRow)
 			{
-				return IsPanelEnabled(NeighborColumn, NeighborRow)
-					&& (NeighborRow == Row || DoesRowIgnoreColumnCurves(NeighborRow) == bIgnoreInternalCurveOnRow);
+				return Grid.Connected(Column, Row, NeighborColumn, NeighborRow);
 			};
-			const bool bInternalCurveEnabled = ColumnInternalCurveEnabled.IsValidIndex(Column) && ColumnInternalCurveEnabled[Column] && !bIgnoreInternalCurveOnRow;
-			const double TopCurveScale = bInternalCurveEnabled ? 1.0 : 0.0;
-			const double BottomCurveScale = bInternalCurveEnabled ? 1.0 : 0.0;
-			const float AngleADegrees = ColumnInternalCurveAngleADegrees.IsValidIndex(Column) ? ColumnInternalCurveAngleADegrees[Column] : 0.0f;
-			const float AngleBDegrees = ColumnInternalCurveAngleBDegrees.IsValidIndex(Column) ? ColumnInternalCurveAngleBDegrees[Column] : 0.0f;
-			const FVector CurveStartHorizontal = FRotator(0.0f, ColumnStartYaws[Column], 0.0f).RotateVector(FVector::YAxisVector);
-			const bool bHasInternalArc = bInternalCurveEnabled && (!FMath::IsNearlyZero(AngleADegrees) || !FMath::IsNearlyZero(AngleBDegrees));
-			auto GetSurfaceFrame = [&](const FVector2D& Point, FVector& OutPosition, FVector& OutNormal, FVector& OutHorizontal, FVector& OutDown)
+			const bool bHasInternalArc = Sample.bCurved;
+			auto GetSurfaceFrame = [&](const FVector2D& Point, FVector& P, FVector& N, FVector& H, FVector& D)
 			{
-				const double SampleDistance = 0.0001;
-				const FVector2D LeftSample(FMath::Max(Point.X - SampleDistance, 0.0), Point.Y);
-				const FVector2D RightSample(FMath::Min(Point.X + SampleDistance, 1.0), Point.Y);
-				const FVector2D TopSample(Point.X, FMath::Max(Point.Y - SampleDistance, 0.0));
-				const FVector2D BottomSample(Point.X, FMath::Min(Point.Y + SampleDistance, 1.0));
-				OutPosition = MapCurvedPanelPoint(Point, TopLeft, TopRight, BottomRight, BottomLeft, true, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal);
-				OutHorizontal = (MapCurvedPanelPoint(RightSample, TopLeft, TopRight, BottomRight, BottomLeft, true, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal)
-					- MapCurvedPanelPoint(LeftSample, TopLeft, TopRight, BottomRight, BottomLeft, true, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal)).GetSafeNormal();
-				OutDown = (MapCurvedPanelPoint(BottomSample, TopLeft, TopRight, BottomRight, BottomLeft, true, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal)
-					- MapCurvedPanelPoint(TopSample, TopLeft, TopRight, BottomRight, BottomLeft, true, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal)).GetSafeNormal();
-				OutNormal = FVector::CrossProduct(OutDown, OutHorizontal).GetSafeNormal();
+				Sample.FrameAt(Point,P,N,H,D);
 			};
-			const double MaximumConcaveOffset = bInternalCurveEnabled
-				? FMath::Max3(
-					-GetInternalCurveNormalDeviationCm(0.25, EffectivePanelWidth, AngleADegrees, AngleBDegrees),
-					-GetInternalCurveNormalDeviationCm(0.75, EffectivePanelWidth, AngleADegrees, AngleBDegrees),
-					0.0) * FMath::Max(TopCurveScale, BottomCurveScale)
-				: 0.0;
-			const FVector CabinetCenter = FrontCenter - Normal * (DisplayFrontDepth + MaximumConcaveOffset);
+			// Follow the actual top seam of each occupied column, including bent
+			// rows and cutouts. Never count a completely empty grid column.
+			if (LastRow[Column]==INDEX_NONE)
+			{
+				if (Row>0) bNonContiguous=true;
+				FVector Contact, Face, Across, V;
+				GetSurfaceFrame(FVector2D(.5,0),Contact,Face,Across,V);
+				SupportAnchors.Add({ToWallSpace(Contact-Face*(EffectiveDepth*.5), bAudienceOrder),
+					ToWallSpace(Across, bAudienceOrder), Column});
+			}
+			else if (LastRow[Column]!=Row-1) bNonContiguous = true;
+			LastRow[Column]=Row;
+			const FVector CabinetCenter = FrontCenter - Normal * DisplayFrontDepth;
 			const TArray<FVector2D> Polygon = MakePanelPolygon(GetPanelEdgeStyle(Column, Row), EffectivePanelWidth, EffectivePanelHeight, RoundEdgeRadiusMeters);
-			AppendFrontFace(DisplayMesh, Polygon, TopLeft, TopRight, BottomRight, BottomLeft, Column, Row, Columns, Rows, bInternalCurveEnabled, AngleADegrees, AngleBDegrees, TopCurveScale, BottomCurveScale, EffectivePanelWidth, CurveStartHorizontal);
+			if (Row == BaseRow)
+				AddRail(Grid, Sample, Column, Row, Polygon, Rails);
+			AppendFrontFace(DisplayMesh, Polygon, TopLeft, TopRight, BottomRight, BottomLeft, Column, Row, Columns, Rows,
+				bHasInternalArc, Sample.AngleA, Sample.AngleB, 1., 1., EffectivePanelWidth, Sample.CurveStartHorizontal);
 			if (bHasInternalArc)
 			{
 				AppendCurvedCabinetBody(FrameMesh, Polygon, GetSurfaceFrame, 0.2f, EffectiveDepth, EffectivePanelWidth, EffectivePanelHeight);
@@ -1324,7 +1892,7 @@ void ATSAVLEDWall::UpdateGeometry()
 				AppendChamferedCabinetBody(FrameMesh, Polygon, CabinetCenter, Normal, Horizontal, VerticalUp, CabinetWidth, CabinetHeight, CabinetFrontDepth, BackDepth);
 			}
 
-			if (ChamferSize > 0.0f)
+			if (ChamferSize > 0.0f && Grid.UseRectangularTrim(Column, Row))
 			{
 				if (bHasInternalArc)
 				{
@@ -1393,6 +1961,11 @@ void ATSAVLEDWall::UpdateGeometry()
 		}
 	}
 
+	if (Bases)
+	{
+		Bases->ClearInstances();
+		if (!Rails.IsEmpty()) Bases->AddInstances(Rails, false, false, false);
+	}
 	ShapedWallMesh->ClearAllMeshSections();
 	if (!DisplayMesh.Vertices.IsEmpty())
 	{
@@ -1406,7 +1979,8 @@ void ATSAVLEDWall::UpdateGeometry()
 	ShapedWallMesh->SetMaterial(1, ResolveFrameMaterial());
 	ShapedWallMesh->SetVisibility(true);
 
-	UpdatePanelLinks();
+	UpdatePanelLinks(PanelAngles);
+	UpdateTowerGeometry();
 }
 
 FIntPoint ATSAVLEDWall::GetNativePixelResolution() const
@@ -1417,7 +1991,7 @@ FIntPoint ATSAVLEDWall::GetNativePixelResolution() const
 		FMath::Clamp(Rows, 1, 64) * PanelResolution.Y);
 }
 
-void ATSAVLEDWall::UpdatePanelLinks()
+void ATSAVLEDWall::UpdatePanelLinks(const TArray<FVector2f>& PanelAngles)
 {
 	PanelLinks.Reset(Columns * Rows);
 	const FIntPoint PanelResolution = GetEffectivePanelResolution();
@@ -1436,11 +2010,16 @@ void ATSAVLEDWall::UpdatePanelLinks()
 
 			FTSAVLEDPanelLink& Link = PanelLinks.AddDefaulted_GetRef();
 			Link.LinkIndex = LinkIndex++;
+			Link.CircuitNumber = 1 + (Link.LinkIndex - 1) / PanelsPerCircuit;
+			Link.PanelWatts = PanelWatts;
 			Link.GridPosition = FIntPoint(Column, Row);
 			Link.CanvasPixelPosition = CanvasPosition + FIntPoint(Column * PanelResolution.X, Row * PanelResolution.Y);
 			Link.CabinetResolution = PanelResolution;
-			Link.ColumnAngleDegrees = GetColumnAngleDegrees(Column);
-			Link.RowAngleDegrees = GetRowAngleDegrees(Row);
+			// Reuse the angles already evaluated for the mesh. Large grids used
+			// to reconstruct both entire paths for each active cabinet.
+			const FVector2f& Angles = PanelAngles[Row * Columns + Column];
+			Link.ColumnAngleDegrees = bAudienceOrder ? -Angles.X : Angles.X;
+			Link.RowAngleDegrees = Angles.Y;
 			Link.EdgeStyle = GetPanelEdgeStyle(Column, Row);
 		}
 	}
@@ -1517,6 +2096,11 @@ void ATSAVLEDWall::NormalizeShapeSettings()
 		ColumnInternalCurveRadiusBMeters.Reset();
 	}
 
+	if (!PanelBends.IsEmpty())
+	{
+		PanelBends.SetNum(Columns * Rows);
+		for (FTSAVLEDPanelBend& Bend : PanelBends) TSAVLEDWall::Private::SanitizeBend(Bend);
+	}
 	PanelEdgeStyles.SetNum(Columns * Rows);
 	for (ETSAVLEDPanelEdgeStyle& Style : PanelEdgeStyles)
 	{
@@ -1524,6 +2108,12 @@ void ATSAVLEDWall::NormalizeShapeSettings()
 		{
 			Style = ETSAVLEDPanelEdgeStyle::Square;
 		}
+	}
+	for (auto It = StylesBeforeBlank.CreateIterator(); It; ++It)
+	{
+		if (!PanelEdgeStyles.IsValidIndex(It.Key()) || PanelEdgeStyles[It.Key()] != ETSAVLEDPanelEdgeStyle::Disabled ||
+			It.Value() == ETSAVLEDPanelEdgeStyle::Square || It.Value() >= ETSAVLEDPanelEdgeStyle::Disabled)
+			It.RemoveCurrent();
 	}
 }
 

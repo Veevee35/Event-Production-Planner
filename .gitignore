@@ -26,3 +26,23 @@ Plugins/SuperStage/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Vendor source packs, build products and local tools
+/Light Fixtures/
+/Mapp 3d/
+/Build/ShowFixtures/Models.bin
+/Build/ShowFixtures/Models.bin.*.bak
+/Build/ShowFixtures/*.partial
+/Build/TSAVModelTools/TSAVSketchUp.exe
+/Build/Windows/FileOpenOrder/
+/Release/
+*.tsav
+*.tsav.bak
+*.tsavmodel
+*.msi
+*.msi.sha256
+__pycache__/
+*.pyc
+*.slnx
+.pnpm-store/
+.codex/

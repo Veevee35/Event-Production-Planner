@@ -18,6 +18,24 @@ class TSAVLEDTOOLS_API UTSAVLEDPanelDefinition : public UDataAsset
 	GENERATED_BODY()
 
 public:
+
+	/** Maximum input power of one cabinet. Defaults are planning estimates. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
+	float PanelWatts = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float PanelPowerFactor = 0.95f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
+	float CircuitVolts = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
+	int32 PanelsPerCircuit = 8;
+
+	/** Operator checked the electrical data against the product's specifications. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power")
+	bool bPanelPowerConfirmed = false;
+
 	/** Friendly manufacturer/model text shown to operators. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Panel")
 	FString ModelName = TEXT("Custom 500 mm Cabinet");

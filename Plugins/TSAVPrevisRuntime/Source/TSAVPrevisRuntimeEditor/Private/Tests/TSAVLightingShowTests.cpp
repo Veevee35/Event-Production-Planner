@@ -132,7 +132,7 @@ bool FTSAVLightingShowTest::RunTest(const FString&)
 	TestFalse(TEXT("Invalid show file rejected"),Show->RestoreTSAVState(Bad));
 	TestEqual(TEXT("Rejected show preserves all stored data"),Show->CaptureTSAVState(),Before);
 	const FString Path=FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("NativeLightingReview/ShowRoundTrip.tsavlight"));
-	TestTrue(TEXT("Save show file"),Show->SaveShow(Path)); Show->DeleteSlot(TEXT("Cue"),1);
+	TestTrue(TEXT("Save show file"),Show->SaveShow(Path)); Show->SetSceneEditMode(true); Show->DeleteSlot(TEXT("Cue"),1);
 	TestTrue(TEXT("Reload show file"),Show->LoadShow(Path)); TestEqual(TEXT("File restores complete show data"),Show->CaptureTSAVState(),Before);
 	TestTrue(TEXT("Restored groups still resolve scene fixtures"), Show->ResolveFixture(Show->GetData().Groups[0].Fixtures[0])==A);
 	TSharedRef<STSAVLightingShowPanel> Panel=SNew(STSAVLightingShowPanel).World(World);

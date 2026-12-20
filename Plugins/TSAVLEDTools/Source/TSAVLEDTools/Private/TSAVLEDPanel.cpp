@@ -4,6 +4,10 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "TSAVLEDPanelDefinition.h"
+#include "TSAVLEDPower.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVLEDPanel)
 
@@ -22,8 +26,53 @@ void ATSAVLEDPanel::OnConstruction(const FTransform& Transform)
 	UpdateGeometry();
 }
 
+FString ATSAVLEDPanel::CaptureTSAVState() const
+{
+	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetStringField(TEXT("surface"), Super::CaptureTSAVState());
+	Root->SetStringField(TEXT("panelDefinition"), PanelDefinition ? PanelDefinition->GetPathName() : FString());
+	Root->SetBoolField(TEXT("usePanelDefinition"), bUsePanelDefinition);
+	Root->SetNumberField(TEXT("widthCm"), WidthCm);
+	Root->SetNumberField(TEXT("heightCm"), HeightCm);
+	Root->SetNumberField(TEXT("depthCm"), DepthCm);
+	Root->SetNumberField(TEXT("bezelCm"), BezelCm);
+	Root->SetNumberField(TEXT("resolutionX"), ResolutionX);
+	Root->SetNumberField(TEXT("resolutionY"), ResolutionY);
+	TSAVLEDPower::Write(*Root, *this);
+	FString Result;
+	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Result));
+	return Result;
+}
+
+bool ATSAVLEDPanel::RestoreTSAVState(const FString& State)
+{
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(State), Root) || !Root) return false;
+	FString Surface;
+	// Legacy saves stored just the media route. Set cabinet geometry first so
+	// restoring that route uses the right native pixel count on the material.
+	const bool bHasContainer = Root->TryGetStringField(TEXT("surface"), Surface);
+	if (bHasContainer)
+	{
+		FString Path;
+		Root->TryGetStringField(TEXT("panelDefinition"), Path);
+		PanelDefinition = Path.IsEmpty() ? nullptr : LoadObject<UTSAVLEDPanelDefinition>(nullptr, *Path);
+		Root->TryGetBoolField(TEXT("usePanelDefinition"), bUsePanelDefinition);
+		Root->TryGetNumberField(TEXT("widthCm"), WidthCm);
+		Root->TryGetNumberField(TEXT("heightCm"), HeightCm);
+		Root->TryGetNumberField(TEXT("depthCm"), DepthCm);
+		Root->TryGetNumberField(TEXT("bezelCm"), BezelCm);
+		Root->TryGetNumberField(TEXT("resolutionX"), ResolutionX);
+		Root->TryGetNumberField(TEXT("resolutionY"), ResolutionY);
+	}
+	TSAVLEDPower::Read(*Root, *this);
+	UpdateGeometry();
+	return Super::RestoreTSAVState(bHasContainer ? Surface : State);
+}
+
 void ATSAVLEDPanel::UpdateGeometry()
 {
+	TSAVLEDPower::Normalize(*this);
 	const float EffectiveWidth = GetEffectiveWidthCm();
 	const float EffectiveHeight = GetEffectiveHeightCm();
 	const float EffectiveDepth = GetEffectiveDepthCm();

@@ -206,7 +206,7 @@ namespace TSAVRigExchange
 			const auto* Patch=Fixture->GetFixturePatch();
 			Nodes+=FString::Printf(TEXT("<Fixture name=\"%s\" uuid=\"%s\"><Matrix>%s</Matrix><GDTFSpec>%s</GDTFSpec><GDTFMode>%s</GDTFMode><FixtureID>%d</FixtureID><Addresses><Address break=\"0\">%lld</Address></Addresses></Fixture>"),*Escape(Fixture->GetActorNameOrLabel()),*Id.ToString(EGuidFormats::DigitsWithHyphens),*WriteMatrix(Fixture->GetActorTransform()),*Profile,*Escape(Patch->GetActiveMode()->ModeName),Seen.Num(),(static_cast<int64>(Patch->GetUniverseID())-1)*512+Patch->GetStartingChannel());
 		}
-		const FString Xml=FString::Printf(TEXT("<?xml version=\"1.0\" encoding=\"UTF-8\"?><GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"TSAV PreVis\" providerVersion=\"1\"><Scene><Layers><Layer name=\"TSAV Rig\" uuid=\"%s\"><ChildList>%s</ChildList></Layer></Layers></Scene></GeneralSceneDescription>"),*FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens),*Nodes);
+		const FString Xml=FString::Printf(TEXT("<?xml version=\"1.0\" encoding=\"UTF-8\"?><GeneralSceneDescription verMajor=\"1\" verMinor=\"6\" provider=\"Event Production Planner\" providerVersion=\"1\"><Scene><Layers><Layer name=\"TSAV Rig\" uuid=\"%s\"><ChildList>%s</ChildList></Layer></Layers></Scene></GeneralSceneDescription>"),*FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens),*Nodes);
 		Zip.AddFile(TEXT("GeneralSceneDescription.xml"),Utf8(Xml)); IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path),true);
 		const FString Temp=Path+TEXT(".tmp"); if (!Zip.SaveToFile(Temp) || !IFileManager::Get().Move(*Path,*Temp,true,true)) return Fail(Error,TEXT("Could not save MVR rig."));
 		Error.Reset(); return true;

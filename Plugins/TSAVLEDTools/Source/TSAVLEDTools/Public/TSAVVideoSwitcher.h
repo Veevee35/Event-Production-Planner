@@ -20,6 +20,7 @@ enum class ETSAVVideoInputKind : uint8
 	MediaAsset UMETA(DisplayName = "Media Source Asset"),
 	StreamUrl UMETA(DisplayName = "Stream / NDI URL"),
 	CameraFeed UMETA(DisplayName = "Camera Feed"),
+	StillImage UMETA(DisplayName = "Still image"),
 };
 
 USTRUCT(BlueprintType)
@@ -48,6 +49,16 @@ struct TSAVLEDTOOLS_API FTSAVVideoInput
 
 	UPROPERTY(Transient)
 	TObjectPtr<AActor> ProviderActor;
+
+	/** Empty for the built-in stage background. User images stay on disk. */
+	UPROPERTY()
+	FString StillPath;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture> StillTexture;
+
+	UPROPERTY(Transient)
+	bool bStillUnavailable = false;
 };
 
 USTRUCT(BlueprintType)
@@ -89,8 +100,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
 	int32 DiscoverSources();
 
+	/** Register one newly placed camera after its permanent provider ID and label exist. */
+	void RegisterCameraInput(AActor* Actor);
+
 	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
 	FGuid AddStreamInput(const FText& Label, const FString& StreamUrl);
+
+	/** Add the camera-independent background once without taking a live bus. */
+	FGuid EnsureBackdropInput();
+	FGuid AddStillInput(const FString& Path, FString& Error);
 
 	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
 	bool RemoveInput(FGuid InputId);
@@ -145,6 +163,7 @@ private:
 	const FTSAVVideoBus* FindBus(FName BusName) const;
 	AActor* ResolveProvider(FTSAVVideoInput& Input);
 	UMediaSource* ResolveMediaSource(FTSAVVideoInput& Input);
+	UTexture* ResolveStill(FTSAVVideoInput& Input);
 	void BroadcastBusChanged(FName BusName);
 	void NormalizeBusSelections();
 	int32 PruneUnavailableProviderInputs();

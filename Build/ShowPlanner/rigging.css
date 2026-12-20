@@ -1,0 +1,16 @@
+.rg-main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.rg-main .metrics{margin:12px 0 0}
+.rg-main .metrics .card{background:var(--bg);padding:12px}
+.rg-main .metrics strong{font-size:clamp(1.2rem,2vw,1.7rem)}
+.rg-main td input[type=number]{width:95px}
+.rg-main .scroll{margin:12px 0}
+.rg-main .row.rg-picker{align-items:end;margin-bottom:14px}
+.rg-picker label:nth-child(2){flex:1 1 240px}
+.rg-profile{padding:12px 16px 0}
+.rg-profile>div:first-child{height:8px;margin:42px 5px 26px;position:relative;background:var(--line);border-radius:4px}
+.rg-point,.rg-tag{position:absolute;transform:translateX(-50%);cursor:help}
+.rg-point{font-weight:600;bottom:6px;color:var(--accent);font-size:.84rem}
+.rg-point.bad{color:var(--bad)}
+.rg-point:after{display:block;height:12px;width:2px;margin:auto;background:currentColor;content:""}
+.rg-tag{top:8px;width:8px;height:15px;border-radius:0 0 4px 4px;background:var(--warn)}
+.rg-main .card>.warn,.rg-main .card>.bad{margin-top:7px}

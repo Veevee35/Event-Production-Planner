@@ -18,6 +18,24 @@ class TSAVLEDTOOLS_API ATSAVLEDPanel : public ATSAVMediaSurfaceActor
 public:
 	ATSAVLEDPanel();
 
+	/** Maximum input power of one cabinet. Defaults are planning estimates. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
+	float PanelWatts = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float PanelPowerFactor = 0.95f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
+	float CircuitVolts = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
+	int32 PanelsPerCircuit = 8;
+
+	/** Operator checked the electrical data against the product's specifications. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power")
+	bool bPanelPowerConfirmed = false;
+
+
 	/** Reusable cabinet definition. Enable Use Panel Definition to drive the properties below from this asset. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Panel")
 	TObjectPtr<UTSAVLEDPanelDefinition> PanelDefinition;
@@ -50,14 +68,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TSAV LED|Pixels")
 	FVector2D GetPixelPitchMm() const;
 
+	virtual FString CaptureTSAVState() const override;
+	virtual bool RestoreTSAVState(const FString& State) override;
+
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
-private:
+public:
 	virtual FIntPoint GetNativePixelResolution() const override;
 	float GetEffectiveWidthCm() const;
 	float GetEffectiveHeightCm() const;
 	float GetEffectiveDepthCm() const;
+private:
 	float GetEffectiveBezelCm() const;
 	void UpdateGeometry();
 	void SetBox(UStaticMeshComponent* Component, const FVector& SizeCm, const FVector& LocationCm) const;

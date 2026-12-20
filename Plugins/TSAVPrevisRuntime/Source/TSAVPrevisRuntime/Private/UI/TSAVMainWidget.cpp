@@ -1,21 +1,64 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "UI/TSAVMainWidget.h"
+#include "Core/TSAVUnits.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
+#include "UI/TSAVEquipmentWidget.h"
+#include "Audio/TSAVAudio.h"
+#include "Video/TSAVProjection.h"
+#include "Lighting/TSAVBasicLights.h"
+#include "Project/TSAVPlanningSubsystem.h"
+#include "UI/TSAVEventWidget.h"
+#include "UI/TSAVProjectBrowserWidget.h"
+#include "Scene/TSAVEventBuilder.h"
+#include "Library/DMXEntityFixturePatch.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "UI/TSAVLightingShowWidget.h"
+#include "UI/TSAVLightConsoleWidget.h"
+#include "Lighting/TSAVHouseLights.h"
 #include "UI/TSAVRigWidget.h"
 #include "UI/TSAVDMXNetworkWidget.h"
+#include "Lighting/TSAVArtNetOutput.h"
+#include "UI/TSAVArtNetPanel.h"
 #include "UI/TSAVSceneBuilderWidget.h"
+#include "Drape/TSAVDrapeWidget.h"
+#include "UI/TSAVFOHWidget.h"
+#include "UI/TSAVCableWidget.h"
+#include "Cable/TSAVCableSubsystem.h"
+#include "UI/TSAVLightPanel.h"
+#include "Workbench/TSAVWorkbench.h"
+#include "Cable/TSAVCableSubsystem.h"
+#include "Stage/TSAVStage.h"
+#include "UI/TSAVStageWidget.h"
+#include "Rigging/TSAVF34.h"
+#include "UI/TSAVF34Widget.h"
+#include "Imports/TSAVModel.h"
+#include "Imports/TSAVModelWidget.h"
+#include "Imports/TSAVRoomBounds.h"
+#include "Imports/TSAVRoomPicker.h"
 #include "UI/TSAVLaserWidget.h"
 
 #include "TSAVPrevisRuntime.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
+#include "Components/ButtonSlot.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
@@ -24,8 +67,12 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/PointLight.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Engine/RectLight.h"
 #include "Engine/SpotLight.h"
 #include "GameFramework/Actor.h"
@@ -52,6 +99,7 @@
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
 #include "UI/TSAVOutlinerButton.h"
 #include "UI/TSAVSwitcherInputButton.h"
+#include "UI/TSAVSwitcherWidget.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVMainWidget)
 
@@ -149,7 +197,7 @@ namespace TSAVMainWidget::Private
 	{
 		UButton* Button = Tree.ConstructWidget<UButton>();
 		Button->SetBackgroundColor(FLinearColor(0.075f, 0.09f, 0.12f, 1.0f));
-		Button->SetContent(CreateText(Tree, Label, 12, PrimaryTextColor));
+		Button->SetContent(CreateText(Tree, Label, 11, PrimaryTextColor));
 		return Button;
 	}
 
@@ -158,6 +206,11 @@ namespace TSAVMainWidget::Private
 		UEditableTextBox* Field = Tree.ConstructWidget<UEditableTextBox>();
 		Field->SetHintText(Hint);
 		Field->SetForegroundColor(PrimaryTextColor);
+		FEditableTextBoxStyle Style = Field->GetWidgetStyle();
+		Style.SetBackgroundColor(FLinearColor(.022f,.032f,.051f)).SetForegroundColor(PrimaryTextColor).SetFocusedForegroundColor(FLinearColor::White);
+		Style.SetPadding(FMargin(6,5));
+		Style.TextStyle.Font.Size=11;
+		Field->SetWidgetStyle(Style);
 		Field->SetSelectAllTextWhenFocused(true);
 		Field->SetClearKeyboardFocusOnCommit(true);
 		return Field;
@@ -212,6 +265,19 @@ TSharedRef<SWidget> UTSAVMainWidget::RebuildWidget()
 void UTSAVMainWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	if(!GIsEditor && GetWorld() && GetWorld()->GetGameViewport())
+		if(auto Window=GetWorld()->GetGameViewport()->GetWindow())
+			Window->SetTitle(FText::FromString(TEXT("Event Production Planner")));
+	TSAVUnits::OnChanged().RemoveAll(this);
+	TSAVUnits::OnChanged().AddUObject(this,&UTSAVMainWidget::UnitsChanged);
+	if(!FApp::IsUnattended()||FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")))
+	{
+		Workbench=MakeShared<FTSAVWorkbench>();
+		Workbench->Init(GetOwningPlayer(),[Weak=TWeakObjectPtr<UTSAVMainWidget>(this)](ETSAVMenuAction A)
+		{ if(Weak.IsValid())Weak->HandleMenuActionClicked(A); });
+		ContextToolPanel->RemoveFromParent();
+		Workbench->SetDetails(ContextToolPanel);
+	}
 	UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("Main application widget constructed."));
 
 	if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
@@ -242,10 +308,18 @@ void UTSAVMainWidget::NativeConstruct()
 	}
 	RefreshOutliner();
 	RefreshProjectStatus();
+	if (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWelcome")))
+	{
+		ShowEventSetup();
+	}
 }
 
 void UTSAVMainWidget::NativeDestruct()
 {
+	TSAVUnits::OnChanged().RemoveAll(this);
+	Workbench.Reset();
+	FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+	if(GetWorld()) GetWorld()->GetTimerManager().ClearTimer(ExportNotice);
 	if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
 	{
 		if (UTSAVSelectionSubsystem* SelectionSubsystem = LocalPlayer->GetSubsystem<UTSAVSelectionSubsystem>())
@@ -289,13 +363,26 @@ void UTSAVMainWidget::BuildLayout()
 	TopBar->SetContent(TopBarContent);
 	AddCanvasPanel(*RootCanvas, *TopBar, FAnchors(0.0f, 0.0f, 1.0f, 0.0f), FMargin(0.0f, 0.0f, 0.0f, 42.0f), FVector2D::ZeroVector, 10);
 
-	UTextBlock* AppTitle = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "AppTitle", "TSAV  PREVIS"), 16, AccentColor);
+	const FString IconPath=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/
+		(FPlatformProperties::RequiresCookedData()?TEXT("../ShowPlanner/AppIcon.png"):TEXT("Build/ShowPlanner/AppIcon.png")));
+	if(FApp::CanEverRender() && FPaths::FileExists(IconPath))
+	{
+		if(auto* Icon=FImageUtils::ImportFileAsTexture2D(IconPath))
+		{
+			auto* Badge=WidgetTree->ConstructWidget<UImage>();
+			Badge->SetBrushFromTexture(Icon);
+			Badge->SetDesiredSizeOverride(FVector2D(30,30));
+			TopBarContent->AddChildToHorizontalBox(Badge)->SetPadding(FMargin(0,0,8,0));
+		}
+	}
+	UTextBlock* AppTitle = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "AppTitle", "Event Production Planner"), 14, AccentColor);
 	if (UHorizontalBoxSlot* TitleSlot = TopBarContent->AddChildToHorizontalBox(AppTitle))
 	{
-		TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 28.0f, 0.0f));
+		TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 16.0f, 0.0f));
 		TitleSlot->SetVerticalAlignment(VAlign_Center);
 	}
 
+	MenuAnchors.Reset();
 #define TSAV_ADD_TOP_MENU(Label, Handler) \
 	do \
 	{ \
@@ -303,6 +390,7 @@ void UTSAVMainWidget::BuildLayout()
 		Button->SetBackgroundColor(FLinearColor(0.04f, 0.05f, 0.07f, 0.35f)); \
 		Button->SetContent(CreateText(*WidgetTree, FText::FromString(TEXT(Label)), 12, PrimaryTextColor)); \
 		Button->OnClicked.AddDynamic(this, &UTSAVMainWidget::Handler); \
+		MenuAnchors.Add(Button); \
 		if (UHorizontalBoxSlot* ButtonSlot = TopBarContent->AddChildToHorizontalBox(Button)) \
 		{ \
 			ButtonSlot->SetPadding(FMargin(2.0f, 0.0f)); \
@@ -321,6 +409,42 @@ void UTSAVMainWidget::BuildLayout()
 
 #undef TSAV_ADD_TOP_MENU
 
+	auto AddTool=[&](UHorizontalBox* Bar,const TCHAR* Text,ETSAVMenuAction Action,bool bPrimary=false)
+	{
+		UHorizontalBoxSlot* SlotForTool=Bar->AddChildToHorizontalBox(ActionButton(Text,Action,bPrimary));
+		SlotForTool->SetPadding(FMargin(2,0));
+	};
+	auto* TopActions=WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto* FitActions=WidgetTree->ConstructWidget<UScaleBox>();
+	FitActions->SetStretch(EStretch::ScaleToFit);
+	FitActions->SetStretchDirection(EStretchDirection::DownOnly);
+	TopBarContent->AddChildToHorizontalBox(FitActions)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	if(auto* FitSlot=Cast<UScaleBoxSlot>(FitActions->AddChild(TopActions)))
+	{
+		FitSlot->SetHorizontalAlignment(HAlign_Right);
+		FitSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	ArtNetStatus=ActionButton(TEXT("Art-Net"),ETSAVMenuAction::ArtNetOutput);
+    ArtNetDark=ActionButton(TEXT("Blackout"),ETSAVMenuAction::ArtNetDark);
+    ArtNetStatus->SetVisibility(ESlateVisibility::Collapsed);
+    ArtNetDark->SetVisibility(ESlateVisibility::Collapsed);
+    TopActions->AddChildToHorizontalBox(ArtNetStatus)->SetPadding(FMargin(2,0));
+    TopActions->AddChildToHorizontalBox(ArtNetDark)->SetPadding(FMargin(2,0));
+    ArtNetDark->SetBackgroundColor(FLinearColor(.58f,.035f,.035f));
+    LastArtState=INDEX_NONE;
+    AddTool(TopActions,TSAVUnits::Feet()?TEXT("Units / ft + lb"):TEXT("Units / metric"),ETSAVMenuAction::ToggleUnits);
+	AddTool(TopActions,TEXT("New event"),ETSAVMenuAction::GuidedEvent,true);
+	AddTool(TopActions,TEXT("Open"),ETSAVMenuAction::LoadProject);
+	AddTool(TopActions,TEXT("Save"),ETSAVMenuAction::SaveProject);
+	AddTool(TopActions,TEXT("Undo"),ETSAVMenuAction::Undo);
+	AddTool(TopActions,TEXT("Redo"),ETSAVMenuAction::Redo);
+	AddTool(TopActions,TEXT("Present"),ETSAVMenuAction::Presentation);
+	MenuDismiss=WidgetTree->ConstructWidget<UButton>();
+	MenuDismiss->SetBackgroundColor(FLinearColor::Transparent);
+	MenuDismiss->OnClicked.AddDynamic(this,&UTSAVMainWidget::OutsideMenu);
+	AddCanvasPanel(*RootCanvas,*MenuDismiss,FAnchors(0,0,1,1),FMargin(0,42,0,0),FVector2D::ZeroVector,49);
+	MenuDismiss->SetVisibility(ESlateVisibility::Collapsed);
+
 	MenuPopup = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TopMenuPopup"));
 	MenuPopup->SetBrushColor(FLinearColor(0.025f, 0.032f, 0.045f, 0.99f));
 	MenuPopup->SetPadding(FMargin(6.0f));
@@ -337,14 +461,18 @@ void UTSAVMainWidget::BuildLayout()
 	LeftPanel->SetPadding(FMargin(12.0f));
 	UVerticalBox* LeftContent = WidgetTree->ConstructWidget<UVerticalBox>();
 	LeftPanel->SetContent(LeftContent);
-	AddCanvasPanel(*RootCanvas, *LeftPanel, FAnchors(0.0f, 0.0f, 0.0f, 1.0f), FMargin(0.0f, 43.0f, 260.0f, 31.0f), FVector2D::ZeroVector, 5);
+	AddCanvasPanel(*RootCanvas, *LeftPanel, FAnchors(0.0f, 0.0f, 0.0f, 1.0f), FMargin(0.0f, 43.0f, 250.0f, 31.0f), FVector2D::ZeroVector, 5);
 
-	LeftContent->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "OutlinerHeader", "PROJECT OUTLINER"), 13, AccentColor));
+	LeftContent->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "OutlinerHeader", "EVENT OBJECTS"), 13, AccentColor));
 	OutlinerSelectionText = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "NothingSelected", "No object selected"), 11, MutedTextColor);
 	if (UVerticalBoxSlot* SelectionSlot = LeftContent->AddChildToVerticalBox(OutlinerSelectionText))
 	{
 		SelectionSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 16.0f));
 	}
+	ObjectSearch=CreateEditField(*WidgetTree,FText::FromString(TEXT("Find an object or type")));
+	ObjectSearch->OnTextChanged.AddDynamic(this,&UTSAVMainWidget::FilterScene);
+	LeftContent->AddChildToVerticalBox(ObjectSearch)->SetPadding(FMargin(0,0,0,6));
+	OutlinerSelectionText->SetAutoWrapText(true);
 	UScrollBox* OutlinerScroll = WidgetTree->ConstructWidget<UScrollBox>();
 	OutlinerEntries = WidgetTree->ConstructWidget<UVerticalBox>();
 	OutlinerScroll->AddChild(OutlinerEntries);
@@ -354,31 +482,35 @@ void UTSAVMainWidget::BuildLayout()
 		OutlinerSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 	}
 
-	LeftContent->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "ModesHeader", "AUTHORING MODES"), 13, AccentColor));
-
-#define TSAV_ADD_MODE_BUTTON(Label, Handler) \
-	do \
-	{ \
-		UButton* Button = CreateModeButton(*WidgetTree, FText::FromString(TEXT(Label))); \
-		Button->OnClicked.AddDynamic(this, &UTSAVMainWidget::Handler); \
-		if (UVerticalBoxSlot* ButtonSlot = LeftContent->AddChildToVerticalBox(Button)) \
-		{ \
-			ButtonSlot->SetPadding(FMargin(0.0f, 3.0f)); \
-		} \
-	} while (false)
-
-	TSAV_ADD_MODE_BUTTON("Select", SelectModeClicked);
-	TSAV_ADD_MODE_BUTTON("Venue", VenueModeClicked);
-	TSAV_ADD_MODE_BUTTON("Stage", StageModeClicked);
-	TSAV_ADD_MODE_BUTTON("Truss", TrussModeClicked);
-	TSAV_ADD_MODE_BUTTON("Lighting", LightingModeClicked);
-	TSAV_ADD_MODE_BUTTON("LED", LEDModeClicked);
-	TSAV_ADD_MODE_BUTTON("Camera", CameraModeClicked);
-	TSAV_ADD_MODE_BUTTON("Video", VideoModeClicked);
-	TSAV_ADD_MODE_BUTTON("Characters", CharactersModeClicked);
-	TSAV_ADD_MODE_BUTTON("Walkthrough", WalkthroughModeClicked);
-
-#undef TSAV_ADD_MODE_BUTTON
+	LeftContent->AddChildToVerticalBox(ActionButton(TEXT("Quick tools   >"),ETSAVMenuAction::QuickTools,true));
+	AddQuickTools(LeftContent);
+	UBorder* ViewBar=WidgetTree->ConstructWidget<UBorder>();
+	ViewBar->SetBrushColor(ChromeColor);
+	ViewBar->SetPadding(FMargin(6,5));
+	auto* Views=WidgetTree->ConstructWidget<UHorizontalBox>();
+	// Use the real width between the sidebars, including when DPI scaling
+	// gives a tall window fewer Slate units than the view buttons require.
+	auto* FitViews=WidgetTree->ConstructWidget<UScaleBox>();
+	FitViews->SetStretch(EStretch::ScaleToFit);
+	FitViews->SetStretchDirection(EStretchDirection::DownOnly);
+	ViewBar->SetContent(FitViews);
+	if(auto* FitSlot=Cast<UScaleBoxSlot>(FitViews->AddChild(Views)))
+	{
+		FitSlot->SetHorizontalAlignment(HAlign_Left);
+		FitSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	AddCanvasPanel(*RootCanvas,*ViewBar,FAnchors(0,0,1,0),FMargin(250,43,300,43),FVector2D::ZeroVector,6);
+	AddTool(Views,TEXT("Overview"),ETSAVMenuAction::Angle,true);
+	AddTool(Views,TEXT("Audience"),ETSAVMenuAction::Audience);
+	AddTool(Views,TEXT("Front"),ETSAVMenuAction::Front);
+	AddTool(Views,TEXT("Top"),ETSAVMenuAction::Top);
+	AddTool(Views,TEXT("Fit all"),ETSAVMenuAction::FitAll);
+	AddTool(Views,TEXT("Focus"),ETSAVMenuAction::FrameSelection);
+	AddTool(Views,TEXT("House up"),ETSAVMenuAction::HouseBright);
+	AddTool(Views,TEXT("House dim"),ETSAVMenuAction::HouseDim);
+	AddTool(Views,TEXT(""),ETSAVMenuAction::CableOverlay);
+	AddTool(Views,TEXT("Save image"),ETSAVMenuAction::ExportImage);
+	AddTool(Views,TEXT("Show planner"),ETSAVMenuAction::ShowPlanner,true);
 
 	UBorder* RightPanel = WidgetTree->ConstructWidget<UBorder>();
 	RightPanel->SetBrushColor(PanelColor);
@@ -386,27 +518,40 @@ void UTSAVMainWidget::BuildLayout()
 	UScrollBox* InspectorScroll = WidgetTree->ConstructWidget<UScrollBox>();
 	UVerticalBox* InspectorContent = WidgetTree->ConstructWidget<UVerticalBox>();
 	InspectorScroll->AddChild(InspectorContent);
+	DetailsScroll=InspectorScroll;
 	RightPanel->SetContent(InspectorScroll);
 	AddCanvasPanel(*RootCanvas, *RightPanel, FAnchors(1.0f, 0.0f, 1.0f, 1.0f), FMargin(-300.0f, 43.0f, 300.0f, 31.0f), FVector2D::ZeroVector, 5);
 
 	InspectorTitleText = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "InspectorHeader", "INSPECTOR"), 13, AccentColor);
 	InspectorContent->AddChildToVerticalBox(InspectorTitleText);
-	InspectorBodyText = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "InspectorEmpty", "Select a TSAV object in the viewport."), 11, PrimaryTextColor);
+	InspectorBodyText = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "InspectorEmpty", "Click an object in the room or choose it from the list on the left."), 11, PrimaryTextColor);
 	InspectorBodyText->SetAutoWrapText(true);
 	if (UVerticalBoxSlot* InspectorSlot = InspectorContent->AddChildToVerticalBox(InspectorBodyText))
 	{
 		InspectorSlot->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 0.0f));
 	}
 
+	WelcomeTools=WidgetTree->ConstructWidget<UVerticalBox>();
+	InspectorContent->AddChildToVerticalBox(WelcomeTools);
+	TransformPanel=WidgetTree->ConstructWidget<UVerticalBox>();
+	InspectorContent->AddChildToVerticalBox(TransformPanel);
+	auto* Tools=WidgetTree->ConstructWidget<UHorizontalBox>();
+	TransformPanel->AddChildToVerticalBox(Tools)->SetPadding(FMargin(0,8,0,8));
+	AddTool(Tools,TEXT("Move"),ETSAVMenuAction::TranslateTool);
+	AddTool(Tools,TEXT("Rotate"),ETSAVMenuAction::RotateTool);
+	AddTool(Tools,TEXT("Scale"),ETSAVMenuAction::ScaleTool);
+	AddTool(Tools,TEXT("Copy"),ETSAVMenuAction::DuplicateSelection);
 	NameField = CreateEditField(*WidgetTree, NSLOCTEXT("TSAVPreVis", "NameHint", "Object name"));
 	NameField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::NameCommitted);
-	AddLabeledField(*WidgetTree, *InspectorContent, NSLOCTEXT("TSAVPreVis", "NameLabel", "NAME"), *NameField);
+	AddLabeledField(*WidgetTree, *TransformPanel, NSLOCTEXT("TSAVPreVis", "NameLabel", "NAME"), *NameField);
 
 	auto AddTransformRow = [&](const FText& Label, TArray<TObjectPtr<UEditableTextBox>>& Fields)
 	{
-		InspectorContent->AddChildToVerticalBox(CreateText(*WidgetTree, Label, 10, MutedTextColor));
+		auto* Header=CreateText(*WidgetTree, Label, 10, MutedTextColor);
+		if(&Fields==&LocationFields)LocationCaption=Header;
+		TransformPanel->AddChildToVerticalBox(Header);
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-		if (UVerticalBoxSlot* RowSlot = InspectorContent->AddChildToVerticalBox(Row))
+		if (UVerticalBoxSlot* RowSlot = TransformPanel->AddChildToVerticalBox(Row))
 		{
 			RowSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 3.0f));
 		}
@@ -423,9 +568,9 @@ void UTSAVMainWidget::BuildLayout()
 		}
 	};
 
-	AddTransformRow(NSLOCTEXT("TSAVPreVis", "LocationLabel", "LOCATION (CM)"), LocationFields);
-	AddTransformRow(NSLOCTEXT("TSAVPreVis", "RotationLabel", "ROTATION (DEG)"), RotationFields);
-	AddTransformRow(NSLOCTEXT("TSAVPreVis", "ScaleLabel", "SCALE"), ScaleFields);
+	AddTransformRow(FText::FromString(FString::Printf(TEXT("POSITION (%s)     X  /  Y  /  HEIGHT"),TSAVUnits::DistanceUnit())), LocationFields);
+	AddTransformRow(NSLOCTEXT("TSAVPreVis", "RotationLabel", "ROTATION (deg)    PITCH  /  YAW  /  ROLL"), RotationFields);
+	AddTransformRow(NSLOCTEXT("TSAVPreVis", "ScaleLabel", "SCALE                     X  /  Y  /  Z"), ScaleFields);
 	LocationFields[0]->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::LocationXCommitted);
 	LocationFields[1]->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::LocationYCommitted);
 	LocationFields[2]->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::LocationZCommitted);
@@ -437,7 +582,7 @@ void UTSAVMainWidget::BuildLayout()
 	ScaleFields[2]->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::ScaleZCommitted);
 
 	UHorizontalBox* ObjectActions = WidgetTree->ConstructWidget<UHorizontalBox>();
-	if (UVerticalBoxSlot* ActionSlot = InspectorContent->AddChildToVerticalBox(ObjectActions))
+	if (UVerticalBoxSlot* ActionSlot = TransformPanel->AddChildToVerticalBox(ObjectActions))
 	{
 		ActionSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
 	}
@@ -453,10 +598,14 @@ void UTSAVMainWidget::BuildLayout()
 		} \
 	} while (false)
 	TSAV_ADD_OBJECT_ACTION("Lock", ToggleLockedClicked);
+	LockCaption=Cast<UTextBlock>(Cast<UButton>(ObjectActions->GetChildAt(0))->GetContent());
 	TSAV_ADD_OBJECT_ACTION("Hide", ToggleVisibleClicked);
+	HideCaption=Cast<UTextBlock>(Cast<UButton>(ObjectActions->GetChildAt(1))->GetContent());
 	TSAV_ADD_OBJECT_ACTION("Delete", DeleteClicked);
 #undef TSAV_ADD_OBJECT_ACTION
 
+	InspectorContent->AddChildToVerticalBox(ActionButton(TEXT("Open asset editor"),ETSAVMenuAction::OpenInspector,true))->SetPadding(FMargin(0,7));
+	InspectorContent->AddChildToVerticalBox(ActionButton(TEXT("Connect cables"),ETSAVMenuAction::CableTool));
 	ContextToolPanel = WidgetTree->ConstructWidget<UVerticalBox>();
 	if (UVerticalBoxSlot* ContextSlot = InspectorContent->AddChildToVerticalBox(ContextToolPanel))
 	{
@@ -483,14 +632,24 @@ void UTSAVMainWidget::BuildLayout()
 		UndoSlot->SetPadding(FMargin(24.0f, 0.0f));
 	}
 
-	UTextBlock* ViewportHint = CreateText(
+	ViewportHint = CreateText(
 		*WidgetTree,
-		NSLOCTEXT("TSAVPreVis", "ViewportHint", "RMB + WASD/Q/E  Fly     LMB  Select/Drag     W/E/R  Move/Rotate/Scale     X  World/Local     Ctrl+Z/Y  Undo/Redo"),
+		NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"),
 		11,
 		MutedTextColor);
 	ViewportHint->SetJustification(ETextJustify::Center);
-	AddCanvasPanel(*RootCanvas, *ViewportHint, FAnchors(0.5f, 1.0f), FMargin(0.0f, -58.0f, 560.0f, 22.0f), FVector2D(0.5f, 1.0f), 2);
+	ViewportHint->SetVisibility(ESlateVisibility::HitTestInvisible);
+	auto* TipBar=WidgetTree->ConstructWidget<UBorder>();
+	TipBar->SetContent(ViewportHint);
+	TipBar->SetBrushColor(FLinearColor(.01f,.018f,.032f,.88f));
+	TipBar->SetPadding(FMargin(7,6));
+	TipBar->SetVisibility(ESlateVisibility::HitTestInvisible);
+	AddCanvasPanel(*RootCanvas, *TipBar, FAnchors(0.5f, 1.0f), FMargin(0.0f, -48.0f, 580.0f, 32.0f), FVector2D(0.5f, 1.0f), 2);
 
+	EditingWidgets={TopBar,LeftPanel,RightPanel,BottomBar,ViewBar,TipBar};
+	ExitPresentation=ActionButton(TEXT("Return to design"),ETSAVMenuAction::Presentation);
+	AddCanvasPanel(*RootCanvas,*ExitPresentation,FAnchors(1,0),FMargin(-174,12,160,36),FVector2D::ZeroVector,12);
+	ExitPresentation->SetVisibility(ESlateVisibility::Collapsed);
 	FixtureBrowserLayer = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("FixtureBrowserLayer"));
 	AddCanvasPanel(*RootCanvas, *FixtureBrowserLayer, FAnchors(0.0f, 0.0f, 1.0f, 1.0f), FMargin(), FVector2D::ZeroVector, 100);
 
@@ -505,15 +664,15 @@ void UTSAVMainWidget::BuildLayout()
 
 	UVerticalBox* FixtureBrowserContent = WidgetTree->ConstructWidget<UVerticalBox>();
 	FixtureBrowserPanel->SetContent(FixtureBrowserContent);
-	FixtureBrowserContent->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureBrowserTitle", "ADD GDTF DMX FIXTURE"), 18, AccentColor));
-	UTextBlock* FixtureBrowserHelp = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureBrowserHelp", "Search all generated fixture profiles. Selecting a row creates its 3D model and assigns its DMX Library patch."), 11, MutedTextColor);
+	FixtureBrowserContent->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureBrowserTitle", "Choose a light"), 18, AccentColor));
+	UTextBlock* FixtureBrowserHelp = CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureBrowserHelp", "Search by brand, model or mode. Type Show pack for the new profiles or Accessory for non-lighting equipment. Fixtures get a free DMX address."), 11, MutedTextColor);
 	FixtureBrowserHelp->SetAutoWrapText(true);
 	if (UVerticalBoxSlot* HelpSlot = FixtureBrowserContent->AddChildToVerticalBox(FixtureBrowserHelp))
 	{
 		HelpSlot->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 12.0f));
 	}
 
-	UEditableTextBox* FixtureSearch = CreateEditField(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureSearchHint", "Search manufacturer, fixture, mode, or revision…"));
+	UEditableTextBox* FixtureSearch = CatalogSearch = CreateEditField(*WidgetTree, NSLOCTEXT("TSAVPreVis", "FixtureSearchHint", "Search manufacturer, fixture, mode, or revision…"));
 	FixtureSearch->OnTextChanged.AddDynamic(this, &UTSAVMainWidget::HandleFixtureSearchChanged);
 	FixtureBrowserContent->AddChildToVerticalBox(FixtureSearch);
 	FixtureBrowserCountText = CreateText(*WidgetTree, FText::GetEmpty(), 10, MutedTextColor);
@@ -522,7 +681,7 @@ void UTSAVMainWidget::BuildLayout()
 		CountSlot->SetPadding(FMargin(0.0f, 7.0f, 0.0f, 7.0f));
 	}
 
-	UScrollBox* FixtureBrowserScroll = WidgetTree->ConstructWidget<UScrollBox>();
+	UScrollBox* FixtureBrowserScroll = LibraryScroll = WidgetTree->ConstructWidget<UScrollBox>();
 	FixtureBrowserEntries = WidgetTree->ConstructWidget<UVerticalBox>();
 	FixtureBrowserScroll->AddChild(FixtureBrowserEntries);
 	if (UVerticalBoxSlot* ScrollSlot = FixtureBrowserContent->AddChildToVerticalBox(FixtureBrowserScroll))
@@ -559,9 +718,12 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 	switch (Menu)
 	{
 	case ETSAVTopMenu::File:
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuNew", "New Project"), ETSAVMenuAction::NewProject);
+		AddMenuEntry(FText::FromString(TEXT("Build a new event")),ETSAVMenuAction::GuidedEvent);
+		AddMenuEntry(FText::FromString(TEXT("Save as    Ctrl+Shift+S")),ETSAVMenuAction::SaveAs);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuNew", "Empty project"), ETSAVMenuAction::NewProject);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSave", "Save Project    Ctrl+S"), ETSAVMenuAction::SaveProject);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLoad", "Load Project    Ctrl+O"), ETSAVMenuAction::LoadProject);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLoad", "Open project    Ctrl+O"), ETSAVMenuAction::LoadProject);
+		AddMenuEntry(FText::FromString(TEXT("Quit")), ETSAVMenuAction::Quit);
 		break;
 	case ETSAVTopMenu::Edit:
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuUndo", "Undo    Ctrl+Z"), ETSAVMenuAction::Undo, Commands && Commands->CanUndo());
@@ -570,27 +732,42 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDelete", "Delete Selection    Del"), ETSAVMenuAction::DeleteSelection, Selection != nullptr);
 		break;
 	case ETSAVTopMenu::Build:
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSceneBuilder", "Stage and Scenic Builder"), ETSAVMenuAction::OpenSceneBuilder);
+		AddMenuEntry(FText::FromString(TEXT("Quick tools window")),ETSAVMenuAction::QuickTools);
+		AddMenuEntry(FText::FromString(TEXT("Route cables in 3D")),ETSAVMenuAction::CableTool);
+		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
+		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
+		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
+		AddMenuEntry(FText::FromString(TEXT("Speakers, arrays and amps")),ETSAVMenuAction::AudioTool);
+		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
+		AddMenuEntry(FText::FromString(TEXT("Import room model")),ETSAVMenuAction::ImportRoom);
+		AddMenuEntry(FText::FromString(TEXT("Room surface bounds")),ETSAVMenuAction::RoomSurfaces,TSAVRoomBounds::Find(GetWorld(),true)!=nullptr);
+		AddMenuEntry(FText::FromString(TEXT("Import stage asset")),ETSAVMenuAction::ImportStage);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSceneBuilder", "Scenery and props"), ETSAVMenuAction::OpenSceneBuilder);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVenueFloor", "Add Venue Floor"), ETSAVMenuAction::AddVenueFloor);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuStageDeck", "Add Stage Deck"), ETSAVMenuAction::AddStageDeck);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuStageDeck", "Configure stage decks"), ETSAVMenuAction::AddStageDeck);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuScenicCube", "Add Scenic Cube"), ETSAVMenuAction::AddScenicCube);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuTruss", "Add Truss Segment"), ETSAVMenuAction::AddTrussSegment);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuTruss", "Global Truss F34 and motors"), ETSAVMenuAction::AddTrussSegment);
 		break;
 	case ETSAVTopMenu::LED:
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDWall", "Open LED Wall Configurator"), ETSAVMenuAction::AddLEDWall);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDPanel", "Add LED Panel"), ETSAVMenuAction::AddLEDPanel);
 		break;
 	case ETSAVTopMenu::Lighting:
+		AddMenuEntry(FText::FromString(TEXT("Light console   /   fixtures and groups")), ETSAVMenuAction::OpenLightConsole);
+        AddMenuEntry(FText::FromString(TEXT("Art-Net output")),ETSAVMenuAction::ArtNetOutput);
+		AddMenuEntry(FText::FromString(TEXT("Export full lighting patch (CSV)")),ETSAVMenuAction::ExportLightPatch);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLaserPreview", "Laser Preview and ILDA"), ETSAVMenuAction::OpenLaserPreview);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRigTools", "Fixture Arrays and MVR / GDTF"), ETSAVMenuAction::OpenRigTools);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDMXConnections", "DMX Connections and Monitor"), ETSAVMenuAction::OpenDMXConnections);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLightingShow", "Lighting Show Console"), ETSAVMenuAction::OpenLightingShow);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLightingShow", "Light show   /   scenes and playback"), ETSAVMenuAction::OpenLightingShow);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDMXFixture", "Add DMX Fixture"), ETSAVMenuAction::AddDMXFixture);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuPointLight", "Add Point Light"), ETSAVMenuAction::AddPointLight);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSpotLight", "Add Spot Light"), ETSAVMenuAction::AddSpotLight);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRectLight", "Add Rect Light"), ETSAVMenuAction::AddRectLight);
 		break;
 	case ETSAVTopMenu::Video:
+		AddMenuEntry(FText::FromString(TEXT("Video switcher  /  Inputs and outputs")),ETSAVMenuAction::SelectSwitcher);
+		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSwitcher", "Add Video Switcher"), ETSAVMenuAction::AddVideoSwitcher);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSurface", "Add Video Surface"), ETSAVMenuAction::AddVideoSurface);
 		break;
@@ -598,6 +775,9 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuCamera", "Add Camera From Current View"), ETSAVMenuAction::AddCamera);
 		break;
 	case ETSAVTopMenu::View:
+		AddMenuEntry(FText::GetEmpty(),ETSAVMenuAction::CableOverlay);
+		AddMenuEntry(FText::FromString(TEXT("Save view as PNG")),ETSAVMenuAction::ExportImage);
+		AddMenuEntry(FText::FromString(TEXT("Open image folder")),ETSAVMenuAction::ImageFolder);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSelectView", "Edit View"), ETSAVMenuAction::SelectView);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuWalkthrough", "Walkthrough View"), ETSAVMenuAction::WalkthroughView);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuFrameSelection", "Frame Selection"), ETSAVMenuAction::FrameSelection, Selection != nullptr);
@@ -611,13 +791,24 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 	}
 
 	const float PopupHeight = 12.0f + MenuPopupEntries->GetChildrenCount() * 32.0f;
-	MenuPopupSlot->SetOffsets(FMargin(LeftPosition, 42.0f, 235.0f, PopupHeight));
+	// Anchor directly to the displayed menu, regardless of branding or DPI.
+	const int32 Index=static_cast<int32>(Menu)-1;
+	float Left=LeftPosition;
+	if(MenuAnchors.IsValidIndex(Index) && MenuAnchors[Index].IsValid())
+	{
+		const auto& Anchor=MenuAnchors[Index]->GetCachedGeometry();
+		if(Anchor.GetLocalSize().X>0)
+			Left=GetCachedGeometry().AbsoluteToLocal(Anchor.LocalToAbsolute(FVector2D::ZeroVector)).X;
+	}
+	MenuPopupSlot->SetOffsets(FMargin(Left, 42.0f, 300.0f, PopupHeight));
+	MenuDismiss->SetVisibility(ESlateVisibility::Visible);
 	MenuPopup->SetVisibility(ESlateVisibility::Visible);
 }
 
 void UTSAVMainWidget::HideMenu()
 {
 	OpenMenu = ETSAVTopMenu::None;
+	if(MenuDismiss) MenuDismiss->SetVisibility(ESlateVisibility::Collapsed);
 	if (MenuPopup)
 	{
 		MenuPopup->SetVisibility(ESlateVisibility::Collapsed);
@@ -632,8 +823,10 @@ void UTSAVMainWidget::AddMenuEntry(const FText& Label, const ETSAVMenuAction Act
 	}
 	UTSAVMenuButton* Button = WidgetTree->ConstructWidget<UTSAVMenuButton>();
 	Button->SetBackgroundColor(FLinearColor(0.055f, 0.07f, 0.095f, 1.0f));
-	Button->SetContent(TSAVMainWidget::Private::CreateText(*WidgetTree, Label, 11,
-		bEnabled ? TSAVMainWidget::Private::PrimaryTextColor : TSAVMainWidget::Private::MutedTextColor));
+	auto* Caption=TSAVMainWidget::Private::CreateText(*WidgetTree, Label, 11,
+		bEnabled ? TSAVMainWidget::Private::PrimaryTextColor : TSAVMainWidget::Private::MutedTextColor);
+	if(Action==ETSAVMenuAction::CableOverlay) UpdateCableToggle(*Button,*Caption,true);
+	Button->SetContent(Caption);
 	Button->SetIsEnabled(bEnabled);
 	Button->InitializeForAction(Action);
 	Button->OnActionClicked.AddUniqueDynamic(this, &UTSAVMainWidget::HandleMenuActionClicked);
@@ -642,6 +835,24 @@ void UTSAVMainWidget::AddMenuEntry(const FText& Label, const ETSAVMenuAction Act
 		MenuEntrySlot->SetPadding(FMargin(0.0f, 1.0f));
 		MenuEntrySlot->SetHorizontalAlignment(HAlign_Fill);
 	}
+}
+
+// Generated in the packaged app by Build/Test-TSAVPackage.ps1 -Render. Ignore
+// stale rows when a new import changes the catalog order or the model IDs.
+void UTSAVMainWidget::LoadFixturePreviews()
+{
+	if (!FixtureCatalog || FixtureSheets.Num() || !FApp::CanEverRender() || IsRunningDedicatedServer()) return;
+	FString Directory=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("../FixtureReview"));
+	if (!FFileHelper::LoadFileToStringArray(FixtureRows, *(Directory/TEXT("Fixtures.csv")))) return;
+	const int32 Pages=FMath::DivideAndRoundUp(FixtureCatalog->Fixtures.Num(),64);
+	for (int32 Page=0;Page<Pages;++Page)
+	{
+		const auto Path=Directory/FString::Printf(TEXT("Fixtures-%02d.png"),Page+1);
+		UTexture2D* Sheet=FImageUtils::ImportFileAsTexture2D(Path);
+		FixtureSheets.Add(Sheet && Sheet->GetSizeX()==1408 && Sheet->GetSizeY()==1408 ? Sheet : nullptr);
+	}
+	if (!FixtureSheets.Contains(nullptr))
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PREVIEWS_READY pages=%d rows=%d"),FixtureSheets.Num(),FixtureRows.Num()-1);
 }
 
 void UTSAVMainWidget::OpenFixtureBrowser()
@@ -653,8 +864,13 @@ void UTSAVMainWidget::OpenFixtureBrowser()
 		return;
 	}
 
+	LoadFixturePreviews();
+	if(Workbench && FixtureBrowserLayer->GetParent())FixtureBrowserLayer->RemoveFromParent();
 	FixtureBrowserLayer->SetVisibility(ESlateVisibility::Visible);
+	bFloatingPicker=Workbench && Workbench->Panel(FixtureBrowserLayer,TEXT("Choose a light"));
+	CatalogSearch->SetText(FText::GetEmpty());
 	RefreshFixtureBrowser(FString());
+	CatalogSearch->SetKeyboardFocus();
 }
 
 void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
@@ -666,6 +882,7 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 	}
 
 	FixtureBrowserEntries->ClearChildren();
+	LibraryScroll->ScrollToStart();
 	if (!FixtureCatalog)
 	{
 		FixtureBrowserCountText->SetText(NSLOCTEXT("TSAVPreVis", "FixtureCatalogMissing", "Fixture catalog is not available. In Unreal, run Tools > Build Complete GDTF Fixture Library, then package again."));
@@ -673,30 +890,40 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 	}
 
 	const FString Query = SearchText.TrimStartAndEnd().ToLower();
+	TArray<FString> Terms;
+	Query.ParseIntoArrayWS(Terms);
 	int32 VisibleCount = 0;
+	int32 LightCount = 0;
 	for (const FTSAVDMXFixtureDefinition& Definition : FixtureCatalog->Fixtures)
 	{
+		if (!Definition.IsLightOption() && Definition.ShowKind!=TEXT("Other")) continue;
+		++LightCount;
+		const TCHAR* Quality=Definition.ShowKind==TEXT("Other") ? (Definition.bReviewPatch?TEXT("Accessory / unpatched"):TEXT("Control or accessory / no beam")) :
+			Definition.ShowKind==TEXT("Pixels") ? TEXT("Emissive pixels / no beam") :
+			(Definition.bReviewPatch || Definition.bUsesInvalidProfileFallback || Definition.GDTFModeName==TEXT("TSAV Safe 9 Channel")) ?
+			TEXT("Generic mode for preview only. Verify the DMX patch.") :
+			Definition.bUsesPrimitiveFallback ? (Definition.bUsesEmbeddedModel ? TEXT("Mixed geometry") : TEXT("Simplified geometry")) : TEXT("Imported geometry");
 		const FString Searchable = FString::Printf(
 			TEXT("%s %s %s %s %s"),
 			*Definition.Manufacturer.ToString(),
 			*Definition.DisplayName.ToString(),
 			*Definition.GDTFModeName,
 			*Definition.Revision,
-			*Definition.DefinitionId.ToString()).ToLower();
-		if (!Query.IsEmpty() && !Searchable.Contains(Query))
+			*Definition.DefinitionId.ToString()).ToLower() + (Definition.SupplementSource.IsEmpty()?TEXT(" built-in"):TEXT(" imported new show pack ")+Definition.SupplementSource.ToLower());
+		if (Terms.ContainsByPredicate([&](const FString& Term){ return !Searchable.Contains(Term) && !FString(Quality).Contains(Term,ESearchCase::IgnoreCase); }))
 		{
 			continue;
 		}
 
 		const FString Manufacturer = Definition.Manufacturer.IsEmpty() ? TEXT("Unknown manufacturer") : Definition.Manufacturer.ToString();
 		const FText RowLabel = FText::FromString(FString::Printf(
-			TEXT("%s  —  %s\n%s  •  %d ch  •  U%d.%03d"),
+			TEXT("%s  —  %s\n%s  •  %d ch  •  U%d.%03d  |  %s"),
 			*Manufacturer,
 			*Definition.DisplayName.ToString(),
 			Definition.GDTFModeName.IsEmpty() ? TEXT("Default mode") : *Definition.GDTFModeName,
 			Definition.ChannelSpan,
 			Definition.Universe,
-			Definition.Address));
+			Definition.Address, Quality));
 
 		UTSAVFixtureOptionButton* Button = WidgetTree->ConstructWidget<UTSAVFixtureOptionButton>();
 		Button->InitializeForDefinition(Definition.DefinitionId);
@@ -704,7 +931,29 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 		Button->SetBackgroundColor(FLinearColor(0.055f, 0.07f, 0.095f, 1.0f));
 		UTextBlock* RowText = CreateText(*WidgetTree, RowLabel, 11, PrimaryTextColor);
 		RowText->SetAutoWrapText(true);
-		Button->SetContent(RowText);
+		const int32 Row = static_cast<int32>(&Definition - FixtureCatalog->Fixtures.GetData());
+		const int32 SheetIndex = Row/64;
+		const FString Prefix=FString::Printf(TEXT("%d,\"%s\","),Row+1,*Definition.DefinitionId.ToString());
+		if (FixtureSheets.IsValidIndex(SheetIndex) && FixtureSheets[SheetIndex] &&
+			FixtureRows.IsValidIndex(Row+1) && FixtureRows[Row+1].StartsWith(Prefix))
+		{
+			auto* Content=WidgetTree->ConstructWidget<UHorizontalBox>();
+			auto* Image=WidgetTree->ConstructWidget<UImage>();
+			FSlateBrush Thumbnail;
+			Thumbnail.DrawAs=ESlateBrushDrawType::Image;
+			Thumbnail.SetResourceObject(FixtureSheets[SheetIndex].Get());
+			Thumbnail.SetImageSize(FVector2f(72,72));
+			const FVector2f Origin((Row%8)*.125f, (Row%64/8)*.125f);
+			Thumbnail.SetUVRegion(FBox2f(Origin+FVector2f(.001f),Origin+FVector2f(.124f)));
+			Image->SetBrush(Thumbnail);
+			Content->AddChildToHorizontalBox(Image)->SetPadding(FMargin(2,2,14,2));
+			auto* LabelSlot=Content->AddChildToHorizontalBox(RowText);
+			LabelSlot->SetVerticalAlignment(VAlign_Center);
+			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			Button->SetContent(Content);
+			if(auto* ContentSlot=Cast<UButtonSlot>(Content->Slot)) ContentSlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+		else Button->SetContent(RowText);
 		if (UVerticalBoxSlot* RowSlot = FixtureBrowserEntries->AddChildToVerticalBox(Button))
 		{
 			RowSlot->SetPadding(FMargin(0.0f, 2.0f));
@@ -713,9 +962,9 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 	}
 
 	FixtureBrowserCountText->SetText(FText::Format(
-		NSLOCTEXT("TSAVPreVis", "FixtureCatalogCount", "Showing {0} of {1} fixture options"),
+		NSLOCTEXT("TSAVPreVis", "LightCatalogCount", "Showing {0} of {1} lights and accessories"),
 		FText::AsNumber(VisibleCount),
-		FText::AsNumber(FixtureCatalog->Fixtures.Num())));
+		FText::AsNumber(LightCount)));
 }
 
 void UTSAVMainWidget::HandleFixtureSearchChanged(const FText& Text)
@@ -730,27 +979,38 @@ void UTSAVMainWidget::HandleFixtureOptionClicked(const FName DefinitionId)
 		return;
 	}
 	const FTSAVDMXFixtureDefinition* Definition = FixtureCatalog->FindFixture(DefinitionId);
-	if (!Definition)
+	if (!Definition || (!Definition->IsLightOption() && Definition->ShowKind!=TEXT("Other")))
 	{
 		return;
 	}
 
-	ATSAVDMXFixture* Fixture = Cast<ATSAVDMXFixture>(SpawnAndSelect(
-		ATSAVDMXFixture::StaticClass(),
-		MakePlacementTransform(FVector::OneVector, 350.0f),
-		Definition->DisplayName,
-		ETSAVObjectType::Fixture));
-	if (!Fixture)
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	auto* Fixture=GetWorld()->SpawnActor<ATSAVDMXFixture>(ATSAVDMXFixture::StaticClass(),MakePlacementTransform(FVector::OneVector,350.f),Params);
+	auto* Patch=Fixture && Fixture->ApplyFixtureDefinition(*Definition,true) ? Fixture->GetFixturePatch() : nullptr;
+	int32 Universe=Definition->Universe,Address=Definition->Address;
+	auto* History=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+	const bool Accessory=Definition->ShowKind==TEXT("Other");
+	const bool Unpatched=Accessory && Definition->bReviewPatch;
+	if(!Patch || !History || (!Unpatched && (!History->FindFreePatch(GetWorld(),Patch->GetChannelSpan(),Universe,Address,Fixture) ||
+		!Fixture->SetIndividualPatchAddress(Universe,Address))))
 	{
+		if(Fixture) Fixture->Destroy();
+		FixtureBrowserCountText->SetText(FText::FromString(TEXT("Could not create this model or find a free patch. Try another profile.")));
 		return;
 	}
-
-	if (!Fixture->ApplyFixtureDefinition(*Definition, true))
+	auto* Object=UTSAVSceneObjectComponent::EnsureForActor(Fixture);
+	if(Unpatched)Fixture->SetFixturePatch(nullptr);
+	Object->ObjectType=Accessory?ETSAVObjectType::Scenic:ETSAVObjectType::Fixture;
+	Object->DisplayName=Definition->DisplayName;
+	if (!History->CommitSpawnedActor(Fixture,FText::FromString(Accessory?TEXT("Add accessory"):TEXT("Add light"))))
 	{
 		Fixture->Destroy();
-		RefreshOutliner();
+		FixtureBrowserCountText->SetText(FText::FromString(TEXT("This fixture is too large for the selected room bounds.")));
 		return;
 	}
+	CloseFixtureBrowserClicked();
+	GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->SelectActor(Fixture);
 #if WITH_EDITOR
 	Fixture->SetActorLabel(Definition->DisplayName.ToString());
 #endif
@@ -760,6 +1020,8 @@ void UTSAVMainWidget::HandleFixtureOptionClicked(const FName DefinitionId)
 
 void UTSAVMainWidget::CloseFixtureBrowserClicked()
 {
+    if(bFloatingPicker&&Workbench&&Workbench->HasTool(FixtureBrowserLayer))Workbench->CloseTool(FixtureBrowserLayer);
+	bFloatingPicker=false;
 	if (FixtureBrowserLayer)
 	{
 		FixtureBrowserLayer->SetVisibility(ESlateVisibility::Collapsed);
@@ -811,7 +1073,136 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 {
 	switch (Action)
 	{
+	case ETSAVMenuAction::ToggleUnits:
+        TSAVUnits::SetFeet(!TSAVUnits::Feet());
+        break;
+    case ETSAVMenuAction::QuickTools:
+		if(Workbench)Workbench->Quick();
+		break;
+	case ETSAVMenuAction::OpenInspector:
+	case ETSAVMenuAction::EditLight:
+		HandleSelectionChanged(TSAVMainWidget::Private::GetSelectedActor(*this));
+		break;
+	case ETSAVMenuAction::CableMap:
+		if(auto* P=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())ReportExport(P->OpenPlanner(true,TEXT("cable")));
+		break;
+	case ETSAVMenuAction::CableTool:
+		if(auto* Tool=CreateWidget<UTSAVCableWidget>(GetOwningPlayer()))
+		{
+			Tool->Editing=TSAVMainWidget::Private::GetSelectedActor(*this);
+			OpenTool(Tool);
+		}
+		break;
+	case ETSAVMenuAction::AddDrape:
+	case ETSAVMenuAction::EditDrape:
+		if(auto* Tool=CreateWidget<UTSAVDrapeWidget>(GetOwningPlayer()))
+		{
+			if(Action==ETSAVMenuAction::EditDrape)
+			{
+				auto* Actor=TSAVMainWidget::Private::GetSelectedActor(*this);
+				Tool->Editing=Cast<ATSAVDrape>(Actor);
+				if(auto* Set=Cast<ATSAVEventScenery>(Actor);Set && Set->GetSettings().Kind==ETSAVEventPiece::Backdrop) Tool->Legacy=Set;
+			}
+			Tool->Placement=MakePlacementTransform().GetLocation();Tool->Placement.Z=0;
+			OpenTool(Tool);
+		}
+		break;
+	case ETSAVMenuAction::AddFOH:
+	case ETSAVMenuAction::EditFOH:
+		if(auto* Tool=CreateWidget<UTSAVFOHWidget>(GetOwningPlayer()))
+		{
+			if(Action==ETSAVMenuAction::EditFOH)Tool->Editing=Cast<ATSAVEventScenery>(TSAVMainWidget::Private::GetSelectedActor(*this));
+			Tool->Placement=MakePlacementTransform().GetLocation();Tool->Placement.Z=0;
+			OpenTool(Tool);
+		}
+		break;
+	case ETSAVMenuAction::ExportLightPatch:
+		if(auto* PC=Cast<ATSAVPlayerController>(GetOwningPlayer())) ReportExport(PC->ExportLightingPatch());
+		break;
+	case ETSAVMenuAction::PowerPlan:
+	case ETSAVMenuAction::RigPlan:
+	case ETSAVMenuAction::CoveragePlan:
+	case ETSAVMenuAction::LoadPlan:
+	case ETSAVMenuAction::StockPlan:
+		if (auto* Planner=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+			ReportExport(Planner->OpenPlanner(true, Action==ETSAVMenuAction::PowerPlan?TEXT("power"):
+				Action==ETSAVMenuAction::RigPlan?TEXT("rigging"):Action==ETSAVMenuAction::CoveragePlan?TEXT("coverage"):Action==ETSAVMenuAction::LoadPlan?TEXT("pa"):TEXT("inventory")));
+		break;
+	case ETSAVMenuAction::ShowPlanner:
+	case ETSAVMenuAction::CableOverlay:
+		if (auto* Planner=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+		{
+			ReportExport(Action==ETSAVMenuAction::ShowPlanner ? Planner->OpenPlanner() : Planner->ToggleOverlay());
+			if(Action==ETSAVMenuAction::CableOverlay && CableToggle && CableCaption)
+				UpdateCableToggle(*CableToggle,*CableCaption,false);
+		}
+		break;
+	case ETSAVMenuAction::ProjectionTool:
+	case ETSAVMenuAction::AudioTool:
+		if(auto* Tool=CreateWidget<UTSAVEquipmentWidget>(GetOwningPlayer()))
+		{
+			Tool->bProjection = Action==ETSAVMenuAction::ProjectionTool;
+			Tool->Editing = TSAVMainWidget::Private::GetSelectedActor(*this);
+			Tool->Placement = MakePlacementTransform().GetLocation();
+			OpenTool(Tool);
+		}
+		break;
 	case ETSAVMenuAction::NewProject: NewProjectClicked(); break;
+	case ETSAVMenuAction::GuidedEvent:
+	{
+		bool bEmpty=true;
+		for(TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if(It->FindComponentByClass<UTSAVSceneObjectComponent>()) { bEmpty=false; break; }
+		}
+		if(bEmpty && !GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->IsDirty()) ShowEventSetup();
+		else UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::New,
+			FSimpleDelegate::CreateUObject(this,&UTSAVMainWidget::ShowEventSetup));
+		break;
+	}
+	case ETSAVMenuAction::SaveAs: UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::SaveAs); break;
+	case ETSAVMenuAction::Quit: UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::Quit); break;
+	case ETSAVMenuAction::Presentation: SetPresentation(!bPresenting); break;
+	case ETSAVMenuAction::Angle:
+	case ETSAVMenuAction::Front:
+	case ETSAVMenuAction::Audience:
+	case ETSAVMenuAction::Top:
+	case ETSAVMenuAction::FitAll:
+		if(auto* Player=Cast<ATSAVPlayerController>(GetOwningPlayer()))
+		{
+			SetAppMode(ETSAVAppMode::Select);
+			if(Action==ETSAVMenuAction::Angle) Player->ViewAngle();
+			else if(Action==ETSAVMenuAction::Front) Player->ViewFront();
+			else if(Action==ETSAVMenuAction::Audience) Player->ViewAudience();
+			else if(Action==ETSAVMenuAction::Top) Player->ViewTop();
+			else Player->FrameAll();
+		}
+		break;
+	case ETSAVMenuAction::LightApply:
+	case ETSAVMenuAction::LightBlue:
+	case ETSAVMenuAction::LightWhite:
+	case ETSAVMenuAction::LightWarm:
+	case ETSAVMenuAction::LightOff:
+	case ETSAVMenuAction::LightOn: EditFixture(Action); break;
+	case ETSAVMenuAction::SelectScreen:
+	case ETSAVMenuAction::SelectCamera:
+	case ETSAVMenuAction::SelectLights:
+	case ETSAVMenuAction::FocusStage:
+		for(TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			auto* Object=It->FindComponentByClass<UTSAVSceneObjectComponent>();
+			if(!Object) continue;
+			if((Action==ETSAVMenuAction::SelectScreen && It->IsA<ATSAVLEDWall>()) ||
+				(Action==ETSAVMenuAction::SelectCamera && It->IsA<ATSAVCameraActor>()) ||
+				(Action==ETSAVMenuAction::SelectLights && It->IsA<ATSAVDMXFixture>()) ||
+				(Action==ETSAVMenuAction::FocusStage && Object->ObjectType==ETSAVObjectType::Stage))
+			{
+				HandleOutlinerActorClicked(*It);
+				if(Action==ETSAVMenuAction::FocusStage) ExecuteMenuAction(ETSAVMenuAction::FrameSelection);
+				break;
+			}
+		}
+		break;
 	case ETSAVMenuAction::SaveProject: SaveProjectClicked(); break;
 	case ETSAVMenuAction::LoadProject: LoadProjectClicked(); break;
 	case ETSAVMenuAction::Undo: UndoClicked(); break;
@@ -820,43 +1211,82 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 	case ETSAVMenuAction::DeleteSelection: DeleteClicked(); break;
 	case ETSAVMenuAction::AddVenueFloor:
 		SetAppMode(ETSAVAppMode::Venue);
-		SpawnAndSelect(ATSAVSceneObjectActor::StaticClass(), MakePlacementTransform(FVector(10.0f, 10.0f, 0.1f), 700.0f),
+		SpawnAndSelect(ATSAVSceneObjectActor::StaticClass(), FTransform(FRotator::ZeroRotator,FVector(0,0,-4),FVector(10,10,.1)),
 			NSLOCTEXT("TSAVPreVis", "NewVenueFloor", "Venue Floor"), ETSAVObjectType::Venue);
 		break;
+	case ETSAVMenuAction::RoomSurfaces:
+	{
+		auto* Room=Cast<ATSAVModel>(TSAVMainWidget::Private::GetSelectedActor(*this));
+		if(!Room || Room->GetSpec().bStage) Room=TSAVRoomBounds::Find(GetWorld(),true);
+		if (!Room) { ReportExport(TEXT("Import a room model first."));break; }
+		// Surface edits keep a locked venue's transform, scale and source untouched.
+		auto Draft=Room->GetSpec();
+		if (TSAVRoomPicker::Open(TakeWidget(),Draft) && IsValid(Room))
+		{
+			FString Message;
+			TSAVRoomBounds::Commit(*Room,Draft,false,Message);
+			ReportExport(Message);
+			UpdateInspector(TSAVMainWidget::Private::GetSelectedActor(*this));
+		}
+		break;
+	}
+	case ETSAVMenuAction::ImportRoom:
+	case ETSAVMenuAction::ImportStage:
+	case ETSAVMenuAction::EditModel:
+		if(auto* Tool=CreateWidget<UTSAVModelWidget>(GetOwningPlayer()))
+		{
+			auto* Model=Action==ETSAVMenuAction::EditModel?Cast<ATSAVModel>(TSAVMainWidget::Private::GetSelectedActor(*this)):nullptr;
+			Tool->bStage=Model?Model->GetSpec().bStage:Action==ETSAVMenuAction::ImportStage;
+			Tool->Editing=Model;
+			Tool->Placement=Tool->bStage?MakePlacementTransform().GetLocation():FVector::ZeroVector;
+			OpenTool(Tool);
+		}
+		break;
+	case ETSAVMenuAction::EditStage:
 	case ETSAVMenuAction::AddStageDeck:
-		SetAppMode(ETSAVAppMode::Stage);
-		SpawnAndSelect(ATSAVSceneGenerator::StaticClass(), MakePlacementTransform(),
-			NSLOCTEXT("TSAVPreVis", "NewStageDeck", "Stage Deck"), ETSAVObjectType::Stage);
+		if(auto* Tool=CreateWidget<UTSAVStageWidget>(GetOwningPlayer()))
+		{
+			if(Action==ETSAVMenuAction::EditStage) Tool->Editing=Cast<ATSAVStage>(TSAVMainWidget::Private::GetSelectedActor(*this));
+			Tool->Placement=MakePlacementTransform().GetLocation();
+			Tool->Placement.Z=0;
+			OpenTool(Tool);
+		}
 		break;
 	case ETSAVMenuAction::AddScenicCube:
 		AddCubeClicked();
 		break;
+	case ETSAVMenuAction::EditF34:
 	case ETSAVMenuAction::AddTrussSegment:
-		SetAppMode(ETSAVAppMode::Truss);
-		if (auto* Builder=CreateWidget<UTSAVSceneBuilderWidget>(GetOwningPlayer())) { Builder->InitialKind=ETSAVScenicKind::Truss; Builder->AddToViewport(100); }
+		if(auto* Tool=CreateWidget<UTSAVF34Widget>(GetOwningPlayer()))
+		{
+			if(Action==ETSAVMenuAction::EditF34) Tool->Editing=Cast<ATSAVF34Rig>(TSAVMainWidget::Private::GetSelectedActor(*this));
+			Tool->Placement=MakePlacementTransform().GetLocation();
+			OpenTool(Tool);
+		}
 		break;
 	case ETSAVMenuAction::OpenSceneBuilder:
-		if (auto* Builder=CreateWidget<UTSAVSceneBuilderWidget>(GetOwningPlayer())) Builder->AddToViewport(100);
+		if (auto* Builder=CreateWidget<UTSAVSceneBuilderWidget>(GetOwningPlayer())) OpenTool(Builder);
 		break;
 	case ETSAVMenuAction::OpenLaserPreview:
-		if (auto* Laser=CreateWidget<UTSAVLaserWidget>(GetOwningPlayer())) Laser->AddToViewport(100);
+		if (auto* Laser=CreateWidget<UTSAVLaserWidget>(GetOwningPlayer())) OpenTool(Laser);
 		break;
 	case ETSAVMenuAction::OpenRigTools:
-		if (auto* Rig=CreateWidget<UTSAVRigWidget>(GetOwningPlayer())) Rig->AddToViewport(100);
+		if (auto* Rig=CreateWidget<UTSAVRigWidget>(GetOwningPlayer())) OpenTool(Rig);
 		break;
-	case ETSAVMenuAction::OpenDMXConnections:
-		if (auto* Network=CreateWidget<UTSAVDMXNetworkWidget>(GetOwningPlayer())) Network->AddToViewport(100);
+	case ETSAVMenuAction::ArtNetOutput:
+        TSAVArtNet::OpenPanel(GetWorld());
+        break;
+    case ETSAVMenuAction::ArtNetDark:
+        if(auto* Out=GetWorld()->GetSubsystem<UTSAVArtNetOutput>()) Out->SetDark(true);
+        break;
+    case ETSAVMenuAction::OpenDMXConnections:
+		if (auto* Network=CreateWidget<UTSAVDMXNetworkWidget>(GetOwningPlayer())) OpenTool(Network);
 		break;
 	case ETSAVMenuAction::AddLEDWall:
 	{
 		SetAppMode(ETSAVAppMode::LED);
 		ATSAVLEDWall* Wall = Cast<ATSAVLEDWall>(TSAVMainWidget::Private::GetSelectedActor(*this));
-		if (!Wall)
-		{
-			Wall = Cast<ATSAVLEDWall>(SpawnAndSelect(ATSAVLEDWall::StaticClass(), MakePlacementTransform(),
-				NSLOCTEXT("TSAVPreVis", "NewLEDWall", "LED Wall"), ETSAVObjectType::LED));
-		}
-		if (Wall && GetOwningPlayer())
+		if (GetOwningPlayer())
 		{
 			if (!LEDWallConfiguratorScreen)
 			{
@@ -865,7 +1295,7 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 			LEDWallConfiguratorScreen->OpenForWall(Wall);
 			if (!LEDWallConfiguratorScreen->IsInViewport())
 			{
-				LEDWallConfiguratorScreen->AddToViewport(100);
+				OpenTool(LEDWallConfiguratorScreen);
 				LEDWallConfiguratorScreen->OpenForWall(Wall);
 			}
 		}
@@ -880,23 +1310,27 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		SetAppMode(ETSAVAppMode::Lighting);
 		OpenFixtureBrowser();
 		break;
+	case ETSAVMenuAction::OpenLightConsole:
+		SetAppMode(ETSAVAppMode::Lighting);
+		OpenTool(CreateWidget<UTSAVLightConsoleWidget>(GetOwningPlayer()));
+		break;
 	case ETSAVMenuAction::OpenLightingShow:
 		SetAppMode(ETSAVAppMode::Lighting);
-		if (UTSAVLightingShowWidget* Console = CreateWidget<UTSAVLightingShowWidget>(GetOwningPlayer())) Console->AddToViewport(100);
+		if (UTSAVLightingShowWidget* Console = CreateWidget<UTSAVLightingShowWidget>(GetOwningPlayer())) OpenTool(Console);
 		break;
 	case ETSAVMenuAction::AddPointLight:
 		SetAppMode(ETSAVAppMode::Lighting);
-		SpawnAndSelect(APointLight::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
+		SpawnAndSelect(ATSAVBasicPoint::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
 			NSLOCTEXT("TSAVPreVis", "NewPointLight", "Point Light"), ETSAVObjectType::Fixture);
 		break;
 	case ETSAVMenuAction::AddSpotLight:
 		SetAppMode(ETSAVAppMode::Lighting);
-		SpawnAndSelect(ASpotLight::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
+		SpawnAndSelect(ATSAVBasicSpot::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
 			NSLOCTEXT("TSAVPreVis", "NewSpotLight", "Spot Light"), ETSAVObjectType::Fixture);
 		break;
 	case ETSAVMenuAction::AddRectLight:
 		SetAppMode(ETSAVAppMode::Lighting);
-		SpawnAndSelect(ARectLight::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
+		SpawnAndSelect(ATSAVBasicRect::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
 			NSLOCTEXT("TSAVPreVis", "NewRectLight", "Rect Light"), ETSAVObjectType::Fixture);
 		break;
 	case ETSAVMenuAction::AddVideoSurface:
@@ -904,11 +1338,30 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		SpawnAndSelect(ATSAVLEDPanel::StaticClass(), MakePlacementTransform(FVector(4.0f, 1.0f, 2.25f)),
 			NSLOCTEXT("TSAVPreVis", "NewVideoSurface", "Video Surface"), ETSAVObjectType::Video);
 		break;
+	case ETSAVMenuAction::SelectSwitcher:
 	case ETSAVMenuAction::AddVideoSwitcher:
+	{
 		SetAppMode(ETSAVAppMode::Video);
-		SpawnAndSelect(ATSAVVideoSwitcher::StaticClass(), MakePlacementTransform(FVector::OneVector, 350.0f),
-			NSLOCTEXT("TSAVPreVis", "NewVideoSwitcher", "Video Switcher"), ETSAVObjectType::Video);
+		// Quick Tools opens the existing router driving the show. Only the
+		// explicit Add command requests an additional desk.
+		auto* Selected = TSAVMainWidget::Private::GetSelectedActor(*this);
+		auto* Router = Action == ETSAVMenuAction::SelectSwitcher ? UTSAVSwitcherWidget::FindRouter(GetWorld(),Selected) : nullptr;
+		if (!Router)
+		{
+			const auto Placement = UTSAVSwitcherWidget::DeskPlacement(GetWorld(),MakePlacementTransform(FVector::OneVector,350.0f));
+			Router = Cast<ATSAVVideoSwitcher>(SpawnAndSelect(ATSAVVideoSwitcher::StaticClass(), Placement,
+				NSLOCTEXT("TSAVPreVis", "NewVideoSwitcher", "Video Switcher"), ETSAVObjectType::Video));
+		}
+		if (Router)
+		{
+			if (auto* Panel = CreateWidget<UTSAVSwitcherWidget>(GetOwningPlayer()))
+			{
+				Panel->Router = Router;
+				OpenTool(Panel);
+			}
+		}
 		break;
+	}
 	case ETSAVMenuAction::AddCamera:
 	{
 		SetAppMode(ETSAVAppMode::Camera);
@@ -943,6 +1396,46 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 	case ETSAVMenuAction::ToggleCoordinateSpace:
 		if (ATSAVPlayerController* Controller = Cast<ATSAVPlayerController>(GetOwningPlayer())) { Controller->ToggleTransformCoordinateSpace(); }
 		break;
+	case ETSAVMenuAction::ImageFolder:
+	case ETSAVMenuAction::ExportImage:
+	{
+		const FString Directory=UTSAVProjectSubsystem::GetProjectsDirectory()/TEXT("Images");
+		if (!IFileManager::Get().MakeDirectory(*Directory,true))
+		{
+			ReportExport(TEXT("Could not create the image folder. Check folder permissions."));
+			break;
+		}
+		if(Action==ETSAVMenuAction::ImageFolder)
+		{
+			FPlatformProcess::ExploreFolder(*Directory);
+			break;
+		}
+		if(!PendingImage.IsEmpty() || FScreenshotRequest::IsScreenshotRequested()) break;
+		const auto* Project=GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+		const FString Base=FPaths::MakeValidFileName(Project->GetProjectName()).Left(48);
+		PendingImage=Directory/(Base+TEXT("-")+FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-%s"))+TEXT(".png"));
+		if(GetOwningLocalPlayer()) GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->ClearSelection();
+		FScreenshotRequest::OnScreenshotRequestProcessed().AddUObject(this,&UTSAVMainWidget::FinishExport);
+		FScreenshotRequest::RequestScreenshot(PendingImage,false,false,false,FIntRect(),true);
+		break;
+	}
+	case ETSAVMenuAction::HouseBright:
+	case ETSAVMenuAction::HouseDim:
+		if(auto* Grid=GetWorld()->GetSubsystem<UTSAVHouseLights>(); Grid && Grid->IsActive())
+		{
+			auto Next=Grid->GetSettings();
+			Next.bBlackout=false;
+			Next.Master=Action==ETSAVMenuAction::HouseDim ? .08f : 1.f;
+			Grid->SetSettings(Next);
+			break;
+		}
+		for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+		{
+			const bool bKey = It->ActorHasTag(TEXT("TSAVHouseKey"));
+			if (!bKey && !It->ActorHasTag(TEXT("TSAVHouseFill"))) continue;
+			It->GetLightComponent()->SetIntensity((bKey ? 135.f : 82.f) * (Action==ETSAVMenuAction::HouseDim ? .08f : 1.f));
+		}
+		break;
 	case ETSAVMenuAction::FrameSelection:
 		if (ATSAVPlayerController* Controller = Cast<ATSAVPlayerController>(GetOwningPlayer())) { Controller->FrameSelection(); }
 		break;
@@ -976,12 +1469,16 @@ void UTSAVMainWidget::UpdateInspector(AActor* SelectedActor)
 		return;
 	}
 
-	if (!IsValid(SelectedActor))
+	if (ContextActor!=SelectedActor && DetailsScroll) DetailsScroll->ScrollToStart();
+	const bool bHasActor=IsValid(SelectedActor);
+	TransformPanel->SetVisibility(bHasActor?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+	WelcomeTools->SetVisibility(bHasActor?ESlateVisibility::Collapsed:ESlateVisibility::Visible);
+	if (!bHasActor)
 	{
 		ContextActor = nullptr;
 		BuildContextTools(nullptr);
 		OutlinerSelectionText->SetText(NSLOCTEXT("TSAVPreVis", "NothingSelected", "No object selected"));
-		InspectorBodyText->SetText(NSLOCTEXT("TSAVPreVis", "InspectorEmpty", "Select a TSAV object in the viewport."));
+		InspectorBodyText->SetText(NSLOCTEXT("TSAVPreVis", "InspectorEmpty", "Click an object in the room or choose it from the list on the left."));
 		if (NameField) { NameField->SetText(FText::GetEmpty()); NameField->SetIsEnabled(false); }
 		for (UEditableTextBox* Field : LocationFields) { if (Field) { Field->SetText(FText::GetEmpty()); Field->SetIsEnabled(false); } }
 		for (UEditableTextBox* Field : RotationFields) { if (Field) { Field->SetText(FText::GetEmpty()); Field->SetIsEnabled(false); } }
@@ -995,28 +1492,29 @@ void UTSAVMainWidget::UpdateInspector(AActor* SelectedActor)
 	}
 
 	FText DisplayName = FText::FromString(SelectedActor->GetName());
-	FString ObjectId = TEXT("Unassigned");
+	bool bLocked=false;
 	if (const UTSAVSceneObjectComponent* SceneObject = SelectedActor->FindComponentByClass<UTSAVSceneObjectComponent>())
 	{
 		if (!SceneObject->DisplayName.IsEmpty())
 		{
 			DisplayName = SceneObject->DisplayName;
 		}
-		ObjectId = SceneObject->ObjectId.ToString(EGuidFormats::DigitsWithHyphens);
+		bLocked=SceneObject->bLocked;
+		LockCaption->SetText(FText::FromString(bLocked?TEXT("Unlock"):TEXT("Lock")));
+		HideCaption->SetText(FText::FromString(SceneObject->bVisible?TEXT("Hide"):TEXT("Show")));
 	}
 
 	OutlinerSelectionText->SetText(DisplayName);
 	const FTransform Transform = SelectedActor->GetActorTransform();
-	const FVector Location = Transform.GetLocation();
+	const FVector Location = Transform.GetLocation()/TSAVUnits::ToCm(1.);
 	const FRotator Rotation = Transform.Rotator();
 	const FVector Scale = Transform.GetScale3D();
 	InspectorBodyText->SetText(FText::FromString(FString::Printf(
-		TEXT("%s\nObject ID  %s"),
-		*DisplayName.ToString(),
-		*ObjectId)));
+		TEXT("%s"),
+		bLocked?TEXT("Locked. Choose Unlock to make changes."):TEXT("Drag to move. Drag a box around lights to aim them together."))));
 	if (NameField)
 	{
-		NameField->SetIsEnabled(true);
+		NameField->SetIsEnabled(!bLocked);
 		NameField->SetText(DisplayName);
 	}
 	const FVector Values[] = { Location, FVector(Rotation.Pitch, Rotation.Yaw, Rotation.Roll), Scale };
@@ -1027,8 +1525,8 @@ void UTSAVMainWidget::UpdateInspector(AActor* SelectedActor)
 		{
 			if (UEditableTextBox* Field = (*Groups[GroupIndex])[AxisIndex])
 			{
-				Field->SetIsEnabled(true);
-				Field->SetText(FText::FromString(FString::SanitizeFloat(Values[GroupIndex][AxisIndex], GroupIndex == 2 ? 3 : 2)));
+				Field->SetIsEnabled(!bLocked);
+				Field->SetText(FText::FromString(TSAVUnits::Number(Values[GroupIndex][AxisIndex],GroupIndex==0?5:3)));
 			}
 		}
 	}
@@ -1073,8 +1571,51 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 	CameraTiltField = nullptr;
 	CameraZoomField = nullptr;
 
+	LightFields.Reset();
+	FixtureNote=nullptr;
+	if(auto* Light=Cast<ATSAVDMXFixture>(SelectedActor); Light && !Light->IsShowAccessory()) AddFixtureControls(Light);
+	if(Cast<ATSAVDrape>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit pipe and drape"),ETSAVMenuAction::EditDrape,true));
+	if(auto* Piece=Cast<ATSAVEventScenery>(SelectedActor))
+	{
+		if(Piece->GetSettings().Kind==ETSAVEventPiece::ControlDesk)
+		{
+			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Video switcher  /  Inputs"),ETSAVMenuAction::SelectSwitcher,true));
+			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit FOH desk and riser"),ETSAVMenuAction::EditFOH,true));
+		}
+		if(Piece->GetSettings().Kind==ETSAVEventPiece::Backdrop)
+			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Replace with pipe and drape"),ETSAVMenuAction::EditDrape,true));
+	}
+	if(Cast<ATSAVProjection>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit screen and throw"),ETSAVMenuAction::ProjectionTool));
+	if(Cast<ATSAVAudioActor>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit audio equipment"),ETSAVMenuAction::AudioTool));
+	if(auto* Model=Cast<ATSAVModel>(SelectedActor))
+	{
+		if(!Model->GetSpec().bStage)
+			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Room surface bounds"),ETSAVMenuAction::RoomSurfaces,true));
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Scale, edit and inventory"),ETSAVMenuAction::EditModel));
+	}
+	if(Cast<ATSAVStage>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Decks, skirt and stairs"),ETSAVMenuAction::EditStage));
+	if(Cast<ATSAVF34Rig>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit F34 and motors"),ETSAVMenuAction::EditF34));
+	if(Cast<ATSAVF34Rig>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Check motor loads"),ETSAVMenuAction::RigPlan));
+	if(Cast<ATSAVModel>(SelectedActor) || Cast<ATSAVStage>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Check inventory"),ETSAVMenuAction::StockPlan));
+	if(Cast<ATSAVAudioActor>(SelectedActor))
+	{
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Aim and check PA coverage"),ETSAVMenuAction::CoveragePlan));
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Check PA loads"),ETSAVMenuAction::LoadPlan));
+	}
+	if(Cast<ATSAVLEDPanel>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Panel power and circuits"),ETSAVMenuAction::PowerPlan));
+	if(Cast<ATSAVSceneGenerator>(SelectedActor))
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit stage and scenery"),ETSAVMenuAction::OpenSceneBuilder));
 	if (ContextSwitcher)
 	{
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Open video switcher and monitors"),ETSAVMenuAction::SelectSwitcher,true));
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "SwitcherToolHeader", "VIDEO SWITCHER"), 13, AccentColor));
 		UTextBlock* Status = CreateText(*WidgetTree, FText::Format(
 			NSLOCTEXT("TSAVPreVis", "SwitcherStatus", "PROGRAM  {0}\nPREVIEW  {1}"),
@@ -1149,10 +1690,22 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		ContextToolPanel->AddChildToVerticalBox(OpenFullConfigurator);
 		const FIntPoint WallResolution = ContextLEDWall->GetWallResolutionPixels();
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, FText::Format(
-			NSLOCTEXT("TSAVPreVis", "LEDWallSummary", "{0} x {1} cabinets  |  {2} x {3} px\n{4} cm wide  |  {5} cm high"),
+			NSLOCTEXT("TSAVPreVis", "LEDWallSummary", "{0} x {1} cabinets  |  {2} x {3} px\n{4} wide  |  {5} high"),
 			FText::AsNumber(ContextLEDWall->Columns), FText::AsNumber(ContextLEDWall->Rows),
 			FText::AsNumber(WallResolution.X), FText::AsNumber(WallResolution.Y),
-			FText::AsNumber(ContextLEDWall->GetWallWidthCm()), FText::AsNumber(ContextLEDWall->GetWallHeightCm())), 10, PrimaryTextColor));
+			FText::FromString(TSAVUnits::Length(ContextLEDWall->GetWallWidthCm())), FText::FromString(TSAVUnits::Length(ContextLEDWall->GetWallHeightCm()))), 10, PrimaryTextColor));
+
+		const auto& Wall=*ContextLEDWall;
+		const int32 Active=Wall.PanelLinks.Num();
+		const int32 Group=FMath::Max(Wall.PanelsPerCircuit,1);
+		const double FullAmps=Wall.PanelWatts*FMath::Min(Active,Group)/FMath::Max(.01f,Wall.CircuitVolts*Wall.PanelPowerFactor);
+		auto* PowerSummary=CreateText(*WidgetTree,FText::FromString(FString::Printf(
+			TEXT("%s   |   %d active x %.0f W\n%.2f kW   /   %d circuits at %.0f V\n%.2f A largest group (PF %.2f)"),
+			Wall.bPanelPowerConfirmed?TEXT("Wall rating"):TEXT("Estimate"),Active,Wall.PanelWatts,
+			Active*Wall.PanelWatts/1000.,FMath::DivideAndRoundUp(Active,Group),Wall.CircuitVolts,FullAmps,Wall.PanelPowerFactor)),10,PrimaryTextColor);
+		PowerSummary->SetAutoWrapText(true);
+		ContextToolPanel->AddChildToVerticalBox(PowerSummary)->SetPadding(FMargin(0,5));
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Check circuits and overrides"),ETSAVMenuAction::PowerPlan));
 
 		LEDWallFields.SetNum(LEDFieldCount);
 		auto AddLEDField = [&](const int32 Index, const FText& Label, const FString& Value, const FText& Hint = FText::GetEmpty())
@@ -1164,14 +1717,14 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		};
 		AddLEDField(LEDColumns, NSLOCTEXT("TSAVPreVis", "LEDColumns", "COLUMNS"), FString::FromInt(ContextLEDWall->Columns));
 		AddLEDField(LEDRows, NSLOCTEXT("TSAVPreVis", "LEDRows", "ROWS"), FString::FromInt(ContextLEDWall->Rows));
-		AddLEDField(LEDPanelWidth, NSLOCTEXT("TSAVPreVis", "LEDPanelWidth", "CABINET WIDTH (CM)"), FString::SanitizeFloat(ContextLEDWall->PanelWidthCm));
-		AddLEDField(LEDPanelHeight, NSLOCTEXT("TSAVPreVis", "LEDPanelHeight", "CABINET HEIGHT (CM)"), FString::SanitizeFloat(ContextLEDWall->PanelHeightCm));
-		AddLEDField(LEDPanelDepth, NSLOCTEXT("TSAVPreVis", "LEDPanelDepth", "CABINET DEPTH (CM)"), FString::SanitizeFloat(ContextLEDWall->WallDepthCm));
+		AddLEDField(LEDPanelWidth, FText::FromString(FString::Printf(TEXT("CABINET WIDTH (%s)"),TSAVUnits::DetailUnit())), TSAVUnits::Number(TSAVUnits::Short(ContextLEDWall->PanelWidthCm),8));
+		AddLEDField(LEDPanelHeight, FText::FromString(FString::Printf(TEXT("CABINET HEIGHT (%s)"),TSAVUnits::DetailUnit())), TSAVUnits::Number(TSAVUnits::Short(ContextLEDWall->PanelHeightCm),8));
+		AddLEDField(LEDPanelDepth, FText::FromString(FString::Printf(TEXT("CABINET DEPTH (%s)"),TSAVUnits::DetailUnit())), TSAVUnits::Number(TSAVUnits::Short(ContextLEDWall->WallDepthCm),8));
 		AddLEDField(LEDPanelResolutionX, NSLOCTEXT("TSAVPreVis", "LEDPanelResX", "CABINET RESOLUTION X"), FString::FromInt(ContextLEDWall->PanelResolutionX));
 		AddLEDField(LEDPanelResolutionY, NSLOCTEXT("TSAVPreVis", "LEDPanelResY", "CABINET RESOLUTION Y"), FString::FromInt(ContextLEDWall->PanelResolutionY));
-		AddLEDField(LEDPanelGap, NSLOCTEXT("TSAVPreVis", "LEDPanelGap", "CABINET GAP (CM)"), FString::SanitizeFloat(ContextLEDWall->PanelGapCm));
-		AddLEDField(LEDBorder, NSLOCTEXT("TSAVPreVis", "LEDBorder", "BORDER / CHAMFER (CM)"), FString::SanitizeFloat(ContextLEDWall->BorderCm));
-		AddLEDField(LEDRoundRadius, NSLOCTEXT("TSAVPreVis", "LEDRoundRadius", "ROUND EDGE RADIUS (M)"), FString::SanitizeFloat(ContextLEDWall->RoundEdgeRadiusMeters));
+		AddLEDField(LEDPanelGap, FText::FromString(FString::Printf(TEXT("CABINET GAP (%s)"),TSAVUnits::DetailUnit())), TSAVUnits::Number(TSAVUnits::Short(ContextLEDWall->PanelGapCm),8));
+		AddLEDField(LEDBorder, FText::FromString(FString::Printf(TEXT("BORDER / CHAMFER (%s)"),TSAVUnits::DetailUnit())), TSAVUnits::Number(TSAVUnits::Short(ContextLEDWall->BorderCm),8));
+		AddLEDField(LEDRoundRadius, FText::FromString(FString::Printf(TEXT("ROUND EDGE RADIUS (%s)"),TSAVUnits::DistanceUnit())), TSAVUnits::Number(TSAVUnits::ToDisplay(ContextLEDWall->RoundEdgeRadiusMeters*100.),8));
 		AddLEDField(LEDCanvasWidth, NSLOCTEXT("TSAVPreVis", "LEDCanvasWidth", "PROCESSOR CANVAS WIDTH"), FString::FromInt(ContextLEDWall->CanvasResolution.X));
 		AddLEDField(LEDCanvasHeight, NSLOCTEXT("TSAVPreVis", "LEDCanvasHeight", "PROCESSOR CANVAS HEIGHT"), FString::FromInt(ContextLEDWall->CanvasResolution.Y));
 		AddLEDField(LEDCanvasX, NSLOCTEXT("TSAVPreVis", "LEDCanvasX", "CANVAS X"), FString::FromInt(ContextLEDWall->CanvasPosition.X));
@@ -1227,6 +1780,7 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 
 	if (ContextMediaSurface)
 	{
+		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Video switcher  /  Inputs"),ETSAVMenuAction::SelectSwitcher,true));
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "VideoRouteHeader", "VIDEO ROUTING"), 13, AccentColor));
 		ATSAVVideoSwitcher* Switcher = ContextMediaSurface->GetVideoSwitcher();
 		if (!Switcher && GetWorld())
@@ -1294,17 +1848,17 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		ContextToolPanel->AddChildToVerticalBox(CameraLensCombo);
 
 		CameraFocalLengthField = CreateEditField(*WidgetTree, FText::GetEmpty());
-		CameraFocalLengthField->SetText(FText::AsNumber(ContextCamera->FocalLengthMm));
+		CameraFocalLengthField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->FocalLengthMm/(TSAVUnits::Feet()?25.4:1.),7)));
 		CameraFocalLengthField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::CameraFocalLengthCommitted);
-		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "FocalLengthLabel", "FOCAL LENGTH (MM)"), *CameraFocalLengthField);
+		AddLabeledField(*WidgetTree, *ContextToolPanel, FText::FromString(TSAVUnits::Feet()?TEXT("FOCAL LENGTH (in)"):TEXT("FOCAL LENGTH (mm)")), *CameraFocalLengthField);
 		CameraApertureField = CreateEditField(*WidgetTree, FText::GetEmpty());
 		CameraApertureField->SetText(FText::AsNumber(ContextCamera->Aperture));
 		CameraApertureField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::CameraApertureCommitted);
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "ApertureLabel", "APERTURE (F-STOP)"), *CameraApertureField);
 		CameraFocusField = CreateEditField(*WidgetTree, FText::GetEmpty());
-		CameraFocusField->SetText(FText::AsNumber(ContextCamera->FocusDistanceCm));
+		CameraFocusField->SetText(FText::FromString(TSAVUnits::Number(TSAVUnits::ToDisplay(ContextCamera->FocusDistanceCm))));
 		CameraFocusField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::CameraFocusCommitted);
-		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "FocusLabel", "FOCUS DISTANCE (CM)"), *CameraFocusField);
+		AddLabeledField(*WidgetTree, *ContextToolPanel, FText::FromString(FString::Printf(TEXT("FOCUS DISTANCE (%s)"),TSAVUnits::DistanceUnit())), *CameraFocusField);
 
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "PtzHeader", "PTZ / VISCA OVER IP"), 12, AccentColor));
 		CameraViscaIpField = CreateEditField(*WidgetTree, FText::GetEmpty());
@@ -1398,8 +1952,17 @@ void UTSAVMainWidget::LEDWallApplyConfigurationClicked()
 	const FString Before = ContextLEDWall->CaptureTSAVState();
 	auto TextAt = [&](const int32 Index) { return LEDWallFields.IsValidIndex(Index) && LEDWallFields[Index] ? LEDWallFields[Index]->GetText().ToString() : FString(); };
 	auto IntAt = [&](const int32 Index, const int32 Fallback) { const FString Text = TextAt(Index); return Text.IsEmpty() ? Fallback : FCString::Atoi(*Text); };
-	auto FloatAt = [&](const int32 Index, const float Fallback) { const FString Text = TextAt(Index); return Text.IsEmpty() ? Fallback : FCString::Atof(*Text); };
+	auto FloatAt = [&](const int32 Index, const float Fallback)
+    {
+        const FString S=TextAt(Index); if(!S.IsNumeric())return Fallback;
+        const double V=FCString::Atod(*S);
+        if(Index==LEDRoundRadius)return float(TSAVUnits::ToCm(V)*.01);
+        if(Index==LEDPanelWidth||Index==LEDPanelHeight||Index==LEDPanelDepth||Index==LEDPanelGap||Index==LEDBorder)return float(TSAVUnits::ShortCm(V));
+        return float(V);
+    };
 
+	const FVector2D OldSize(ContextLEDWall->GetEffectivePanelWidthCm(),ContextLEDWall->GetEffectivePanelHeightCm());
+	const FIntPoint OldPixels=ContextLEDWall->GetEffectivePanelResolution();
 	const int32 OldColumns = FMath::Clamp(ContextLEDWall->Columns, 1, 64);
 	const int32 OldRows = FMath::Clamp(ContextLEDWall->Rows, 1, 64);
 	const TArray<ETSAVLEDPanelEdgeStyle> OldStyles = ContextLEDWall->PanelEdgeStyles;
@@ -1411,6 +1974,9 @@ void UTSAVMainWidget::LEDWallApplyConfigurationClicked()
 	ContextLEDWall->WallDepthCm = FMath::Max(FloatAt(LEDPanelDepth, ContextLEDWall->WallDepthCm), 1.0f);
 	ContextLEDWall->PanelResolutionX = FMath::Max(IntAt(LEDPanelResolutionX, ContextLEDWall->PanelResolutionX), 1);
 	ContextLEDWall->PanelResolutionY = FMath::Max(IntAt(LEDPanelResolutionY, ContextLEDWall->PanelResolutionY), 1);
+	if(OldPixels!=ContextLEDWall->GetEffectivePanelResolution() ||
+		!OldSize.Equals(FVector2D(ContextLEDWall->GetEffectivePanelWidthCm(),ContextLEDWall->GetEffectivePanelHeightCm()),.001))
+		ContextLEDWall->bPanelPowerConfirmed=false;
 	ContextLEDWall->PanelGapCm = FMath::Max(FloatAt(LEDPanelGap, ContextLEDWall->PanelGapCm), 0.0f);
 	ContextLEDWall->BorderCm = FMath::Max(FloatAt(LEDBorder, ContextLEDWall->BorderCm), 0.0f);
 	ContextLEDWall->RoundEdgeRadiusMeters = FMath::Max(static_cast<double>(FloatAt(LEDRoundRadius, static_cast<float>(ContextLEDWall->RoundEdgeRadiusMeters))), 0.5);
@@ -1488,7 +2054,7 @@ void UTSAVMainWidget::LEDWallOpenFullConfiguratorClicked()
 	LEDWallConfiguratorScreen->OpenForWall(ContextLEDWall);
 	if (!LEDWallConfiguratorScreen->IsInViewport())
 	{
-		LEDWallConfiguratorScreen->AddToViewport(100);
+		OpenTool(LEDWallConfiguratorScreen);
 		LEDWallConfiguratorScreen->OpenForWall(ContextLEDWall);
 	}
 }
@@ -1538,7 +2104,7 @@ void UTSAVMainWidget::CameraFocalLengthCommitted(const FText& Text, ETextCommit:
 {
 	if (!ContextCamera) { return; }
 	const FString Before = ContextCamera->CaptureTSAVState();
-	ContextCamera->SetLens(FCString::Atof(*Text.ToString()), ContextCamera->Aperture, ContextCamera->FocusDistanceCm);
+	ContextCamera->SetLens(FCString::Atod(*Text.ToString())*(TSAVUnits::Feet()?25.4:1.), ContextCamera->Aperture, ContextCamera->FocusDistanceCm);
 	CommitContextState(ContextCamera, Before, NSLOCTEXT("TSAVPreVis", "FocalLengthCommand", "Change Focal Length"));
 }
 
@@ -1554,7 +2120,7 @@ void UTSAVMainWidget::CameraFocusCommitted(const FText& Text, ETextCommit::Type)
 {
 	if (!ContextCamera) { return; }
 	const FString Before = ContextCamera->CaptureTSAVState();
-	ContextCamera->SetLens(ContextCamera->FocalLengthMm, ContextCamera->Aperture, FCString::Atof(*Text.ToString()));
+	ContextCamera->SetLens(ContextCamera->FocalLengthMm, ContextCamera->Aperture, TSAVUnits::ToCm(FCString::Atod(*Text.ToString())));
 	CommitContextState(ContextCamera, Before, NSLOCTEXT("TSAVPreVis", "FocusCommand", "Change Focus Distance"));
 }
 
@@ -1611,9 +2177,35 @@ FText UTSAVMainWidget::GetModeText(const ETSAVAppMode Mode)
 	return NSLOCTEXT("TSAVPreVis", "UnknownMode", "Unknown");
 }
 
+void UTSAVMainWidget::UnitsChanged()
+{
+    if(UnitCaption)UnitCaption->SetText(FText::FromString(TSAVUnits::Feet()?TEXT("Units / ft + lb"):TEXT("Units / metric")));
+    if(LocationCaption)LocationCaption->SetText(FText::FromString(FString::Printf(TEXT("POSITION (%s)     X  /  Y  /  HEIGHT"),TSAVUnits::DistanceUnit())));
+    // Refresh only the displayed controls. Re-selecting would close the active tool or a cable route.
+    auto* Actor=TSAVMainWidget::Private::GetSelectedActor(*this);
+    UpdateInspector(Actor);
+    if(ContextLEDWall||ContextCamera)BuildContextTools(Actor);
+}
+
 void UTSAVMainWidget::HandleSelectionChanged(AActor* SelectedActor)
 {
 	UpdateInspector(SelectedActor);
+	RefreshOutliner();
+	if(!Workbench)return;
+	UWidget* Details=ContextToolPanel.Get();
+	if(auto* PC=Cast<ATSAVPlayerController>(GetOwningPlayer()))
+	{
+		if(auto* Panel=PC->GetLightPanel())
+		{
+			if(auto* Light=Cast<ATSAVDMXFixture>(SelectedActor);(Light && !Light->IsShowAccessory())||Cast<ATSAVBasicLight>(SelectedActor))
+			{
+				Panel->Select(SelectedActor);Details=Panel;
+			}
+			else if(Panel->IsOpen())Panel->Dismiss();
+		}
+	}
+	Workbench->SetDetails(Details);
+	Workbench->Inspect(SelectedActor);
 }
 
 void UTSAVMainWidget::HandleModeChanged(const ETSAVAppMode NewMode, const ETSAVAppMode PreviousMode)
@@ -1631,7 +2223,8 @@ void UTSAVMainWidget::HandleModeChanged(const ETSAVAppMode NewMode, const ETSAVA
 
 void UTSAVMainWidget::HandleCommandObjectChanged(AActor* Actor)
 {
-	RefreshOutliner();
+	const auto* Player=Cast<ATSAVPlayerController>(GetOwningPlayer());
+	if(!Player || !Player->IsDraggingObject()) RefreshOutliner();
 	UpdateInspector(TSAVMainWidget::Private::GetSelectedActor(*this));
 }
 
@@ -1670,28 +2263,84 @@ void UTSAVMainWidget::RefreshOutliner()
 	{
 		return;
 	}
+	using namespace TSAVMainWidget::Private;
 	OutlinerEntries->ClearChildren();
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	WelcomeTools->ClearChildren();
+	const FString Query=ObjectSearch->GetText().ToString().TrimStartAndEnd();
+	TArray<UTSAVSceneObjectComponent*> Objects;
+	bool bVideo=false,bCamera=false,bLight=false,bScreen=false,bStage=false;
+	for(TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
-		const UTSAVSceneObjectComponent* SceneObject = It->FindComponentByClass<UTSAVSceneObjectComponent>();
-		if (!SceneObject)
-		{
-			continue;
-		}
-		UTSAVOutlinerButton* Button = WidgetTree->ConstructWidget<UTSAVOutlinerButton>();
-		Button->SetBackgroundColor(FLinearColor(0.055f, 0.065f, 0.085f, 1.0f));
-		Button->SetContent(TSAVMainWidget::Private::CreateText(
-			*WidgetTree,
-			SceneObject->DisplayName.IsEmpty() ? FText::FromString(It->GetName()) : SceneObject->DisplayName,
-			11,
-			SceneObject->bLocked ? TSAVMainWidget::Private::MutedTextColor : TSAVMainWidget::Private::PrimaryTextColor));
-		Button->InitializeForActor(*It);
-		Button->OnActorClicked.AddUniqueDynamic(this, &UTSAVMainWidget::HandleOutlinerActorClicked);
-		if (UVerticalBoxSlot* EntrySlot = OutlinerEntries->AddChildToVerticalBox(Button))
-		{
-			EntrySlot->SetPadding(FMargin(0.0f, 1.0f));
-		}
+		auto* Object=It->FindComponentByClass<UTSAVSceneObjectComponent>();
+		if(!Object) continue;
+		Objects.Add(Object);
+		bVideo |= It->IsA<ATSAVVideoSwitcher>();
+		bCamera |= It->IsA<ATSAVCameraActor>();
+		bLight |= It->IsA<ATSAVDMXFixture>();
+		bScreen |= It->IsA<ATSAVLEDWall>();
+		bStage |= Object->ObjectType==ETSAVObjectType::Stage;
 	}
+	auto Tip=[&](const TCHAR* Value)
+	{
+		auto* Info=CreateText(*WidgetTree,FText::FromString(Value),11,MutedTextColor);
+		Info->SetAutoWrapText(true);
+		WelcomeTools->AddChildToVerticalBox(Info)->SetPadding(FMargin(0,16,0,8));
+	};
+	auto Go=[&](const TCHAR* Value,ETSAVMenuAction Action)
+	{
+		WelcomeTools->AddChildToVerticalBox(ActionButton(Value,Action))->SetPadding(FMargin(0,3));
+	};
+	if(Objects.IsEmpty())
+	{
+		Tip(TEXT("START A PROJECT"));
+		Go(TEXT("Build a complete event"),ETSAVMenuAction::GuidedEvent);
+		Go(TEXT("Open a saved project"),ETSAVMenuAction::LoadProject);
+	}
+	else
+	{
+		Tip(TEXT("REVIEW YOUR EVENT"));
+		Go(TEXT("See the audience view"),ETSAVMenuAction::Audience);
+		if(bStage) Go(TEXT("Inspect the stage"),ETSAVMenuAction::FocusStage);
+		if(bLight) Go(TEXT("Adjust a light"),ETSAVMenuAction::SelectLights);
+		if(bScreen) Go(TEXT("Edit an LED screen"),ETSAVMenuAction::SelectScreen);
+		if(bCamera) Go(TEXT("Check a camera"),ETSAVMenuAction::SelectCamera);
+		if(bVideo) Go(TEXT("Route video to screens"),ETSAVMenuAction::SelectSwitcher);
+		Go(TEXT("Save this project"),ETSAVMenuAction::SaveProject);
+	}
+	Tip(TEXT("Move around with the view buttons above the room. Home fits everything back into view."));
+	Tip(TEXT("Drag a box around lights to select them. Shift adds lights. Choose Aim in 3D view and click a shared target."));
+	Tip(TEXT("Hold the right mouse button and use W A S D to walk, Q and E to move down and up."));
+	Objects.StableSort([](const UTSAVSceneObjectComponent& A,const UTSAVSceneObjectComponent& B)
+	{
+		return static_cast<int32>(A.ObjectType)<static_cast<int32>(B.ObjectType);
+	});
+	const auto* Selection=GetOwningLocalPlayer()?GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>():nullptr;
+	FString Group;
+	for(auto* Item:Objects)
+	{
+		const FString Category=Item->ObjectType==ETSAVObjectType::Fixture ? TEXT("Lighting") :
+			StaticEnum<ETSAVObjectType>()->GetNameStringByValue(int64(Item->ObjectType));
+		FString Label=Item->DisplayName.IsEmpty()?Item->GetOwner()->GetName():Item->DisplayName.ToString();
+		if(!Query.IsEmpty() && !Label.Contains(Query) && !Category.Contains(Query)) continue;
+		if(Category!=Group)
+		{
+			Group=Category;
+			OutlinerEntries->AddChildToVerticalBox(CreateText(*WidgetTree,FText::FromString(Group.ToUpper()),10,MutedTextColor))->SetPadding(FMargin(0,9,0,3));
+		}
+		if(!Item->bVisible) Label+=TEXT("  (hidden)");
+		if(Item->bLocked) Label+=TEXT("  (locked)");
+		auto* Button=WidgetTree->ConstructWidget<UTSAVOutlinerButton>();
+		Button->SetBackgroundColor(Selection&&Selection->IsSelected(Item->GetOwner())?FLinearColor(.018f,.33f,.39f):FLinearColor(.059f,.079f,.115f));
+		auto* Caption=CreateText(*WidgetTree,FText::FromString(Label),11,Item->bVisible?PrimaryTextColor:MutedTextColor);
+		Caption->SetAutoWrapText(true);
+		Button->SetContent(Caption);
+		Button->InitializeForActor(Item->GetOwner());
+		Button->OnActorClicked.AddUniqueDynamic(this,&UTSAVMainWidget::HandleOutlinerActorClicked);
+		OutlinerEntries->AddChildToVerticalBox(Button)->SetPadding(FMargin(0,1));
+	}
+	if(Group.IsEmpty()) OutlinerEntries->AddChildToVerticalBox(CreateText(*WidgetTree,
+		FText::FromString(Objects.IsEmpty()?TEXT("No objects yet"):TEXT("No matching objects")),11,MutedTextColor));
+
 }
 
 void UTSAVMainWidget::RefreshProjectStatus()
@@ -1701,36 +2350,15 @@ void UTSAVMainWidget::RefreshProjectStatus()
 		return;
 	}
 	const UTSAVProjectSubsystem* Project = GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
-	ProjectStatusText->SetText(FText::FromString(FString::Printf(
-		TEXT("DMX   |   NDI   |   PROJECT: %s%s   |   %s"),
-		*Project->GetProjectName(),
-		Project->IsDirty() ? TEXT(" *") : TEXT(""),
-		Project->GetCurrentProjectPath().IsEmpty() ? TEXT("Not saved") : *Project->GetCurrentProjectPath())));
+	ProjectStatusText->SetText(FText::FromString(Project->GetProjectName().Left(48)+(Project->IsDirty()?TEXT("   /   Unsaved changes"):
+		Project->GetCurrentProjectPath().IsEmpty()?TEXT("   /   Not saved"):TEXT("   /   Saved"))));
+	ProjectStatusText->SetToolTipText(FText::FromString(Project->GetCurrentProjectPath()));
 	HandleCommandHistoryChanged();
 }
 
-void UTSAVMainWidget::NewProjectClicked()
-{
-	if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
-	{
-		LocalPlayer->GetSubsystem<UTSAVSelectionSubsystem>()->ClearSelection();
-	}
-	if (GetGameInstance())
-	{
-		GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->NewProject();
-	}
-}
-
-void UTSAVMainWidget::SaveProjectClicked()
-{
-	if (GetGameInstance()) { GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->SaveProject(); }
-}
-
-void UTSAVMainWidget::LoadProjectClicked()
-{
-	if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer()) { LocalPlayer->GetSubsystem<UTSAVSelectionSubsystem>()->ClearSelection(); }
-	if (GetGameInstance()) { GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->LoadProject(); }
-}
+void UTSAVMainWidget::NewProjectClicked() { UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::New); }
+void UTSAVMainWidget::SaveProjectClicked() { UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::Save); }
+void UTSAVMainWidget::LoadProjectClicked() { UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::Browse); }
 
 void UTSAVMainWidget::AddCubeClicked()
 {
@@ -1755,21 +2383,12 @@ void UTSAVMainWidget::RedoClicked()
 
 void UTSAVMainWidget::DeleteClicked()
 {
-	AActor* Actor = TSAVMainWidget::Private::GetSelectedActor(*this);
-	if (Actor && GetGameInstance())
-	{
-		GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->ClearSelection();
-		GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>()->DeleteActor(Actor);
-	}
+	if(auto* PC=Cast<ATSAVPlayerController>(GetOwningPlayer()))PC->DeleteSelected();
 }
 
 void UTSAVMainWidget::DuplicateClicked()
 {
-	if (!GetGameInstance() || !GetOwningLocalPlayer()) { return; }
-	if (AActor* Duplicate = GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>()->DuplicateActor(TSAVMainWidget::Private::GetSelectedActor(*this)))
-	{
-		GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->SelectActor(Duplicate);
-	}
+	if(auto* PC=Cast<ATSAVPlayerController>(GetOwningPlayer()))PC->DuplicateSelected();
 }
 
 void UTSAVMainWidget::ToggleLockedClicked()
@@ -1798,11 +2417,19 @@ void UTSAVMainWidget::CommitTransformValue(const int32 GroupIndex, const int32 A
 	{
 		return;
 	}
-	const double Value = FCString::Atod(*Text.ToString());
+	double Value=0;
+	if(!Text.ToString().TrimStartAndEnd().IsNumeric() || !LexTryParseString(Value,*Text.ToString()) ||
+		!FMath::IsFinite(Value) || FMath::Abs(Value)>1.e7 || (GroupIndex==2 && Value<.01))
+	{
+		UpdateInspector(Actor);
+		InspectorBodyText->SetText(FText::FromString(TEXT("Enter a number. Scale must be at least 0.01.")));
+		return;
+	}
 	FTransform Transform = Actor->GetActorTransform();
 	if (GroupIndex == 0)
 	{
-		FVector Location = Transform.GetLocation(); Location[AxisIndex] = Value; Transform.SetLocation(Location);
+		FVector Location = Transform.GetLocation(); if(Text.ToString()==TSAVUnits::Number(TSAVUnits::ToDisplay(Location[AxisIndex]),5))return;
+		Location[AxisIndex] = TSAVUnits::ToCm(Value); Transform.SetLocation(Location);
 	}
 	else if (GroupIndex == 1)
 	{
@@ -1814,7 +2441,12 @@ void UTSAVMainWidget::CommitTransformValue(const int32 GroupIndex, const int32 A
 	{
 		FVector Scale = Transform.GetScale3D(); Scale[AxisIndex] = FMath::Max(Value, 0.01); Transform.SetScale3D(Scale);
 	}
-	GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>()->SetActorTransform(Actor, Transform, NSLOCTEXT("TSAVPreVis", "InspectorTransformCommand", "Edit Transform"));
+	GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>()->SetSelectionTransform(Actor, Transform, NSLOCTEXT("TSAVPreVis", "InspectorTransformCommand", "Edit Transform"));
+	if (!Actor->GetActorTransform().Equals(Transform))
+	{
+		UpdateInspector(Actor);
+		InspectorBodyText->SetText(FText::FromString(TEXT("Placement limited. Check the selected room surfaces and object locks.")));
+	}
 }
 
 void UTSAVMainWidget::LocationXCommitted(const FText& Text, ETextCommit::Type) { CommitTransformValue(0, 0, Text); }
@@ -1837,3 +2469,333 @@ void UTSAVMainWidget::CameraModeClicked() { SetAppMode(ETSAVAppMode::Camera); }
 void UTSAVMainWidget::VideoModeClicked() { SetAppMode(ETSAVAppMode::Video); }
 void UTSAVMainWidget::CharactersModeClicked() { SetAppMode(ETSAVAppMode::Characters); }
 void UTSAVMainWidget::WalkthroughModeClicked() { SetAppMode(ETSAVAppMode::Walkthrough); }
+
+void UTSAVMainWidget::OutsideMenu() { HideMenu(); }
+void UTSAVMainWidget::FilterScene(const FText&) { RefreshOutliner(); }
+
+bool UTSAVMainWidget::IsModalOpen() const
+{
+	return (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
+		(LEDWallConfiguratorScreen && LEDWallConfiguratorScreen->IsInViewport()) ||
+		(!bFloatingPicker && FixtureBrowserLayer && FixtureBrowserLayer->GetVisibility()==ESlateVisibility::Visible) ||
+		OpenMenu!=ETSAVTopMenu::None || UTSAVProjectBrowserWidget::IsOpen(GetOwningPlayer());
+}
+
+void UTSAVMainWidget::OpenTool(UUserWidget* Tool)
+{
+	if(Tool)
+	{
+		if(Workbench && !Tool->IsA<UTSAVEventWidget>() && !Tool->IsA<UTSAVProjectBrowserWidget>() && Workbench->OpenTool(Tool))return;
+		CurrentTool=Tool;
+		Tool->AddToViewport(200);
+	}
+}
+
+void UTSAVMainWidget::ShowEventSetup()
+{
+	if(CurrentTool.IsValid() && CurrentTool->IsInViewport()) return;
+	SetAppMode(ETSAVAppMode::Select);
+	if(ObjectSearch) ObjectSearch->SetText(FText::GetEmpty());
+	OpenTool(CreateWidget<UTSAVEventWidget>(GetOwningPlayer()));
+}
+
+void UTSAVMainWidget::NativeTick(const FGeometry& Geometry,float DeltaSeconds)
+{
+    Super::NativeTick(Geometry,DeltaSeconds);
+    HintDelay-=DeltaSeconds;
+    if(HintDelay>0||!ViewportHint||!GetGameInstance())return;
+    HintDelay=.1f;
+    if(auto* Out=GetWorld()->GetSubsystem<UTSAVArtNetOutput>();Out&&ArtNetStatus&&ArtNetText&&ArtNetDark)
+    {
+        const int32 State=Out->Sending()?(Out->IsDark()?2:1):(!Out->Message().IsEmpty()?3:0);
+        if(State!=LastArtState)
+        {
+            LastArtState=State;
+            ArtNetStatus->SetVisibility(State?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+            ArtNetDark->SetVisibility(State==1?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+            ArtNetStatus->SetBackgroundColor(State==1?FLinearColor(.62f,.03f,.03f):FLinearColor(.58f,.22f,.015f));
+            ArtNetText->SetText(FText::FromString(State==1?TEXT("Art-Net LIVE"):State==2?TEXT("Art-Net DARK"):TEXT("Check Art-Net")));
+        }
+    }
+    auto* Cable=GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>();
+    if(Cable&&Cable->IsRouting())
+    {
+        bWireHint=true;
+        ViewportHint->SetText(FText::FromString(Cable->ViewportStatus()));
+    }
+    else if(bWireHint)
+    {
+        bWireHint=false;
+        ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"));
+    }
+}
+
+void UTSAVMainWidget::ReportExport(const FString& Message)
+{
+	if(!ViewportHint || !GetWorld()) return;
+	ViewportHint->SetText(FText::FromString(Message));
+	GetWorld()->GetTimerManager().SetTimer(ExportNotice,FTimerDelegate::CreateWeakLambda(this,[this]
+	{
+		ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"));
+	}),5.f,false);
+}
+
+void UTSAVMainWidget::FinishExport()
+{
+	FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
+	const bool bSuccess=IFileManager::Get().FileSize(*PendingImage)>0;
+	ReportExport(bSuccess?TEXT("Image saved. Choose View > Open image folder to see it."):TEXT("Could not save this image. Check the image folder."));
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_IMAGE_%s %s"),bSuccess?TEXT("SAVED"):TEXT("FAILED"),*PendingImage);
+	PendingImage.Reset();
+}
+
+void UTSAVMainWidget::SetPresentation(bool bEnabled)
+{
+	bPresenting=bEnabled;
+	if(bEnabled && GetOwningLocalPlayer()) GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->ClearSelection();
+	for(auto& Widget:EditingWidgets) Widget->SetVisibility(bEnabled?ESlateVisibility::Collapsed:ESlateVisibility::Visible);
+	EditingWidgets.Last()->SetVisibility(bEnabled?ESlateVisibility::Collapsed:ESlateVisibility::HitTestInvisible);
+	ExitPresentation->SetVisibility(bEnabled?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+}
+
+void UTSAVMainWidget::UpdateCableToggle(UTSAVMenuButton& Button,UTextBlock& Caption,bool bMenu) const
+{
+	const auto* Planner=GetGameInstance()?GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>():nullptr;
+	const bool bOn=Planner && Planner->IsCableOverlayVisible();
+	Caption.SetText(FText::FromString(bMenu
+		? (bOn?TEXT("3D cable visibility     ON"):TEXT("3D cable visibility     OFF"))
+		: (bOn?TEXT("Cables ON"):TEXT("Cables OFF"))));
+	Button.SetBackgroundColor(bOn?FLinearColor(.018f,.33f,.39f):FLinearColor(.074f,.104f,.156f));
+	Button.SetToolTipText(FText::FromString(bOn?TEXT("Hide cable paths in the 3D editor. Keep the current drawing preview.")
+		:TEXT("Show cable paths in the 3D editor.")));
+}
+
+UTSAVMenuButton* UTSAVMainWidget::ActionButton(const FString& Text, ETSAVMenuAction Action, bool bPrimary)
+{
+	using namespace TSAVMainWidget::Private;
+	auto* Button=WidgetTree->ConstructWidget<UTSAVMenuButton>();
+	Button->InitializeForAction(Action);
+	Button->OnActionClicked.AddUniqueDynamic(this,&UTSAVMainWidget::HandleMenuActionClicked);
+	Button->SetBackgroundColor(bPrimary?FLinearColor(.018f,.33f,.39f):FLinearColor(.074f,.104f,.156f));
+	auto* Caption=CreateText(*WidgetTree,FText::FromString(Text),11,PrimaryTextColor);
+	if(Action==ETSAVMenuAction::ArtNetOutput) ArtNetText=Caption;
+    if(Action==ETSAVMenuAction::ToggleUnits)
+    {
+        UnitCaption=Caption;
+        Button->SetToolTipText(FText::FromString(TEXT("Switch the whole app between feet, inches and pounds or metric units.")));
+    }
+	auto* ContentBox=WidgetTree->ConstructWidget<USizeBox>();
+	ContentBox->SetMinDesiredHeight(25);
+	ContentBox->SetContent(Caption);
+	Caption->SetJustification(ETextJustify::Center);
+	Caption->SetMinDesiredWidth(Action==ETSAVMenuAction::CableOverlay?75:40);
+	if(Action==ETSAVMenuAction::CableOverlay)
+	{
+		CableToggle=Button;
+		CableCaption=Caption;
+		UpdateCableToggle(*Button,*Caption,false);
+	}
+	Button->SetContent(ContentBox);
+	return Button;
+}
+
+void UTSAVMainWidget::AddQuickTools(UVerticalBox* Parent)
+{
+	auto Row=[&](const TCHAR* Left,ETSAVMenuAction A,const TCHAR* Right,ETSAVMenuAction B)
+	{
+		auto* Buttons=WidgetTree->ConstructWidget<UHorizontalBox>();
+		Parent->AddChildToVerticalBox(Buttons)->SetPadding(FMargin(0,2));
+		for(auto* Button:{ActionButton(Left,A),ActionButton(Right,B)})
+		{
+			auto* Cell=Buttons->AddChildToHorizontalBox(Button);
+			Cell->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			Cell->SetPadding(FMargin(1,0));
+		}
+	};
+	Row(TEXT("3D cables"),ETSAVMenuAction::CableTool,TEXT("Cable map"),ETSAVMenuAction::CableMap);
+	Row(TEXT("Drape"),ETSAVMenuAction::AddDrape,TEXT("FOH"),ETSAVMenuAction::AddFOH);
+	Row(TEXT("Stage"),ETSAVMenuAction::AddStageDeck,TEXT("F34 truss"),ETSAVMenuAction::AddTrussSegment);
+	Row(TEXT("Import room"),ETSAVMenuAction::ImportRoom,TEXT("Stage asset"),ETSAVMenuAction::ImportStage);
+	Parent->AddChildToVerticalBox(ActionButton(TEXT("Light console"),ETSAVMenuAction::OpenLightConsole,true))->SetPadding(FMargin(1,2));
+	Row(TEXT("Add light"),ETSAVMenuAction::AddDMXFixture,TEXT("Light show"),ETSAVMenuAction::OpenLightingShow);
+	Row(TEXT("LED wall"),ETSAVMenuAction::AddLEDWall,TEXT("Camera"),ETSAVMenuAction::AddCamera);
+	Parent->AddChildToVerticalBox(ActionButton(TEXT("Video switcher  /  Inputs"),ETSAVMenuAction::SelectSwitcher,true));
+	Row(TEXT("Audio"),ETSAVMenuAction::AudioTool,TEXT("Projection"),ETSAVMenuAction::ProjectionTool);
+	Row(TEXT("Planner"),ETSAVMenuAction::ShowPlanner,TEXT("Patch CSV"),ETSAVMenuAction::ExportLightPatch);
+}
+
+void UTSAVMainWidget::AddFixtureControls(ATSAVDMXFixture* Fixture)
+{
+	using namespace TSAVMainWidget::Private;
+	ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree,FText::FromString(TEXT("LIGHT PREVIEW")),12,AccentColor));
+	FixtureNote=CreateText(*WidgetTree,FText::FromString(TEXT("Enter percentages from 0 to 100.")),10,MutedTextColor);
+	FixtureNote->SetAutoWrapText(true);
+	ContextToolPanel->AddChildToVerticalBox(FixtureNote)->SetPadding(FMargin(0,4));
+	if(const auto* Patch=Fixture->GetFixturePatch())
+	{
+		FixtureNote->SetText(FText::FromString(FString::Printf(TEXT("DMX   %d.%03d   /   %d channels   /   Values in %%"),
+			Patch->GetUniverseID(),Patch->GetStartingChannel(),Patch->GetChannelSpan())));
+	}
+	const auto* Selection=GetOwningLocalPlayer()?GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>():nullptr;
+	const bool bGroup=Selection && Selection->NumSelected()>1;
+	if(bGroup) FixtureNote->SetText(FText::FromString(TEXT("Apply percentages to selected lights. Leave blank to keep individual values.")));
+	const auto Values=Fixture->GetAttributeValues();
+	const FName Names[]={Fixture->DimmerAttribute,Fixture->PanAttribute,Fixture->TiltAttribute,Fixture->ZoomAttribute};
+	const TCHAR* Labels[]={TEXT("Brightness"),TEXT("Pan"),TEXT("Tilt"),TEXT("Zoom")};
+	for(int I=0;I<4;++I)
+	{
+		auto* Row=WidgetTree->ConstructWidget<UHorizontalBox>();
+		ContextToolPanel->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,2));
+		auto* Left=Row->AddChildToHorizontalBox(CreateText(*WidgetTree,FText::FromString(Labels[I]),11,PrimaryTextColor));
+		Left->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Left->SetVerticalAlignment(VAlign_Center);
+		auto* Field=CreateEditField(*WidgetTree,FText::FromString(bGroup?TEXT("Keep"):TEXT("0 - 100")));
+		LightFields.Add(Field);
+		if(!bGroup)Field->SetText(FText::FromString(FString::Printf(TEXT("%.2f"),Values.Map.FindRef(FDMXAttributeName(Names[I]))*100.f)));
+		Row->AddChildToHorizontalBox(Field)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+	ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Apply light settings"),ETSAVMenuAction::LightApply,true))->SetPadding(FMargin(0,4));
+	auto* Colors=WidgetTree->ConstructWidget<UHorizontalBox>();
+	ContextToolPanel->AddChildToVerticalBox(Colors);
+	for(auto* Item:{ActionButton(TEXT("Warm"),ETSAVMenuAction::LightWarm),ActionButton(TEXT("White"),ETSAVMenuAction::LightWhite),ActionButton(TEXT("Blue"),ETSAVMenuAction::LightBlue)})
+		Colors->AddChildToHorizontalBox(Item)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* Power=WidgetTree->ConstructWidget<UHorizontalBox>();
+	ContextToolPanel->AddChildToVerticalBox(Power)->SetPadding(FMargin(0,4));
+	Power->AddChildToHorizontalBox(ActionButton(TEXT("Full"),ETSAVMenuAction::LightOn))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	Power->AddChildToHorizontalBox(ActionButton(TEXT("Blackout"),ETSAVMenuAction::LightOff))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Open light console"),ETSAVMenuAction::OpenLightConsole));
+}
+
+void UTSAVMainWidget::EditFixture(ETSAVMenuAction Action)
+{
+	auto* Fixture=Cast<ATSAVDMXFixture>(TSAVMainWidget::Private::GetSelectedActor(*this));
+	if(!Fixture || LightFields.Num()!=4 || !FixtureNote) return;
+	if(auto* Item=Fixture->FindComponentByClass<UTSAVSceneObjectComponent>(); Item && Item->bLocked)
+	{
+		FixtureNote->SetText(FText::FromString(TEXT("Unlock this light to edit it.")));
+		return;
+	}
+	const FName Keys[]={TEXT("Dimmer"),TEXT("Pan"),TEXT("Tilt"),TEXT("Zoom")};
+	TMap<FName,float> Changes;
+	for(int I=0;I<4;++I)
+	{
+		const FString Field=LightFields[I]->GetText().ToString().TrimStartAndEnd();
+		if(Field.IsEmpty())continue;
+		float Value=0;
+		if(!Field.IsNumeric() || !LexTryParseString(Value,*Field) || !FMath::IsFinite(Value) || Value<0 || Value>100)
+		{
+			FixtureNote->SetText(FText::FromString(TEXT("Use percentages from 0 to 100 or leave a field blank.")));
+			return;
+		}
+		Changes.Add(Keys[I],Value*.01f);
+	}
+	TOptional<FLinearColor> Color;
+	if(Action==ETSAVMenuAction::LightWarm) Color=FLinearColor(1,.52f,.22f);
+	if(Action==ETSAVMenuAction::LightWhite) Color=FLinearColor::White;
+	if(Action==ETSAVMenuAction::LightBlue) Color=FLinearColor(.05f,.31f,1);
+	if(Action==ETSAVMenuAction::LightOn) Changes.Add(Keys[0],1.f);
+	if(Action==ETSAVMenuAction::LightOff) Changes.Add(Keys[0],0.f);
+	if(auto* PC=Cast<ATSAVPlayerController>(GetOwningPlayer()))
+		if(auto* Panel=PC->GetLightPanel())
+			Panel->ApplyQuickLook(Fixture,Changes,Color.IsSet()?&Color.GetValue():nullptr);
+}
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVMainWidget::ValidateWorkspace()
+{
+	if(!FApp::IsUnattended() || !GetWorld()) return false;
+	auto* History=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+	auto* Planner=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>();
+	if(!Planner || !CableToggle || !CableCaption || !Planner->IsCableOverlayVisible())return false;
+	ViewMenuClicked();
+	auto* MenuToggle=Cast<UTSAVMenuButton>(MenuPopupEntries->GetChildAt(0));
+	if(!MenuToggle)return false;
+	MenuToggle->OnClicked.Broadcast();
+	if(Planner->IsCableOverlayVisible() || OpenMenu!=ETSAVTopMenu::None ||
+		!CableCaption->GetText().ToString().EndsWith(TEXT("OFF")))return false;
+	ViewMenuClicked();
+	MenuToggle=Cast<UTSAVMenuButton>(MenuPopupEntries->GetChildAt(0));
+	auto* Label=MenuToggle?Cast<UTextBlock>(MenuToggle->GetContent()):nullptr;
+	if(!Label || !Label->GetText().ToString().EndsWith(TEXT("OFF")))return false;
+	HideMenu();
+	CableToggle->OnClicked.Broadcast();
+	if(!Planner->IsCableOverlayVisible() || !CableCaption->GetText().ToString().EndsWith(TEXT("ON")))return false;
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CABLE_VIEW_PASS menu=1 toolbar=1"));
+	ShowEventSetup();
+	if(!CurrentTool.IsValid() || !IsModalOpen()) return false;
+	CurrentTool->RemoveFromParent();
+	SetPresentation(true);
+	if(!IsPresenting() || !ExitPresentation->IsVisible()) return false;
+	SetPresentation(false);
+	ExecuteMenuAction(ETSAVMenuAction::AddDMXFixture);
+	if(!FixtureCatalog || !IsModalOpen()) return false;
+	for (const TCHAR* NonLight : {TEXT("Global_Truss_Global_Truss_F34_Rev1"),TEXT("Martin_Professional_MAC_One_VDO_Grid_Mount_Ring_20260525"),TEXT("User_Test_22_0201")})
+	{
+		if (const auto* Entry=FixtureCatalog->FindFixture(FName(NonLight)))
+		{
+			RefreshFixtureBrowser(NonLight);
+			if (Entry->IsLightOption() || FixtureBrowserEntries->GetChildrenCount()!=0) return false;
+			HandleFixtureOptionClicked(Entry->DefinitionId);
+			if (!IsModalOpen()) return false;
+		}
+	}
+	const auto* Model=FixtureCatalog->Fixtures.FindByPredicate([](const FTSAVDMXFixtureDefinition& Entry)
+	{
+		return Entry.BaseMesh.ToSoftObjectPath().ToString().Contains(TEXT("Maverick_Force_1_Spot"));
+	});
+	if(!Model) return false;
+	RefreshFixtureBrowser(TEXT("maverick spot"));
+	if(FixtureBrowserEntries->GetChildrenCount()==0) return false;
+	const FName ModelId=Model->DefinitionId;
+	HandleFixtureOptionClicked(ModelId);
+	auto GetLight=[this]() { return Cast<ATSAVDMXFixture>(TSAVMainWidget::Private::GetSelectedActor(*this)); };
+	auto* First=GetLight();
+	if(!First || !First->GetFixturePatch() || IsModalOpen() || LightFields.Num()!=4) return false;
+	EditFixture(ETSAVMenuAction::LightOff);
+	if(!FMath::IsNearlyZero(First->LastDimmerValue)) return false;
+	EditFixture(ETSAVMenuAction::LightOn);
+	if(!FMath::IsNearlyEqual(First->LastDimmerValue,1.f)) return false;
+	LightFields[0]->SetText(FText::FromString(TEXT("45")));
+	EditFixture(ETSAVMenuAction::LightBlue);
+	if(!FMath::IsNearlyEqual(First->LastDimmerValue,.45f)) return false;
+	if(!History->Undo() || !FMath::IsNearlyEqual(First->LastDimmerValue,1.f) || !History->Redo()) return false;
+	OpenFixtureBrowser();
+	HandleFixtureOptionClicked(ModelId);
+	auto* Second=GetLight();
+	if(!Second || Second==First || !Second->GetFixturePatch() || !First->GetFixturePatch()) return false;
+	auto* P1=First->GetFixturePatch();
+	auto* P2=Second->GetFixturePatch();
+	if(P1->GetUniverseID()==P2->GetUniverseID() && P2->GetStartingChannel()<P1->GetStartingChannel()+P1->GetChannelSpan()) return false;
+	ToggleLockedClicked();
+	DeleteClicked();
+	if(!IsValid(Second) || GetLight()!=Second) return false;
+	ToggleLockedClicked();
+	DeleteClicked();
+	if(GetLight() || !History->Undo()) return false;
+	ObjectSearch->SetText(FText::FromString(TEXT("lighting")));
+	const bool bFiltered=OutlinerEntries->GetChildrenCount()>=3;
+	ObjectSearch->SetText(FText::GetEmpty());
+	if(!bFiltered) return false;
+	OpenFixtureBrowser();
+	RefreshFixtureBrowser(TEXT("show pack"));
+	if(FixtureBrowserEntries->GetChildrenCount()<1164)return false;
+	for(const TCHAR* Kind:{TEXT("Moving"),TEXT("Static"),TEXT("Array"),TEXT("Pixels"),TEXT("Other")})
+	{
+		const auto* Test=FixtureCatalog->Fixtures.FindByPredicate([&](const FTSAVDMXFixtureDefinition& Entry)
+		{
+			return Entry.ShowKind==Kind && (Entry.ShowKind!=TEXT("Other") || Entry.bReviewPatch);
+		});
+		if(!Test)return false;
+		HandleFixtureOptionClicked(Test->DefinitionId);
+		auto* Added=GetLight();
+		if(!Added || Added->FixtureDefinitionId!=Test->DefinitionId || Added->IsShowAccessory()!=(Test->ShowKind==TEXT("Other")) ||
+			Added->ProjectsBeam()!=(Test->ShowKind!=TEXT("Other")&&Test->ShowKind!=TEXT("Pixels")) ||
+			(Added->GetFixturePatch()!=nullptr)==Test->bReviewPatch)return false;
+		if(!History->Undo()||!History->Redo()||!History->Undo())return false;
+		if(Test->ShowKind!=TEXT("Other")) OpenFixtureBrowser();
+	}
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PACK_PICKER_PASS imported=1164 kinds=5 placement=1 undo=1 redo=1"));
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_WORKSPACE_PASS"));
+	return true;
+}
+#endif

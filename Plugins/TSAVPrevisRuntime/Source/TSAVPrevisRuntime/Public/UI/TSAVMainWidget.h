@@ -45,13 +45,73 @@ class TSAVPREVISRUNTIME_API UTSAVMainWidget final : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	bool IsModalOpen() const;
+	class FTSAVWorkbench* GetWorkbench() const { return Workbench.Get(); }
+#if !UE_BUILD_SHIPPING
+	bool ValidateWorkspace();
+	void CaptureFixturePicker() { OpenFixtureBrowser(); }
+	void CaptureVideoSwitcher() { ExecuteMenuAction(ETSAVMenuAction::SelectSwitcher); }
+	void CaptureShowLook(bool bSave) { ExecuteMenuAction(bSave ? ETSAVMenuAction::ExportImage : ETSAVMenuAction::HouseDim); }
+#endif
+	bool IsPresenting() const { return bPresenting; }
+	bool IsExportingImage() const { return !PendingImage.IsEmpty(); }
+	void ShowEventSetup();
+	void SetPresentation(bool bEnabled);
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeConstruct() override;
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 	virtual void NativeDestruct() override;
 
 private:
+	TSharedPtr<class FTSAVWorkbench> Workbench;
+    void UnitsChanged();
+    UPROPERTY(Transient) TObjectPtr<class UTextBlock> UnitCaption;
+    UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> CableToggle;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> CableCaption;
+    void UpdateCableToggle(UTSAVMenuButton& Button,UTextBlock& Caption,bool bMenu) const;
+    UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> ArtNetStatus;
+    UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> ArtNetDark;
+    UPROPERTY(Transient) TObjectPtr<class UTextBlock> ArtNetText;
+    int32 LastArtState=INDEX_NONE;
+    UPROPERTY(Transient) TObjectPtr<class UTextBlock> LocationCaption;
+	bool bFloatingPicker=false;
 	void BuildLayout();
+	void OpenTool(UUserWidget* Tool);
+	void AddQuickTools(UVerticalBox* Parent);
+	void AddFixtureControls(class ATSAVDMXFixture* Fixture);
+	void EditFixture(ETSAVMenuAction Action);
+	class UTSAVMenuButton* ActionButton(const FString& Text, ETSAVMenuAction Action, bool bPrimary=false);
+	UFUNCTION() void FilterScene(const FText& Text);
+	UFUNCTION() void OutsideMenu();
+	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> ObjectSearch;
+	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> CatalogSearch;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> FixtureSheets;
+	TArray<FString> FixtureRows;
+	void LoadFixturePreviews();
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> ViewportHint;
+	bool bWireHint=false;
+	float HintDelay=0;
+	void FinishExport();
+	void ReportExport(const FString& Message);
+	FString PendingImage;
+	FTimerHandle ExportNotice;
+	UPROPERTY(Transient) TObjectPtr<class UButton> MenuDismiss;
+	UPROPERTY(Transient) TObjectPtr<UVerticalBox> TransformPanel;
+	UPROPERTY(Transient) TObjectPtr<UVerticalBox> WelcomeTools;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> LockCaption;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> HideCaption;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> FixtureNote;
+	UPROPERTY(Transient) TArray<TObjectPtr<UEditableTextBox>> LightFields;
+	UPROPERTY(Transient) TObjectPtr<UWidget> ExitPresentation;
+	UPROPERTY(Transient) TArray<TObjectPtr<UWidget>> EditingWidgets;
+	UPROPERTY(Transient) TObjectPtr<class UScrollBox> DetailsScroll;
+	UPROPERTY(Transient) TObjectPtr<class UScrollBox> LibraryScroll;
+	TWeakObjectPtr<UUserWidget> CurrentTool;
+	bool bPresenting=false;
+
 	void SetAppMode(ETSAVAppMode NewMode);
 	void UpdateInspector(AActor* SelectedActor);
 	void RefreshOutliner();
@@ -61,6 +121,7 @@ private:
 	void RouteContextSurface(FName BusName);
 	void CommitTransformValue(int32 GroupIndex, int32 AxisIndex, const FText& Text);
 	void ToggleMenu(ETSAVTopMenu Menu, float LeftPosition);
+	TArray<TWeakObjectPtr<UWidget>> MenuAnchors;
 	void HideMenu();
 	void AddMenuEntry(const FText& Label, ETSAVMenuAction Action, bool bEnabled = true);
 	void ExecuteMenuAction(ETSAVMenuAction Action);

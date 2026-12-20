@@ -156,6 +156,15 @@ struct TSAVLEDTOOLS_API FTSAVDMXFixtureDefinition
 	/** True when the source profile could not be parsed and a safe generic mode/model was generated. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Validation")
 	bool bUsesInvalidProfileFallback = false;
+
+	/** Placement filter only. The complete catalog remains available to saved projects and the audit. */
+	bool IsLightOption() const;
+
+	// Supplement metadata is populated from the versioned show fixture pack at startup.
+	FString SupplementSource;
+	FString ShowKind;
+	float SourceWatts = 0;
+	bool bReviewPatch = false;
 };
 
 /** Searchable fixture-option catalog generated from the project's complete GDTF collection. */
@@ -166,6 +175,10 @@ class TSAVLEDTOOLS_API UTSAVDMXFixtureCatalog final : public UDataAsset
 
 public:
 	static const FSoftObjectPath DefaultCatalogPath;
+	virtual void PostLoad() override;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDMXLibrary> ShowLibrary;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV Fixture Catalog")
 	TArray<FTSAVDMXFixtureDefinition> Fixtures;

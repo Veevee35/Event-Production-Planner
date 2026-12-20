@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Scene/TSAVSceneGenerator.h"
+#include "TSAVScenerySurface.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
@@ -65,6 +66,14 @@ void ATSAVSceneGenerator::Rod(FVector From,FVector To,float Diameter)
 void ATSAVSceneGenerator::Rebuild()
 {
 	if (!Validate(Settings)) return;
+	using TSAVScenery::Tint;
+	const bool bStage = Settings.Kind == ETSAVScenicKind::Stage || Settings.Kind == ETSAVScenicKind::Stairs;
+	const bool bCrowd = Settings.Kind == ETSAVScenicKind::Crowd;
+	Tint(Boxes, bStage ? FColor(49,54,65) : FColor(86,101,121));
+	Tint(Rods, bCrowd ? FColor(63,85,106) : FColor(165,177,192));
+	Tint(Spheres, bCrowd ? FColor(151,147,139) : FColor(150,161,179));
+	Tint(MovingBoxes, FColor(82,96,118));
+	Tint(Cloth, FColor(37,50,80));
 	Boxes->ClearInstances(); Rods->ClearInstances(); Spheres->ClearInstances(); MovingBoxes->ClearInstances(); Cloth->ClearAllMeshSections();
 	const float W=Settings.Width,D=Settings.Depth,H=Settings.Height,T=FMath::Min(FMath::Min3(Settings.Thickness,W,D),H);
 	const int32 NX=Settings.Columns,NY=Settings.Rows;

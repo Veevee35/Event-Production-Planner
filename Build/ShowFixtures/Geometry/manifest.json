@@ -1,0 +1,49 @@
+{
+  "sha256": "3a1c2c3c648765c5d4f6c729b4df06deb663a4f822c02823c6c79156c49319f2",
+  "entries": [
+    {
+      "file": "0000.gz",
+      "sha256": "de5a8e38cd2d40a023772e51c178ec541bb3ca00e3c67f3db2e77b448615f933"
+    },
+    {
+      "file": "0001.gz",
+      "sha256": "9213159eac2caaefac28af323bc867a5cdc043efbf8fe72be40f1fe598e583ca"
+    },
+    {
+      "file": "0002.gz",
+      "sha256": "10d137497973d00e49fa5b1ce76b606556474a4d39ce24861fbb7c766477b430"
+    },
+    {
+      "file": "0003.gz",
+      "sha256": "a6638021a31c38a3b4863e74a6376b2c23b798994b0ca2671bf7c4defd20edd1"
+    },
+    {
+      "file": "0004.gz",
+      "sha256": "731a916351fe25dfb0e76575c72c714f5cb04ad6f8efff0fb615706ada5380ea"
+    },
+    {
+      "file": "0005.gz",
+      "sha256": "6808eb6cc170275767d5ebb4d1d259dd12287ad890e1bc51d764c01017091501"
+    },
+    {
+      "file": "0006.gz",
+      "sha256": "66978f5d1962a1f97bc56a1f19777c881ae87ca61d7808b3ec557bb857396025"
+    },
+    {
+      "file": "0007.gz",
+      "sha256": "ea99e8c448fd852f26647f31586512fbb92def7f84a3625f9756d46fd8e4070b"
+    },
+    {
+      "file": "0008.gz",
+      "sha256": "2d39850a6341b391a19ec61eb19c0e384c4f6be71f6c630f72fc413fb179a8f3"
+    },
+    {
+      "file": "0009.gz",
+      "sha256": "98513729057bffc312cb1b8ab8ad2854448752927a85c40f8aa03a70eccdf7d2"
+    },
+    {
+      "file": "0010.gz",
+      "sha256": "6757c0494a65b04aec4a05b6866c7dba5226fefaa7522fdca699b6db84f0226d"
+    }
+  ]
+}

@@ -520,7 +520,7 @@ namespace TSAVDMXFixtureBuilder::Private
 
 	bool IsAttribute(const FName Attribute, const TCHAR* Prefix)
 	{
-		return Canonicalize(Attribute.ToString()).StartsWith(Prefix);
+		return Canonicalize(Attribute.ToString()) == Prefix;
 	}
 
 	TSharedRef<SWidget> MakeSectionHeader(const FText& Step, const FText& Title, const FText& Help)
@@ -1612,7 +1612,7 @@ void STSAVDMXFixtureBuilder::AdoptSelectedModePhysicalProperties()
 		const FTransform BeamTransform = TSAVDMXFixtureBuilder::Private::ConvertParsedGDTFTransformForImportedGLTF(BeamGeometry->Position);
 		LensOffset = BeamTransform.GetTranslation() * MetersToCentimeters;
 		LensMeshRotation = BeamTransform.GetRotation().Rotator();
-		const FVector BeamDirection = BeamTransform.GetRotation().RotateVector(FVector(0.0f, -1.0f, 0.0f));
+		const FVector BeamDirection = BeamTransform.GetRotation().RotateVector(-FVector::UpVector);
 		if (!BeamDirection.IsNearlyZero())
 		{
 			BeamRotation = FRotationMatrix::MakeFromX(BeamDirection).Rotator();
@@ -2554,8 +2554,8 @@ bool STSAVDMXFixtureBuilder::ValidateCompleteFixtureLibrary(FString& OutSummary)
 			IsRenderableMesh(Definition.YokeMesh, Definition.YokeMeshScale) &&
 			IsRenderableMesh(Definition.HeadMesh, Definition.HeadMeshScale) &&
 			IsRenderableMesh(Definition.LensMesh, Definition.LensMeshScale);
-		const float ExpectedPan = FMath::Lerp(Definition.PanMinDegrees, Definition.PanMaxDegrees, 0.25f);
-		const float ExpectedTilt = FMath::Lerp(Definition.TiltMinDegrees, Definition.TiltMaxDegrees, 0.75f);
+		const float ExpectedPan = FMath::Lerp(ValidationActor->PanMinDegrees, ValidationActor->PanMaxDegrees, 0.25f);
+		const float ExpectedTilt = FMath::Lerp(ValidationActor->TiltMinDegrees, ValidationActor->TiltMaxDegrees, 0.75f);
 		const float NarrowAngle = FMath::Clamp(Definition.MinimumBeamAngleDegrees, 1.0f, 89.0f);
 		const float WideAngle = FMath::Clamp(FMath::Max(Definition.MaximumBeamAngleDegrees, NarrowAngle), 1.0f, 89.0f);
 		const float ExpectedConeAngle = FMath::Lerp(WideAngle, NarrowAngle, 0.6f);

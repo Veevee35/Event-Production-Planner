@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event Production Planner &middot; Light a stage</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1724;color:#eaf5fc;font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+header,main,footer{max-width:1240px;margin:auto;padding:0 4vw}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-block:22px}
+header span,small{font-weight:700;letter-spacing:.11em;color:#66eadc;font-size:.78rem}
+nav{display:flex;flex-wrap:wrap;gap:20px}
+a{color:#91ece1;text-underline-offset:4px}
+nav a{text-decoration:none;font-size:.9rem}
+a:hover{text-decoration:underline}
+section{border-top:1px solid #2e4257;padding:32px 0}
+section.grid{display:grid;grid-template-columns: .84fr 1.16fr;align-items:center;gap:3.6vw}
+h1,h2{line-height:1.1;letter-spacing:-.036em;margin:.5rem 0 1rem}
+h1{font-size:clamp(2.2rem,4.5vw,3.8rem)}
+h2{font-size:clamp(1.6rem,2.9vw,2.5rem)}
+p,ol,td{color:#c3d5e4}
+strong,th{color:#fff}
+ol{padding-left:1.4rem}
+li{margin:.65rem 0;padding-left:.3rem}
+li::marker{color:#66eadc;font-weight:700}
+figure{margin:0}
+img{width:100%;border:1px solid #394e65;border-radius:8px;display:block}
+figcaption,footer{font-size:.86rem;color:#a6c1d3}
+figcaption{margin-top:9px}
+.note{background:#15293b;padding:12px 18px;border-left:3px solid #66eadc}
+table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:.66em .6em;border-bottom:1px solid #2e4257;vertical-align:top}
+th{width:24%}
+@media(max-width:860px){section.grid{grid-template-columns:1fr}header,footer{align-items:start;flex-direction:column}}
+@media print{
+@page{size:letter;margin:.52in}
+body{font-size:10pt;line-height:1.35;background:white}
+body,p,a,td,th,ol,li::marker,small,strong,figcaption,footer,header span{color:#142736}
+header,main,footer{padding:0}
+nav,footer{display:none}
+section{padding:16pt 0;break-inside:avoid;border-color:#bdcbd6}
+section.grid{grid-template-columns:1fr 1fr;gap:18pt}
+h1{font-size:22pt}h2{font-size:18pt}.note{background:#eff5f8}
+#effects{break-before:page}figcaption{font-size:8pt}
+}
+</style>
+</head>
+<body>
+<header><span>Event Production Planner</span>
+<nav><a href="Start-Here.html">Start here</a><a href="Scene-Stack.html">Scene stacks</a><a href="#aim">Aim</a><a href="#group">Group edits</a><a href="#optics">Optics</a><a href="#effects">Effects</a><a href="#patch">Patch CSV</a><a href="Start-Here.html#artnet">Art-Net</a></nav></header>
+<main>
+<section id="aim" class="grid">
+<div>
+<small>01 &nbsp; / &nbsp; LIGHT OPTIONS</small>
+<h1>Light a stage</h1>
+<p>Start with a Conference layout and leave stage lighting on. In <a href="Start-Here.html#startup-lights">Advanced start &gt; Lighting</a>, search the full light library for each truss and the perimeter.</p>
+<ol>
+<li>Click a fixture in the room or select <strong>Front 01</strong> in <strong>Event objects</strong>. The light controls open in the separate Inspector &amp; tools window. Drag its title bar to another display if you like. <a href="Guide/SpotLight.png">See the inspector for a basic spot light</a>.</li>
+<li>Choose <strong>Aim in 3D view</strong> and click the stage where you want the center of the beam. Press <strong>Esc</strong> to cancel.</li>
+<li>Choose <strong>House dim</strong> above the room to see the lighting. Use <strong>Ctrl+Z</strong> to undo an edit.</li>
+</ol>
+</div>
+<figure><a href="Guide/Light.png"><img src="Guide/Light.png" alt="A front truss fixture selected in the conference workspace with the light options panel open"></a>
+<figcaption>Click a screenshot to inspect the controls at full size. Select a different object tab to return to its controls. The examples below show the controls in the original viewport layout.</figcaption></figure>
+</section>
+<section id="group" class="grid">
+<div>
+<small>GROUP EDITS &nbsp; / &nbsp; BOX SELECTION</small>
+<h2>Set a whole row at once</h2>
+<ol>
+<li>Start in clear space beside a row of lights. Hold the left mouse button and drag a box over the centers of the fixtures. Release when the count matches the lights you want. The box skips scenery, hidden lights and locked lights.</li>
+<li>Hold <strong>Shift</strong> and drag another box to add lights. Hold <strong>Ctrl</strong> and drag to toggle lights in a box. Either key with a single click toggles one item. Dragging an already selected object without a modifier moves it.</li>
+<li>Choose <strong>Aim</strong> in the inspector. Its button shows how many directional lights will aim. Click the stage, floor or wall in the 3D view. Each beam gets its own angle to reach that point.</li>
+</ol>
+<p>Keep the lights selected. Set their color, intensity, zoom or gobo together. Each control applies to the selected lights that support it. <strong>Mixed</strong> means their current values differ. Adjusting intensity, for example, keeps the existing aim and color of each light.</p>
+<p>Click one fixture alone in the room to return to individual changes. <strong>Esc</strong> cancels a box or an aim. <strong>Ctrl+Z</strong> undoes a group edit or an entire slider drag in one step.</p>
+</div>
+<figure><a href="Guide/BoxSelect.png"><img src="Guide/BoxSelect.png" alt="A selection box across stage lights with a live fixture count"></a>
+<figcaption>Drag in either direction. Compare the <a href="Guide/AimGroup.png">selected light tabs</a> and the <a href="Guide/GroupLook.png">shared blue look on stage</a>.</figcaption></figure>
+</section>
+<section class="grid" id="house">
+<div>
+<small>LIGHT CONSOLE &nbsp; / &nbsp; HOUSE LIGHTS</small>
+<h2>Set a walk-in look</h2>
+<p>Open <strong>House lights</strong> and turn on <strong>Auto house lights</strong>. The planner replaces the normal room fill with downlights at the ceiling, spaced 10 ft apart in both directions. This option starts off.</p>
+<ol>
+<li>Use rows for front-to-rear divisions and columns for left-to-right divisions. The top of the map faces the stage.</li>
+<li>Click one zone to rename it. Shift-click several to change them together. Try 15% at the front, 100% in the middle and 65% at the rear. Set the white temperature from 2200 K to 6500 K.</li>
+<li>Set <strong>House master</strong> to fade all zones together. <strong>Blackout</strong> leaves the show rig and screens active. Click <strong>Restore</strong> to return to the previous levels.</li>
+</ol>
+<p>Save the event to keep the layout and levels. The ceiling grid is a preview and sends no Art-Net data.</p>
+</div>
+<figure><a href="Guide/HouseLights.png"><img src="Guide/HouseLights.png" alt="Light console with a six-zone map of 96 downlights"></a><figcaption>The dots show the combined effect of the master and zone levels.</figcaption></figure>
+</section>
+<section class="grid" id="line-aim">
+<div>
+<small>AIMING &nbsp; / &nbsp; LINE AND INDIVIDUAL TARGETS</small>
+<h2>Spread beams across the stage</h2>
+<p>In the <strong>Light console</strong>, click the first fixture and <strong>Shift-click</strong> the last to include every visible fixture between them. This also works on the group list. Overlapping groups include each fixture once. Use <strong>Aim in 3D</strong> directly above the console attributes, even when the console is in its own window.</p>
+<ol>
+<li>Below <strong>Aim</strong>, choose <strong>Even spread</strong> to keep the beams in order along the line, or <strong>Cross-shoot</strong> to reverse the assignments.</li>
+<li>Click <strong>Aim</strong>, then hold <strong>Shift</strong> and drag across the stage, floor or wall. Check the target marks and beam guides before releasing. Either drag direction gives the same assignments.</li>
+<li>Release to set all reachable lights together. Press <strong>Esc</strong> before releasing to cancel, or use <strong>Undo</strong> afterward to restore the whole selection.</li>
+</ol>
+<h3>Place each beam separately</h3>
+<p>Hold <strong>Ctrl</strong> while clicking <strong>Aim</strong>. Release Ctrl and click a target for the highlighted light. Watch the fixture name and progress above the room. The next fixture highlights automatically, moving from stage right to stage left. If a head cannot reach a target, try another point or choose <strong>Skip fixture</strong>.</p>
+<p><strong>Esc</strong> stops the sequence and keeps your completed placements. Each placement has its own undo step.</p>
+</div>
+<div>
+<figure><a href="Guide/LineAim.png"><img src="Guide/LineAim.png" alt="Crossed beam guides ending at eight evenly spaced targets on the stage"></a><figcaption>Cross-shoot reverses the assignment of the eight targets.</figcaption></figure>
+<figure><a href="Guide/StepAim.png"><img src="Guide/StepAim.png" alt="First fixture on stage right highlighted with its name and position in the sequence"></a><figcaption>The highlight identifies which fixture takes the next click.</figcaption></figure>
+</div>
+</section>
+<section id="optics" class="grid">
+<div>
+<small>02 &nbsp; / &nbsp; BASE LOOK</small>
+<h2>Shape the beam</h2>
+<p>Set <strong>Intensity</strong>, then choose a color swatch. Fine-tune red, green and blue. Raising <strong>Zoom</strong> narrows the beam. Raising <strong>Focus</strong> sharpens the edge.</p>
+<p>Choose a <strong>gobo</strong> to project a pattern. Rotation sets the angle. Spin animates it in either direction. Choose <strong>Stop spin</strong> to hold the pattern or <strong>Open</strong> to remove it.</p>
+<p>Use <strong>Iris</strong> to trim the opening, <strong>Prism</strong> to split the beam and <strong>Frost</strong> to soften the wash. Open <strong>More color, shutter and framing</strong> for color filters, extra emitters, shutter, strobe, prism rotation and framing blades. These preview controls may differ from the available channels of the real fixture.</p>
+<p>A swatch replaces the color mix and clears filters. Adjust just the red, green or blue fader to keep the other color channels on each fixture.</p>
+</div>
+<figure><a href="Guide/LightGobo.png"><img src="Guide/LightGobo.png" alt="Close view of a projected gobo on the conference stage"></a>
+<figcaption>Isolating a single light makes a pattern easier to see. Basic room lights have fewer controls. Point lights shine in all directions.</figcaption></figure>
+</section>
+<p class="note"><strong>If the target is out of reach</strong>, choose <strong>Rotate mount</strong> and pick the surface again. This changes the mounting angle of every targeted fixture. To rotate only one fixture, select it alone first. Fixed lights use the mount whenever you aim them. For moving heads, a successful pan and tilt aim stops those two local effects.</p>
+<section id="effects" class="grid">
+<div>
+<small>03 &nbsp; / &nbsp; EFFECTS</small>
+<h2>Chase a row to the beat</h2>
+<ol>
+<li>Box-select at least two DMX lights. Open <strong>Effects</strong>, choose <strong>Intensity</strong> and pick <strong>Pulse</strong>. Use <strong>Depth</strong> to set how much the brightness changes.</li>
+<li>Click <strong>Tap BPM</strong> on at least two beats. Keep tapping with the song to refine the tempo. You can also enter <strong>1 to 2,500 BPM</strong>. Use <strong>/ 2</strong> for half speed or <strong>x 2</strong> for double speed.</li>
+<li>Click <strong>Order across the row</strong> to cycle between physical position, selection order and DMX patch order. For a custom path, Ctrl-click the lights in sequence, then choose <strong>Order by selection</strong>.</li>
+<li>Choose <strong>Chase forward</strong> or <strong>Chase reverse</strong>. Each beat moves to the next compatible fixture. At 120 BPM, four lights take two seconds to complete a pass.</li>
+</ol>
+<p>Choose <strong>Sync wave</strong> to end the chase and run the wave together. <strong>Fan across row</strong> spreads the same cycle across the width of the row. <strong>Phase</strong> adjusts where a fixture enters the cycle.</p>
+</div>
+<figure><a href="Guide/GroupEffects.png"><img src="Guide/GroupEffects.png" alt="Timing and chase controls for a group of selected fixtures"></a>
+<figcaption>High speeds can skip steps in the preview and on output. At 2,500 BPM, a beat lasts just 24 milliseconds. Direct Art-Net samples up to 44 times a second, depending on the app frame rate.</figcaption></figure>
+</section>
+<section>
+<h2>Layer effects on one tempo</h2>
+<p>Use either chase direction on <strong>Pan, Tilt, Zoom, Intensity, Color</strong> or <strong>Gobo</strong>. Try <strong>Circle</strong> for pan and tilt, <strong>Breathe</strong> for zoom and intensity, <strong>Rainbow</strong> for color or <strong>Gobo chase</strong> for patterns. Circle and Breathe keep their paired controls together until you select a single parameter.</p>
+<p>Click the <strong>Timing for</strong> control to switch to <strong>Timing for all active effects</strong>. Tap again to give the running effects one tempo. Choose <strong>Off</strong> to stop a single parameter or <strong>Stop all effects</strong> to return the selected lights to their base looks.</p>
+<p>In <strong>Advanced console</strong>, check the fixtures and set the attribute, wave and BPM under <strong>Effect parameters</strong>. Click <strong>Continuous wave</strong> to cycle through forward and reverse chases in patch order. Under <strong>Effects</strong>, choose an unused slot, then <strong>Store/replace</strong> and <strong>Start</strong>.</p>
+<p class="note">Save the event to keep your effects. You can also <a href="Scene-Stack.html#assign">capture separate looks for different fixtures</a>. Eligible patched DMX lights send their running effects when you enable <a href="Start-Here.html#artnet">Art-Net output</a>. Basic room lights stay in the preview.</p>
+</section>
+<section id="color-effects">
+<h2>Put a color accent on the beat</h2>
+<p>Select DMX fixtures in <strong>Light console</strong> or the inspector. Pick a base color, then open <strong>Effects</strong> and choose <strong>Color flick</strong> under Quick effects. Choose a contrasting <strong>Accent</strong> swatch. Set 120 BPM and 20% <strong>Width</strong> for a 100 ms accent every half second. Lower <strong>Depth</strong> to mix in more of the original color.</p>
+<p>To use a custom accent, set its RGB values on the first fixture and choose <strong>Copy base RGB</strong>. Return to the base controls and set the resting color. Each light keeps its own resting color. Save the event or capture a scene to keep the effect.</p>
+<table><tbody>
+<tr><th scope="row">Color flick</th><td>Switch to the accent and back once per beat.</td></tr>
+<tr><th scope="row">Double flick</th><td>Split the same accent time into two hits, half a beat apart.</td></tr>
+<tr><th scope="row">Decay</th><td>Start at the accent and fade back during the selected width.</td></tr>
+<tr><th scope="row">Crossfade</th><td>Blend to the accent and back over one beat. The <strong>Color fade</strong> preset starts at 20 BPM.</td></tr>
+<tr><th scope="row">Steps</th><td>Step through six hues per beat. Set 10 BPM for one color per second.</td></tr>
+<tr><th scope="row">Shuffle</th><td>Pick a hue on each beat. Replaying the scene repeats the sequence.</td></tr>
+</tbody></table>
+<p>Choose <strong>Effects &gt; Color &gt; Off</strong> to stop the color effect and leave other effects running.</p>
+</section>
+<section id="patch">
+<small>04 &nbsp; / &nbsp; CREW HANDOFF</small>
+<h2>Export the lighting patch</h2>
+<p>Choose <strong>Export patch CSV</strong> in Quick tools or <strong>Export full lighting patch (CSV)</strong> in the light panel. Choose <strong>Open lighting patch folder</strong> to find the timestamped file. Each export creates a new file.</p>
+<p>Rows include fixture names, models, modes, universes, start and end addresses, footprints, visibility, positions in the current display units (ft or m), scene IDs and channel assignments. Hidden lights are included.</p>
+<table>
+<tbody>
+<tr><th scope="row">Patched</th><td>A patch range is assigned. Confirm that the physical fixture uses the listed mode.</td></tr>
+<tr><th scope="row">Overlap</th><td>Two or more ranges share channels. Check their universe and address, then export again after editing the patch.</td></tr>
+<tr><th scope="row">Invalid range</th><td>Check the footprint, universe and address. The fixture must fit inside one universe of 512 channels.</td></tr>
+<tr><th scope="row">Verify generic mode</th><td>A fallback is in use. Verify the manufacturer's channel chart before giving the patch to a crew.</td></tr>
+<tr><th scope="row">Unpatched or preview only</th><td>No active DMX mode is assigned, or the item is a basic room light.</td></tr>
+</tbody>
+</table>
+<p class="note">The CSV documents the patch. Use the event file for cues, effects and beam settings. Before <a href="Start-Here.html#artnet">sending Art-Net</a>, compare the mode and channels with the fixture chart. Preview optics and gobo patterns are approximate.</p>
+</section>
+</main>
+<footer><a href="Start-Here.html">Back to the event guide</a><a href="FixtureReview/Fixtures.html">Browse fixture previews</a></footer>
+</body>
+</html>

@@ -1,11 +1,12 @@
 param(
-    [string] $UnrealRoot = 'C:\UE_5.8',
+    [string] $UnrealRoot = 'D:\UE_5.9',
     [string] $Map = '/Game/TSAV/App/L_TSAV_App',
     [switch] $Build
 )
 $ErrorActionPreference = 'Stop'
 $TsavRoot = Split-Path -Parent $PSScriptRoot
 $TsavProject = Join-Path $TsavRoot 'LiveEventTest.uproject'
+& (Join-Path $PSScriptRoot 'Restore-FixtureModels.ps1')
 if ($Build) {
     & (Join-Path $UnrealRoot 'Engine\Build\BatchFiles\Build.bat') LiveEventTestEditor Win64 Development "-Project=$TsavProject" -WaitMutex -NoHotReloadFromIDE
     if ($LASTEXITCODE -ne 0) { throw "TSAV editor build failed ($LASTEXITCODE)." }

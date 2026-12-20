@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "TSAVPrevisRuntime.h"
+#include "Scene/TSAVPreviewExposure.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/AssetManagerSettings.h"
@@ -13,16 +14,20 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/FileManager.h"
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/CoreDelegates.h"
 #include "Containers/Ticker.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "TSAVLEDWall.h"
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
+#include "UI/TSAVMainWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Video/TSAVCameraActor.h"
 
 #define LOCTEXT_NAMESPACE "FTSAVPrevisRuntimeModule"
@@ -104,6 +109,41 @@ namespace TSAVPhase2Validation::Private
 		if (!Require(FindById(World, DuplicateId) == nullptr, TEXT("Delete command failed"))) { return; }
 		Commands->Undo();
 		if (!Require(FindById(World, DuplicateId) != nullptr, TEXT("Delete undo failed"))) { return; }
+		Commands->Undo();
+		if (!Require(!FindById(World, DuplicateId), TEXT("Undo spawn after undo delete left a disconnected copy"))) { return; }
+		Commands->Redo();
+		Commands->Redo();
+		if (!Require(!FindById(World, DuplicateId), TEXT("Redo delete did not locate the replacement object"))) { return; }
+		Commands->Undo();
+		if (!Require(FindById(World, DuplicateId) != nullptr, TEXT("Repeated undo did not restore the object"))) { return; }
+
+		// Exercise the same named-save path used in the browser, isolated from existing events.
+		{
+			const FString Name = TEXT("QA ") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+			const FString File = FPaths::Combine(UTSAVProjectSubsystem::GetProjectsDirectory(), Name + TEXT(".tsav"));
+			const FString Backup = File + TEXT(".bak");
+			IFileManager& Files = IFileManager::Get();
+			if (!Require(!Files.FileExists(*File) && !Files.FileExists(*Backup), TEXT("Expected a unique test path"))) return;
+			ON_SCOPE_EXIT { Files.Delete(*File); Files.Delete(*Backup); };
+			if (!Require(!Project->SaveNamedProject(TEXT("../unsafe")) && !Project->SaveNamedProject(TEXT("CON"))
+				&& Project->SaveNamedProject(Name) && !Project->IsDirty() && Project->GetProjectName() == Name,
+				TEXT("Named project save or name validation failed"))) return;
+			const FGuid DocumentId = Project->GetProjectId();
+			Commands->SetDisplayName(Actor, FText::FromString(TEXT("Second save")));
+			if (!Require(Project->IsDirty() && Project->SaveProject() && Files.FileExists(*Backup), TEXT("Previous version missing"))) return;
+			if (!Require(Project->RecoverProject(File) && Project->IsDirty() && Project->GetCurrentProjectPath().IsEmpty()
+				&& Project->GetProjectId() != DocumentId && Files.FileExists(*File), TEXT("Previous save did not open as a separate copy"))) return;
+			Actor = FindById(World, ObjectId);
+			if (!Require(Actor && Actor->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName.ToString() == TEXT("Renamed Validation Cube"),
+				TEXT("Backup did not contain first save"))) return;
+			if (!Require(Project->LoadProject(File) && !Project->IsDirty() && Project->GetProjectId() == DocumentId, TEXT("Reopen after recovery failed"))) return;
+			Actor = FindById(World, ObjectId);
+			if (!Require(Actor && Actor->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName.ToString() == TEXT("Second save"),
+				TEXT("Recovery changed the original"))) return;
+			Commands->SetDisplayName(Actor, FText::FromString(TEXT("Renamed Validation Cube")));
+			Project->SetProjectName(TEXT("Phase 2 Validation"));
+			UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("CODEX_TSAV_PROJECT_RECOVERY_SUCCESS"));
+		}
 
 		AActor* LEDWall = Commands->SpawnActorClass(
 			World,
@@ -143,7 +183,7 @@ namespace TSAVPhase2Validation::Private
 		CameraTwo->ApplyPTZ(25.0f, 10.0f, 0.45f, false);
 		CameraTwo->ApplyImageControls(4.0f, 2500.0f, 6.0f, false);
 		const USceneCaptureComponent2D* CameraTwoCapture = CameraTwo->GetSceneCaptureComponent();
-		const float ExpectedCameraExposureBias = 2.0f * FMath::Log2(2.8f / 4.0f) + (6.0f / 6.0206f);
+		const float ExpectedCameraExposureBias = TSAVPreview::StageExposureEV + 2.0f * FMath::Log2(2.8f / 4.0f) + (6.0f / 6.0206f);
 		if (!Require(CameraTwoCapture && CameraTwoCapture->PostProcessSettings.bOverride_DepthOfFieldFocalDistance &&
 			CameraTwoCapture->PostProcessSettings.bOverride_DepthOfFieldFstop &&
 			CameraTwoCapture->PostProcessSettings.bOverride_AutoExposureBias &&
@@ -205,6 +245,7 @@ namespace TSAVPhase2Validation::Private
 			TEXT("Full-screen LED configurator did not load the complete cabinet grid"))) { return; }
 		if (!Require(FullscreenConfigurator->GetPanelDefinitionCount() > 0,
 			TEXT("Cooked LED cabinet definition library is unavailable in the full-screen configurator"))) { return; }
+		if (!Require(FullscreenConfigurator->ValidateDraftWorkflow(), TEXT("LED wall draft workflow failed"))) return;
 		FullscreenConfigurator->CloseConfigurator();
 		if (!Require(LoadObject<UMaterialInterface>(nullptr, TEXT("/TSAVLEDTools/Materials/M_TSAV_LEDCanvasVideo.M_TSAV_LEDCanvasVideo")) != nullptr,
 			TEXT("Packaged LED video material missing"))) { return; }
@@ -223,6 +264,22 @@ namespace TSAVPhase2Validation::Private
 		if (!Require(Switcher->GetBusInputId(TEXT("Program")) == CameraTwoInputId, TEXT("Switcher cut undo failed"))) { return; }
 		Commands->Redo();
 		const FGuid SwitcherObjectId = Switcher->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId;
+		ATSAVCameraActor* CameraCopy = Cast<ATSAVCameraActor>(Commands->DuplicateActor(CameraOne));
+		if (!Require(CameraCopy && CameraCopy->CameraId != CameraOne->CameraId, TEXT("Duplicate camera shared routing identity"))) return;
+		const FGuid CopyId = CameraCopy->CameraId;
+		auto HasCopy = [Switcher,CopyId]() {
+			return Switcher->Inputs.ContainsByPredicate([CopyId](const FTSAVVideoInput& In){return In.ProviderId==CopyId;});
+		};
+		if (!Require(HasCopy() && RoutedWall->GetDisplayedVideoTexture()==CameraOne->GetTSAVVideoTexture(),
+			TEXT("Adding a new camera failed discovery or interrupted Program"))) return;
+		Commands->Undo();
+		if (!Require(!HasCopy() && Commands->Redo() && HasCopy() && Commands->Undo() && !HasCopy(),
+			TEXT("Undo or redo left an incorrect camera input"))) return;
+		Commands->DeleteActor(CameraOne);
+		Commands->Undo();
+		CameraOne = Cast<ATSAVCameraActor>(FindById(World, CameraOneObjectId));
+		if (!Require(CameraOne && Switcher->GetBusInputId(TEXT("Program")) == CameraOneInputId
+			&& RoutedWall->GetDisplayedVideoTexture() == CameraOne->GetTSAVVideoTexture(), TEXT("Undo camera delete lost the routed Program output"))) return;
 
 		const FString ValidationPath = FPaths::ConvertRelativePathToFull(
 			FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"), TEXT("Phase2Validation.tsav")));
@@ -260,6 +317,12 @@ namespace TSAVPhase2Validation::Private
 			RoutedWall->Columns, RoutedWall->Rows, *GetNameSafe(RoutedWall->GetDisplayedVideoTexture()));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("CODEX_TSAV_LED_FULLSCREEN_CONFIGURATOR_SUCCESS panels=%d presets=%d"),
 			RoutedWall->Columns * RoutedWall->Rows, FullscreenConfigurator->GetPanelDefinitionCount());
+		if(FApp::IsUnattended() && !GIsEditor)
+		{
+			TArray<UUserWidget*> Widgets;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
+			Require(Widgets.Num()==1 && CastChecked<UTSAVMainWidget>(Widgets[0])->ValidateWorkspace(),TEXT("Main workspace actions failed"));
+		}
 	}
 
 	FAutoConsoleCommandWithWorld ValidationCommand(

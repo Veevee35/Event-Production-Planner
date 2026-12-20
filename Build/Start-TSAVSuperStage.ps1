@@ -8,6 +8,7 @@ $TsavRoot = Split-Path -Parent $PSScriptRoot
 $TsavProject = Join-Path $TsavRoot 'LiveEventTest.uproject'
 $TsavStatus = & (Join-Path $PSScriptRoot 'Test-SuperStage.ps1') -UnrealRoot $UnrealRoot -AsObject
 if ($ValidateOnly) { $TsavStatus | Format-List; return }
+& (Join-Path $PSScriptRoot 'Restore-FixtureModels.ps1')
 
 if ($Build) {
     # Compile TSAV normally. The binary-only vendor plugin cannot be passed to UBT.

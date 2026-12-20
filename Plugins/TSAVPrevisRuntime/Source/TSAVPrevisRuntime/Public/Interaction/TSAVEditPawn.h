@@ -21,6 +21,7 @@ public:
 	ATSAVEditPawn();
 
 	void AddFlyMovement(const FVector& WorldDirection, float ScaleValue);
+	void StopFlying();
 
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Navigation")
 	void SetMoveSpeed(float NewMoveSpeed);

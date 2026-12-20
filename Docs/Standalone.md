@@ -1,0 +1,265 @@
+# Event Production Planner for Windows
+
+## Try the lighting and audio tools
+
+- In **Advanced start > Lighting**, search by fixture name, manufacturer or mode in the front, upstage and perimeter selectors. All three have 1,706 light profiles.
+- Open **Quick tools > Light console**. Click a fixture or group, then Shift-click another row in the same list to select the inclusive range. Fixture ranges follow the filtered list in the direction you clicked. Overlapping groups include each light once. Search by name or patch and use **Select shown** to replace the selection or **+ Add shown** to expand it. **Front**, **Back** and **Uplights** select fixtures with the corresponding builder names. Hidden and locked fixtures are skipped.
+- Enter a group name and choose **Save new**. Recall a group by name, combine groups with **+**, then use the sliders, percentage fields or color swatches. **Mixed** means the lights have different values for that attribute. **Update** replaces the active group's membership and name. Save the event to keep groups.
+- Choose **Aim in 3D** in the console to aim the fixtures or groups you picked there. Click one target, or choose **Even spread** or **Cross-shoot** and Shift-drag a line. Ctrl-click the aim button to step through the highlighted lights from stage right to stage left. This works in a detached console too.
+- Select several fixtures and open **Effects**. Choose an attribute and wave, tap at least twice or type 1 to 2,500 BPM. Choose row, selection or DMX order and a chase direction. **Sync wave** ends the chase. Each step is a beat. High rates can skip steps on the display and on the rig.
+- Try [Color flick](Light-Options.html#color-effects) under **Effects** on DMX lights. Pick an accent swatch, adjust **Width** for duration and **Depth** for strength. **Effects > Color** also offers **Double flick**, **Decay**, **Crossfade**, **Steps** and **Shuffle**. Choose **Off** on the Color lane to restore the base color.
+- Use **Light show > Scene stacks > + New stack** to assign different fixtures to independent stacks. If assignments overlap, the most recent GO takes the shared lights. **Stop all stacks** ends all sequences.
+- Open **Lighting > Art-Net output** only when connecting to a dedicated lighting rig. Follow [the connection guide](Start-Here.html#artnet). Direct output transmits full 512-channel frames to the specified node IPs. Unused slots go to zero. Blackout still sends movement. Stop sending may leave a node holding its last output. Test fixture profiles, motion, shutters and the physical stop before use.
+
+
+- Choose **Open > Try lighting show** and open **Quick tools > Light show and scenes**. The example has 24 lights and eight scenes. Start **Perimeter > Chase 120 BPM**, then switch to **Stage** for the five stage looks. **Walk on** advances to **Opening remarks** after a 0.5 second fade and an eight second hold. To update a stored look, select **Edit mode > Edit > Replace with current look**. See [Scene-Stack.html](Scene-Stack.html).
+- In **Quick start** or **Advanced start**, choose **Lighting > Room perimeter uplights**. Set the total, model and color. Each base sits flat on the floor with its center **1 ft (30.48 cm)** from its wall. The beam washes up that wall. Where drape covers the wall, the planner measures from the fabric and keeps lights clear of the foot plates. A center LED backdrop leaves the wash on the exposed sides. Check corners and doors on imported venues.
+- Drag a fixture in the preview or open **Edit uplight map** for a numbered, zoomable plan. The light faces the closest wall or drape and snaps to the same 1 ft setback. Hold **Shift** to drag freely or use the arrow keys to nudge. Gold outlines mark manual placements. Right-click a light to reset it. **Apply** keeps the map and **Cancel** rolls back this round of edits.
+- The room, stage and drape can change while you plan. If an edited position becomes unavailable, that light uses automatic spacing until the position is clear again. **Reset all positions** clears saved overrides. The built event uses the displayed placements for aiming and pre-run cables.
+- Choose **Show planner > PA coverage**. Draw the audience, set ear height, select a stack and click a far target. Set the near range and click **Aim at target**. Review each cabinet in the side view before **Apply to room**. **Aim CSV** exports the grille positions and axis intersections. The calculation uses a flat listening plane and editable geometric angles. Confirm real acoustic behavior and hardware in the manufacturer's tools.
+
+### Set house lights by zone
+
+Open **Quick tools > Light console > House lights** in an indoor venue. **Auto house lights** starts off. Turn it on to replace the general room lighting with downlights on a centered **10 ft × 10 ft (3.048 m)** grid. In an imported room, check the floor and ceiling under **Build > Room surface bounds** first.
+
+1. The map shows the stage at the top. Start with front, middle and rear zones. Change the number of rows and columns to divide the room into as many as eight sections in each direction.
+2. Click a zone to rename it. Shift-click to combine zones or choose **Select all**, then set brightness and white temperature together. For a walk-in look, try the front at 15%, the middle at full and the rear at 65%.
+3. **House master** scales the entire grid. **House up** and **House dim** set the master to 100% and 8%. **Blackout** keeps the room dark while leaving the show rig and screens running. **Restore** brings back the programmed levels.
+4. Save the project to keep the layout and levels. Turning **Auto house lights** off restores the normal room fill. The grid is for preview and stays out of the Art-Net patch and equipment list. The preview supports up to 4,096 downlights.
+
+## Build your first show
+
+1. Double-click **Start-TSAVStandalone.cmd** in the project folder. For a portable copy, take the entire `Saved/Packages/TSAV59Live/Windows` folder and run **Event Production Planner.exe** inside it.
+2. Pick **Conference**, **Concert**, **Worship** or **Banquet**. Enter a name and a guest count from 1 to 20,000. Try Conference with 120 guests to start.
+3. Leave dimensions blank to fit the layout automatically. Choose **Feet / lb** or **Metric**. If you have a room drawing, enter its width and depth. Width runs left to right as you face the stage. Depth runs from the audience to the back of the stage. Enter decimal feet, so 24 ft 6 in is 24.5.
+4. Choose equipment, open **Drape** or **FOH** for optional staging, then select **Build event**. The diagram is a schematic. Check the actual clearances in **Top** view. To change the setup, use **Undo** and **New event**. Save first if you want to keep the original.
+5. Select **Save**, enter a name and save your project. Use **Save as** to make a second version for a different budget or room.
+
+| Event | Layout options |
+| --- | --- |
+| Conference | Theater, Classroom, Chevron |
+| Concert | Standing, Reserved seats, Fan seating |
+| Worship | Processional, Angled rows, Fellowship |
+| Banquet | Rounds of 8, Cabaret of 6, Family tables |
+
+Select **Outdoor** for a marked open site. Larger audiences use simplified geometry. The guest count is a planning target. Check aisles, sight lines, capacity, clearances and egress with the venue.
+
+### Set units for the whole app
+
+Use **Units** on the room toolbar to switch at any time. The app remembers the choice on this computer across launches and projects. It updates the room, inspector, equipment tools and all Show planner departments. Changing units preserves physical sizes, positions, weights and cable lengths. Finish any open planner dialog in its labeled units.
+
+| Measurement | Feet / lb | Metric |
+| --- | --- | --- |
+| Room dimensions, positions and cable lengths | ft | m |
+| Small dimensions, including panel sizes | in | cm or mm as labeled |
+| Equipment and truck weights | lb | kg |
+| Cable weight per length | lb/ft | kg/m |
+
+Planner CSV headings identify the exported units. Product names, part numbers and your own labels keep their original text. JSON backups keep their stored units. When importing a model, select the units used by the source file so the app can scale it correctly.
+
+### Add pipe and drape or raise front of house
+
+New events start without a backdrop. Both **Quick start** and **Advanced start** have **Drape** and **FOH** pages.
+
+- Under **Drape**, turn on **Include in event**. Choose a fabric color, height and maximum bay width. Use **Fit to stage** or enter a width. Ground support places uprights and floor plates at the ends and between bays.
+- Choose **Flown** to add a dedicated, auto-fit F34 header. Set the lower edge and scroll down to choose the finish, motor model, pick count, end inset, chain and hardware. The default is black F34 with two GIS LP500 motors and 12 m of chain each. The header and motors move, save and undo with the drape. Older flown drapes also receive this default header.
+- **Show planner > Truss & motors** assigns the cloth, bars and ties to the center of the drape's own run. Enter their weights in Inventory, then review motor settings, rigging, venue limits and support reactions. Bar ties and motor picks have separate counts. With room surfaces set, the chains extend to the chosen ceiling. The planner counts the full chain mass.
+- To add a run later, choose **Quick tools > Pipe and drape**. Place it **Behind the stage** or **In front of camera**, then position it in the room. Click the drape to edit it. For an older event, select its backdrop and choose **Replace with pipe and drape**. Reversing that replacement takes two undo steps.
+- In **FOH**, choose a desk position as you face the stage. Enable **Raise front of house on a stage** and set width, depth and height. **Skirt all sides** adds the skirt to the parts list. The desk and chairs rise together. Camera tripods stay on the floor.
+- Under **FOH stairs**, choose **House left**, **House right**, **Both sides**, **Rear** or **None**. A new riser starts with 3 ft wide stairs on house left and handrails. Keep **Auto steps** on to follow the riser height, or turn it off to enter a step count. Check the stair run, landing and access in **Top** view.
+- Choose **Quick tools > FOH stage** to add a desk or select an existing desk to edit its riser. Clear the stage option to return the desk to floor level. Review decks, legs, custom pieces and skirting in **Inventory**.
+
+### Stage, truss and LED supports
+
+Choose **Flown** on a side LED wall, the stage backdrop or drape to reveal **Truss color**. Choose silver or black for each header independently of the fabric or panels. Side LED walls default to silver. The backdrop and drape default to black.
+
+- In **Advanced start > Stage**, choose deck dimensions, rotation, skirting edges, stair count and positions. The positions are from the audience's point of view. Choose between zero and four stair assemblies, set the steps, width and rails. A 4 by 8 ft deck uses six legs. Each smaller deck uses four. Select the finished stage to edit it. Use **Check inventory** to inspect the component list. Resize a physical deck system with its own tool so the displayed geometry matches the quantities.
+- To change stage height, select the stage and edit **Height**, or drag the blue handle to lift the whole platform. Front fills start on the front edge of the deck. Equipment resting on the platform follows its vertical movement, including stacked items. This also works for FOH risers and imported stages. The app checks contact with the old top surface within 1 in (2.54 cm). Check floating objects and uneven imported surfaces separately. Flown equipment and tower-supported LED walls stay independent. Use **Ctrl+Z** to undo the height change and the equipment move together.
+- In **Truss**, choose an automatic straight run or Global Truss F34 sections. **F34 truss** in the room adds another assembly. Select the assembly to change the finish, number of sections, lifts, chain and hardware. There are 30 straight options, 11 circular or arc options and two rounded corners. Weights for arcs are averaged from full kits. Confirm the actual part, span table, motor variant, chain, attachment and accessories before use.
+- In **Advanced start > Video**, set panel dimensions, pixel resolution, rows and columns. Choose **Wall support** before building or select a wall and reopen **LED wall** to update it. Check older events for separate support objects before adding another set.
+
+| Wall support | What to check |
+| --- | --- |
+| ProX Fantek 992 towers + truss | Two XTF-FT8045 towers support the modeled F34 header. Review the tower travel warning, footprint, mounting interface and load. Tower bases count toward inventory and transport weight. |
+| Flown truss | The F34 header sits above the cabinets. Assign the assembly to its supporting run in **Truss & motors**. Review the pickup locations and suspension hardware. |
+| Ground support preview | The wall starts at floor level. A ground frame, ballast and their weights are outside the preview. |
+
+Tower and flown walls have one fly bar, one shackle and one steel-core GAC Flex sling per occupied column. Turning off an entire column removes its hardware. Review counts and unit masses in **Inventory**. The rigging estimate includes the modeled header and carried hardware. Add other fittings and cables separately. Have a qualified rigger review attachments, loading and equipment suitability.
+
+- Enter maximum electrical input watts per cabinet, true power factor, circuit voltage and cabinets per group. The starting values are estimates. In the room select the wall and choose **Check circuits and overrides**. In **Power**, configure the service and distros, choose a wall, adjust individual ratings, then choose **Balance this wall**. Review breaker and leg limits. **Export all panels CSV** writes LED-panel-circuits.csv with installed positions. A disabled cabinet drops out of the count. Supply individual nameplate data and all auxiliary loads.
+- Use **Truss & motors** to assign equipment to runs and enter the carried share of cable weight. The automatic reaction estimate is for a straight, statically supported two-point run. Use rigger-supplied reactions for arcs or multipoint systems. Check unresolved weights and actual point limits. **Export rigging CSV** creates Rigging-weights.csv. These estimates omit structural design, dynamics and outdoor wind effects.
+
+### Bring in a venue or stage model
+
+1. In **Advanced start > Models**, browse for a file, pick an installed Unreal mesh or choose **Library**. In an open show, use **Quick tools > Import room** or **Stage asset**.
+2. Choose the source units and up axis. Rotate to orient the stage, then match the model width to a known dimension. Check the resulting depth and height.
+3. For a venue, choose **Set room surfaces**. Drag the four wall handles in the floor plan to the inside faces. In the front elevation, set the finished floor and the lowest clear ceiling above the rig. Select a surface to choose a detected model face or type its inset from the outside edge. Hold **Shift** as you drag to bypass snapping.
+4. Check the interior dimensions, then choose **Apply surfaces**. Use **Save to library** to keep a new reusable copy. Choose **Build event** in the wizard or **Place model** in an open show. The event file includes the geometry and surfaces.
+5. For an existing venue, open **Build > Room surface bounds**. Applying the edit fits equipment inside the room. If an object is too large or locked outside the new limits, address it first. **Undo** restores the previous surfaces and positions together. **Reset** followed by **Apply surfaces** removes the limits.
+
+The room uses four straight walls, a level floor and one flat ceiling. Inspect columns, recesses and changes in height separately. Chains for truss, flown drape, LED and PA follow the selected ceiling. Confirm actual rigging points and available chain length separately.
+
+For inventory tracking, select **Track in inventory**, assign a stable product key and enter the unit mass in the displayed units. Use **Inventory** to add owned quantities and availability. A stock CSV carries the counts between shows and does not include mesh files.
+
+| Model type | Installed support |
+| --- | --- |
+| OBJ, STL, GLB, glTF | Included Windows converter. Keep external buffers, MTL files and other dependencies beside the source. |
+| SKP | Requires a compatible local Windows installation of SketchUp. Tested with SketchUp 2024. |
+| FBX, PLY, USD, ABC, BLEND | Requires Blender in Program Files. Tested with Blender 5.2. |
+| Unreal static meshes | Use **Unreal meshes** to pick from the cooked package. Add new .uasset files and their dependencies to the Unreal project and cook them before standalone use. |
+
+External imports are static triangle meshes with base colors. Limit each import to 500,000 triangles and 128 MB. Simplify larger models and use an uncompressed mesh if a format extension is unsupported. Detailed materials, animations and embedded lights are outside this importer.
+
+Lighting places focused movers on trusses. Fixture previews use the models and dimensions available in the included GDTF library. Some fixtures use simplified parts, a generic control mode or a shared beam for multiple apertures. Use PA coverage in Show planner to check the angles from each cabinet to the listening plane. Sound pressure, phase, reflections, structural capacity, egress and venue capacity require separate review.
+
+## Set up a center LED backdrop
+
+1. In **Quick start** or **Advanced start**, check **LED backdrop**. Leave **Side screens** on for a three-screen show or clear it to use the backdrop alone. Both arrangements include cameras and an FOH switcher.
+2. Open **LED backdrop** to set the cabinet dimensions and native pixels per cabinet. Choose a grid preset or **Fit stage width**. This fits whole cabinets to the available width and keeps the current row count. The pixel map shows the resulting processor resolution. Check span, height and power below the controls.
+3. Choose **Flat**, **Faceted** for angles between cabinets, or **Smooth curve** for flexible cabinets. Negative angles pull the ends toward the audience. Start with **−4°** on a 12-column curved wall and check the amber trace in Top view. Select **Fit stage width** again if you change the curve or stage.
+4. **On stage** is the default. The rearmost cabinet surface sits on the back edge and the active span is centered. The planner includes the curved ends and full cabinet depth. **Back edge inset** moves the wall toward the audience. **Flush to back** resets it. Auto-sized decks grow to fit. For a fixed deck, reduce the bend or use **Fit stage width** if the wall is too large. Check any rear stair openings.
+5. Open **Full LED editor**. Click a cabinet or drag a rectangle. **Shift** extends the selection and **Ctrl** toggles a rectangle. **Blank** creates an opening and skips those cabinets in the signal chain while keeping the canvas coordinates. **Restore** fills the opening.
+6. Enter **Turn / yaw**, **Tilt / pitch** or **Total curve** in half-degree steps, then choose **Apply to selection**. For an asymmetric bend, check **Edit halves A / B**. Leave mixed fields empty to preserve them. **Use wall angles** clears the selected overrides. The top and side previews follow your selection. Check neighboring edges after large turns or tilts. The controls pivot each cabinet independently.
+7. Choose **Use backdrop** to keep the changes. **Custom cabinets** recalls the saved custom shape after trying a preset. After building, select **Stage LED backdrop** to edit the wall. Changes to an anchored wall preserve its rear edge, center and deck height.
+8. For a suspended wall, choose **Support > Flown truss > Truss & motors**. Use automatic fit or choose straight F34 sections, quantity, finish, motor model, pick count, end inset and chain. Choose **Back to wall** to set **Lift above deck** and **Extra setback**. You can also edit these rig settings in **Full LED editor > Wall support > Flown on truss** before or after building. **Fantek towers** are also available. Check the actual attachments, loads, bracing and suspension with your rigger.
+9. Under **Video**, set **Extra gap per side** to move each side screen outward beyond the PA and stair clearance. This leaves the center screen in place.
+
+## Switch cameras at FOH
+
+Enable **Side screens**, **LED backdrop** or both. The switcher sits in the center bay of the front-of-house desk. **Quick start** gives you two cameras. **Advanced start > Video** lets you choose one to four cameras and the side screen layout.
+
+The center wall starts on **AUX 1** with the built-in **Stage background**. To use your own graphic, choose **Quick tools > Video switcher / Inputs > Load still...**. Pick a local PNG or JPEG, then choose **AUX 1** next to the new input. Check that **Stage LED backdrop** also has **AUX 1** selected in Screens. **CUT** changes the Program screens while your center graphic stays up.
+
+Keep the original file in place. Shows store its path. If a still goes missing, restore it and choose **Refresh inputs**, or load another image. The limits are 32 MiB, 8,192 pixels per side and 16,777,216 pixels total.
+
+1. Open **Quick tools > Video switcher / Inputs**. This opens the existing switcher or adds one if none exists. Use **Video > Add Video Switcher** only for an additional unit. Drag the switcher tab out of the top bar to keep its monitors visible while you adjust cameras in the room.
+2. In **Inputs**, select **PVW** beside **CAM 2**. Confirm the closer shot on the green Preview monitor. The red Program monitor and both Program screens should still show **CAM 1**.
+3. Choose **CUT**. CAM 2 goes to Program and CAM 1 returns to Preview. Choose **CUT** again to switch back. Selecting **PGM** on an input takes it directly to Program.
+4. In **Screens**, select **PGM** on each wall or projector screen that should follow the cut. For a fixed wide shot on just one screen, select **AUX 1** on CAM 1 in **Inputs**, then **AUX 1** on that screen. Select **PGM** on the screen to rejoin the main feed. Save the event to retain the routes.
+
+**If a shot or screen is missing**
+
+- **CUT is disabled.** Choose a Preview source different from Program and check that the switcher is unlocked. For a second angle, move the room view, then choose **Quick tools > Camera**. The new virtual camera takes the current viewpoint.
+- **A source is missing.** Choose **Refresh inputs**. To enter a stream manually, type a name and a stream URL or NDI sender name, then choose **Add input**. A listed sender still needs to supply a playable feed.
+- **Program changes but a screen stays put.** Check the Program screen count and the highlighted bus on that screen. Unlock the screen if needed. If the image is blank, check the wall's canvas mapping. The cable map documents the planned SDI runs. The switcher controls what appears on the simulated screens.
+
+## Plan the production
+
+- Switch to **Advanced start** to pick cabinet counts, speaker models, rigging positions, LED dimensions and pixels, camera count, front and rear truss fixtures, and FOH position. **Quick start** keeps simple defaults.
+- In **Advanced start > Audio**, choose flown mains and at least two cabinets per side. Enable **Set each cabinet angle** to set the gaps on both hangs. **Down tilt** sets the first box. Each following angle adds to the one above it. For example, a 3-degree tilt followed by gaps of 2 and 4 degrees gives box angles of 3, 5 and 9 degrees down. Use **Reset angles to default** to start over.
+- After building, select one hang to adjust that side independently. Enter splays from 0 to 15 degrees and check each resulting angle. The preview limits the bottom tilt to 85 degrees. **Set all to default** replaces custom angles. Review the top tilt and joint angles under **Show planner > PA loads**. Verify the available hardware settings for your cabinet model.
+- To spread lights, choose **Even spread** or **Cross-shoot** below **Aim**. Click **Aim**, then Shift-drag a line in the room. Release to apply the preview. One Undo restores the group. Cross-shoot reverses the assignments regardless of drag direction.
+- **Ctrl-click Aim** to highlight fixtures one at a time from stage right to stage left. Click each target in the room. Choose **Skip fixture** to leave one unchanged. Esc ends the sequence and keeps completed placements. Undo reverses one placement at a time.
+- For one light, choose **Aim in 3D view**. For several, drag a box from open space around the lights. Shift-drag adds lights and Ctrl-drag toggles them. Dragging a selected object or handle without a modifier moves it. Check the count on the **Aim** button, choose it and click a target surface in the room. Esc cancels. Only visible, unlocked directional lights aim. Aiming stops pan and tilt effects on the aimed heads. Color, intensity, optics and wave controls also apply to compatible selected lights. Mixed settings remain independent until edited. **Patch CSV** saves all lighting entries, including overlap and unpatched warnings. See [Light-Options.html](Light-Options.html).
+- **Quick tools** includes **Speakers and amplifiers** and **Screen and projector**. Enter width, height, lens distance or throw ratio and offsets. The projector follows the screen. The guides illustrate the projected image envelope.
+- Choose **Show planner** and drag its window by the title bar to the desired screen. Close the window to hide it. Choose Show planner again to return to it. **Refresh room** updates positions and quantities. Wait for sync, then **Save** in the 3D window. **Export plan** saves a separate JSON backup. Use **Exports folder** to find planner files in TSAV Projects/Exports. Import backups into the matching room to retain object links.
+- Use **Inventory** to match stock, add ancillary equipment, record reserved and repair quantities, and export a pull list. Reuse warehouse data between events with stock CSV export and import. One product occupies one row. Keep the exported mass header. The importer reads either `massLb` or `massKg` independently of the current display. Enter commercial costs in USD. Keep the product key to match across shows. Reservations are manual.
+- Draw a route in the room or start an FOH trunk in **Cable paths**. Follow the [cabling walkthrough](#route-cables-in-3d) to check signal lengths and current limits.
+- **PA loads** uses linked routes, hardware and cabinet counts to estimate supported mass. An initial cable estimate uses 0.108 lb/ft (0.16 kg/m), 3.28 ft (1 m) per jumper and a tail of reference height plus 3.28 ft (1 m) when no route is linked. Enter your own data. Include non-modeled rigging in the inventory separately.
+- In **Power**, review feed rating, actual leg mapping, voltage and load data for the installed equipment. Unknowns and unassigned loads must be resolved before using totals. Some assemblies are schematic. Add all individual supplies, processing, rack and FOH loads that are not modeled.
+- In **Truck pack**, include doors and usable interior dimensions, payload and warning reserve. Enter real outside case dimensions and measured gross mass or tare plus verified contents. Set case stacking compatibility and top limits. Check unassigned or rejected items. Load order and placement are estimates. Verify access, securement, actual weight and axle loads separately.
+
+## Route cables in 3D
+
+**Quick start** and **Advanced start** enable **Pre-run cables via stage right** by default. Clear it under **Include equipment** to start with an empty cable plan. A build and its pre-runs undo and redo together. Open **Quick tools > Top-down cable map** to edit the runs or export a schedule. Choose **View > 3D cable visibility** to show or hide the routes in the room.
+
+- The FOH trunk goes behind the desk and follows the rear wall and stage-right side wall (house left). Truss runs follow the truss to stage right, continue overhead to the upstage wall and drop vertically. The venue boundary serves as the wall for outdoor shows. Check obstacles, support points and access on site.
+- Camera SDI runs connect to switcher inputs, and Program feeds the LED wall processors. Cat6, XLR and power routes follow enabled equipment. Lighting starts a separate DMX run for each truss and universe. Perimeter chains also split after 32 fixtures.
+- These runs are editable estimates with 10% slack and a 0.5 m service loop at each end. Confirm the provisional stage-right distribution, network and amplifier locations. Verify the cable type and actual connector at each end, especially motor looms, fixture power and video processors. A wall feeder represents the route to distribution. Review individual LED circuits and patch breakers separately under **Power**.
+- Moving an object moves its connected endpoint. Check the bends again after placement changes, especially after changing a truss, room size or desk position. Opening an older show keeps its existing cable plan.
+
+To draw a new chain, try a lighting controller feeding three fixtures. Draw DMX first, then start a separate power route at its actual source. Audio, video and network lines use the same controls.
+
+1. Select the source and choose **Connect power, signal or data in 3D**, or open **Quick tools > Cable paths in 3D**. Keep the routing window beside the room. Choose a cable profile. For an unlisted assembly choose the custom option, name the cable and enter its signal.
+2. Use automatic port names or enter the exact **Send port** and **Receive port** labels. To add a socket to the selected object, enter a unique name, any physical connector type and a direction, then click **Add port**. Change labels between clicks to use a different output.
+3. Enable **Daisy chain**. Choose **Drop to floor** for a floor run with vertical drops, or leave it off for straight segments. Enter slack, loop length at each end, any length limit and cable weight per foot or meter. For power, enter the verified current limit in **Max amps**.
+4. Choose **Start in 3D** and click the source at its connection point. **From selection** starts at the selected object. Shift-click to place bends. Click each destination in order. Each receiver becomes the next source, giving you three leads for three fixtures. **Backspace** steps back through bends and links. **Enter** or **Finish** ends routing. **Esc** stops and keeps completed links.
+5. Choose **Open top-down plan and cable schedule** or **Quick tools > Top-down cable map**. Select a route, check the direction arrow and A and B sockets, then verify the path around obstacles. Use **View > 3D cable visibility** to hide completed links while you draw. The unfinished link stays visible.
+
+### Edit the plan and check the pull
+
+- **Connectors.** Under **Cable paths**, open **Object connectors** to add or rename sockets and set local attachment offsets. These rotate with the object. Choose sockets at both ends of each cable line. Review duplicate uses, reversed ports, missing sockets and adapters. Split bundles when different attachment points require different lengths.
+- **Routes.** Use **Continue from B** for one more destination or **Chain on plan** to click several equipment markers. Choose **Finish chain** or press Esc. Check each new lead's connectors and limits. Drag numbered bends to reroute. Dragging A or B creates a custom point. Reattach it to equipment to follow later moves.
+- **Signal length.** Compare the path, slack, loops and actual stock pull. Give all leads in a passive signal path the same **Passive link ID**. Chained DMX legs share an ID automatically. Start a different ID when equipment regenerates the signal. Check the limit for the actual cable, signal and equipment. Invalid routes are excluded from the pull list.
+- **Current.** In **Power > Cable chains**, each Edison, powerCON or TRUE1 lead counts its receiving device and downstream equipment. Enter the lowest verified limit for the lead and its connections. Missing ratings make the estimate incomplete. Resolve loops, parallel feeds and voltage conflicts. Review multi-circuit walls in **LED panels**. Assign breakers separately in **Loads & patch**. Confirm through-current limits, device counts, inrush and voltage drop with a qualified electrician.
+- **Handoff.** Choose **Export cable schedule** for `Cable-schedule.csv` with ports, connector types, lengths, waypoints, quantities and checks. **View inventory** groups pulls by cable and stock length. Verify shortages and add adapters and extra hardware. Wait for planner sync and save the event in the room window.
+
+## Walk through the room
+
+Use **Overview** to see the whole layout, **Audience** to review sightlines and **Top** to check placement. Choose **House up** while editing and **House dim** to preview the stage lighting. These controls leave the DMX levels alone. Press **Home** to recover the whole room. Select **Save image** to export a clean PNG of the current view without the interface. Use **View > Open image folder** to find your images. Choose **Present** to hide editing panels. **Escape** returns to the workspace.
+
+| Task | Control |
+| --- | --- |
+| Zoom, pan or orbit | Mouse wheel, middle drag or Alt + left drag |
+| Focus on one item | Select it in the list, then **Focus** or F |
+| Move across the floor | Select an item, press W, then drag it from an angled or overhead view |
+| Raise or lower it | Drag the blue handle in Move mode |
+| Ignore snapping | Hold Shift after grabbing the object |
+| Rotate or resize | Choose **Rotate** or **Scale**, then drag a handle |
+| Fly through the room | Hold right mouse and use W, A, S, D. Q and E change height |
+| Undo or redo | Ctrl+Z or Ctrl+Y |
+| Save, save a copy, open | Ctrl+S, Ctrl+Shift+S, Ctrl+O |
+
+## Adjust your design
+
+Click an editable object in the room to open **Inspector & tools**. Drag an object or tool tab away from the top bar and release it where you want the window. Choose **Return to tabs** or close the window to dock it. The x on a docked tab dismisses it without deleting the object.
+
+Keep **Light console** and **Video switcher** on a second monitor while working in the room. A detached object inspector shows its object's position when another object is selected. Choose **Select in room to edit** to make it active again.
+
+Drag a **Show planner** department out of its tab row to move it to a separate window. One department stays in the main planner. Close the window or choose **Return to planner** to put the tab back. Wait for sync before saving. If two windows have conflicting edits, use **Export plan** to keep a copy before reloading.
+
+The **Cables ON/OFF** button on the view bar and **View > 3D cable visibility** control the same setting. Hiding the routes leaves your cable plan unchanged. Presentation, walk-through and camera feeds hide these guides.
+
+1. Hold Shift or Ctrl while clicking objects to add or remove them from the selection. Check the selected count. An open tab alone does not add an object to a group.
+2. Switch to a selected object's tab to make it the primary object. Placement changes act around that object. Enter positions in feet or meters and rotations in degrees, or use room handles. Check locked objects if only part of a group moves.
+3. Use **Duplicate**, **Delete** and **Undo** for group edits. Names, visibility and locking apply to the active object. Change physical sizes in the equipment tool so the parts list follows the design. Scaling changes only the appearance.
+4. Open **+ Quick tools** in the same window to add equipment, connect devices or export the lighting patch. **Planner** opens the separate in-app production planner. Use **Quick tools** in the room to return to the tools window.
+
+
+- **Event objects** filters by name or category. Select a hidden or locked item in the list to show or unlock it. The position heading shows the active units.
+- **Build > Scenery and props** edits legacy scenery, curtains and generated pieces. Choose the named piece in the builder before applying changes. Seating and tables move in sections.
+- **Add light** searches for a manufacturer, model, mode, or geometry type. Select a fixture to create it with a free DMX patch. Select a light to adjust brightness, pan, tilt, zoom and color. Use **Light console** for groups and **Light show** for cues and playback. A live manual adjustment leaves the stored scene unchanged. Another cue or live DMX can change the preview.
+- **LED wall** opens the selected wall or starts a new draft. Select a cabinet, choose a layout and check the canvas message. Commit the draft to create the wall. Closing an uncommitted draft adds nothing.
+- **Quick tools > Video switcher / Inputs** opens the camera monitors and screen routing controls. See [Switch cameras at FOH](#switch-cameras-at-foh).
+- **Open** lists projects by modification time. Use **Show folder** to bring in a .tsav from an earlier package and **Refresh** to find it. **Previous save** recovers the last replaced version as a separate unsaved copy. Save manually before closing.
+
+## Check a light before using it on a show
+
+The light picker offers 1,706 light profiles and 30 additional accessories and control devices. Search **Show pack** for the 1,164 additions. In the fixture gallery, select **Art-Net encode passed** for profiles that produced normal and blackout DMX frames in software. **Preview lights only** lists modes needing review. Physical fixture output still needs testing. The gallery includes all 1,771 profiles. See **ShowFixtures/Fixtures.csv** for model source and channel review notes. The new pack uses one selected mode per profile. Multi-head devices share a preview axis and grouped pixel color. Open **FixtureReview/Fixtures.html** in the Windows folder. Search by model and check the mode, channel count and geometry notes. A primitive part is a simplified shape, which can be as small as a lens. A generic mode provides preview controls. Check the fixture's actual DMX chart before using that patch with a console.
+
+The **Fine Art FINE 1000L BSWF** and **FINE 320 BEAM** source archives failed integrity checks on their descriptions. Their previews retain the existing catalog data. The 1000L uses a generic mode. The 1 cm **MadMapper Controller** represents a virtual device.
+
+## Build and check
+
+The Windows target uses UE 5.9 with DirectX 12 and Shader Model 6. The standalone target excludes editor integrations. Use the project root in PowerShell and close the editor before rebuilding its loaded modules.
+
+```powershell
+.\Build\Start-TSAVPreVis.ps1 -Build
+# After closing the editor
+.\Build\Package-TSAVPreVis.ps1 -Configuration Development
+.\Build\Test-TSAVPackage.ps1 -Render
+```
+
+After rebuilding ShowFixtures, run `python Plugins/TSAVLEDTools/Scripts/BuildArtNetRanges.py` from the project root to regenerate the shared optical channel ranges. The lighting console reads these from ShowFixtures/OutputRanges.json. If a function is unrecognized, the transmitter leaves it at zero.
+
+After changing the imported GDTF set, refresh the lens layouts with `python Plugins/TSAVLEDTools/Scripts/ExtractFixtureLayouts.py` before packaging. The script reads `Saved/GDTF_Import` by default and also accepts a source directory. The rendered test run supplies the screenshots and gallery for the packaged copy of `Start-Here.html`.
+
+The Development package and tests default to `Saved/Packages/TSAV59Live`. The test script creates isolated projects under `Saved/NativePackageReview`. Omit `-Render` for headless checks.
+
+| Test option | Coverage |
+| --- | --- |
+| `-Suite Events` | Guest counts, layouts, stage contents, front fills, FOH dimensions, equipment and undo |
+| `-Suite Phase2` | Saved projects, shared units, LED drafts, support changes, column hardware and workspace |
+| `-Suite Production` | Independent stacks, tap tempo, six chase lanes, loopback Art-Net packets and practice playback, selection, drape, 3D cables, stage height changes, F34, imports, PA angles, group aim and planner |
+| `-Suite Production -Render` | Adds the Inspector & tools window, Quick tools, group selection, embedded planner and the 3D-to-plan cable map |
+| `-Suite Fixtures` | Fixture catalog, model and offline DMX encoding checks |
+
+Render mode records event views and publishes the searchable gallery and light picker thumbnails to Windows/FixtureReview in the Development package. Keep this folder with the app. After rebuilding a catalog, rerun the fixture suite with -Render to refresh its images. Hardware, photometry, manufacturer likeness and individual DMX charts require separate verification.
+
+Run the planner tests with Node 22+ from the project root. The source tree includes the test instructions in `Build/ShowPlannerTests/CONTRACT.md`.
+
+```powershell
+node --test Build/ShowPlannerTests/*.test.js
+```
+
+The Development command-line test `-Unattended -NullRHI -TSAVPlannerQA -TSAVPlannerBridge` creates an isolated test bridge when launched with a fresh `-UserDir`. Run `node Build/ShowPlannerTests/live.test.cjs <test-Saved-directory>` against that test instance only. Write StopPlanner.txt to that test Saved directory to verify a synced save/load and close the test.

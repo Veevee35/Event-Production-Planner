@@ -4,13 +4,22 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/SceneComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/FileManager.h"
+#include "ImageUtils.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
 #include "IMediaIOCoreDeviceProvider.h"
 #include "IMediaIOCoreModule.h"
 #include "MediaSource.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -25,6 +34,151 @@
 namespace TSAVVideoSwitcher::Private
 {
 	const FName NDIProviderName(TEXT("NDI"));
+
+	// A camera-free first look for the stage. The center stays dark for IMAG
+	// exposures and presenters. Generate once and share it across undo/redo.
+	static UTexture2D* StageGraphic()
+	{
+		static TWeakObjectPtr<UTexture2D> Cached;
+		if(Cached.IsValid())return Cached.Get();
+		constexpr int32 W=1536,H=768;
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(W*H);
+		const auto Glow=[](float D){return 1.f/(1.f+D*D);};
+		const auto Byte=[](float V){return uint8(FMath::Clamp(V+.5f,0.f,255.f));};
+		for(int32 X=0;X<W;++X)
+		{
+			const float U=(X+.5f)/W;
+			const float Sweep=.68f+.23f*FMath::Sin(5.1f*U-.4f)-.21f*U;
+			const float Arc=.13f+.48f*U+.17f*FMath::Sin(5.3f*U+.4f);
+			const float Left=Glow(5.f*(U-.07f)), Right=Glow(4.f*(U-.89f));
+			for(int32 Y=0;Y<H;++Y)
+			{
+				const float V=(Y+.5f)/H;
+				const float A=V-Sweep,B=V-Arc;
+				const float Blue=Glow(A*(A>0?4.f:13.f))*(.32f+Right)+Glow(5.f*B)*Left;
+				const float Violet=Glow(4.f*(V-.18f))*Right+Glow(3.f*(V-.85f))*Left;
+				const float Aqua=(.44f*Glow(A*34)+.38f*Glow(A*240)+.24f*Glow((A+.026f*U)*350))*Right
+					+(.34f*Glow(B*21)+.48f*Glow(B*260))*Left;
+				const float Gold=(.72f*Glow((A-.08f-.11f*U)*275)+.17f*Glow((A-.08f-.11f*U)*22))*Left;
+				Pixels[Y*W+X]=FColor(Byte(6+27*Violet+60*Aqua+235*Gold),Byte(12+44*Blue+170*Aqua+118*Gold),
+					Byte(37+110*Blue+80*Violet+114*Aqua+19*Gold));
+			}
+		}
+		auto* Texture=UTexture2D::CreateTransient(W,H,PF_B8G8R8A8,NAME_None,
+			TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Pixels.GetData()),Pixels.Num()*sizeof(FColor)));
+		if(Texture)
+		{
+			Texture->SRGB=true;
+			Texture->UpdateResource();
+			Cached=Texture;
+		}
+		return Texture;
+	}
+
+	static bool IsStillPath(const FString& Path)
+	{
+		if(Path.IsEmpty() || Path.Len()>4095 || FPaths::IsRelative(Path) || Path.StartsWith(TEXT("//")) ||
+			Path.StartsWith(TEXT("\\\\")) || Path.Contains(TEXT("://")))return false;
+		const FString Extension=FPaths::GetExtension(Path).ToLower();
+		return Extension==TEXT("png") || Extension==TEXT("jpg") || Extension==TEXT("jpeg");
+	}
+
+	static UTexture2D* ReadStill(const FString& Path,FString& Error)
+	{
+		Error=TEXT("Choose a readable PNG or JPEG on a local drive.");
+		if(!IsStillPath(Path))return nullptr;
+		TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Path));
+		if(!File || File->TotalSize()<16)return nullptr;
+		if(File->TotalSize()>32*1024*1024){Error=TEXT("Choose an image no larger than 32 MB.");return nullptr;}
+		TArray<uint8> Bytes;
+		Bytes.SetNumUninitialized(int32(File->TotalSize()));
+		File->Serialize(Bytes.GetData(),Bytes.Num());
+		if(File->IsError())return nullptr;
+		// Inspect the actual header before asking the decoder to allocate pixels.
+		auto& Images=FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+		const EImageFormat Format=Images.DetectImageFormat(Bytes.GetData(),Bytes.Num());
+		if(Format!=EImageFormat::PNG && Format!=EImageFormat::JPEG && Format!=EImageFormat::GrayscaleJPEG)return nullptr;
+		auto Header=Images.CreateImageWrapper(Format);
+		if(!Header || !Header->SetCompressed(Bytes.GetData(),Bytes.Num()))return nullptr;
+		const int64 W=Header->GetWidth(),H=Header->GetHeight();
+		if(W<1 || H<1 || W>8192 || H>8192 || W*H>4096*4096)
+		{
+			Error=TEXT("Choose an image up to 8,192 px per side and 16,777,216 pixels total.");
+			return nullptr;
+		}
+		Header.Reset();
+		auto* Texture=FImageUtils::ImportBufferAsTexture2D(Bytes);
+		if(Texture)Error.Reset();
+		return Texture;
+	}
+
+	// Keep the full console selectable as one device. The grouped keycaps and
+	// encoders are cosmetic, with no additional collision, tick or saved state.
+	static void AddControlSurface(ATSAVVideoSwitcher* Switcher,UStaticMesh* Cube)
+	{
+		if (!Switcher || !Cube || Switcher->GetNetMode()==NM_DedicatedServer) return;
+		UMaterialInterface* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TSAV/Materials/M_TSAVScenery.M_TSAVScenery"));
+		if (!Surface) return;
+		UStaticMesh* Round=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		auto Layer=[&](FColor Color,float Fill=.20f,bool bRound=false)
+		{
+			auto* Parts=NewObject<UInstancedStaticMeshComponent>(Switcher,NAME_None,RF_Transient);
+			Parts->SetupAttachment(Switcher->GetRootComponent());
+			Parts->SetMobility(EComponentMobility::Movable);
+			Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Parts->SetCanEverAffectNavigation(false);
+			Parts->SetCastShadow(false);
+			Parts->SetStaticMesh(bRound && Round ? Round : Cube);
+			if (auto* Material=Parts->CreateDynamicMaterialInstance(0,Surface))
+			{
+				Material->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Color));
+				Material->SetScalarParameterValue(TEXT("Fill"),Fill);
+			}
+			Parts->RegisterComponent();
+			return Parts;
+		};
+		auto* Trim=Layer(FColor(108,120,134));
+		auto* Slots=Layer(FColor(9,13,19));
+		auto* Keys=Layer(FColor(212,220,226),.6f);
+		auto* Red=Layer(FColor(250,46,44),1.f);
+		auto* Green=Layer(FColor(46,235,145),1.f);
+		auto* Blue=Layer(FColor(65,177,242),.85f);
+		auto* Knobs=Layer(FColor(130,145,156),.3f,true);
+		auto Piece=[](UInstancedStaticMeshComponent* LayerMesh,FVector Center,FVector Size)
+		{
+			LayerMesh->AddInstance(FTransform(FQuat::Identity,Center,Size*.01));
+		};
+		for (int32 Side : {-1,1}) Piece(Trim,FVector(0,Side*47,6.1),FVector(49,1.5,1));
+		// Paired banks, source legends, multiview control area and transition bar.
+		for (int32 Row=0;Row<2;++Row)
+		{
+			const double X=Row*17.-19;
+			Piece(Slots,FVector(X+5,-10,6.1),FVector(15,70,.6));
+			for (int32 Key=0;Key<16;++Key)
+			{
+				const double Y=Key*4.25-42;
+				Piece(Keys,FVector(X,Y,6.8),FVector(3.5,3.4,1.2));
+				Piece(Keys,FVector(X+5,Y,6.8),FVector(3.5,3.4,1.2));
+				Piece(Blue,FVector(X+9.5,Y,6.5),FVector(1.4,3.5,.4));
+			}
+			Piece(Green,FVector(X,26,6.8),FVector(3.5,3.5,1.2));
+			Piece(Red,FVector(X+5,26,6.8),FVector(3.5,3.5,1.2));
+			Piece(Trim,FVector(X+8,32,6.6),FVector(13,.4,.4));
+		}
+		for (int32 I=0;I<8;++I)
+		{
+			const double Y=I*8.5-40;
+			Piece(Knobs,FVector(18,Y,7.6),FVector(4.1,4.1,3.2));
+			Piece(Keys,FVector(19,Y,9.3),FVector(1.4,.5,.3));
+			Piece(Blue,FVector(13.5,Y,6.2),FVector(1.5,6,.4));
+		}
+		Piece(Slots,FVector(-1,39,6.3),FVector(30,2,.7));
+		Piece(Trim,FVector(-9,39,10.6),FVector(1.5,1.5,8.6));
+		Piece(Slots,FVector(-9,39,15),FVector(3.5,11.5,3.5));
+		Piece(Red,FVector(-20,39,6.8),FVector(4.5,10,1.4));
+		Piece(Blue,FVector(19,35,6.5),FVector(7,17,.8));
+	}
 
 	FGuid ParseGuid(const FString& Value)
 	{
@@ -52,11 +206,14 @@ ATSAVVideoSwitcher::ATSAVVideoSwitcher()
 	ConsoleBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Switcher Console"));
 	ConsoleBody->SetupAttachment(SceneRoot);
 	ConsoleBody->SetMobility(EComponentMobility::Movable);
-	ConsoleBody->SetRelativeScale3D(FVector(0.8f, 1.4f, 0.12f));
+	ConsoleBody->SetRelativeScale3D(FVector(0.50f, 0.96f, 0.12f));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeMesh.Succeeded())
 	{
 		ConsoleBody->SetStaticMesh(CubeMesh.Object);
+		static ConstructorHelpers::FObjectFinder<UMaterialInterface> Housing(
+			TEXT("/TSAVLEDTools/Materials/M_TSAV_LEDCanvasFrame.M_TSAV_LEDCanvasFrame"));
+		if (Housing.Succeeded()) ConsoleBody->SetMaterial(0, Housing.Object);
 	}
 	Buses = {
 		{ TEXT("Program"), FGuid() },
@@ -69,6 +226,7 @@ ATSAVVideoSwitcher::ATSAVVideoSwitcher()
 void ATSAVVideoSwitcher::BeginPlay()
 {
 	Super::BeginPlay();
+	TSAVVideoSwitcher::Private::AddControlSurface(this,ConsoleBody->GetStaticMesh());
 	NormalizeConfiguration();
 	if (bAutoDiscoverSources)
 	{
@@ -111,11 +269,48 @@ void ATSAVVideoSwitcher::NormalizeConfiguration()
 	}
 }
 
+void ATSAVVideoSwitcher::RegisterCameraInput(AActor* Actor)
+{
+	if (!bAutoDiscoverSources || !IsValid(Actor) || Actor->GetWorld()!=GetWorld()) return;
+	auto* Provider = Cast<ITSAVVideoSourceProvider>(Actor);
+	if (!Provider || !Provider->GetTSAVVideoSourceId().IsValid()) return;
+	const FGuid ProviderId = Provider->GetTSAVVideoSourceId();
+	for (auto& Input : Inputs)
+	{
+		if (Input.Kind!=ETSAVVideoInputKind::CameraFeed || Input.ProviderId!=ProviderId) continue;
+		Input.ProviderActor = Actor;
+		Input.Label = Provider->GetTSAVVideoSourceName();
+		RefreshOutputsForProvider(ProviderId);
+		return;
+	}
+	const FGuid OldProgram = GetBusInputId(TEXT("Program"));
+	const FGuid OldPreview = GetBusInputId(TEXT("Preview"));
+	const bool bSolo = Inputs.Num()==1 && OldPreview==OldProgram;
+	FTSAVVideoInput& Input = Inputs.AddDefaulted_GetRef();
+	Input.InputId = FGuid::NewGuid();
+	Input.Kind = ETSAVVideoInputKind::CameraFeed;
+	Input.ProviderId = ProviderId;
+	Input.ProviderActor = Actor;
+	Input.Label = Provider->GetTSAVVideoSourceName();
+	NormalizeBusSelections();
+	if (auto* Preview = FindBus(TEXT("Preview")); bSolo && Preview) Preview->SelectedInputId = Input.InputId;
+	OnInputsChanged.Broadcast();
+	if (OldProgram != GetBusInputId(TEXT("Program"))) BroadcastBusChanged(TEXT("Program"));
+	if (OldPreview != GetBusInputId(TEXT("Preview"))) BroadcastBusChanged(TEXT("Preview"));
+}
+
 int32 ATSAVVideoSwitcher::DiscoverSources()
 {
 	NormalizeConfiguration();
 	int32 Added = 0;
 	bool bInputsChanged = false;
+	// Reconnect missing stills after the operator restores the original file.
+	for(auto& Input:Inputs)
+	{
+		if(Input.Kind!=ETSAVVideoInputKind::StillImage || !Input.bStillUnavailable)continue;
+		Input.bStillUnavailable=false;
+		if(ResolveStill(Input))bInputsChanged=true;
+	}
 	TSet<FGuid> VisibleProviderIds;
 	const bool bCanValidateProviders = GetWorld() != nullptr;
 	if (UWorld* World = GetWorld())
@@ -172,7 +367,9 @@ int32 ATSAVVideoSwitcher::DiscoverSources()
 	for (const FAssetData& Asset : Assets)
 	{
 		UMediaSource* Source = Cast<UMediaSource>(Asset.GetAsset());
-		if (!Source || Inputs.ContainsByPredicate([Source](const FTSAVVideoInput& Input) { return Input.MediaSource == Source; }))
+		// Unbound media proxies are registered assets with no playable endpoint.
+		// Skip them until a profile supplies a real input.
+		if (!Source || !Source->Validate() || Inputs.ContainsByPredicate([Source](const FTSAVVideoInput& Input) { return Input.MediaSource == Source; }))
 		{
 			continue;
 		}
@@ -246,8 +443,64 @@ FGuid ATSAVVideoSwitcher::AddStreamInput(const FText& Label, const FString& Stre
 	Input.Kind = ETSAVVideoInputKind::StreamUrl;
 	Input.StreamUrl = ResolvedUrl;
 	ResolveMediaSource(Input);
+	const FGuid Added = Input.InputId;
+	const FGuid OldProgram = GetBusInputId(TEXT("Program"));
+	const FGuid OldPreview = GetBusInputId(TEXT("Preview"));
+	NormalizeBusSelections();
 	OnInputsChanged.Broadcast();
-	return Input.InputId;
+	if (OldProgram != GetBusInputId(TEXT("Program"))) BroadcastBusChanged(TEXT("Program"));
+	if (OldPreview != GetBusInputId(TEXT("Preview"))) BroadcastBusChanged(TEXT("Preview"));
+	return Added;
+}
+
+FGuid ATSAVVideoSwitcher::EnsureBackdropInput()
+{
+	for(auto& Input:Inputs)
+		if(Input.Kind==ETSAVVideoInputKind::StillImage && Input.StillPath.IsEmpty())
+			return Input.InputId;
+	auto& Input=Inputs.AddDefaulted_GetRef();
+	const FGuid Id=Input.InputId=FGuid::NewGuid();
+	Input.Kind=ETSAVVideoInputKind::StillImage;
+	Input.Label=FText::FromString(TEXT("Stage background"));
+	OnInputsChanged.Broadcast();
+	return Id;
+}
+
+FGuid ATSAVVideoSwitcher::AddStillInput(const FString& Path,FString& Error)
+{
+	FString LocalPath=Path;
+	FPaths::NormalizeFilename(LocalPath);
+	auto* Texture=TSAVVideoSwitcher::Private::ReadStill(LocalPath,Error);
+	if(!Texture)return FGuid();
+	auto* Input=Inputs.FindByPredicate([&](const FTSAVVideoInput& I)
+	{
+		return I.Kind==ETSAVVideoInputKind::StillImage && FPaths::IsSamePath(I.StillPath,LocalPath);
+	});
+	if(!Input)
+	{
+		Input=&Inputs.AddDefaulted_GetRef();
+		Input->InputId=FGuid::NewGuid();
+		Input->Kind=ETSAVVideoInputKind::StillImage;
+		Input->StillPath=LocalPath;
+		Input->Label=FText::FromString(FPaths::GetCleanFilename(LocalPath));
+	}
+	const FGuid Id=Input->InputId;
+	Input->StillTexture=Texture;
+	Input->bStillUnavailable=false;
+	OnInputsChanged.Broadcast();
+	for(const auto& Bus:Buses)
+		if(Bus.SelectedInputId==Id)BroadcastBusChanged(Bus.Name);
+	return Id;
+}
+
+UTexture* ATSAVVideoSwitcher::ResolveStill(FTSAVVideoInput& Input)
+{
+	if(Input.bStillUnavailable || Input.StillTexture)return Input.StillTexture;
+	FString Error;
+	Input.StillTexture=Input.StillPath.IsEmpty()?TSAVVideoSwitcher::Private::StageGraphic():
+		TSAVVideoSwitcher::Private::ReadStill(Input.StillPath,Error);
+	Input.bStillUnavailable=!Input.StillTexture;
+	return Input.StillTexture;
 }
 
 bool ATSAVVideoSwitcher::RemoveInput(const FGuid InputId)
@@ -311,6 +564,7 @@ bool ATSAVVideoSwitcher::SetBusInput(const FName BusName, const FGuid InputId)
 		RemoveInput(InputId);
 		return false;
 	}
+	if(Input->Kind==ETSAVVideoInputKind::StillImage && !ResolveStill(*Input))return false;
 	Bus->SelectedInputId = InputId;
 	// Re-broadcasting an already selected input is intentional: it repairs a
 	// stale material/player binding without forcing the user through another bus.
@@ -322,10 +576,14 @@ void ATSAVVideoSwitcher::Cut()
 {
 	FTSAVVideoBus* Program = FindBus(TEXT("Program"));
 	FTSAVVideoBus* Preview = FindBus(TEXT("Preview"));
-	if (!Program || !Preview)
+	// A cut must never clear a working Program when Preview is empty.
+	if (!Program || !Preview || Program->SelectedInputId == Preview->SelectedInputId ||
+		!FindInput(Preview->SelectedInputId))
 	{
 		return;
 	}
+	auto* Source=FindInput(Preview->SelectedInputId);
+	if(Source->Kind==ETSAVVideoInputKind::StillImage && !ResolveStill(*Source))return;
 	Swap(Program->SelectedInputId, Preview->SelectedInputId);
 	BroadcastBusChanged(Program->Name);
 	BroadcastBusChanged(Preview->Name);
@@ -346,6 +604,7 @@ FGuid ATSAVVideoSwitcher::GetBusInputId(const FName BusName) const
 FText ATSAVVideoSwitcher::GetBusInputLabel(const FName BusName) const
 {
 	const FTSAVVideoInput* Input = FindInput(GetBusInputId(BusName));
+	if(Input && Input->bStillUnavailable)return FText::FromString(TEXT("Missing  /  ")+Input->Label.ToString());
 	return Input ? Input->Label : NSLOCTEXT("TSAVVideo", "NoVideoInput", "None");
 }
 
@@ -382,6 +641,7 @@ UMediaSource* ATSAVVideoSwitcher::GetOutputMediaSource(const FName BusName)
 UTexture* ATSAVVideoSwitcher::GetOutputTexture(const FName BusName)
 {
 	FTSAVVideoInput* Input = FindInput(GetBusInputId(BusName));
+	if(Input && Input->Kind==ETSAVVideoInputKind::StillImage)return ResolveStill(*Input);
 	if (!Input || Input->Kind != ETSAVVideoInputKind::CameraFeed)
 	{
 		return nullptr;
@@ -414,13 +674,17 @@ void ATSAVVideoSwitcher::NormalizeBusSelections()
 			Bus.SelectedInputId.Invalidate();
 		}
 	}
-	if (FTSAVVideoBus* Program = FindBus(TEXT("Program")); Program && !Program->SelectedInputId.IsValid() && !Inputs.IsEmpty())
+	FTSAVVideoBus* Program = FindBus(TEXT("Program"));
+	FTSAVVideoBus* Preview = FindBus(TEXT("Preview"));
+	if (Program && !Program->SelectedInputId.IsValid() && !Inputs.IsEmpty())
 	{
-		Program->SelectedInputId = Inputs[0].InputId;
+		Program->SelectedInputId = Inputs.Num() > 1 && Preview && Preview->SelectedInputId == Inputs[0].InputId ?
+			Inputs[1].InputId : Inputs[0].InputId;
 	}
-	if (FTSAVVideoBus* Preview = FindBus(TEXT("Preview")); Preview && !Preview->SelectedInputId.IsValid() && Inputs.Num() > 1)
+	if (Preview && !Preview->SelectedInputId.IsValid() && Inputs.Num() > 1)
 	{
-		Preview->SelectedInputId = Inputs[1].InputId;
+		Preview->SelectedInputId = Program && Program->SelectedInputId == Inputs[0].InputId ?
+			Inputs[1].InputId : Inputs[0].InputId;
 	}
 }
 
@@ -483,14 +747,17 @@ const FTSAVVideoBus* ATSAVVideoSwitcher::FindBus(const FName BusName) const
 
 AActor* ATSAVVideoSwitcher::ResolveProvider(FTSAVVideoInput& Input)
 {
-	if (IsValid(Input.ProviderActor))
+	if (IsValid(Input.ProviderActor) && !Input.ProviderActor->IsActorBeingDestroyed())
 	{
-		return Input.ProviderActor;
+		// Staged load/undo can replace the camera behind a cached object pointer.
+		const auto* Provider = Cast<ITSAVVideoSourceProvider>(Input.ProviderActor.Get());
+		if (Provider && Provider->GetTSAVVideoSourceId() == Input.ProviderId) return Input.ProviderActor;
 	}
 	if (UWorld* World = GetWorld())
 	{
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
+			if (It->IsActorBeingDestroyed()) continue;
 			if (ITSAVVideoSourceProvider* Provider = Cast<ITSAVVideoSourceProvider>(*It))
 			{
 				if (Provider->GetTSAVVideoSourceId() == Input.ProviderId)
@@ -539,6 +806,7 @@ FString ATSAVVideoSwitcher::CaptureTSAVState() const
 		Json->SetNumberField(TEXT("kind"), static_cast<uint8>(Input.Kind));
 		Json->SetStringField(TEXT("mediaSource"), Input.MediaSource ? Input.MediaSource->GetPathName() : FString());
 		Json->SetStringField(TEXT("streamUrl"), Input.StreamUrl);
+		if(Input.Kind==ETSAVVideoInputKind::StillImage)Json->SetStringField(TEXT("stillPath"),Input.StillPath);
 		Json->SetStringField(TEXT("providerId"), Input.ProviderId.ToString(EGuidFormats::DigitsWithHyphens));
 		InputValues.Add(MakeShared<FJsonValueObject>(Json));
 	}
@@ -579,6 +847,12 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 			Input.InputId = TSAVVideoSwitcher::Private::ParseGuid(Json->GetStringField(TEXT("id")));
 			Input.Label = FText::FromString(Json->GetStringField(TEXT("label")));
 			Input.Kind = static_cast<ETSAVVideoInputKind>(Json->GetIntegerField(TEXT("kind")));
+			if(Input.Kind==ETSAVVideoInputKind::StillImage)
+			{
+				Json->TryGetStringField(TEXT("stillPath"),Input.StillPath);
+				Input.bStillUnavailable=!Input.StillPath.IsEmpty() && (!TSAVVideoSwitcher::Private::IsStillPath(Input.StillPath)
+					|| !IFileManager::Get().FileExists(*Input.StillPath));
+			}
 			const FString SourcePath = Json->GetStringField(TEXT("mediaSource"));
 			Input.MediaSource = SourcePath.IsEmpty() ? nullptr : LoadObject<UMediaSource>(nullptr, *SourcePath);
 			Input.StreamUrl = Input.Kind == ETSAVVideoInputKind::StreamUrl

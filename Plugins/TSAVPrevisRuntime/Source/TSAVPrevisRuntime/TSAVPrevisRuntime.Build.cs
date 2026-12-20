@@ -7,6 +7,7 @@ public class TSAVPrevisRuntime : ModuleRules
 	public TSAVPrevisRuntime(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("Comdlg32.lib");
 		if (Target.bBuildEditor) PrivateDependencyModuleNames.Add("UnrealEd");
 
 		PublicDependencyModuleNames.AddRange(
@@ -32,6 +33,7 @@ public class TSAVPrevisRuntime : ModuleRules
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
+				"WebBrowser",
 				"AssetRegistry",
 				"Projects",
 				"DMXRuntime",
@@ -41,6 +43,8 @@ public class TSAVPrevisRuntime : ModuleRules
 				"XmlParser",
 				"MediaAssets",
 				"ImageCore",
+				"MeshDescription",
+				"StaticMeshDescription",
 				"ProceduralMeshComponent",
 			}
 		);

@@ -46,6 +46,7 @@ bool FTSAVExecutorTest::RunTest(const FString&)
 	Show->SetBlackout(false); Show->SetMaster(1); Show->Stop(); TestEqual(TEXT("Global stop releases executors"),Show->GetExecutorCue(1),INDEX_NONE);
 	const FString Saved=Show->CaptureTSAVState(); TestFalse(TEXT("Unversioned JSON rejected"),Show->RestoreTSAVState(TEXT("{}"))); TestEqual(TEXT("Invalid show does not clear slots"),Show->CaptureTSAVState(),Saved);
 	TestTrue(TEXT("Show file restores executor assignments"),Show->RestoreTSAVState(Saved)); TestEqual(TEXT("Executor count retained"),Show->GetData().Executors.Num(),2);
+	TestFalse(TEXT("Protected cue cannot be deleted"),Show->DeleteSlot(TEXT("Cue"),2)); Show->SetSceneEditMode(true);
 	TestTrue(TEXT("Deleting a referenced cue succeeds"),Show->DeleteSlot(TEXT("Cue"),2)); TestEqual(TEXT("Empty executor removed with its cue"),Show->GetData().Executors.Num(),1);
 	Show->SetProgrammer({A},{{TEXT("Red"),0.25f},{TEXT("Dimmer"),0.75f}});
 	TestTrue(TEXT("Store color-only preset"),Show->StorePreset(5,TEXT("Color only"),{A},ETSAVLightingStoreScope::Color));

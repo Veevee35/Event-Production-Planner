@@ -28,9 +28,25 @@ public:
 	/** Menu-callable transform and viewport controls. */
 	void SetTransformTool(ETSAVTransformMode NewMode);
 	void ToggleTransformCoordinateSpace();
+	bool IsDraggingObject() const { return bDraggingGizmo; }
+	bool ShowDesignGuides() const;
 	void FrameSelection();
+	void FrameAll();
+	void ViewFront();
+	void ViewAudience();
+	void ViewTop();
+	void ViewAngle();
+	void ViewFrom(const FVector& Location, const FVector& Target);
 	void ViewThroughCamera(AActor* CameraActor);
 	void ReturnToEditorCamera();
+	FString ExportLightingPatch();
+	bool DuplicateSelected();
+	bool DeleteSelected();
+	class UTSAVLightPanel* GetLightPanel() const { return LightPanel.Get(); }
+	/** The inspector and console share viewport gestures, but keep separate fixture selections. */
+	void SetAimPanel(UTSAVLightPanel* Panel);
+	UTSAVLightPanel* GetAimPanel() const;
+	virtual EMouseCursor::Type GetMouseCursor() const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -46,6 +62,29 @@ private:
 	void LookYaw(const FInputActionValue& Value);
 	void LookPitch(const FInputActionValue& Value);
 	void AdjustMoveSpeed(const FInputActionValue& Value);
+	void BeginPan(const FInputActionValue& Value);
+	void FrameShortcut(const FInputActionValue& Value);
+	void HomeShortcut(const FInputActionValue& Value);
+	void UpdateNavigationDrag();
+	bool IsRoutingCable() const;
+	void UpdateCablePointer(bool bClick);
+	void DrawSelectionGroup() const;
+	void StartLightBox(FVector2D Start, bool bAdd, bool bToggle);
+	void UpdateLightBox(FVector2D End);
+	void EndLightBox(bool bCancel);
+	void DrawSelectionBounds(AActor* Member, FLinearColor Color, float Thickness) const;
+	friend struct FTSAVBoxQA;
+	void FrameBounds(const FBox& Bounds, const FRotator& Direction);
+	FBox GetSceneBounds(bool bSelectionOnly) const;
+	void PlaceView(const FVector& Eye, const FRotator& Direction, double Distance);
+	bool CanUseShortcuts() const;
+	bool CanEditScene() const;
+	bool CanNavigate() const;
+	bool IsWalkthrough() const;
+	bool IsPresenting() const;
+	AActor* EditableSelection(AActor* SelectedActor) const;
+	bool IsCursorInViewport() const;
+	bool IsShiftDown() const;
 	void SelectAtCursor(const FInputActionValue& Value);
 	void EndPrimaryInteraction(const FInputActionValue& Value);
 	void ReturnToEditMode(const FInputActionValue& Value);
@@ -61,6 +100,7 @@ private:
 	void LoadProject(const FInputActionValue& Value);
 	void SpawnCube(const FInputActionValue& Value);
 	bool BeginGizmoDrag(const FVector2D& ScreenPosition);
+	void BeginFloorDrag(AActor* Actor, const FVector2D& ScreenPosition);
 	void UpdateGizmoDrag();
 	void EndGizmoDrag(bool bCancel);
 	bool GetCursorRay(FVector& OutOrigin, FVector& OutDirection, FVector2D* OutScreenPosition = nullptr) const;
@@ -96,6 +136,15 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AdjustSpeedAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> PanAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> FrameAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> HomeAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> SelectAction;
@@ -140,7 +189,15 @@ private:
 	TObjectPtr<UTSAVMainWidget> MainWidget;
 
 	UPROPERTY(Transient)
+	TObjectPtr<class UTSAVLightPanel> LightPanel;
+
+	UPROPERTY(Transient)
 	TObjectPtr<ATSAVTransformGizmoActor> TransformGizmo;
+
+	enum class ENavigationDrag : uint8 { None, Orbit, Pan };
+	ENavigationDrag NavigationDrag = ENavigationDrag::None;
+	FVector2D LastPointer = FVector2D::ZeroVector;
+	double FocusDistance = 1500.0;
 
 	TWeakObjectPtr<AActor> DragActor;
 	FTransform DragStartTransform;
@@ -150,6 +207,15 @@ private:
 	double DragStartAxisParameter = 0.0;
 	int32 DragAxisIndex = 0;
 	bool bDraggingGizmo = false;
+	bool bBoxPending=false, bBoxAdd=false, bBoxToggle=false;
+	TSharedPtr<class STSAVLightBox> BoxOverlay;
+	TSharedPtr<class SWidget> AimOverlay;
+	TWeakObjectPtr<UTSAVLightPanel> AimSource;
+	void UpdateAimFeedback(UTSAVLightPanel* Panel);
+	FVector2D BoxStart=FVector2D::ZeroVector, BoxEnd=FVector2D::ZeroVector;
+	bool bDraggingOnFloor = false;
+	bool bFloorThresholdPassed = false;
+	FVector GrabPoint = FVector::ZeroVector;
 	float TranslationGridSize = 10.0f;
 	float RotationGridDegrees = 15.0f;
 	float ScaleGridSize = 0.1f;

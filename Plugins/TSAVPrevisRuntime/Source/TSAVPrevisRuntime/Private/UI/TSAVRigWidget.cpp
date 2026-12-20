@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVRigWidget.h"
+#include "TSAVMeasureField.h"
 #include "Lighting/TSAVRigExchange.h"
 #include "TSAVDMXFixture.h"
 #include "Interaction/TSAVCommandSubsystem.h"
@@ -47,11 +48,11 @@ namespace TSAVRigUI
 						+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this] { return FText::FromString(bUseProfile && Profile.Modes.IsValidIndex(ModeIndex)?Profile.Name+TEXT(" — ")+Profile.Modes[ModeIndex].DMX.ModeName:Source.IsValid()?Source->GetActorNameOrLabel():TEXT("Select a source fixture or GDTF mode")); }).AutoWrapText(true)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Columns"),&Columns,1,512)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Rows"),&Rows,1,512)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Column spacing (cm)"),&SpacingX,-100000.0f,100000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Row spacing (cm)"),&SpacingY,-100000.0f,100000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Origin X (cm)"),&X,-1000000.0f,1000000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Origin Y (cm)"),&Y,-1000000.0f,1000000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Origin Z (cm)"),&Z,-1000000.0f,1000000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[TSAVMeasure::Distance(TEXT("Column spacing"),SpacingX,-100000.0f,100000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[TSAVMeasure::Distance(TEXT("Row spacing"),SpacingY,-100000.0f,100000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[TSAVMeasure::Distance(TEXT("Origin X"),X,-1000000.0f,1000000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[TSAVMeasure::Distance(TEXT("Origin Y"),Y,-1000000.0f,1000000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[TSAVMeasure::Distance(TEXT("Origin Z"),Z,-1000000.0f,1000000.0f)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Yaw (degrees)"),&Yaw,-360.0f,360.0f)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Starting universe"),&Universe,1,63999)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Starting address"),&Address,1,512)]
@@ -74,13 +75,29 @@ namespace TSAVRigUI
 			for (int32 I=0; I<Profile.Modes.Num(); ++I) ModeRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).Text(FText::FromString(FString::Printf(TEXT("%s — %d channels"),*Profile.Modes[I].DMX.ModeName,Profile.Modes[I].DMX.ChannelSpan))).OnClicked_Lambda([this,I] { ModeIndex=I; bUseProfile=true; return FReply::Handled(); })];
 			Message=Profile.Manufacturer+TEXT(" — ")+Profile.Name+TEXT(". Runtime preview uses TSAV fixture geometry. ")+FString::Join(Profile.Warnings,TEXT("\n"));
 		}
-		void Remember(const TArray<ATSAVDMXFixture*>& Created) { if (auto* GI=World.IsValid()?World->GetGameInstance():nullptr) if (auto* Commands=GI->GetSubsystem<UTSAVCommandSubsystem>()) { TArray<AActor*> Actors; for (auto* A : Created) Actors.Add(A); Commands->CommitSpawnedActors(Actors,FText::FromString(TEXT("Place TSAV rig"))); } Refresh(); }
+		bool Remember(const TArray<ATSAVDMXFixture*>& Created)
+		{
+			auto* GI=World.IsValid()?World->GetGameInstance():nullptr;
+			if (auto* Commands=GI?GI->GetSubsystem<UTSAVCommandSubsystem>():nullptr)
+			{
+				TArray<AActor*> Actors;
+				for (auto* A:Created) Actors.Add(A);
+				if (!Commands->CommitSpawnedActors(Actors,FText::FromString(TEXT("Place TSAV rig"))))
+				{
+					for (auto* A:Created) if (::IsValid(A)) A->Destroy();
+					Message=TEXT("The array exceeds the selected room bounds. Reduce its span or fixture spacing.");
+					return false;
+				}
+			}
+			Refresh();
+			return true;
+		}
 		void Place() {
 			if (!World.IsValid()) return;
 #if WITH_EDITOR
 			const FScopedTransaction Transaction(FText::FromString(TEXT("Place TSAV fixture array"))); World->GetCurrentLevel()->Modify();
 #endif
-			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::PlaceGrid(World.Get(),bUseProfile?nullptr:Source.Get(),bUseProfile?&Profile:nullptr,ModeIndex,FIntPoint(Columns,Rows),FVector2D(SpacingX,SpacingY),FTransform(FRotator(0,Yaw,0),FVector(X,Y,Z)),Universe,Address,Created,Message)) { Remember(Created); Message=FString::Printf(TEXT("Placed %d independently patched fixtures. Save the scene/project to keep the rig."),Created.Num()); }
+			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::PlaceGrid(World.Get(),bUseProfile?nullptr:Source.Get(),bUseProfile?&Profile:nullptr,ModeIndex,FIntPoint(Columns,Rows),FVector2D(SpacingX,SpacingY),FTransform(FRotator(0,Yaw,0),FVector(X,Y,Z)),Universe,Address,Created,Message) && Remember(Created)) { Message=FString::Printf(TEXT("Placed %d independently patched fixtures. Save the scene/project to keep the rig."),Created.Num()); }
 		}
 		void ReadRig() { FTSAVRigDocument Candidate; if (!TSAVRigExchange::ReadMVR(MVRPath,Candidate,Message)) return; Rig=MoveTemp(Candidate); InspectedPath=MVRPath; Message=FString::Printf(TEXT("Ready: %d fixtures, %d profiles. "),Rig.Fixtures.Num(),Rig.Profiles.Num())+FString::Join(Rig.Warnings,TEXT("\n")); }
 		void Import() {
@@ -88,7 +105,7 @@ namespace TSAVRigUI
 #if WITH_EDITOR
 			const FScopedTransaction Transaction(FText::FromString(TEXT("Import TSAV MVR rig"))); World->GetCurrentLevel()->Modify();
 #endif
-			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::ImportRig(World.Get(),Rig,Created,Message)) { Remember(Created); Message=FString::Printf(TEXT("Imported %d fixtures. Save the scene/project to keep the rig."),Created.Num()); }
+			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::ImportRig(World.Get(),Rig,Created,Message) && Remember(Created)) { Message=FString::Printf(TEXT("Imported %d fixtures. Save the scene/project to keep the rig."),Created.Num()); }
 		}
 		TWeakObjectPtr<UWorld> World; TWeakObjectPtr<ATSAVDMXFixture> Source;
 		TSharedPtr<SVerticalBox> FixtureRows,ModeRows; FTSAVGDTFProfile Profile; FTSAVRigDocument Rig;

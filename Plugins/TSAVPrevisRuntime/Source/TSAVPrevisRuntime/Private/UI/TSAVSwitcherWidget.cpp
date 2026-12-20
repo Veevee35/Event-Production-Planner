@@ -1,0 +1,536 @@
+// Copyright TSAV. All Rights Reserved.
+#include "UI/TSAVSwitcherWidget.h"
+
+#include "Engine/GameInstance.h"
+#include "Engine/Texture.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Interaction/TSAVCommandSubsystem.h"
+#include "Interaction/TSAVSceneObjectComponent.h"
+#include "MediaPlayer.h"
+#include "MediaSource.h"
+#include "MediaTexture.h"
+#include "Misc/App.h"
+#include "Rendering/DrawElements.h"
+#include "Scene/TSAVEventBuilder.h"
+#include "Styling/CoreStyle.h"
+#include "TSAVMediaSurfaceActor.h"
+#include "TSAVVideoSwitcher.h"
+#include "UI/TSAVDialogStyle.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/SWindow.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <commdlg.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+#include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVSwitcherWidget)
+
+namespace TSAVSwitch
+{
+	static const FLinearColor Ink(.012f,.022f,.037f), Card(.035f,.056f,.081f), Key(.081f,.135f,.18f),
+		Text(.90f,.95f,1.f), Muted(.58f,.70f,.82f), Live(.91f,.14f,.12f), Next(.055f,.77f,.47f), Aux(.17f,.61f,.94f);
+	static const FName Buses[] = { TEXT("Preview"), TEXT("Program"), TEXT("Aux 1"), TEXT("Aux 2") };
+	static const TCHAR* Keys[] = { TEXT("PVW"), TEXT("PGM"), TEXT("AUX 1"), TEXT("AUX 2") };
+
+	static const FSlateBrush* White() { return FCoreStyle::Get().GetBrush("WhiteBrush"); }
+	static FSlateFontInfo Font(int32 Size, bool Bold=false) { return FCoreStyle::GetDefaultFontStyle(Bold?"Bold":"Regular", Size); }
+	static TSharedRef<STextBlock> Label(const FString& S, FLinearColor Color=Text, int32 Size=11)
+	{
+		return SNew(STextBlock).Text(FText::FromString(S)).ColorAndOpacity(Color).Font(Font(Size,true))
+			.OverflowPolicy(ETextOverflowPolicy::Ellipsis).ToolTipText(FText::FromString(S));
+	}
+	static FString NameOf(AActor* Actor)
+	{
+		const auto* Id = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
+		return Id && !Id->DisplayName.IsEmpty() ? Id->DisplayName.ToString() : GetNameSafe(Actor);
+	}
+	static bool Editable(AActor* Actor)
+	{
+		const auto* Id = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
+		return Id && !Id->bLocked;
+	}
+	static FTransform Socket(const ATSAVEventScenery* Desk)
+	{
+		// The console's origin is 6 cm above its bottom. The desk is 76 cm tall.
+		FTransform Pose = Desk->GetActorTransform();
+		Pose.SetLocation(Pose.TransformPosition(FVector(-12,0,82 + Desk->GetFOHHeightCm())));
+		return Pose;
+	}
+
+	// Sample the existing camera render target, avoiding a second scene capture.
+	// A media input needs its own decoder if it isn't already playing on a wall.
+	class SFeed final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SFeed) {}
+			SLATE_ARGUMENT(ATSAVVideoSwitcher*, Router)
+			SLATE_ARGUMENT(FName, Bus)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Router = Args._Router;
+			Bus = Args._Bus;
+			Brush.DrawAs = ESlateBrushDrawType::Image;
+			SetCanTick(true);
+		}
+		virtual ~SFeed() override { if (Player.IsValid()) Player->Close(); }
+
+		virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override
+		{
+			SLeafWidget::Tick(Geometry,Time,Delta);
+			auto* Device = Router.Get();
+			UTexture* Texture = Device ? Device->GetOutputTexture(Bus) : nullptr;
+			UMediaSource* Source = Device && !Texture ? Device->GetOutputMediaSource(Bus) : nullptr;
+			UMediaPlayer* Decoder = nullptr;
+			if (Source)
+			{
+				// Prefer the actual output decoder so a file monitor stays in sync.
+				if (Time >= NextScan || Source != ActiveSource.Get())
+				{
+					NextScan = Time + .4;
+					Screen.Reset();
+					for (TActorIterator<ATSAVMediaSurfaceActor> It(Device->GetWorld()); It; ++It)
+					{
+						if (It->GetVideoSwitcher() == Device && It->VideoBusName == Bus && It->GetMediaPlayer())
+						{
+							Screen = *It;
+							break;
+						}
+					}
+				}
+				if (Screen.IsValid() && Screen->GetVideoSwitcher() == Device && Screen->VideoBusName == Bus)
+				{
+					Decoder = Screen->GetMediaPlayer();
+					Texture = Screen->GetDisplayedVideoTexture();
+				}
+			}
+			if (Source && !Decoder)
+			{
+				if (!Player.IsValid())
+				{
+					Player.Reset(NewObject<UMediaPlayer>());
+					Player->PlayOnOpen = true;
+					LocalTexture.Reset(NewObject<UMediaTexture>());
+					LocalTexture->NewStyleOutput = true;
+					LocalTexture->SetMediaPlayer(Player.Get());
+					LocalTexture->UpdateResource();
+				}
+				if (Source != ActiveSource.Get() || !bUsingLocal)
+				{
+					Player->Close();
+					Player->SetLooping(true);
+					bOpenFailed = !Source->Validate() || !Player->OpenSource(Source);
+				}
+				Texture = LocalTexture.Get();
+				Decoder = Player.Get();
+				bUsingLocal = true;
+			}
+			else if (bUsingLocal)
+			{
+				Player->Close();
+				bUsingLocal = false;
+				bOpenFailed = false;
+			}
+			ActiveSource = Source;
+			const TCHAR* Caption = Texture ? TEXT("") : TEXT("No signal");
+			if (Decoder && !Decoder->IsPlaying())
+			{
+				if (bOpenFailed || Decoder->HasError()) Caption = TEXT("Input unavailable");
+				else if (Decoder->IsPreparing() || Decoder->IsConnecting()) Caption = TEXT("Connecting");
+				else Caption = Decoder->IsPaused() ? TEXT("Paused") : TEXT("No signal");
+			}
+			if (Texture != HeldTexture.Get() || Status != Caption)
+			{
+				HeldTexture.Reset(Texture);
+				Brush.SetResourceObject(Texture);
+				Status = Caption;
+				Invalidate(EInvalidateWidgetReason::Paint);
+			}
+		}
+		bool IsAuxMonitor() const { return Bus==Buses[2] || Bus==Buses[3]; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return IsAuxMonitor()?FVector2D(84,47.25):FVector2D(368,207); }
+		virtual int32 OnPaint(const FPaintArgs&,const FGeometry& Geometry,const FSlateRect&,FSlateWindowElementList& Elements,
+			int32 Layer,const FWidgetStyle&,bool) const override
+		{
+			// Final-color scene captures may contain transparency in their alpha channel.
+			FSlateDrawElement::MakeBox(Elements,Layer,Geometry.ToPaintGeometry(),HeldTexture.IsValid() ? &Brush : White(),
+				ESlateDrawEffect::IgnoreTextureAlpha,HeldTexture.IsValid() ? FLinearColor::White : FLinearColor::Black);
+			if (!Status.IsEmpty())
+			{
+				const bool Small=IsAuxMonitor();
+				const auto Origin=Small?FVector2f(7,16):FVector2f(12,10);
+				const FString Caption=Small && Status==TEXT("Input unavailable") ? TEXT("Unavailable") : Status;
+				FSlateDrawElement::MakeText(Elements,++Layer,Geometry.ToPaintGeometry(Small?FVector2f(77,18):FVector2f(275,28),FSlateLayoutTransform(Origin)),
+					Caption,Font(Small?8:12,true),ESlateDrawEffect::None,Text);
+			}
+			return Layer;
+		}
+	private:
+		FSlateBrush Brush;
+		FString Status = TEXT("No signal");
+		FName Bus;
+		TWeakObjectPtr<ATSAVVideoSwitcher> Router;
+		TWeakObjectPtr<ATSAVMediaSurfaceActor> Screen;
+		TWeakObjectPtr<UMediaSource> ActiveSource;
+		TStrongObjectPtr<UMediaPlayer> Player;
+		TStrongObjectPtr<UMediaTexture> LocalTexture;
+		TStrongObjectPtr<UTexture> HeldTexture;
+		double NextScan = 0.;
+		bool bUsingLocal = false, bOpenFailed = false;
+	};
+
+	class SPanel final : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SPanel) {} SLATE_ARGUMENT(UTSAVSwitcherWidget*, Owner) SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Owner = Args._Owner;
+			Router = Owner->Router;
+			History = Owner->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+			auto Root = SNew(SVerticalBox);
+			auto CutButton = Button(TEXT("CUT"),[this] {
+				if (CanCut()) Edit(TEXT("Cut Preview to Program"),[](ATSAVVideoSwitcher* R){ R->Cut(); });
+			},Live);
+			CutButton->SetToolTipText(FText::FromString(TEXT("Swap Preview and Program")));
+			CutButton->SetEnabled(TAttribute<bool>::CreateLambda([this]{ return CanCut(); }));
+			Root->AddSlot().AutoHeight().Padding(0,0,0,12)
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+					[Label(NameOf(Router.Get()), Text, 18)]
+#if PLATFORM_WINDOWS
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
+					[Button(TEXT("Load still..."),[this]{LoadStill();})]
+#endif
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Button(TEXT("Refresh inputs"),[this]
+				{
+					Edit(TEXT("Refresh video inputs"),[](ATSAVVideoSwitcher* R) { R->DiscoverSources(); });
+					Refresh(true);
+				})]
+				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this] { if (Owner.IsValid()) Owner->RemoveFromParent(); })]];
+			Root->AddSlot().AutoHeight()
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().AutoWidth()[Monitor(0)]
+				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
+				[SNew(SVerticalBox)
+					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(60)
+						[CutButton]]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
+						[SNew(STextBlock).Font(Font(10)).Justification(ETextJustify::Center).ColorAndOpacity(Muted)
+							.AutoWrapText(true).Text_Lambda([this] {
+								if (!Router.IsValid()) return FText::FromString(TEXT("Switcher removed"));
+								if (!Editable(Router.Get())) return FText::FromString(TEXT("Switcher locked"));
+								if (!CanCut()) return FText::FromString(TEXT("Select another input on PVW"));
+								return FText::FromString(TEXT("Take preview live"));
+							})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,18,0,0)
+						[SNew(SHorizontalBox)
+							+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[AuxMonitor(2)]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(4,0,0,0)[AuxMonitor(3)]]]
+				+SHorizontalBox::Slot().AutoWidth()[Monitor(1)]];
+			Root->AddSlot().AutoHeight().Padding(0,14,0,7)
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(.52f).VAlign(VAlign_Center)[Label(TEXT("Inputs"), Text, 13)]
+				+SHorizontalBox::Slot().FillWidth(.48f).Padding(12,0,0,0).VAlign(VAlign_Center)
+					[SNew(STextBlock).Font(Font(13,true)).ColorAndOpacity_Lambda([this]{return ProgramCount+AuxCount ? Text : FLinearColor(1.f,.63f,.27f);})
+						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("Screens   /   %d on Program    %d on Aux"),ProgramCount,AuxCount));})]];
+			Root->AddSlot().FillHeight(1)
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(.52f).Padding(0,0,10,0)[SAssignNew(Inputs,SScrollBox)]
+				+SHorizontalBox::Slot().FillWidth(.48f).Padding(12,0,0,0)[SAssignNew(Outputs,SScrollBox)]];
+			Root->AddSlot().AutoHeight().Padding(0,10,0,10)
+			[SNew(STextBlock).ColorAndOpacity(Muted).Font(Font(10)).AutoWrapText(true)
+				.Text_Lambda([this]{return FText::FromString(!Router.IsValid() ? TEXT("This switcher was removed. Reopen Video switcher from Quick tools.") :
+					Message.IsEmpty() ? TEXT("Choose a bus beside each screen, then press the same key beside an input. CUT swaps PVW and PGM. AUX stays independent.") : Message);})];
+			Root->AddSlot().AutoHeight()
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(.27f).Padding(0,0,6,0)
+					[SAssignNew(SourceName,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Input name")))]
+				+SHorizontalBox::Slot().FillWidth(.73f).Padding(0,0,8,0)
+					[SAssignNew(Address,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Stream URL or NDI sender name")))]
+				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Add input"),[this]{AddStream();},Next)]];
+			ChildSlot[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(0)
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+					[SNew(SBox).WidthOverride(990).HeightOverride(672)
+						[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(18)[Root]]]]];
+			Refresh(true);
+		}
+
+		virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override
+		{
+			SCompoundWidget::Tick(Geometry,Time,Delta);
+			if (Time >= NextRefresh) { NextRefresh = Time + .25; Refresh(false); }
+		}
+	private:
+		TWeakObjectPtr<UTSAVSwitcherWidget> Owner;
+		TWeakObjectPtr<ATSAVVideoSwitcher> Router;
+		TWeakObjectPtr<UTSAVCommandSubsystem> History;
+		TSharedPtr<SScrollBox> Inputs, Outputs;
+		TSharedPtr<SEditableTextBox> SourceName, Address;
+		FString Message;
+		uint32 ListHash = 0;
+		double NextRefresh = 0.;
+		int32 ProgramCount = 0, AuxCount = 0;
+
+		bool CanCut() const
+		{
+			return Router.IsValid() && Editable(Router.Get()) && Router->GetBusInputId(Buses[0]).IsValid()
+				&& Router->GetBusInputId(Buses[0]) != Router->GetBusInputId(Buses[1]);
+		}
+		TSharedRef<SButton> Button(const TCHAR* Title, TFunction<void()> Fn, FLinearColor Tint=Key)
+		{
+			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Tint)
+				.ContentPadding(FMargin(13,8)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([Fn=MoveTemp(Fn)]{Fn();return FReply::Handled();})
+				[Label(Title,Tint==Next?Ink:Text,Tint==Live?16:10)];
+		}
+		TSharedRef<SWidget> Monitor(int32 Index)
+		{
+			const auto Color = Index ? Live : Next;
+			const auto Bus = Buses[Index];
+			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Color).Padding(2)
+				[SNew(SVerticalBox)
+					+SVerticalBox::Slot().AutoHeight()[SNew(SFeed).Router(Router.Get()).Bus(Bus)]
+					+SVerticalBox::Slot().AutoHeight()
+						[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(FMargin(10,6))
+							[SNew(SBox).WidthOverride(348)[SNew(STextBlock).Font(Font(11,true))
+								.OverflowPolicy(ETextOverflowPolicy::Ellipsis).ColorAndOpacity(Text).Text_Lambda([this,Bus]
+								{
+									return FText::FromString(Bus.ToString().ToUpper() + TEXT("     ") +
+										(Router.IsValid()? Router->GetBusInputLabel(Bus).ToString() : FString()));
+								})]]]];
+		}
+		TSharedRef<SWidget> AuxMonitor(int32 Index)
+		{
+			const auto Bus=Buses[Index];
+			return SNew(SVerticalBox)
+				.ToolTipText_Lambda([this,Bus]{
+					return FText::FromString(Bus.ToString()+TEXT("   /   ")+
+						(Router.IsValid()?Router->GetBusInputLabel(Bus).ToString():FString()));})
+				+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,4)
+					[Label(Keys[Index],Aux,10)]
+				+SVerticalBox::Slot().AutoHeight()
+					[SNew(SBox).HeightOverride(50)
+						[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Aux).Padding(1)
+							[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+								[SNew(SFeed).Router(Router.Get()).Bus(Bus)]]]];
+		}
+		void Edit(const TCHAR* Title,TFunctionRef<void(ATSAVVideoSwitcher*)> Fn)
+		{
+			if (!History.IsValid() || !Router.IsValid()) return;
+			if (!Editable(Router.Get())) { Message=TEXT("Unlock the switcher to change its inputs."); return; }
+			const auto Before = Router->CaptureTSAVState();
+			Message.Reset();
+			Fn(Router.Get());
+			History->CommitAppliedActorState(Router.Get(),Before,FText::FromString(Title));
+		}
+#if PLATFORM_WINDOWS
+		void LoadStill()
+		{
+			if(FApp::IsUnattended())return;
+			if(!Editable(Router.Get())){Message=TEXT("Unlock the switcher before adding an image.");return;}
+			const auto Window=FSlateApplication::Get().FindWidgetWindow(AsShared());
+			if(!Window || !Window->GetNativeWindow())return;
+			WCHAR Filename[4096]={};
+			OPENFILENAMEW File={};
+			File.lStructSize=sizeof(File);
+			File.hwndOwner=static_cast<HWND>(Window->GetNativeWindow()->GetOSWindowHandle());
+			File.lpstrFile=Filename;
+			File.nMaxFile=UE_ARRAY_COUNT(Filename);
+			File.lpstrTitle=L"Load a local still image";
+			File.lpstrFilter=L"PNG or JPEG image\0*.png;*.jpg;*.jpeg\0";
+			File.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST;
+			if(!::GetOpenFileNameW(&File))return;
+			Edit(TEXT("Load still image"),[this,Path=FString(Filename)](ATSAVVideoSwitcher* R){
+				if(!R->AddStillInput(Path,Message).IsValid())return;
+				Refresh(true);
+				Inputs->ScrollToEnd();
+				Message=TEXT("Still loaded. Press its AUX 1 key for the default backdrop. Keep the image in place when reopening the show.");
+			});
+		}
+#endif
+		void AddStream()
+		{
+			const FString Url = Address->GetText().ToString().TrimStartAndEnd();
+			if (Url.IsEmpty()) { Message=TEXT("Enter a stream URL or NDI sender name."); return; }
+			Edit(TEXT("Add video input"),[this,&Url](ATSAVVideoSwitcher* R)
+			{
+				if (R->AddStreamInput(SourceName->GetText(),Url).IsValid())
+				{
+					SourceName->SetText(FText::GetEmpty());
+					Address->SetText(FText::GetEmpty());
+					Refresh(true);
+					Inputs->ScrollToEnd();
+				}
+			});
+		}
+
+		void SetOutput(ATSAVMediaSurfaceActor* Surface,FName Bus)
+		{
+			if (!History.IsValid() || !IsValid(Surface) || !Router.IsValid()) return;
+			if (!Editable(Surface)) { Message=TEXT("Unlock this screen to change its routing."); return; }
+			const FString Before = Surface->CaptureTSAVState();
+			Surface->SetVideoRoute(Router.Get(),Bus);
+			History->CommitAppliedActorState(Surface,Before,FText::FromString(TEXT("Route screen video")));
+			Message = Surface->IsCanvasMappingValid() ? FString() : TEXT("This screen is outside its processor canvas. Check the wall settings.");
+			Refresh(false);
+		}
+		TSharedRef<SWidget> Row(const FString& Title,FGuid Input,TWeakObjectPtr<ATSAVMediaSurfaceActor> Target={})
+		{
+			auto Line = SNew(SHorizontalBox);
+			auto Name=SNew(SVerticalBox);
+			Name->AddSlot().AutoHeight()[Label(Title,Text,10)];
+			if (Target.IsValid())
+			{
+				Name->AddSlot().AutoHeight().Padding(0,1,0,0)
+					[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Muted)
+						.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+						.Text_Lambda([this,Target]{
+							if (!Target.IsValid() || !Router.IsValid() || Target->GetVideoSwitcher()!=Router.Get())
+								return FText::FromString(TEXT("Choose an output"));
+							const auto Bus=Target->VideoBusName;
+							if (!Router->GetBusInputId(Bus).IsValid())
+								return FText::FromString(TEXT("Choose an input for ")+Bus.ToString());
+							return Router->GetBusInputLabel(Bus);
+						})];
+			}
+			Line->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(8,0,6,0)[Name];
+			for (int32 Index=0; Index<4; ++Index)
+			{
+				const FName Bus = Buses[Index];
+				const FLinearColor Active = Index==0 ? Next : Index==1 ? Live : Aux;
+				auto IsActive = [this,Bus,Input,Target] {
+					if (!Router.IsValid()) return false;
+					return Input.IsValid() ? Router->GetBusInputId(Bus)==Input :
+						Target.IsValid() && Target->GetVideoSwitcher()==Router.Get() && Target->VideoBusName==Bus;
+				};
+				Line->AddSlot().AutoWidth().Padding(2,0)
+					[SNew(SBox).WidthOverride(55).HeightOverride(34)
+						[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ButtonColorAndOpacity_Lambda([IsActive,Active] { return IsActive()?Active:Key; })
+							.ToolTipText(FText::FromString(Title+TEXT("   /   ")+Bus.ToString()))
+							.OnClicked_Lambda([this,Input,Target,Bus]{
+								if (Input.IsValid()) Edit(TEXT("Route video input"),[this,Bus,Input](ATSAVVideoSwitcher* R) {
+									if (!R->SetBusInput(Bus,Input)) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
+								});
+								else SetOutput(Target.Get(),Bus);
+								return FReply::Handled();
+							})
+							[SNew(STextBlock).Font(Font(10,true)).Text(FText::FromString(Keys[Index]))
+								.ColorAndOpacity_Lambda([IsActive]{return IsActive()?Ink:Text;})]]];
+			}
+			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(4)[Line];
+		}
+		void Refresh(bool Force)
+		{
+			ProgramCount = AuxCount = 0;
+			if (!Router.IsValid())
+			{
+				Inputs->ClearChildren();
+				Outputs->ClearChildren();
+				return;
+			}
+			TArray<ATSAVMediaSurfaceActor*> Screens;
+			uint32 Hash = 0;
+			for (const auto& Source : Router->Inputs)
+			{
+				Hash=HashCombineFast(Hash,HashCombineFast(GetTypeHash(Source.InputId),GetTypeHash(Source.Label.ToString())));
+				if(Source.bStillUnavailable)Hash=HashCombineFast(Hash,1u);
+			}
+			for (TActorIterator<ATSAVMediaSurfaceActor> It(Router->GetWorld()); It; ++It)
+			{
+				if (!It->FindComponentByClass<UTSAVSceneObjectComponent>()) continue;
+				Screens.Add(*It);
+				if (It->GetVideoSwitcher()==Router.Get())
+				{
+					if (It->VideoBusName==Buses[1]) ++ProgramCount;
+					if (It->VideoBusName==Buses[2] || It->VideoBusName==Buses[3]) ++AuxCount;
+				}
+				Hash=HashCombineFast(Hash,HashCombineFast(GetTypeHash(*It),GetTypeHash(NameOf(*It))));
+			}
+			if (!Force && Hash==ListHash) return;
+			ListHash = Hash;
+			Inputs->ClearChildren();
+			Outputs->ClearChildren();
+			for (const auto& Source : Router->Inputs)
+			{
+				const FString Title=Source.bStillUnavailable?TEXT("Missing  /  ")+Source.Label.ToString():Source.Label.ToString();
+				auto SourceRow=Row(Title,Source.InputId);
+				if(!Source.StillPath.IsEmpty())SourceRow->SetToolTipText(FText::FromString(Source.StillPath));
+				Inputs->AddSlot().Padding(0,0,3,4)[SourceRow];
+			}
+			for (auto* Screen : Screens)
+				Outputs->AddSlot().Padding(0,0,3,4)[Row(NameOf(Screen),FGuid(),Screen)];
+			if (Router->Inputs.IsEmpty()) Inputs->AddSlot()[Label(TEXT("Add a camera or enter a stream below."),Muted,10)];
+			if (Screens.IsEmpty()) Outputs->AddSlot()[Label(TEXT("Add an LED wall or projection screen."),Muted,10)];
+		}
+	};
+}
+
+TSharedRef<SWidget> UTSAVSwitcherWidget::RebuildWidget()
+{
+	return SNew(TSAVSwitch::SPanel).Owner(this);
+}
+
+ATSAVVideoSwitcher* UTSAVSwitcherWidget::FindRouter(UWorld* World,AActor* Selected)
+{
+	if (!World) return nullptr;
+	if (auto* SelectedDevice = Cast<ATSAVVideoSwitcher>(Selected)) return SelectedDevice;
+	if (auto* Surface = Cast<ATSAVMediaSurfaceActor>(Selected); Surface && IsValid(Surface->GetVideoSwitcher()))
+		return Surface->GetVideoSwitcher();
+
+	// Projects may already contain stray copies from the previous Quick Tools
+	// action. Count independent screen routes too, including a single Aux backdrop.
+	TMap<ATSAVVideoSwitcher*,int32> Routes;
+	for (TActorIterator<ATSAVMediaSurfaceActor> It(World); It; ++It)
+		if (IsValid(It->GetVideoSwitcher())) ++Routes.FindOrAdd(It->GetVideoSwitcher());
+	ATSAVVideoSwitcher* Best = nullptr;
+	int32 BestScore = -1;
+	for (TActorIterator<ATSAVVideoSwitcher> It(World); It; ++It)
+	{
+		int32 Score = Routes.FindRef(*It)*2;
+		for (TActorIterator<ATSAVEventScenery> Desk(World); Desk; ++Desk)
+		{
+			if (Desk->GetSettings().Kind != ETSAVEventPiece::ControlDesk ||
+				!TSAVSwitch::Socket(*Desk).GetLocation().Equals(It->GetActorLocation(),10.)) continue;
+			if (*Desk == Selected) return *It;
+			++Score;
+			break;
+		}
+		if (Score>BestScore) { Best=*It; BestScore=Score; }
+	}
+	return Best;
+}
+
+FTransform UTSAVSwitcherWidget::DeskPlacement(UWorld* World,FTransform Fallback)
+{
+	if (World) for (TActorIterator<ATSAVEventScenery> Desk(World); Desk; ++Desk)
+	{
+		if (Desk->GetSettings().Kind != ETSAVEventPiece::ControlDesk) continue;
+		const auto Pose = TSAVSwitch::Socket(*Desk);
+		bool Occupied = false;
+		for (TActorIterator<ATSAVVideoSwitcher> It(World); It; ++It)
+			if (Pose.GetLocation().Equals(It->GetActorLocation(),55.)) { Occupied=true; break; }
+		if (!Occupied) return Pose;
+	}
+	// Standalone switcher without a free desk. Rest its bottom on the floor.
+	FVector Point=Fallback.GetLocation();
+	Point.Z=6.;
+	Fallback.SetLocation(Point);
+	return Fallback;
+}

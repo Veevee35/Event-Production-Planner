@@ -5,6 +5,11 @@
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Game/DMXComponent.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Library/DMXImportGDTF.h"
@@ -24,6 +29,33 @@
 
 namespace
 {
+	// Some vendor profiles contain several logical functions on the same
+	// channel. Keep strict validation for user-supplied modes. For an exact
+	// match to a shipped definition, use the trusted library mode itself.
+	bool RecoverCatalogMode(const FJsonObject& Properties, FDMXFixtureMode& Mode, int32& Footprint)
+	{
+		FString Id;
+		if (!Properties.TryGetStringField(TEXT("FixtureDefinitionId"), Id) || Id.IsEmpty() || Id == TEXT("None")) return false;
+		const auto* Catalog = Cast<UTSAVDMXFixtureCatalog>(UTSAVDMXFixtureCatalog::DefaultCatalogPath.TryLoad());
+		const auto* Definition = Catalog ? Catalog->FindFixture(FName(*Id)) : nullptr;
+		auto* Library = Definition ? Definition->DMXLibrary.LoadSynchronous() : nullptr;
+		const auto* Patch = Library ? Cast<UDMXEntityFixturePatch>(Library->FindEntity(Definition->FixturePatchId)) : nullptr;
+		const auto* Source = Patch ? Patch->GetActiveMode() : nullptr;
+		if (!Source || Source->ModeName != Mode.ModeName || Source->Functions.Num() != Mode.Functions.Num()
+			|| Source->bFixtureMatrixEnabled || Mode.bFixtureMatrixEnabled || Source->ChannelSpan != Mode.ChannelSpan) return false;
+		for (int32 Index = 0; Index < Source->Functions.Num(); ++Index)
+		{
+			const auto& Expected = Source->Functions[Index];
+			const auto& Saved = Mode.Functions[Index];
+			if (Saved.Attribute.Name != Expected.Attribute.Name || Saved.Channel != Expected.Channel ||
+				Saved.DataType != Expected.DataType || Saved.bUseLSBMode != Expected.bUseLSBMode ||
+				Saved.DefaultValue != Expected.DefaultValue) return false;
+		}
+		Mode = *Source;
+		Footprint = FMath::Max(Mode.ChannelSpan, Patch->GetChannelSpan());
+		return Footprint >= 1 && Footprint <= 512;
+	}
+
 	bool IsValidSavedMode(const FDMXFixtureMode& Mode)
 	{
 		if (Mode.ChannelSpan<1 || Mode.ChannelSpan>512) return false;
@@ -85,12 +117,24 @@ ATSAVDMXFixture::ATSAVDMXFixture()
 
 	LensVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lens Mesh"));
 	LensVisual->SetupAttachment(TiltPivot);
+	EmitterFaces = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Emitter Faces"));
+	EmitterFaces->SetupAttachment(TiltPivot);
+	EmitterFaces->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	EmitterFaces->SetCastShadow(false);
 
 	BeamLight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Beam Light"));
 	BeamLight->SetupAttachment(LensRoot);
 	BeamLight->SetMobility(EComponentMobility::Movable);
 	BeamLight->SetCastShadows(false);
 	BeamLight->SetUseInverseSquaredFalloff(true);
+	BeamLight->SetIntensityUnits(ELightUnits::Lumens);
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Housing(
+		TEXT("/TSAVLEDTools/Materials/M_TSAV_LEDCanvasFrame.M_TSAV_LEDCanvasFrame"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Lens(
+		TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+	HousingMaterial = Housing.Object;
+	LensMaterial = Lens.Object;
 
 	DMXComponent = CreateDefaultSubobject<UDMXComponent>(TEXT("DMX"));
 	DMXComponent->SetReceiveDMXFromPatch(true);
@@ -102,10 +146,13 @@ ATSAVDMXFixture::ATSAVDMXFixture()
 	LensVisual->SetMobility(EComponentMobility::Movable);
 	// Fixtures need editor/runtime hit testing, but never simulate physics. Query
 	// collision avoids Chaos mass generation for intentionally flat GDTF parts.
-	BaseVisual->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	YokeVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	HeadVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	LensVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	for (UStaticMeshComponent* Part : { BaseVisual.Get(), YokeVisual.Get(), HeadVisual.Get(), LensVisual.Get() })
+	{
+		Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Part->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Part->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		Part->SetGenerateOverlapEvents(false);
+	}
 
 	TargetPanDegrees = FMath::Lerp(PanMinDegrees, PanMaxDegrees, 0.5f);
 	TargetTiltDegrees = FMath::Lerp(TiltMinDegrees, TiltMaxDegrees, 0.5f);
@@ -207,6 +254,13 @@ bool ATSAVDMXFixture::SetIndividualPatchAddress(const int32 Universe, const int3
 
 bool ATSAVDMXFixture::ApplyFixtureDefinition(const FTSAVDMXFixtureDefinition& Definition, const bool bApplyDefaultPatch)
 {
+	// Reusing a preview actor must never carry a blackout, subtractive filter
+	// or other previous fixture's controls into the next catalog selection.
+	LastAttributeValues.Map.Reset();
+	PreviewEffects.Reset();
+	FloorBeamOffset = FRotator::ZeroRotator;
+	bFixedFloorAim = false;
+	OpticsTime = 0;
 	FixtureDefinitionId = Definition.DefinitionId;
 	GDTFSource = Definition.GDTFSource.LoadSynchronous();
 	GDTFModeName = Definition.GDTFModeName;
@@ -248,19 +302,263 @@ bool ATSAVDMXFixture::ApplyFixtureDefinition(const FTSAVDMXFixtureDefinition& De
 	MaximumBeamAngleDegrees = Definition.MaximumBeamAngleDegrees;
 	AttenuationRadiusCm = FMath::Max(Definition.AttenuationRadiusCm, 1.0f);
 
+	UDMXEntityFixturePatch* DefaultPatch = nullptr;
+	if (UDMXLibrary* Library = Definition.DMXLibrary.LoadSynchronous())
+	{
+		DefaultPatch = Cast<UDMXEntityFixturePatch>(Library->FindEntity(Definition.FixturePatchId));
+	}
 	if (bApplyDefaultPatch)
 	{
-		UDMXEntityFixturePatch* DefaultPatch = nullptr;
-		if (UDMXLibrary* Library = Definition.DMXLibrary.LoadSynchronous())
-		{
-			DefaultPatch = Cast<UDMXEntityFixturePatch>(Library->FindEntity(Definition.FixturePatchId));
-		}
 		SetFixturePatch(DefaultPatch);
 	}
 
+	if (GDTFSource && GDTFSource->GetPathName().StartsWith(TEXT("/Game/DMX/GDTF_Fixtures/")))
+	{
+		ResolveCatalogGeometry(DefaultPatch ? DefaultPatch->GetActiveMode() : nullptr);
+	}
 	ApplyModelSetup();
 	ApplyPreviewValues();
+	if (!Definition.SupplementSource.IsEmpty()) return bShowReady && DefaultPatch;
 	return GDTFSource != nullptr && (BaseMesh != nullptr || YokeMesh != nullptr || HeadMesh != nullptr || LensMesh != nullptr);
+}
+
+void ATSAVDMXFixture::ResolveCatalogGeometry(const FDMXFixtureMode* Mode)
+{
+	bool bHasPivot = false;
+	// Some legacy imports lost nested axis transforms and clamped huge
+	// authoring-unit corrections to 0.001. Use this profile's own dimensions.
+	if (const auto* Layout = FindCatalogLayout())
+	{
+		const auto ReadVector = [Layout](const TCHAR* Key, FVector& Out)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+			if (!Layout->TryGetArrayField(Key, Values) || Values->Num() != 3) return false;
+			FVector Value;
+			for (int32 I = 0; I < 3; ++I)
+				if (!(*Values)[I]->TryGetNumber(Value[I]) || !FMath::IsFinite(Value[I]) || FMath::Abs(Value[I]) > 500) return false;
+			Out = Value;
+			return true;
+		};
+		const auto FitPart = [&ReadVector](const TCHAR* Key, UStaticMesh* Mesh, FVector& Scale)
+		{
+			FVector Desired;
+			if (!Mesh || !ReadVector(Key, Desired) || Desired.GetMin() <= 0) return;
+			const FVector Raw = Mesh->GetBoundingBox().GetSize();
+			if (Raw.GetMin() <= UE_SMALL_NUMBER) return;
+			if (Scale.GetMin() <= .001001 || Mesh->GetPathName().StartsWith(TEXT("/DMXFixtures/")))
+				Scale = Desired / Raw;
+		};
+		FVector HeadSize;
+		// Some imports chose a thin trim ring or one LED in place of a
+		// moving housing. Use the head envelope only where one is described.
+		if (ReadVector(TEXT("head"), HeadSize) && HeadSize.GetMin() > 1 &&
+			(!HeadMesh || HeadMesh->GetBoundingBox().GetSize().Z * HeadMeshScale.Z < HeadSize.Z * .1))
+		{
+			if (auto* Housing = LoadObject<UStaticMesh>(nullptr,
+				TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Head.SM_MovingHead_Head")))
+			{
+				HeadMesh = Housing;
+				HeadMeshOffset = FVector::ZeroVector;
+			}
+		}
+		FVector DiffuserSize;
+		if (ReadVector(TEXT("diffuser"), DiffuserSize) && DiffuserSize.GetMin() > 0)
+		{
+			if (auto* Globe = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+			{
+				LensMesh = Globe;
+				const double Diameter = FMath::Min(DiffuserSize.X, DiffuserSize.Y);
+				LensMeshScale = FVector(Diameter) / Globe->GetBoundingBox().GetSize();
+				LensOffset = FVector(0, 0, -DiffuserSize.Z + Diameter * .5);
+				LensMeshRotation = FRotator::ZeroRotator;
+				BeamRotation = FRotator(-90, 0, 0);
+				if (auto* Socket = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+				{
+					const double Length = DiffuserSize.Z - Diameter * .8;
+					BaseMesh = Socket;
+					BaseMeshScale = FVector(Diameter * .55, Diameter * .55, Length) / Socket->GetBoundingBox().GetSize();
+					BaseMeshOffset = FVector(0, 0, -Length * .5);
+				}
+			}
+		}
+		// A few legacy imports selected the moving body as the stationary
+		// base, and assigned the yoke to the moving head instead.
+		if (BaseMesh && HeadMesh && BaseMesh->GetName().Equals(TEXT("Body"), ESearchCase::IgnoreCase)
+			&& HeadMesh->GetName().Equals(TEXT("Yoke"), ESearchCase::IgnoreCase) && Layout->HasField(TEXT("headPivot")))
+		{
+			YokeMesh = HeadMesh;
+			YokeMeshScale = HeadMeshScale;
+			YokeMeshOffset = FVector::ZeroVector;
+			HeadMesh = BaseMesh;
+			HeadMeshScale = BaseMeshScale;
+			HeadMeshOffset = FVector::ZeroVector;
+			BaseMesh = nullptr;
+		}
+		FitPart(TEXT("base"), BaseMesh, BaseMeshScale);
+		FitPart(TEXT("yoke"), YokeMesh, YokeMeshScale);
+		FitPart(TEXT("head"), HeadMesh, HeadMeshScale);
+		// Some unit conversions shrink the original geometry below the
+		// renderer's transform tolerance. Preserve the measured envelope
+		// with renderable parts rather than leaving only the lens visible.
+		if (BaseMesh && HeadMesh && YokeMesh && BaseMeshScale.GetMax() < .0001 &&
+			HeadMeshScale.GetMax() < .001 && YokeMeshScale.GetMax() < .001)
+		{
+			auto* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Base.SM_MovingHead_Base"));
+			auto* Arm = LoadObject<UStaticMesh>(nullptr, TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Yoke.SM_MovingHead_Yoke"));
+			auto* Head = LoadObject<UStaticMesh>(nullptr, TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Head.SM_MovingHead_Head"));
+			if (Body && Arm && Head)
+			{
+				BaseMesh = Body;
+				YokeMesh = Arm;
+				HeadMesh = Head;
+				FitPart(TEXT("base"), BaseMesh, BaseMeshScale);
+				FitPart(TEXT("yoke"), YokeMesh, YokeMeshScale);
+				FitPart(TEXT("head"), HeadMesh, HeadMeshScale);
+			}
+		}
+		// A yoke alone, or an unrenderable STEP shell, cannot support
+		// an array. Use the enclosing body size from the profile.
+		if (!HeadMesh && Layout->HasField(TEXT("lenses")) && Layout->HasField(TEXT("base")) &&
+			((!BaseMesh && YokeMesh) || (BaseMesh && BaseMesh->GetName().EndsWith(TEXT("_STEP"))) || Layout->HasField(TEXT("pixelStrip"))))
+		{
+			const bool bStrip = Layout->HasField(TEXT("pixelStrip"));
+			if (auto* Body = LoadObject<UStaticMesh>(nullptr, bStrip ? TEXT("/Engine/BasicShapes/Cube.Cube") :
+				TEXT("/DMXFixtures/LightFixtures/Meshes/SM_Static_Base.SM_Static_Base")))
+			{
+				BaseMesh = Body;
+				FVector Envelope;
+				if (bStrip && ReadVector(TEXT("base"), Envelope))
+				{
+					BaseMeshScale = Envelope / Body->GetBoundingBox().GetSize();
+					BaseMeshOffset = FVector(0, 0, -Envelope.Z * .5);
+				}
+				else FitPart(TEXT("base"), BaseMesh, BaseMeshScale);
+			}
+		}
+		ReadVector(TEXT("yokePivot"), PanPivotOffset);
+		bHasPivot = ReadVector(TEXT("headPivot"), TiltPivotOffset);
+		if (bHasPivot && HeadMesh && HeadMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/")))
+			ReadVector(TEXT("beam"), LensOffset);
+		// Only light-emitting profiles can supply this field. Do not
+		// invent a lens on accessory or controller definitions.
+		FVector Aperture;
+		if (!LensMesh && !Layout->HasField(TEXT("lenses")) && ReadVector(TEXT("aperture"), Aperture) && Aperture.GetMin() > 0)
+		{
+			if (auto* Glass = LoadObject<UStaticMesh>(nullptr,
+				TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Lens.SM_MovingHead_Lens")))
+			{
+				const FVector Raw = Glass->GetBoundingBox().GetSize();
+				if (Raw.GetMin() > UE_SMALL_NUMBER)
+				{
+					LensMesh = Glass;
+					LensMeshScale = Aperture / Raw;
+				}
+			}
+		}
+	}
+	// Earlier generated catalogs filled absent axes with generic moving-head
+	// travel and put all fixed heads 40 cm away from the mounting point.
+	if (Mode)
+	{
+		const auto HasAxis = [Mode](FName Axis)
+		{
+			return Mode->Functions.ContainsByPredicate([Axis](const FDMXFixtureFunction& Function)
+			{
+				return Function.Attribute.Name == Axis;
+			});
+		};
+		if (!HasAxis(TEXT("Pan")))
+		{
+			PanMinDegrees = PanMaxDegrees = 0;
+		}
+		else if (PanMinDegrees == 0 && PanMaxDegrees == 1)
+		{
+			// Normalized placeholder in profiles without a physical range.
+			PanMinDegrees = -270;
+			PanMaxDegrees = 270;
+		}
+		if (!HasAxis(TEXT("Tilt")))
+		{
+			TiltMinDegrees = TiltMaxDegrees = 0;
+			if (TiltPivotOffset.Equals(FVector(0, 0, 40))) TiltPivotOffset = FVector::ZeroVector;
+			if (!HasAxis(TEXT("Pan")) && BaseMesh && !YokeMesh && HeadMesh &&
+				HeadMesh->GetName() == TEXT("SM_MovingHead_Head") && !bHasPivot)
+				HeadMesh = nullptr;
+		}
+		else if (TiltMinDegrees == 0 && TiltMaxDegrees == 1)
+		{
+			TiltMinDegrees = -135;
+			TiltMaxDegrees = 135;
+		}
+	}
+	// Invalid or missing source XML can leave the old upward default
+	// pivot on an otherwise downward-facing stock moving assembly.
+	if (!bHasPivot && TiltPivotOffset.Z > 0 && HeadMesh && HeadMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/"))
+		&& (LensOffset.Z < 0 || TiltPivotOffset.Equals(FVector(0, 0, 40))))
+	{
+		TiltPivotOffset.Z = !YokeMesh && BaseMesh ? -BaseMesh->GetBoundingBox().GetSize().Z * BaseMeshScale.Z : -TiltPivotOffset.Z;
+	}
+
+	// The builder converts the mesh AND geometry transforms to XYZ. In that
+	// frame a GDTF Beam emits down local Z. Old definitions used the parser's
+	// intermediate -Y instead, casting the beam sideways through the housing.
+	const FVector OldDirection = LensMeshRotation.RotateVector(-FVector::RightVector);
+	const bool bDefaultEmitter = BeamRotation.IsNearlyZero() && LensOffset.Equals(FVector(20,0,0));
+	if (BeamRotation.Vector().Equals(OldDirection, 0.001) || bDefaultEmitter)
+	{
+		BeamRotation = LensMeshRotation.RotateVector(-FVector::UpVector).Rotation();
+	}
+	if (BaseMesh && !HeadMesh && BaseMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/")))
+	{
+		const FVector Size = BaseMesh->GetBoundingBox().GetSize() * BaseMeshScale;
+		// A beam exported in world coordinates can be several housing widths
+		// off the mounting point. Keep legitimate off-centre apertures.
+		if (FMath::Abs(LensOffset.X) > Size.X * 1.5 || FMath::Abs(LensOffset.Y) > Size.Y * 1.5)
+			LensOffset.X = LensOffset.Y = 0;
+	}
+	if (HeadMesh && LensMesh && LensMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/")) &&
+		FMath::Abs(BeamRotation.Vector().Y) > .95)
+	{
+		// For lateral projection optics keep the face on the correct side
+		// even if the file describes its position in an ancestor's frame.
+		const FBox Bounds = HeadMesh->GetBoundingBox();
+		const bool bSubstitute = HeadMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/"));
+		const double Center = HeadMeshOffset.Y + (bSubstitute ? 0 : Bounds.GetCenter().Y * HeadMeshScale.Y);
+		const double Radius = Bounds.GetExtent().Y * HeadMeshScale.Y;
+		if (FMath::Abs(LensOffset.Y - Center) > Radius + .5)
+			LensOffset.Y = Center + FMath::Sign(LensOffset.Y - Center) * (Radius + .1);
+	}
+	if (PanPivotOffset.IsNearlyZero() && TiltPivotOffset.IsNearlyZero() && HeadMesh && YokeMesh &&
+		!FMath::IsNearlyEqual(TiltMinDegrees, TiltMaxDegrees) && LensOffset.Z < 0)
+	{
+		// A few generic head assemblies specify only an absolute lens position.
+		const double HalfHead = HeadMesh->GetBoundingBox().GetExtent().Z * HeadMeshScale.Z;
+		if (-LensOffset.Z > 2 * HalfHead)
+		{
+			TiltPivotOffset.Z = LensOffset.Z + HalfHead;
+			LensOffset.Z = -HalfHead;
+		}
+	}
+
+	// Some profiles use geometry references or omit their beam position. Place
+	// the virtual emitter at the front face, preserving explicit lens positions.
+	if (bDefaultEmitter || (LensOffset.IsNearlyZero() && (!LensMesh || LensMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/")))))
+	{
+		const UStaticMesh* Body = HeadMesh ? HeadMesh.Get() : BaseMesh.Get();
+		if (Body)
+		{
+			const FVector Scale = HeadMesh ? HeadMeshScale : BaseMeshScale;
+			const FVector Offset = HeadMesh ? HeadMeshOffset : BaseMeshOffset - PanPivotOffset - TiltPivotOffset;
+			const FBox Bounds = Body->GetBoundingBox();
+			const FVector Axis = BeamRotation.Vector();
+			const FVector HalfSize = Bounds.GetExtent() * Scale.GetAbs();
+			LensOffset = Offset + Bounds.GetCenter() * Scale + Axis * FVector::DotProduct(Axis.GetAbs(), HalfSize);
+		}
+		else if (bDefaultEmitter)
+		{
+			LensOffset = FVector::ZeroVector;
+		}
+	}
 }
 
 void ATSAVDMXFixture::ApplyNormalizedDMX(
@@ -336,6 +634,7 @@ FDMXNormalizedAttributeValueMap ATSAVDMXFixture::GetAttributeValues() const
 	}
 	for (FName Name : {TEXT("Shutter"),TEXT("Strobe"),TEXT("Iris"),TEXT("Frost"),TEXT("ColorWheel"),TEXT("Cyan"),TEXT("Magenta"),TEXT("Yellow"),TEXT("CTO"),TEXT("Gobo"),TEXT("GoboRotation"),TEXT("GoboSpin"),TEXT("Prism"),TEXT("PrismRotation"),TEXT("BladeTop"),TEXT("BladeBottom"),TEXT("BladeLeft"),TEXT("BladeRight"),TEXT("ColorAdd_W"),TEXT("ColorAdd_A")})
 		Result.Map.Add(FDMXAttributeName(Name),OpticsAttribute(Name,Name==TEXT("Shutter") || Name==TEXT("Iris") ? 1.0f : Name==TEXT("GoboSpin") ? 0.5f : 0.0f));
+	Result.Map.Add(FDMXAttributeName(TEXT("Focus")), OpticsAttribute(TEXT("Focus"), 1.f));
 	const auto Axis = [](float Target, float Offset, float Minimum, float Maximum, bool bInvert)
 	{
 		const float Value = FMath::IsNearlyEqual(Minimum, Maximum) ? 0.5f : FMath::Clamp((Target - Offset - Minimum) / (Maximum - Minimum), 0.0f, 1.0f);
@@ -429,14 +728,17 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 	FDMXFixtureMode Mode;
 	int32 Universe = 1, Address = 1;
 	const bool bHasMode = Root->TryGetStringField(TEXT("mode"), ModeJson);
+	const TSharedPtr<FJsonObject>* Properties = nullptr;
+	if (!Root->TryGetObjectField(TEXT("properties"), Properties)) return false;
 	if (bHasMode)
 	{
 		if (!FJsonObjectConverter::JsonObjectStringToUStruct(ModeJson, &Mode)
 			|| !Root->TryGetNumberField(TEXT("universe"), Universe) || !Root->TryGetNumberField(TEXT("address"), Address)
-			|| !IsValidSavedMode(Mode) || Universe < 1 || Universe > 63999 || Address < 1 || Address>512 || Address + Mode.ChannelSpan - 1 > 512) return false;
+			|| Universe < 1 || Universe > 63999 || Address < 1 || Address > 512) return false;
+		int32 Footprint = Mode.ChannelSpan;
+		if (!IsValidSavedMode(Mode) && !RecoverCatalogMode(**Properties, Mode, Footprint)) return false;
+		if (Address + Footprint - 1 > 512) return false;
 	}
-	const TSharedPtr<FJsonObject>* Properties = nullptr;
-	if (!Root->TryGetObjectField(TEXT("properties"), Properties)) return false;
 	// Validate property text in isolated value buffers before modifying this actor.
 	for (const auto& Pair : (*Properties)->Values)
 	{
@@ -463,6 +765,9 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 			Attributes.Map.Add(FDMXAttributeName(FName(*Pair.Key)), Value);
 		}
 	}
+	PreviewEffects.Reset();
+	FloorBeamOffset = FRotator::ZeroRotator;
+	bFixedFloorAim = false;
 	for (const auto& Pair : (*Properties)->Values)
 		FindFProperty<FProperty>(StaticClass(), *Pair.Key)->ImportText_InContainer(*Pair.Value->AsString(), this, this, PPF_None);
 	if (bHasMode)
@@ -492,7 +797,115 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 	else SetFixturePatch(nullptr);
 	LastAttributeValues.Map.Reset();
 	ApplyModelSetup();
+	if(FixtureDefinitionId.ToString().StartsWith(TEXT("SX_")) && !bShowReady) return false;
 	ApplyAttributeValues(Attributes, true);
+	return true;
+}
+
+bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter, const FVector& WorldTarget)
+{
+	if (!BeamLight || WorldTarget.ContainsNaN()) return false;
+
+	// GDTF hanging profiles have the head below their mounting plane. Invert
+	// the model once, keeping the actor's yaw aligned with its assigned wall.
+	const double PivotZ = TiltPivot->GetComponentLocation().Z - ModelRoot->GetComponentLocation().Z;
+	const double LensZ = LensRoot->GetComponentLocation().Z - ModelRoot->GetComponentLocation().Z;
+	if ((FMath::Abs(PivotZ) > 1.0 ? PivotZ : LensZ) < 0)
+	{
+		ModelRotation = (FQuat(FVector::ForwardVector, UE_DOUBLE_PI) * ModelRotation.Quaternion()).Rotator();
+		ModelRoot->SetRelativeRotation(ModelRotation);
+	}
+
+	// Seat the housing before solving. The lens can be substantially higher
+	// than the floor, and can be displaced from the center of the base.
+	FBox Housing(ForceInit), Base(ForceInit);
+	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
+	for (const auto* Part : Parts)
+	{
+		if (!Part->IsVisible() || Part->bHiddenInGame) continue;
+		const auto* Mesh = Cast<UStaticMeshComponent>(Part);
+		if (!(Mesh && Mesh->GetStaticMesh()) && !Part->ComponentHasTag(TEXT("ShowFixture"))) continue;
+		const FBox Box = Part->CalcBounds(Part->GetComponentTransform()).GetBox();
+		Housing += Box;
+		if (Part->GetAttachParent() == ModelRoot) Base += Box;
+	}
+	if (!Housing.IsValid) return false;
+	const FVector Center = Base.IsValid ? Base.GetCenter() : Housing.GetCenter();
+	AddActorWorldOffset(FloorCenter - FVector(Center.X, Center.Y, Housing.Min.Z));
+
+	float Pan, Tilt;
+	double Error;
+	if (SolvePreviewAim(WorldTarget, Pan, Tilt, Error))
+	{
+		PreviewPan = Pan;
+		PreviewTilt = Tilt;
+		ApplyNormalizedDMX(Pan, Tilt, TargetDimmer, TargetColor, TargetZoom);
+		return true;
+	}
+	bFixedFloorAim = true;
+	return AimFloorBeam(WorldTarget);
+}
+
+void ATSAVDMXFixture::ApplyFloorOptics(const FQuat& Rest, bool bBuildRim)
+{
+	const FQuat Aim = Rest * FloorBeamOffset.Quaternion();
+	LensRoot->SetRelativeRotation(Aim);
+	// Floor PAR profiles use a stock disk recessed in a solid housing. Tip
+	// the glass with the beam about the rim, not the mesh's distant pivot.
+	if (!BaseMesh || HeadMesh || !LensMesh || RepeatedLensCount ||
+		!LensMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Lens.")) ||
+		FMath::Abs(Rest.GetForwardVector().Z)<.99) return;
+	const FQuat Glass = Aim * Rest.Inverse() * LensMeshRotation.Quaternion();
+	const FBox Disk = LensMesh->GetBoundingBox();
+	const FTransform Body = BaseVisual->GetComponentTransform().GetRelativeTransform(TiltPivot->GetComponentTransform());
+	const FBox Box = BaseVisual->CalcBounds(Body).GetBox();
+	const double Sign = FMath::Sign(Rest.GetForwardVector().Z);
+	const double Radius = (Disk.GetExtent()*LensMeshScale).GetAbsMax();
+	FVector Center = LensOffset;
+	Center.Z = (Sign>0 ? Box.Max.Z : Box.Min.Z) + Sign*(.08 + Radius*Aim.GetForwardVector().Size2D());
+	LensRoot->SetRelativeLocation(Center);
+	LensVisual->SetRelativeLocationAndRotation(Center-Glass.RotateVector(Disk.GetCenter()*LensMeshScale), Glass);
+	if (!bBuildRim || !HousingMaterial) return;
+
+	// A dark bezel connects the raised edge of the glass to the level can.
+	// Reuse the otherwise empty aperture mesh on these single-lens models.
+	constexpr int32 Segments=32;
+	TArray<FVector> Points, Normals;
+	TArray<int32> Triangles;
+	const FVector Lip(Center.X,Center.Y,(Sign>0 ? Box.Max.Z : Box.Min.Z)-Sign*.5);
+	for (int32 I=0; I<Segments; ++I)
+	{
+		const double Angle=-Sign*2.*UE_DOUBLE_PI*I/Segments;
+		const FVector Radial(FMath::Cos(Angle),FMath::Sin(Angle),0);
+		const FVector Edge=Glass.RotateVector(Radial);
+		Points.Add(Lip+Radial*(Radius+.25));
+		Points.Add(Center+Edge*(Radius+.22));
+		Points.Add(Center+Edge*(Radius*.94)+Aim.GetForwardVector()*.06);
+		Normals.Add(Radial);
+		Normals.Add((Edge+Aim.GetForwardVector()).GetSafeNormal());
+		Normals.Add(Aim.GetForwardVector());
+		const int32 A=3*I, B=3*((I+1)%Segments);
+		Triangles.Append({A,B,B+1,A,B+1,A+1,A+1,B+1,B+2,A+1,B+2,A+2});
+	}
+	EmitterFaces->CreateMeshSection_LinearColor(0,Points,Triangles,Normals,TArray<FVector2D>(),TArray<FLinearColor>(),TArray<FProcMeshTangent>(),false);
+	EmitterFaces->SetMaterial(0,HousingMaterial);
+}
+
+bool ATSAVDMXFixture::AimFloorBeam(const FVector& WorldTarget)
+{
+	if (!HasFixedFloorAim() || WorldTarget.ContainsNaN() || WorldTarget.Equals(BeamLight->GetComponentLocation(),.01)) return false;
+	const FQuat Rest = LensRoot->GetRelativeRotation().Quaternion() * FloorBeamOffset.Quaternion().Inverse();
+	const FVector Target = TiltPivot->GetComponentTransform().InverseTransformPosition(WorldTarget);
+	// The aperture moves a little as it tilts. Refine from its new center.
+	for (int32 Pass=0; Pass<6; ++Pass)
+	{
+		const FVector Direction = (Target-LensRoot->GetRelativeLocation()).GetSafeNormal();
+		if (Direction.IsNearlyZero()) break;
+		FloorBeamOffset = FQuat::FindBetweenNormals(FVector::ForwardVector, Rest.UnrotateVector(Direction)).Rotator();
+		ApplyFloorOptics(Rest,false);
+		if ((Target-LensRoot->GetRelativeLocation()).GetSafeNormal().Equals(Direction,1.e-6)) break;
+	}
+	ApplyFloorOptics(Rest);
 	return true;
 }
 
@@ -518,18 +931,224 @@ void ATSAVDMXFixture::ApplyModelSetup()
 	HeadVisual->SetRelativeLocation(HeadMeshOffset);
 	PanPivot->SetRelativeLocation(PanPivotOffset);
 	TiltPivot->SetRelativeLocation(TiltPivotOffset);
-	LensVisual->SetRelativeLocation(LensOffset);
+	// The engine's generic lens is a thin disk still in the moving head's
+	// coordinate system. Scaling its thickness also scales the distance to
+	// that old pivot (metres on some profiles). Align the actual disk center
+	// to the GDTF emitter without changing an authored model's own pivot.
+	FVector LensCenter = FVector::ZeroVector;
+	if (LensMesh && !FixtureDefinitionId.IsNone())
+	{
+		const FBox LensBounds = LensMesh->GetBoundingBox();
+		const FVector Offset = LensBounds.GetCenter() * LensMeshScale;
+		if (LensMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Lens.")) ||
+			Offset.GetAbsMax() > 2 * (LensBounds.GetSize() * LensMeshScale).GetAbsMax())
+			LensCenter = LensMeshRotation.RotateVector(Offset);
+	}
+	LensVisual->SetRelativeLocation(LensOffset - LensCenter);
 	LensVisual->SetRelativeRotation(LensMeshRotation);
 	LensRoot->SetRelativeLocation(LensOffset);
 	LensRoot->SetRelativeRotation(BeamRotation);
 
+	// Keep authored finishes. Legacy 3DS conversions may have no material at
+	// all, in which case the engine renders the checkerboard default surface.
+	for (UStaticMeshComponent* Part : { BaseVisual.Get(), YokeVisual.Get(), HeadVisual.Get() })
+	{
+		for (int32 Index = 0; Index < Part->GetNumMaterials(); ++Index)
+		{
+			UMaterialInterface* Material = Part->GetMaterial(Index);
+			if (Material == HousingMaterial)
+			{
+				Part->SetMaterial(Index, nullptr);
+				Material = Part->GetMaterial(Index);
+			}
+			const bool bSocket = Part == BaseVisual.Get() && BaseMesh && LensMesh &&
+				BaseMesh->GetName() == TEXT("Cylinder") && LensMesh->GetName() == TEXT("Sphere");
+			const bool bStrip = Part == BaseVisual.Get() && BaseMesh && BaseMesh->GetName() == TEXT("Cube") && !FixtureDefinitionId.IsNone();
+			if (HousingMaterial && (bSocket || bStrip || !Material || Material == UMaterial::GetDefaultMaterial(MD_Surface)))
+			{
+				Part->SetMaterial(Index, HousingMaterial);
+			}
+		}
+	}
+	BuildEmitterFaces();
+	AlignFallbackParts();
+	LensVisual->SetVisibility(RepeatedLensCount == 0);
+	bShowReady=LoadShowParts();
+	// Restore after the matrix and fallback loaders have registered the lens.
+	if (HasFixedFloorAim()) ApplyFloorOptics(LensRoot->GetRelativeRotation().Quaternion());
+	if (LensMaterial && !FixtureDefinitionId.IsNone() &&
+		(RepeatedLensCount > 0 || (LensMesh && LensVisual->GetNumMaterials() == 1)))
+	{
+		if (!DynamicLens) DynamicLens = UMaterialInstanceDynamic::Create(LensMaterial, this);
+		if (RepeatedLensCount > 0) EmitterFaces->SetMaterial(0, DynamicLens);
+		else LensVisual->SetMaterial(0, DynamicLens);
+	}
+	else if (DynamicLens && !bShowReady)
+	{
+		LensVisual->SetMaterial(0, nullptr);
+		DynamicLens = nullptr;
+	}
+
+	BeamLight->SetIntensityUnits(ELightUnits::Lumens);
 	BeamLight->SetAttenuationRadius(FMath::Max(AttenuationRadiusCm, 1.0f));
 	BeamLight->SetInnerConeAngle(FMath::Max(1.0f, MinimumBeamAngleDegrees * 0.7f));
 	BeamLight->SetOuterConeAngle(FMath::Clamp(MaximumBeamAngleDegrees, 1.0f, 89.0f));
 }
 
+void ATSAVDMXFixture::AlignFallbackParts()
+{
+	// The stock engine models stand upright and have pivots belonging to
+	// their original assembly. GDTF parts hang below the mounting origin.
+	// Orient and center only those substitute parts, leaving authored mesh
+	// transforms untouched.
+	if (FixtureDefinitionId.IsNone()) return;
+	const auto Stock = [](UStaticMesh* Mesh)
+	{
+		return Mesh && Mesh->GetPathName().StartsWith(TEXT("/DMXFixtures/LightFixtures/Meshes/"));
+	};
+	const FQuat Down(FVector::ForwardVector, UE_DOUBLE_PI);
+	const auto Align = [](UStaticMeshComponent* Part, const FVector& Center, const FVector& Scale, const FQuat& Orientation)
+	{
+		Part->SetRelativeScale3D(Scale);
+		Part->SetRelativeRotation(Orientation);
+		Part->SetRelativeLocation(Center - Orientation.RotateVector(Part->GetStaticMesh()->GetBoundingBox().GetCenter() * Scale));
+	};
+	FVector Emitter = LensRoot->GetRelativeLocation();
+	if (Stock(HeadMesh) && LensMesh && !RepeatedLensCount)
+	{
+		// A zero beam transform places the origin inside a substitute
+		// solid. Put both the light and its glass just outside that face.
+		const FVector Axis = LensRoot->GetRelativeRotation().Vector();
+		const int32 Face = FMath::Abs(Axis.Z) > .9 ? 2 : FMath::Abs(Axis.Y) > .9 ? 1 : 0;
+		const double Radius = HeadMesh->GetBoundingBox().GetExtent()[Face] * HeadMeshScale[Face];
+		if (FMath::Abs(Axis[Face]) > .9 && FMath::Abs(Emitter[Face]) < Radius * .5)
+		{
+			const double Direction = FMath::Abs(Emitter[Face]) > .5 ? FMath::Sign(Emitter[Face]) : FMath::Sign(Axis[Face]);
+			FVector Shift = FVector::ZeroVector;
+			Shift[Face] = Direction * (Radius + .24) - Emitter[Face];
+			Emitter += Shift;
+			LensVisual->SetRelativeLocation(LensVisual->GetRelativeLocation() + Shift);
+			LensRoot->SetRelativeLocation(Emitter);
+		}
+	}
+	const FQuat PanRest = PanPivotRotation.Quaternion();
+	const FVector HeadPivot = PanPivotOffset + PanRest.RotateVector(TiltPivotOffset);
+	const bool bFixed = FMath::IsNearlyEqual(PanMinDegrees, PanMaxDegrees) && FMath::IsNearlyEqual(TiltMinDegrees, TiltMaxDegrees);
+	const bool bPanel = RepeatedLensCount > 0 && (bFixed || !HeadMesh);
+	const bool bUpright = HeadPivot.Z > 1 || (FMath::Abs(HeadPivot.Z) <= 1 && Emitter.Z > 1);
+	const double Sign = bUpright ? 1.0 : -1.0;
+	const FQuat Mount = bUpright ? FQuat::Identity : Down;
+	const FBox ArrayBox = RepeatedLensCount ? EmitterFaces->CalcBounds(FTransform::Identity).GetBox() : FBox(ForceInit);
+	if (ArrayBox.IsValid && HeadMesh && !Stock(HeadMesh) && !BaseMesh && YokeMesh && bFixed)
+	{
+		const double Face = HeadMeshOffset.Z + HeadMesh->GetBoundingBox().Min.Z * HeadMeshScale.Z;
+		if (Face > ArrayBox.Min.Z + 1)
+			HeadVisual->SetRelativeLocation(HeadMeshOffset + FVector(0, 0, ArrayBox.Min.Z + .15 - Face));
+	}
+	// On fixed arrays an imported "body" can be a child of the hanging
+	// bracket. Restore the missing translation from its own aperture plane,
+	// keeping any attached trim registered to the same body.
+	if (bFixed && ArrayBox.IsValid && BaseMesh && YokeMesh && !Stock(BaseMesh) &&
+		BaseMesh->GetName().EndsWith(TEXT("Body"), ESearchCase::IgnoreCase))
+	{
+		const double Front = BaseMeshOffset.Z + BaseMesh->GetBoundingBox().Min.Z * BaseMeshScale.Z;
+		const double Delta = HeadPivot.Z + ArrayBox.Min.Z + .1 - Front;
+		if (Delta < -1)
+		{
+			const FVector Offset(0, 0, Delta);
+			BaseVisual->SetRelativeLocation(BaseMeshOffset + Offset);
+			if (HeadMesh && !Stock(HeadMesh)) HeadVisual->SetRelativeLocation(HeadMeshOffset + Offset);
+		}
+	}
+	const auto FitArray = [&](const FVector& Size)
+	{
+		FVector Extent;
+		if (ArrayBox.IsValid) Extent = ArrayBox.GetSize();
+		else if (Stock(LensMesh) && FMath::Abs(BeamRotation.Vector().Z) > .95)
+			Extent = LensMesh->GetBoundingBox().GetSize() * LensMeshScale;
+		else return Size;
+		return FVector(FMath::Max(Size.X, Extent.X + .5), FMath::Max(Size.Y, Extent.Y + .5), Size.Z);
+	};
+	double BaseDepth = 0;
+	if (BaseMesh)
+	{
+		const FVector Raw = BaseMesh->GetBoundingBox().GetSize();
+		if (Raw.GetMin() > UE_SMALL_NUMBER && Stock(BaseMesh))
+		{
+			const FVector Size = (bPanel || (bFixed && !HeadMesh)) ? FitArray(Raw * BaseMeshScale) : Raw * BaseMeshScale;
+			FVector Center(0, 0, Sign * Size.Z * .5);
+			// A solid substitute base must stop behind the pivot. Real
+			// fixtures frequently use an open frame surrounding the head.
+			if (Stock(HeadMesh) && (!HeadPivot.IsNearlyZero() || !ArrayBox.IsValid) && FMath::Abs(HeadPivot.Z) < Size.Z)
+				Center.Z = HeadPivot.Z - Sign * Size.Z * .5;
+			if (bPanel || (bFixed && !HeadMesh))
+			{
+				// The beam may lie on a side of a wall-washer or the top
+				// of a floor unit. Preserve its lateral position on that face.
+				const FVector Axis = LensRoot->GetRelativeRotation().Vector().GetAbs();
+				Center = HeadPivot;
+				const int32 Face = Axis.Z >= .9 ? 2 : Axis.Y >= .9 ? 1 : 0;
+				const double Direction = Emitter[Face] > 0 ? 1.0 : -1.0;
+				Center[Face] += Emitter[Face] - Direction * (Size[Face] * .5 + .25);
+				if (ArrayBox.IsValid)
+				{
+					Center.X += ArrayBox.GetCenter().X;
+					Center.Y += ArrayBox.GetCenter().Y;
+				}
+			}
+			Align(BaseVisual, Center + BaseMeshOffset, Size / Raw, Mount);
+		}
+		BaseDepth = Raw.Z * BaseMeshScale.Z;
+	}
+	if (Stock(YokeMesh))
+	{
+		const FVector Raw = YokeMesh->GetBoundingBox().GetSize();
+		FVector Size = Raw * YokeMeshScale;
+		const double Clearance = FMath::Abs(HeadPivot.Z) - BaseDepth;
+		if (Clearance > 0 && Raw.Z > UE_SMALL_NUMBER)
+			Size.Z = FMath::Max(Size.Z, Clearance + 1);
+		const double Z = Sign * (Clearance > 0 ? (FMath::Abs(HeadPivot.Z) + BaseDepth) * .5 :
+			Stock(HeadMesh) && BaseMesh && !bPanel && (!HeadPivot.IsNearlyZero() || !ArrayBox.IsValid) ? FMath::Abs(HeadPivot.Z) - Size.Z * .35 : Size.Z * .5);
+		if (Raw.GetMin() > UE_SMALL_NUMBER)
+			Align(YokeVisual, PanRest.UnrotateVector(FVector(0, 0, Z) - PanPivotOffset) + YokeMeshOffset, Size / Raw, PanRest.Inverse() * Mount);
+	}
+	if (Stock(HeadMesh))
+	{
+		const FVector Raw = HeadMesh->GetBoundingBox().GetSize();
+		if (Raw.GetMin() > UE_SMALL_NUMBER)
+		{
+			const FVector Size = FitArray(Raw * HeadMeshScale);
+			const bool bPositive = Emitter.Z > 0;
+			const double Center = FMath::Abs(Emitter.Z) > Size.Z * .25
+				? Emitter.Z + (bPositive ? -1.0 : 1.0) * (Size.Z * .5 + (ArrayBox.IsValid ? .5 : .24)) : 0;
+			Align(HeadVisual, FVector(0, 0, Center) + HeadMeshOffset, Size / Raw, bPositive ? FQuat::Identity : Down);
+		}
+	}
+}
+
+void ATSAVDMXFixture::UpdateLensColor()
+{
+	if (!DynamicLens) return;
+	// Each prism facet or matrix cell carries a fraction of the output. Sum
+	// them here so a split beam does not cause the physical lens to go dark.
+	FLinearColor Radiance = BeamLight->GetLightColor() * BeamLight->Intensity;
+	for (const auto& Light : PrismLights)
+		if (Light && Light->IsVisible()) Radiance += Light->GetLightColor() * Light->Intensity;
+	for (const auto& Light : MatrixLights)
+		if (Light && Light->IsVisible()) Radiance += Light->GetLightColor() * Light->Intensity;
+	Radiance *= 12.0f / FMath::Max(1.0f, MaximumIntensityLumens);
+	Radiance.A = 1;
+	DynamicLens->SetVectorParameterValue(TEXT("Color"), Radiance);
+}
+
 void ATSAVDMXFixture::ApplyMotionAndBeam(float DeltaSeconds, bool bSnap)
 {
+	// Apply motion only to the rendered sample. Restore targets before a cue,
+	// snapshot or another DMX packet reads the underlying static look.
+	const float PanBase = TargetPanDegrees, TiltBase = TargetTiltDegrees;
+	const float ZoomBase = TargetZoom, DimmerBase = TargetDimmer;
+	const FLinearColor ColorBase = TargetColor;
+	if (!PreviewEffects.IsEmpty()) ModulatePreview(OpticsTime + DeltaSeconds);
 	const bool bSnapPan = bSnap || PanSpeedDegreesPerSecond <= 0.0f;
 	const bool bSnapTilt = bSnap || TiltSpeedDegreesPerSecond <= 0.0f;
 	CurrentPanDegrees = bSnapPan
@@ -540,19 +1159,41 @@ void ATSAVDMXFixture::ApplyMotionAndBeam(float DeltaSeconds, bool bSnap)
 		: FMath::FInterpConstantTo(CurrentTiltDegrees, TargetTiltDegrees, DeltaSeconds, TiltSpeedDegreesPerSecond);
 
 	const FQuat PanMotion(FVector::UpVector, FMath::DegreesToRadians(CurrentPanDegrees));
-	const FQuat TiltMotion(FVector::ForwardVector, FMath::DegreesToRadians(CurrentTiltDegrees));
+	// Generic / manual profiles face +X, so a roll around X would leave the
+	// beam stationary. GDTF heads normally face -Z and hinge around X.
+	const FVector TiltAxis = FMath::Abs(BeamRotation.Vector().X) > 0.999
+		? -FVector::RightVector : FVector::ForwardVector;
+	const FQuat TiltMotion(TiltAxis, FMath::DegreesToRadians(CurrentTiltDegrees));
 	PanPivot->SetRelativeRotation(PanPivotRotation.Quaternion() * PanMotion);
 	TiltPivot->SetRelativeRotation(TiltPivotRotation.Quaternion() * TiltMotion);
 
 	const float NarrowAngle = FMath::Clamp(MinimumBeamAngleDegrees, 1.0f, 89.0f);
 	const float WideAngle = FMath::Clamp(FMath::Max(MaximumBeamAngleDegrees, NarrowAngle), 1.0f, 89.0f);
 	const float OuterAngle = FMath::Lerp(WideAngle, NarrowAngle, FMath::Clamp(TargetZoom, 0.0f, 1.0f));
-	BeamLight->SetOuterConeAngle(OuterAngle);
-	BeamLight->SetInnerConeAngle(FMath::Clamp(OuterAngle * 0.72f, 0.0f, OuterAngle));
-	BeamLight->SetIntensity(FMath::Max(MaximumIntensityLumens, 0.0f) * FMath::Clamp(TargetDimmer, 0.0f, 1.0f));
-	BeamLight->SetLightColor(TargetColor.GetClamped());
+	if (!Optics.bEnabled)
+	{
+		BeamLight->SetOuterConeAngle(OuterAngle);
+		BeamLight->SetInnerConeAngle(OuterAngle * 0.72f);
+		BeamLight->SetIntensity(FMath::Max(MaximumIntensityLumens, 0.0f) * TargetDimmer);
+		BeamLight->SetLightColor(TargetColor.GetClamped());
+	}
 	LastDimmerValue = TargetDimmer;
 	ApplyOptics(DeltaSeconds, OuterAngle);
+	// Surface-only pixels retain emissive color. A bracket or media controller
+	// must not turn into a spotlight when applied to a show.
+	if(!ProjectsBeam())
+	{
+		BeamLight->SetVisibility(false);
+		for(auto& Light:PrismLights)if(Light) Light->SetVisibility(false);
+		for(auto& Light:MatrixLights)if(Light) Light->SetVisibility(false);
+	}
+	if(!bAccessory)UpdateLensColor();
+	TargetPanDegrees = PanBase;
+	TargetTiltDegrees = TiltBase;
+	TargetZoom = ZoomBase;
+	TargetDimmer = DimmerBase;
+	TargetColor = ColorBase;
+	PreviewGoboOverride = -1.f;
 }
 
 void ATSAVDMXFixture::SetTargetsFromNormalized(float Pan, float Tilt, float Dimmer, const FLinearColor& Color, float Zoom)
@@ -570,7 +1211,7 @@ bool ATSAVDMXFixture::FindAttributeValue(const FDMXNormalizedAttributeValueMap& 
 {
 	if (!PreferredName.IsNone())
 	{
-		if (const float* ExactValue = Values.Map.Find(FDMXAttributeName(PreferredName)))
+		if (const float* ExactValue = Values.Map.Find(FDMXAttributeName(PreferredName)); ExactValue && FMath::IsFinite(*ExactValue))
 		{
 			OutValue = *ExactValue;
 			return true;
@@ -579,10 +1220,12 @@ bool ATSAVDMXFixture::FindAttributeValue(const FDMXNormalizedAttributeValueMap& 
 
 	for (const TPair<FDMXAttributeName, float>& Pair : Values.Map)
 	{
+		if (!FMath::IsFinite(Pair.Value)) continue;
 		const FString Candidate = CanonicalizeAttribute(Pair.Key.Name);
 		for (const FString& Alias : Aliases)
 		{
-			if (Candidate == Alias || Candidate.StartsWith(Alias))
+			// PanRotate, DimmerMode and ColorAdd_RY are independent attributes.
+			if (Candidate == Alias)
 			{
 				OutValue = Pair.Value;
 				return true;
@@ -606,12 +1249,21 @@ FString ATSAVDMXFixture::CanonicalizeAttribute(FName AttributeName)
 	if (Result==TEXT("coloraddg") || Result==TEXT("colorrgbgreen")) return TEXT("green");
 	if (Result==TEXT("coloraddb") || Result==TEXT("colorrgbblue")) return TEXT("blue");
 	if (Result==TEXT("beamangle")) return TEXT("zoom");
+	if (Result==TEXT("focus1")) return TEXT("focus");
 	if (Result==TEXT("color1")) return TEXT("colorwheel");
 	if (Result==TEXT("gobo1")) return TEXT("gobo");
 	if (Result==TEXT("gobo1pos")) return TEXT("goborotation");
+	if (Result==TEXT("gobo1posrotate")) return TEXT("gobospin");
+	if (Result==TEXT("prism1")) return TEXT("prism");
+	if (Result==TEXT("prism1pos")) return TEXT("prismrotation");
+	if (Result==TEXT("blade1a")) return TEXT("bladetop");
+	if (Result==TEXT("blade2a")) return TEXT("bladeright");
+	if (Result==TEXT("blade3a")) return TEXT("bladebottom");
+	if (Result==TEXT("blade4a")) return TEXT("bladeleft");
 	if (Result==TEXT("shutter1")) return TEXT("shutter");
+	if (Result==TEXT("shutter1strobe") || Result==TEXT("stroberate")) return TEXT("strobe");
 	if (Result==TEXT("frost1")) return TEXT("frost");
-	if (Result==TEXT("colorsubc")) return TEXT("cyan");
+	if (Result==TEXT("colorsubc") || Result==TEXT("coloursubc")) return TEXT("cyan");
 	if (Result==TEXT("colorsubm")) return TEXT("magenta");
 	if (Result==TEXT("colorsuby")) return TEXT("yellow");
 	return Result;

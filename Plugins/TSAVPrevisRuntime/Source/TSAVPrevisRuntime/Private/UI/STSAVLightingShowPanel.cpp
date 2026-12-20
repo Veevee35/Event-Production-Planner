@@ -1,14 +1,18 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVDMXFixture.h"
 #include "TSAVDMXPatchPlan.h"
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "Interaction/TSAVCommandSubsystem.h"
+#include "Interaction/TSAVSceneObjectComponent.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Library/DMXEntityFixtureType.h"
 #include "Misc/Paths.h"
+#include "HAL/PlatformTime.h"
+#include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -26,6 +30,11 @@
 
 namespace TSAVShowPanel
 {
+	static FString FixtureName(const ATSAVDMXFixture* F)
+	{
+		const auto* Meta=F?F->FindComponentByClass<UTSAVSceneObjectComponent>():nullptr;
+		return Meta && !Meta->DisplayName.IsEmpty()?Meta->DisplayName.ToString():GetNameSafe(F);
+	}
 	TSharedRef<SWidget> Text(const FString& Value) { return SNew(STextBlock).Text(FText::FromString(Value)).AutoWrapText(true); }
 	template<typename T> TSharedRef<SWidget> Number(const FString& Label, T* Value, T Minimum, T Maximum)
 	{
@@ -34,6 +43,55 @@ namespace TSAVShowPanel
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(82)[SNew(SNumericEntryBox<T>)
 				.MinValue(Minimum).MaxValue(Maximum).Value_Lambda([Value] { return *Value; }).OnValueChanged_Lambda([Value](T NewValue) { *Value = NewValue; })]];
 	}
+}
+
+TSharedRef<SWidget> STSAVLightingShowPanel::EffectTempoControls()
+{
+	using namespace TSAVShowPanel;
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,4)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1)
+			[
+				SNew(SButton).HAlign(HAlign_Center).ButtonColorAndOpacity(FLinearColor(.16f,.87f,.74f))
+				.ClickMethod(EButtonClickMethod::MouseDown)
+				.OnClicked_Lambda([this]
+				{
+					const float BPM=EffectTap.Tap(FPlatformTime::Seconds());
+					if (BPM>0)Period=FTSAVTapTempo::Period(BPM);
+					return FReply::Handled();
+				})
+				[SNew(STextBlock).ColorAndOpacity(FLinearColor(.008f,.025f,.040f)).Text_Lambda([this]
+				{
+					return FText::FromString(EffectTap.Waiting(FPlatformTime::Seconds())?TEXT("Tap again"):TEXT("Tap BPM"));
+				})]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4,0)
+			[
+				SNew(SBox).WidthOverride(82)
+				[SNew(SNumericEntryBox<float>).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM).MaxFractionalDigits(2)
+					.Value_Lambda([this]{return FTSAVTapTempo::BPM(Period);})
+					.OnValueCommitted_Lambda([this](float BPM,ETextCommit::Type Commit)
+					{
+						if(Commit!=ETextCommit::OnCleared && FMath::IsFinite(BPM)){EffectTap.Reset();Period=FTSAVTapTempo::Period(BPM);}
+					})]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Period (seconds)"),&Period,FTSAVTapTempo::MinSeconds,86400.f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,3)
+		[
+			SNew(SButton).HAlign(HAlign_Center)
+			.Text_Lambda([this]{return FText::FromString(ChaseDirection==0?TEXT("Continuous wave  >"):ChaseDirection>0?TEXT("Chase forward by patch  >"):TEXT("Chase reverse by patch  >"));})
+			.OnClicked_Lambda([this]{ChaseDirection=ChaseDirection==0?1:ChaseDirection>0?-1:0;return FReply::Handled();})
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).Visibility_Lambda([this]{return ChaseDirection?EVisibility::Collapsed:EVisibility::Visible;})
+			[Number(TEXT("Phase spread (cycles)"), &Spread, -100.0f, 100.0f)]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[Text(TEXT("Tap twice or enter up to 2500 BPM. Chases advance one fixture per beat. Store, then Start to use these settings."))];
 }
 
 void STSAVLightingShowPanel::Construct(const FArguments& Args)
@@ -65,16 +123,19 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 		Programmer->AddSlot().AutoHeight().Padding(0,3)[Fader(Attribute)];
 	}
 
-	ChildSlot[SNew(SBorder).Padding(12)[SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1)[Text(TEXT("TSAV LIGHTING SHOW — NATIVE CONSOLE"))]
-			+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Visibility(Args._OnClose.IsBound() ? EVisibility::Visible : EVisibility::Collapsed)
-				.Text(FText::FromString(TEXT("Close"))).OnClicked_Lambda([Close = Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[Text(TEXT("Select scene fixtures. Store looks before master/blackout; release the programmer when running cues."))]
-		+ SVerticalBox::Slot().FillHeight(1)[SNew(SSplitter)
+	if (auto* Existing=Show(false)) Existing->SetSceneEditMode(false);
+	ChildSlot[SNew(SBorder).Padding(14).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.013f,.024f,.041f))[SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[ShowHeader(Args._OnClose)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[StackBar()]
+		+ SVerticalBox::Slot().FillHeight(1)[SAssignNew(StackEditor,SVerticalBox).Visibility_Lambda([this]{return StackEditIndex==INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})]
+		+ SVerticalBox::Slot().FillHeight(1)[SNew(SBox).Visibility_Lambda([this]{return bAdvanced||StackEditIndex!=INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})[SceneStack()]]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[SNew(STextBlock).Visibility_Lambda([this]{return bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
+			.Text(FText::FromString(TEXT("Select fixtures to program individual attributes. Use Edit mode to replace or remove cues.")))]
+		+ SVerticalBox::Slot().FillHeight(1)[SNew(SSplitter).Visibility_Lambda([this]{return bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
 			+ SSplitter::Slot().Value(0.27f)[SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Select all"))).OnClicked_Lambda([this] { if (World.IsValid()) for (TActorIterator<ATSAVDMXFixture> It(World.Get()); It; ++It) Selected.Add(ATSAVLightingShow::FixtureId(*It)); RebuildRawFaders(); return FReply::Handled(); })]
+					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Uplights"))).OnClicked_Lambda([this] { SelectUplights(); return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Clear"))).OnClicked_Lambda([this] { Selected.Reset(); RebuildRawFaders(); return FReply::Handled(); })]]
 				+ SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(FixtureRows, SVerticalBox)]]
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Universe"), &Universe, 1, 63999)]
@@ -103,10 +164,9 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0,8)[Text(TEXT("EFFECT PARAMETERS"))]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(EffectAttribute); }).OnTextChanged_Lambda([this](const FText& Value) { EffectAttribute = Value.ToString(); })]
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Wave: 0 sine, 1 triangle, 2 square, 3 saw"), &Wave, 0, 3)]
-				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Period (seconds)"), &Period, 0.01f, 86400.0f)]
+				+ SVerticalBox::Slot().AutoHeight()[EffectTempoControls()]
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Minimum"), &Minimum, 0.0f, 1.0f)]
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Maximum"), &Maximum, 0.0f, 1.0f)]
-				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Phase spread (cycles)"), &Spread, -100.0f, 100.0f)]
 				+ SVerticalBox::Slot().AutoHeight()[SlotSection(TEXT("Effect"), TEXT("EFFECTS"))]
 				+ SVerticalBox::Slot().AutoHeight()[TransportSection()]
 				+ SVerticalBox::Slot().AutoHeight()[ExecutorSection()]
@@ -115,12 +175,12 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Fixture grid columns"),&PixelMapColumns,1,512)]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Map image to selected fixtures / matrix cells"))).OnClicked_Lambda([this] { if (auto* S=Show()) { FString Error; const bool OK=S->ApplyPixelMap(Selection(),PixelMapColumns,PixelMapPath,Error); Status(OK?TEXT("Image mapped into the programmer. Store a preset or cue to keep this look."):Error,OK); } return FReply::Handled(); })]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Stop effects"))).OnClicked_Lambda([this] { if (auto* S = Show(false)) S->StopEffects(); return FReply::Handled(); })]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bNetworkOutput ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) { S->bNetworkOutput = State == ECheckBoxState::Checked; S->Flush(); } })[Text(TEXT("Send show DMX to configured output ports"))]]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bLoop ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) S->bLoop = State == ECheckBoxState::Checked; })[Text(TEXT("Loop cue stack"))]]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bNetworkOutput ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) { auto* Direct=S->GetWorld()->GetSubsystem<UTSAVArtNetOutput>(); if(!Direct || !Direct->Sending()) { S->bNetworkOutput = State == ECheckBoxState::Checked; S->Flush(); } } })[Text(TEXT("Legacy DMX output ports (disable for direct Art-Net)"))]]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bLoop ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) S->SetSceneLoop(State == ECheckBoxState::Checked); })[Text(TEXT("Loop cue stack"))]]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(FilePath); }).OnTextChanged_Lambda([this](const FText& Value) { FilePath = Value.ToString(); })]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Save show data"))).OnClicked_Lambda([this] { auto* S = Show(); const bool OK = S && S->SaveShow(FilePath); Status(OK ? TEXT("Show data saved. Save the scene/project for fixture geometry and patches.") : TEXT("Could not save show file."), OK); return FReply::Handled(); })]
-					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Load show data"))).OnClicked_Lambda([this] { auto* S = Show(); const FString Before = S ? S->CaptureTSAVState() : FString(); Remember(S, Before, S && S->LoadShow(FilePath)); return FReply::Handled(); })]]
+					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Load show data"))).OnClicked_Lambda([this] { if(!CanEdit()){ Status(TEXT("Enable Edit mode before replacing this show."),false);return FReply::Handled(); } auto* S = Show(); const FString Before = S ? S->CaptureTSAVState() : FString(); Remember(S, Before, S && S->LoadShow(FilePath)); return FReply::Handled(); })]]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Show undo"))).OnClicked_Lambda([this] { UndoShow(false); return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Show redo"))).OnClicked_Lambda([this] { UndoShow(true); return FReply::Handled(); })]]
@@ -146,6 +206,16 @@ TArray<ATSAVDMXFixture*> STSAVLightingShowPanel::Selection() const
 	return Result;
 }
 
+void STSAVLightingShowPanel::SelectUplights()
+{
+	TArray<ATSAVDMXFixture*> Matches;
+	if(World.IsValid())for(TActorIterator<ATSAVDMXFixture> It(World.Get());It;++It)
+		if(TSAVShowPanel::FixtureName(*It).StartsWith(TEXT("Uplight ")))Matches.Add(*It);
+	if(Matches.IsEmpty()){Status(TEXT("No fixtures named Uplight. Add perimeter lights in Advanced start."),false);return;}
+	SelectFixtures(Matches);
+	Status(FString::Printf(TEXT("Selected %d perimeter uplights."),Matches.Num()));
+}
+
 void STSAVLightingShowPanel::RefreshFixtures()
 {
 	if (!World.IsValid()) return;
@@ -157,7 +227,7 @@ void STSAVLightingShowPanel::RefreshFixtures()
 	{
 		const FGuid Id = ATSAVLightingShow::FixtureId(Fixture); Existing.Add(Id);
 		const auto* Patch = Fixture->GetFixturePatch();
-		Signature += Id.ToString() + Fixture->GetActorNameOrLabel() + FString::Printf(TEXT(":%d:%d;"), Patch ? Patch->GetUniverseID() : 0, Patch ? Patch->GetStartingChannel() : 0);
+		Signature += Id.ToString() + TSAVShowPanel::FixtureName(Fixture) + FString::Printf(TEXT(":%d:%d;"), Patch ? Patch->GetUniverseID() : 0, Patch ? Patch->GetStartingChannel() : 0);
 	}
 	Selected = Selected.Intersect(Existing);
 	if (Signature != FixtureSignature)
@@ -166,7 +236,7 @@ void STSAVLightingShowPanel::RefreshFixtures()
 		for (auto* Fixture : Fixtures)
 		{
 			const FGuid Id = ATSAVLightingShow::FixtureId(Fixture); const auto* Patch = Fixture->GetFixturePatch();
-			const FString Label = Fixture->GetActorNameOrLabel() + (Patch ? FString::Printf(TEXT("  U%d.%03d"), Patch->GetUniverseID(), Patch->GetStartingChannel()) : TEXT(" — unpatched"));
+			const FString Label = TSAVShowPanel::FixtureName(Fixture) + (Patch ? FString::Printf(TEXT("  U%d.%03d"), Patch->GetUniverseID(), Patch->GetStartingChannel()) : TEXT(" — unpatched"));
 			FixtureRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SCheckBox).IsChecked_Lambda([this, Id] { return Selected.Contains(Id) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 				.OnCheckStateChanged_Lambda([this, Id](ECheckBoxState State) { if (State == ECheckBoxState::Checked) Selected.Add(Id); else Selected.Remove(Id); RebuildRawFaders(); })[TSAVShowPanel::Text(Label)]];
 		}
@@ -262,18 +332,36 @@ TSharedRef<SWidget> STSAVLightingShowPanel::ExecutorSection()
 void STSAVLightingShowPanel::RefreshSlots()
 {
 	auto* S = Show(false);
-	if (S == LastShow.Get() && S && S->GetRevision() == LastRevision) return;
-	if (S != LastShow.Get()) { UndoStates.Reset(); RedoStates.Reset(); }
-	LastShow = S; LastRevision = S ? S->GetRevision() : -1;
+	// A new event has no show actor until the first edit. Keep its Main tab and
+	// wrapped instructions mounted across polls, just like a populated stack.
+	const int32 Revision = S ? S->GetRevision() : 0;
+	const bool bShowChanged = S != LastShow.Get() || LastShow.IsStale();
+	const bool bEditing = S && S->IsSceneEditMode();
+	if (bWasEditing && !bEditing && DraftNumber != INDEX_NONE) SetDraft(INDEX_NONE);
+	if (!bShowChanged && Revision == LastRevision)
+	{
+		if (bWasEditing != bEditing) RebuildStack();
+		return;
+	}
+	if (bShowChanged)
+	{
+		UndoStates.Reset();
+		RedoStates.Reset();
+		ShownCue = INDEX_NONE;
+		if (DraftNumber != INDEX_NONE) SetDraft(INDEX_NONE);
+	}
+	LastShow = S;
+	LastRevision = Revision;
 	for (auto& Pair : SlotLists) Pair.Value->ClearChildren();
 	TimelineRows->ClearChildren();
+	RebuildStack();
 	if (!S) return;
 	TimecodeOffset=S->GetData().TimecodeOffsetSeconds;
 	const auto Add = [this](FName Kind, int32 Number, const FString& Name) {
 		SlotLists[Kind]->AddSlot().AutoHeight()[SNew(SButton).Text(FText::FromString(FString::Printf(TEXT("%d  %s"), Number, *Name)))
 			.OnClicked_Lambda([this,Kind,Number,Name] { SlotNumbers[Kind] = Number; SlotName = Name; if (auto* S = Show(false)) {
 				if (Kind == TEXT("Cue")) if (const auto* C = S->GetData().Cues.FindByPredicate([&](const auto& V) { return V.Number == Number; })) { Fade = C->FadeSeconds; Delay = C->DelaySeconds; Follow = C->FollowSeconds; bTrack = C->bTrack; }
-				if (Kind == TEXT("Effect")) if (const auto* E = S->GetData().Effects.FindByPredicate([&](const auto& V) { return V.Number == Number; })) { EffectAttribute = E->Attribute.ToString(); Wave = static_cast<int32>(E->Wave); Period = E->PeriodSeconds; Minimum = E->Minimum; Maximum = E->Maximum; Spread = E->SpreadCycles; }
+				if (Kind == TEXT("Effect")) if (const auto* E = S->GetData().Effects.FindByPredicate([&](const auto& V) { return V.Number == Number; })) { EffectAttribute = E->Attribute.ToString(); Wave = static_cast<int32>(E->Wave); Period = FMath::Max(E->PeriodSeconds,FTSAVTapTempo::MinSeconds); ChaseDirection = E->ChaseDirection; EffectTap.Reset(); Minimum = E->Minimum; Maximum = E->Maximum; Spread = E->SpreadCycles; }
 				if (Kind == TEXT("Executor")) if (const auto* E=S->GetData().Executors.FindByPredicate([&](const auto& V) { return V.Number==Number; })) { ExecutorCues.Reset(); for (int32 Cue : E->Cues) { if (!ExecutorCues.IsEmpty()) ExecutorCues+=TEXT(","); ExecutorCues+=FString::FromInt(Cue); } bExecutorLoop=E->bLoop; }
 			} return FReply::Handled(); })];
 	};
@@ -291,13 +379,13 @@ void STSAVLightingShowPanel::RefreshSlots()
 void STSAVLightingShowPanel::Remember(ATSAVLightingShow* Target, const FString& Before, bool bSuccess)
 {
 	RefreshSlots();
-	if (bSuccess && Target) { UndoStates.Add(Before); RedoStates.Reset(); }
+	if (bSuccess && Target) { UndoStates.Add(Before); if(UndoStates.Num()>32)UndoStates.RemoveAt(0); RedoStates.Reset(); }
 	Status(bSuccess ? TEXT("Show updated. Save the scene/project or show data to keep it.") : TEXT("Operation failed. Check the selection, slot number, timing or file."), bSuccess);
-	RefreshSlots();
 }
 void STSAVLightingShowPanel::Store(FName Kind)
 {
 	auto* S = Show(); if (!S) return;
+	if(Kind==TEXT("Cue") && Cue(SlotNumbers[Kind]) && !CanEdit()){ Status(TEXT("Enable Edit mode before replacing an existing cue."),false); return; }
 	const FString Before = S->CaptureTSAVState(); const auto Fixtures = Selection(); const int32 N = SlotNumbers[Kind]; bool OK = false;
 	if (Kind == TEXT("Group")) OK = S->StoreGroup(N, SlotName, Fixtures);
 	else if (Kind == TEXT("Preset")) OK = S->StorePreset(N, SlotName, Fixtures,static_cast<ETSAVLightingStoreScope>(StoreScope));
@@ -305,8 +393,17 @@ void STSAVLightingShowPanel::Store(FName Kind)
 	else if (Kind == TEXT("Recording")) { OK=S->BeginRecording(N,SlotName,Fixtures,RecordRate); if (OK) RecordingBeforeState=Before; Status(OK ? TEXT("Recording selected native fixture output before master/blackout. Stop recording to keep this take.") : TEXT("Could not start recording. Select fixtures or stop the active take."),OK); return; }
 	else if (Kind == TEXT("Executor")) { FTSAVLightingExecutor E; E.Number=N; E.Name=SlotName; E.bLoop=bExecutorLoop; TArray<FString> Parts; ExecutorCues.ParseIntoArray(Parts,TEXT(","),true); for (const auto& Part : Parts) { int32 Cue=0; if (!LexTryParseString(Cue,*Part.TrimStartAndEnd())) { Status(TEXT("Enter cue numbers separated by commas."),false); return; } E.Cues.Add(Cue); } OK=S->StoreExecutor(E); }
 	else {
-		FTSAVLightingEffect E; E.Number = N; E.Name = SlotName; E.Attribute = FName(*EffectAttribute); E.Wave = static_cast<ETSAVLightingWave>(Wave); E.PeriodSeconds = Period; E.Minimum = Minimum; E.Maximum = Maximum; E.SpreadCycles = Spread;
-		for (auto* F : Fixtures) E.Fixtures.Add(ATSAVLightingShow::FixtureId(F));
+		FTSAVLightingEffect E; E.Number = N; E.Name = SlotName; E.Attribute = FName(*EffectAttribute); E.Wave = static_cast<ETSAVLightingWave>(Wave); E.PeriodSeconds = FMath::Max(Period,FTSAVTapTempo::MinSeconds); E.ChaseDirection = ChaseDirection; E.Minimum = Minimum; E.Maximum = Maximum; E.SpreadCycles = Spread;
+		auto Ordered=Fixtures;
+		if(ChaseDirection)Ordered.StableSort([](const ATSAVDMXFixture& A,const ATSAVDMXFixture& B)
+		{
+			const auto* PA=A.GetFixturePatch();
+			const auto* PB=B.GetFixturePatch();
+			if(!PA || !PB)return PA!=nullptr;
+			if(PA->GetUniverseID()!=PB->GetUniverseID())return PA->GetUniverseID()<PB->GetUniverseID();
+			return PA->GetStartingChannel()<PB->GetStartingChannel();
+		});
+		for (auto* F : Ordered) E.Fixtures.Add(ATSAVLightingShow::FixtureId(F));
 		OK = !Fixtures.IsEmpty() && S->StoreEffect(E);
 	}
 	Remember(S, Before, OK);
@@ -323,13 +420,14 @@ void STSAVLightingShowPanel::Recall(FName Kind)
 	else OK = S->StartEffect(N);
 	Status(OK ? TEXT("Slot recalled. Programmer values override cue/effect playback until released.") : TEXT("That slot does not exist."), OK);
 }
-void STSAVLightingShowPanel::Delete(FName Kind) { if (auto* S = Show(false)) { const FString Before = S->CaptureTSAVState(); Remember(S, Before, S->DeleteSlot(Kind, SlotNumbers[Kind])); } }
+void STSAVLightingShowPanel::Delete(FName Kind) { if(Kind==TEXT("Cue") && !CanEdit()){Status(TEXT("Enable Edit mode before deleting a cue."),false);return;} if (auto* S = Show(false)) { const FString Before = S->CaptureTSAVState(); Remember(S, Before, S->DeleteSlot(Kind, SlotNumbers[Kind])); } }
 void STSAVLightingShowPanel::UndoShow(bool bRedo)
 {
+	if (!CanEdit()){Status(TEXT("Enable Edit mode to change the stored show."),false);return;}
 	auto* S = Show(false); auto& From = bRedo ? RedoStates : UndoStates; auto& To = bRedo ? UndoStates : RedoStates;
 	if (!S || From.IsEmpty()) return;
 	const FString Current = S->CaptureTSAVState(); const FString State = From.Last();
-	if (S->RestoreTSAVState(State)) { From.Pop(); To.Add(Current); RefreshSlots(); }
+	if (S->RestoreTSAVState(State)) { S->SetSceneEditMode(true); SetDraft(INDEX_NONE); From.Pop(); To.Add(Current); RefreshSlots(); Status(bRedo?TEXT("Show edit restored."):TEXT("Show edit undone.")); }
 }
 
 void STSAVLightingShowPanel::PatchSelection()
@@ -370,6 +468,13 @@ void STSAVLightingShowPanel::Tick(const FGeometry& Geometry, double CurrentTime,
 	SCompoundWidget::Tick(Geometry,CurrentTime,DeltaTime); RefreshTime += DeltaTime;
 	if (RefreshTime < 0.5f) return;
 	RefreshTime=0; RefreshFixtures(); RefreshSlots();
+	const auto* S=LastShow.Get();
+	const int32 Playing=S?S->GetCurrentCue():INDEX_NONE;
+	if(ShownCue!=Playing)
+	{
+		ShownCue=Playing;
+		if(const auto Row=SceneLinks.FindRef(Playing).Pin()) StackList->ScrollDescendantIntoView(Row,false);
+	}
 }
 
 void STSAVLightingShowPanel::RefreshReadout()

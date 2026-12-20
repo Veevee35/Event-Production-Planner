@@ -1,0 +1,147 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const C=require('../ShowPlanner/cable.js');
+const fixture=()=>{
+  let count=0;
+  const ctx={
+    state:{cable:{unit:'m',runs:[],stock:[5,10,20,25,50,100,150]}},
+    uid:()=>String(++count),scene:{
+      room:{cx:0,cy:0,width:20,depth:30},
+      devices:[
+        {id:'f',name:'FOH booth',category:'FOH',x:-12,y:0,z:0},
+        {id:'s',name:'Main stage',category:'Stage',x:10,y:0,z:1.2},
+        {id:'d',name:'Camera',category:'Video',x:5,y:-2,z:4}
+      ]
+    }
+  };
+  const r=C.newRun(ctx,C.read(ctx),false);
+  ctx.state.cable.runs.push(r);
+  return {ctx,r,all:()=>C.compute(C.read(ctx)),path:()=>C.paths(ctx)[0]};
+};
+function near(value,expect){assert.ok(Math.abs(value-expect)<1e-7,`${value} ≠ ${expect}`);}
+test('No implicit pulls before the operator creates a path',()=>{
+  const ctx={state:{},scene:{}};
+  assert.deepEqual(C.paths(ctx),[]);
+  assert.deepEqual(C.requirements(ctx),[]);
+  assert.deepEqual(C.issues(ctx),[]);
+  assert.deepEqual(ctx.state,{});
+});
+test('FOH starter follows walls. 3D view, limits and inventory see the same five pulls.',()=>{
+  const {ctx}=fixture();
+  ctx.state.cable.runs=[C.newRun(ctx,C.read(ctx),true)];
+  const [p]=C.paths(ctx);
+  assert.equal(p.fromId,'f');assert.equal(p.toId,'s');
+  assert.equal(p.points.length,6);
+  near(p.points[2].y,-9.55);
+  near(p.routeM,.76+9.55+22+9.55+1.2);
+  near(p.requiredM,p.routeM*1.1+2);
+  assert.equal(C.requirements(ctx).reduce((sum,row)=>sum+row.qty,0),5);
+  assert.equal(C.csvRows(ctx).length,4);
+  assert.equal(p.cables.length,3);
+  assert.equal(p.cables[0].orderedM,50);
+  assert.equal(C.issues(ctx).length,0);
+});
+test('Vertical drops, sloping links, bends, loop allowance and live moves',()=>{
+  const {r,all,path,ctx}=fixture();
+  near(path().routeM,23.96);
+  r.height=8;
+  near(path().routeM,7.24+22+6.8);
+  r.via=[{x:-12,y:2,z:6}];
+  near(path().routeM,7.24+Math.hypot(2,2)+Math.hypot(22,2,2)+6.8);
+  r.direct=true;r.via=[];
+  near(path().routeM,Math.hypot(22,.44));
+  const g=all()[0].g;
+  C.insert(r,g,{x:3,y:3,z:1.5});
+  C.insert(r,all()[0].g,{x:-6,y:1,z:1});
+  assert.deepEqual(r.via.map(p=>p.x),[-6,3]);
+  ctx.scene.devices[0].x-=3;
+  near(path().routeM,Math.hypot(9,1,.24)+Math.hypot(9,2,.5)+Math.hypot(7,3,.3));
+  assert.equal(path().points[0].x,-15);
+  ctx.scene.devices[0].x-=2;
+  assert.ok(C.issues(ctx).some(t=>/outside/.test(t.message)));
+});
+test('Disconnected actors and zero-length paths do not invent a pull',()=>{
+  const {r,ctx}=fixture();
+  ctx.scene.devices.shift();
+  assert.equal(C.paths(ctx).length,0);
+  assert.deepEqual(C.requirements(ctx),[]);
+  assert.match(C.issues(ctx)[0].message,/missing endpoint/);
+  r.from={...r.to};
+  assert.equal(C.paths(ctx).length,0);
+  assert.match(C.issues(ctx)[0].message,/distinct route/);
+});
+test('Unknown signals, manual override, deployed length and extra leads',()=>{
+  const {ctx,r,path}=fixture();
+  r.cables=[{profile:'custom',media:'Blue trunk',signal:'Test',qty:4}];
+  const c=r.cables[0];
+  assert.equal(C.issues(ctx)[0].level,'warn');
+  c.limit=45;
+  assert.equal(path().cables[0].orderedM,50);
+  assert.equal(C.issues(ctx)[0].level,'error');
+  c.packed=32;
+  assert.deepEqual(C.issues(ctx),[]);
+  c.extra=14;
+  assert.match(C.issues(ctx)[0].message,/Over length limit/);
+  c.extra=13;
+  assert.equal(C.issues(ctx)[0].level,'warn');
+  c.extra=0;c.packed=20;
+  assert.match(C.issues(ctx)[0].message,/Cable too short/);
+  c.packed=0;ctx.state.cable.stock=[10];
+  assert.match(C.issues(ctx)[0].message,/Source custom/);
+  assert.ok(path().cables[0].orderedM>=path().requiredM);
+});
+test('Physical stock grouped by assembly and quantity, no double count, units do not change keys',()=>{
+  const {ctx,r,path}=fixture();
+  r.cables=[{profile:'sdi3',qty:2,kgPerM:.1},{profile:'sdihd',qty:3,kgPerM:.1}];
+  const order=C.requirements(ctx);
+  assert.equal(order.length,1);assert.equal(order[0].qty,5);
+  assert.equal(order[0].massKg,5);
+  assert.equal(path().cables[1].kgPerM,.1);
+  ctx.state.cable.unit='ft';
+  assert.deepEqual(C.requirements(ctx),order);
+  r.cables[1].packed=60;
+  assert.equal(C.requirements(ctx).length,2);
+});
+test('Projection, issue, CSV and inventory helpers are pure across JSON round trip',()=>{
+  const {ctx,r}=fixture();
+  r.name='=1+2';r.cables[0].fromPort='-A';r.cables[0].toPort='@B';
+  const serialized=JSON.stringify(ctx);
+  for(const f of [C.paths,C.issues,C.csvRows,C.requirements])assert.deepEqual(f(ctx),f(JSON.parse(serialized)));
+  assert.equal(JSON.stringify(ctx),serialized);
+  const [head,row]=C.csvRows(ctx);
+  assert.equal(row.length,head.length);assert.equal(row[0],"'=1+2");assert.equal(row[3],"'-A");
+  assert.equal(row[4],"'@B");
+});
+test('Reference profiles use model-specific thresholds and surface unrated cases',()=>{
+  const {ctx,r}=fixture();
+  assert.ok(C.profiles.length>=25);
+  for(const p of C.profiles){
+    r.cables=[{profile:p.id,qty:1,packed:p.limit+50}];
+    const check=C.issues(ctx)[0];
+    assert.equal(check.level,p.limit?'error':'warn',p.id);
+    if(p.limit)assert.match(p.url,/^https:/);
+  }
+});
+test('Passive linked segments include all stock lengths and tails, preserving parallel quantities',()=>{
+  const {ctx,r,all}=fixture();
+  r.cables=[{profile:'cat6',qty:3,channel:'V-01',packed:50}];
+  const next=structuredClone(r);next.id='other';next.cables[0].channel='v-01';next.cables[0].extra=1;
+  ctx.state.cable.runs.push(next);
+  assert.equal(all()[0].lines[0].link,101);
+  assert.equal(C.issues(ctx).filter(t=>t.level==='error').length,2);
+  assert.equal(C.requirements(ctx)[0].qty,6);
+  next.cables[0].packed=35;
+  assert.equal(C.issues(ctx).length,0);
+  next.cables[0].limit=80;
+  assert.equal(C.issues(ctx).filter(t=>t.level==='error').length,2);
+  next.cables[0].channel='';
+  assert.equal(C.issues(ctx).length,0);
+});
+test('Template marks an unavailable FOH position for confirmation',()=>{
+  const {ctx}=fixture();
+  ctx.scene.devices.shift();
+  ctx.state.cable.runs=[C.newRun(ctx,C.read(ctx),true)];
+  assert.ok(C.issues(ctx).some(i=>i.message.includes('example endpoint')));
+  assert.equal(C.paths(ctx)[0].fromId,'');
+});

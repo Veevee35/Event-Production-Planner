@@ -2,7 +2,7 @@ param(
     [ValidateSet('Development', 'Shipping')]
     [string] $Configuration = 'Shipping',
 
-    [string] $UnrealRoot = 'C:\UE_5.8',
+    [string] $UnrealRoot = 'D:\UE_5.9',
 
     [string] $ArchiveDirectory
 )
@@ -14,7 +14,8 @@ $TsavProjectFile = Join-Path $TsavProjectRoot 'LiveEventTest.uproject'
 $TsavRunUat = Join-Path $UnrealRoot 'Engine\Build\BatchFiles\RunUAT.bat'
 
 if (-not $ArchiveDirectory) {
-    $ArchiveDirectory = Join-Path $TsavProjectRoot "Saved\Packages\$Configuration"
+    $Folder = if ($Configuration -eq 'Development') { 'TSAV59Live' } else { "TSAV59$Configuration" }
+    $ArchiveDirectory = Join-Path $TsavProjectRoot "Saved\Packages\$Folder"
 }
 
 if (-not (Test-Path -LiteralPath $TsavRunUat)) {
@@ -81,7 +82,7 @@ $TsavEditorOnlyPlugins = @(
     'AllToolsets'
 )
 
-$TsavCookerOptions = '-DisablePlugins=' + ($TsavEditorOnlyPlugins -join ',')
+$TsavCookerOptions = '-CustomConfig=TSAVDX12 -SkipZenStore -EnablePlugins=Cascade -DisablePlugins=' + ($TsavEditorOnlyPlugins -join ',')
 $TsavUatArguments = @(
     'BuildCookRun',
     "-project=$TsavProjectFile",
@@ -91,7 +92,9 @@ $TsavUatArguments = @(
     '-build',
     '-cook',
     '-stage',
+    '-nodebuginfo',
     '-pak',
+    '-iostore',
     '-archive',
     "-archivedirectory=$ArchiveDirectory",
     '-map=/Game/TSAV/App/L_TSAV_App',
@@ -103,5 +106,7 @@ $TsavUatArguments = @(
 if ($LASTEXITCODE -ne 0) {
     throw "TSAV PreVis packaging failed with exit code $LASTEXITCODE."
 }
+
+& (Join-Path $PSScriptRoot 'Publish-TSAVPlanning.ps1') -Windows (Join-Path $ArchiveDirectory 'Windows')
 
 Write-Host "TSAV PreVis package created at: $ArchiveDirectory"

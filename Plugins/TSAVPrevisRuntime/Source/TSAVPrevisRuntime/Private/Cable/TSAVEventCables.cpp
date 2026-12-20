@@ -1,0 +1,500 @@
+// Copyright TSAV. All Rights Reserved.
+#include "Cable/TSAVCableSubsystem.h"
+#include "TSAVCableData.h"
+#include "Audio/TSAVAudio.h"
+#include "Engine/GameInstance.h"
+#include "Library/DMXEntityFixturePatch.h"
+#include "Project/TSAVProjectSubsystem.h"
+#include "ProceduralMeshComponent.h"
+#include "TSAVDMXFixture.h"
+#include "TSAVLEDWall.h"
+#include "TSAVVideoSwitcher.h"
+#include "Video/TSAVCameraActor.h"
+#include "Algo/Reverse.h"
+
+namespace TSAVWire
+{
+    // Endpoints use the same actor-local offsets as hand-drawn 3D routes.
+    // Unplaced distribution and processing equipment stays a named, editable
+    // floor point. It must not create phantom inventory or assign a breaker.
+    struct FSocketPoint
+    {
+        FString Device,Name;
+        FVector P,Local=FVector::ZeroVector;
+
+        static FSocketPoint At(AActor* A,double Height=0)
+        {
+            const FVector Delta(0,0,Height);
+            return {Key(A),UTSAVCableSubsystem::NameOf(A),Origin(A)+Delta,Delta};
+        }
+        static FSocketPoint Free(const TCHAR* Name,FVector P){return {FString(),Name,P};}
+    };
+
+    // Each leg is drawn along one world axis. Coalesce forward straight
+    // segments so cable crews only see bends that change direction.
+    struct FPath
+    {
+        TArray<FVector> Points;
+        explicit FPath(const FSocketPoint& Start){Points.Add(Start.P);}
+        void Add(FVector P)
+        {
+            if(P.Equals(Points.Last(),.0001))return;
+            if(Points.Num()>1)
+            {
+                const FVector A=Points.Last()-Points.Last(1),B=P-Points.Last();
+                if((A.GetSafeNormal()-B.GetSafeNormal()).IsNearlyZero(.000001))Points.Pop();
+            }
+            Points.Add(P);
+        }
+        void X(double V){FVector P=Points.Last();P.X=V;Add(P);}
+        void Y(double V){FVector P=Points.Last();P.Y=V;Add(P);}
+        void Z(double V){FVector P=Points.Last();P.Z=V;Add(P);}
+    };
+
+    struct FPreRuns
+    {
+        Values Runs,Ports;
+        TMap<FString,int32> SocketCounts;
+        FSocketPoint Desk,Supply;
+        double Upstage,Rear,StageRight;
+
+        FPreRuns(ATSAVEventScenery* Control,const FTSAVEventLayout& L)
+        {
+            // +X is upstage. The audience faces +X, so stage right is -Y.
+            // Stay just inside the venue on both the floor and overhead.
+            Upstage=L.StageDepthCm*.5+L.UpstageCm-8;
+            Rear=Upstage-L.RoomDepthCm+16;
+            StageRight=-L.RoomWidthCm*.5+8;
+            Desk=FSocketPoint::At(Control,76);
+            Supply=FSocketPoint::Free(TEXT("Stage right distribution"),FVector(Upstage,StageRight,0));
+        }
+
+        Obj Endpoint(const FSocketPoint& Point,Obj Lead,const FString& Label,const FString& Connector,bool Out)
+        {
+            auto Node=Pt(Point.P);
+            Node->SetStringField(TEXT("name"),Point.Name);
+            if(Point.Device.IsEmpty())
+            {
+                Node->SetBoolField(TEXT("provisional"),true);
+                Lead->SetStringField(Out?TEXT("fromPort"):TEXT("toPort"),Label);
+                return Node;
+            }
+            const FString Prefix=Label.IsEmpty()?Connector+(Out?TEXT(" out"):TEXT(" in")):Label;
+            const int32 N=++SocketCounts.FindOrAdd(Point.Device+TEXT("|")+Prefix);
+            const FString Name=N==1?Prefix:Prefix+FString::Printf(TEXT(" %d"),N);
+            Node->SetStringField(TEXT("id"),Point.Device);
+            SetOffset(Node,Point.Local);
+            const FString PortId=Id();
+            auto Port=MakeShared<FJsonObject>();
+            Port->SetStringField(TEXT("id"),PortId);
+            Port->SetStringField(TEXT("deviceId"),Point.Device);
+            Port->SetStringField(TEXT("name"),Name);
+            Port->SetStringField(TEXT("direction"),Out?TEXT("out"):TEXT("in"));
+            Port->SetStringField(TEXT("type"),Connector);
+            SetOffset(Port,Point.Local);
+            Ports.Add(Wrap(Port));
+            Lead->SetStringField(Out?TEXT("fromPort"):TEXT("toPort"),Name);
+            Lead->SetStringField(Out?TEXT("fromPortId"):TEXT("toPortId"),PortId);
+            return Node;
+        }
+
+        void Link(const FString& Profile,const FSocketPoint& A,const FSocketPoint& B,FPath Path,
+            const FString& From={},const FString& To={},const FString& Channel={})
+        {
+            const auto* Wire=UTSAVCableSubsystem::Presets().FindByPredicate([&](const FTSAVWirePreset& P){return Profile==P.Id;});
+            if(!Wire)return;
+            Path.X(B.P.X);Path.Y(B.P.Y);Path.Z(B.P.Z);
+            if(Path.Points.Num()<2)return;
+            auto Run=MakeShared<FJsonObject>();
+            auto Lead=MakeShared<FJsonObject>();
+            Lead->SetStringField(TEXT("profile"),Profile);
+            Lead->SetNumberField(TEXT("qty"),1);
+            if(!Channel.IsEmpty())Lead->SetStringField(TEXT("channel"),Channel);
+            FString Connector=Wire->Connector;
+            if(Profile==TEXT("custom"))
+            {
+                Connector=TEXT("Hoist loom");
+                Lead->SetStringField(TEXT("media"),Connector);
+                Lead->SetStringField(TEXT("signal"),TEXT("Motor power and control"));
+            }
+            Run->SetStringField(TEXT("id"),Id());
+            Run->SetStringField(TEXT("name"),Connector+TEXT(" | ")+A.Name+TEXT(" to ")+B.Name);
+            Run->SetStringField(TEXT("color"),Wire->Color);
+            Run->SetObjectField(TEXT("from"),Endpoint(A,Lead,From,Connector,true));
+            Run->SetObjectField(TEXT("to"),Endpoint(B,Lead,To,Connector,false));
+            Run->SetNumberField(TEXT("slack"),10);
+            Run->SetNumberField(TEXT("loop"),.5);
+            Run->SetNumberField(TEXT("height"),0);
+            Run->SetBoolField(TEXT("direct"),true);
+            Run->SetStringField(TEXT("notes"),TEXT("Pre-run. Confirm endpoint locations, connector types, limits and service loops."));
+            Values Via;
+            for(int32 I=1;I+1<Path.Points.Num();++I)Via.Add(Wrap(Pt(Path.Points[I])));
+            Run->SetArrayField(TEXT("via"),Via);
+            Run->SetArrayField(TEXT("cables"),Values{Wrap(Lead)});
+            Runs.Add(Wrap(Run));
+        }
+
+        // FOH leaves behind the workstation, runs along the audience rear
+        // wall, then up the stage-right wall. Never cross the seating area.
+        FPath Trunk(const FSocketPoint& Source) const
+        {
+            FPath Path(Source);
+            Path.Z(0);Path.X(Rear);Path.Y(StageRight);Path.X(Upstage);
+            return Path;
+        }
+        void HousePower(const FSocketPoint& End)
+        {
+            auto Path=Trunk(End);
+            Algo::Reverse(Path.Points);
+            Link(TEXT("ac"),Supply,End,Path,TEXT("FOH feed"));
+        }
+        static void Pick(FPath& Path,const FSocketPoint& End,double TipY,double Height)
+        {
+            // From the device, follow the truss to SR, go straight upstage
+            // to the wall, then drop to the floor. Supply is at the SR corner.
+            Path.Y(TipY);Path.Z(Height);Path.X(End.P.X);Path.Y(End.P.Y);Path.Z(End.P.Z);
+        }
+        void Motors(AActor* Rig,double TipY)
+        {
+            TArray<FVector> Centers;
+            MotorPoints(Rig,Centers);
+            for(int32 I=0;I<Centers.Num();++I)
+            {
+                const FString Suffix=FString::Printf(TEXT(" / Motor %d"),I+1);
+                FSocketPoint Motor{Key(Rig)+Suffix,UTSAVCableSubsystem::NameOf(Rig)+Suffix,Centers[I]};
+                FPath Path(Supply);
+                Pick(Path,Motor,TipY,Centers[I].Z);
+                Link(TEXT("custom"),Supply,Motor,Path,TEXT("Motor controller"),TEXT("Hoist"));
+            }
+        }
+        void StageDrop(const FString& Profile,const FSocketPoint& End,bool Power=false,bool Reverse=false,bool Flown=false)
+        {
+            const auto& Source=Power?Supply:Desk;
+            FPath Path=Power?FPath(Supply):Trunk(Desk);
+            Path.Y(End.P.Y);
+            if(Flown)Path.Z(End.P.Z);
+            Path.X(End.P.X);Path.Z(End.P.Z);
+            if(Reverse)Algo::Reverse(Path.Points);
+            Link(Profile,Reverse?End:Source,Reverse?Source:End,Path);
+        }
+
+        // A curved wall's nominal width is its unfolded length. Land the loom
+        // on an actual cabinet by the SR corner, even with empty grid cells.
+        static FSocketPoint ScreenPort(ATSAVLEDWall* Wall,bool Flown)
+        {
+            auto Screen=FSocketPoint::At(Wall);
+            auto* Mesh=Wall->FindComponentByClass<UProceduralMeshComponent>();
+            const auto* Frame=Mesh?Mesh->GetProcMeshSection(1):nullptr;
+            if(!Frame||Frame->ProcVertexBuffer.IsEmpty())return Screen;
+            const auto& Transform=Mesh->GetComponentTransform();
+            const FBox Bounds=Mesh->CalcBounds(Transform).GetBox();
+            const double Height=Flown?Bounds.Max.Z:Bounds.Min.Z;
+            double Best=TNumericLimits<double>::Max();
+            for(const auto& V:Frame->ProcVertexBuffer)
+            {
+                const FVector P=Transform.TransformPosition(V.Position);
+                const double Score=FMath::Square(P.Y-Bounds.Min.Y)+FMath::Square(P.Z-Height);
+                // Prefer the rear of the cabinet for equally close points.
+                if(Score<Best || (FMath::IsNearlyEqual(Score,Best,.01)&&P.X>Screen.P.X))
+                {
+                    Best=Score;
+                    Screen.P=P;
+                }
+            }
+            Screen.Local=Heading(Wall).UnrotateVector(Screen.P-Origin(Wall));
+            return Screen;
+        }
+
+        void Video(ATSAVVideoSwitcher* Router,const TArray<ATSAVCameraActor*>& Cameras,const TArray<ATSAVLEDWall*>& Walls)
+        {
+            const auto Switch=FSocketPoint::At(Router);
+            HousePower(Switch);
+            for(int32 I=0;I<Cameras.Num();++I)
+            {
+                const auto Cam=FSocketPoint::At(Cameras[I]);
+                FPath Patch(Cam);
+                Patch.Z(0);Patch.X(Switch.P.X);Patch.Y(Switch.P.Y);
+                Link(TEXT("sdi3"),Cam,Switch,Patch,TEXT("SDI out"),FString::Printf(TEXT("SDI in %d"),I+1));
+                HousePower(Cam);
+            }
+            for(auto* Wall:Walls)
+            {
+                const bool Flown=Wall->bFlown&&!Wall->bUseFantekTowers;
+                const auto Screen=ScreenPort(Wall,Flown);
+                auto Route=[&](const FSocketPoint& Start)
+                {
+                    FPath Path=Start.Device.IsEmpty()?FPath(Start):Trunk(Start);
+                    Path.Y(Screen.P.Y);
+                    if(Flown)Path.Z(Screen.P.Z);
+                    Path.X(Screen.P.X);Path.Z(Screen.P.Z);
+                    return Path;
+                };
+                // Use the longer-reach 3G profile for perimeter runs. The
+                // planner checks the stocked cable length including loops.
+                Link(TEXT("sdi3b"),Switch,Screen,Route(Switch),Wall->VideoBusName.ToString(),TEXT("Processor SDI"));
+                Link(TEXT("cat6"),Desk,Screen,Route(Desk),TEXT("Video network"),TEXT("Processor LAN"));
+                // One conceptual feeder to the wall distro. Individual panel
+                // circuits are separately mapped and checked in the power plan.
+                Link(TEXT("soc"),Supply,Screen,Route(Supply),TEXT("Video feed"),TEXT("Wall distribution"));
+            }
+        }
+
+        void Lighting(const TArray<ATSAVDMXFixture*>& Lights,const TArray<ATSAVF34Rig*>& Trusses,
+            const FTSAVEventOptions& Options,const FTSAVEventLayout& L)
+        {
+            int32 Index=0,Branch=0;
+            for(auto* Rig:Trusses)
+            {
+                double TipY=Rig->GetActorLocation().Y;
+                // Ring and corner assemblies may not start at stage right.
+                for(int32 I=0;I<=72;++I)
+                    TipY=FMath::Min(TipY,Rig->GetActorTransform().TransformPosition(Rig->Point(I/72.f)).Y);
+                Motors(Rig,TipY);
+                const bool Front=FMath::IsNearlyEqual(Rig->GetActorLocation().X,double(L.FrontTrussX),.01);
+                const int32 Count=L.LightsOnTruss(Options,Front);
+                const double Height=Rig->GetActorLocation().Z;
+                int32 LastUniverse=-1;
+                FSocketPoint Previous=Desk;
+                FString Channel;
+                for(int32 I=0;I<Count&&Lights.IsValidIndex(Index);++I,++Index)
+                {
+                    auto* Light=Lights[Index];
+                    const auto End=FSocketPoint::At(Light);
+                    const int32 Universe=Light->GetFixturePatch()->GetUniverseID();
+                    const bool NewFeed=LastUniverse!=Universe;
+                    const FString Socket=FString::Printf(TEXT("DMX U%d"),Universe);
+                    FPath DMX=NewFeed?Trunk(Desk):FPath(Previous);
+                    if(NewFeed)
+                    {
+                        Channel=FString::Printf(TEXT("U%d line %d"),Universe,++Branch);
+                        Pick(DMX,End,TipY,Height);
+                    }
+                    else
+                    {
+                        DMX.Z(Height);DMX.X(End.P.X);DMX.Y(End.P.Y);
+                    }
+                    Link(TEXT("dmx"),NewFeed?Desk:Previous,End,DMX,NewFeed?Socket:TEXT("DMX thru"),TEXT("DMX in"),Channel);
+                    FPath AC(Supply);
+                    Pick(AC,End,TipY,Height);
+                    Link(TEXT("true1"),Supply,End,AC,TEXT("Lighting feed"));
+                    LastUniverse=Universe;
+                    Previous=End;
+                }
+            }
+
+            // Dragging a light changes its position, not its DMX address. Walk
+            // the shorter arc between actual endpoints in either direction.
+            if(L.Uplights.IsEmpty())return;
+            constexpr double Inset=FTSAVUplightPoint::SetbackCm;
+            const double W=L.RoomWidthCm-2*Inset,D=L.RoomDepthCm-2*Inset;
+            const double X0=L.StageDepthCm*.5+L.UpstageCm-Inset,Y0=-W*.5;
+            const FVector Corners[]={{X0,Y0,0},{X0,Y0+W,0},{X0-D,Y0+W,0},{X0-D,Y0,0}};
+            auto Wall=[&](int32 I)
+            {
+                if(I<0)return 0; // Distribution at the upstage SR corner.
+                const auto& Aim=L.Uplights[I].Outward;
+                return Aim.X>0 ? 0 : Aim.Y>0 ? 1 : Aim.X<0 ? 2 : 3;
+            };
+            auto Station=[&](int32 I)
+            {
+                if(I<0)return 0.;
+                const auto& P=L.Uplights[I].Position;
+                switch(Wall(I))
+                {
+                case 0:return P.Y-Y0;
+                case 1:return W+X0-P.X;
+                case 2:return 2*W+D-(P.Y-Y0);
+                default:return 2*(W+D)-(X0-P.X);
+                }
+            };
+            auto Perimeter=[&](FPath& Path,int32 From,int32 To)
+            {
+                const FVector Finish=L.Uplights[To].Position;
+                const int32 Last=Wall(To);
+                int32 Edge=Wall(From);
+                const double Delta=Station(To)-Station(From);
+                // Inset endpoints can project to the same corner from opposite walls.
+                const bool Clockwise=FMath::IsNearlyZero(Delta,.001) ? Last==(Edge+1)%4 :
+                    FMath::Abs(Delta)>W+D ? Delta<0 : Delta>0;
+                const FVector Start=Path.Points.Last();
+                const bool Straight=Edge==Last && (FMath::IsNearlyEqual(Start.Y,Finish.Y,.01) ||
+                    FMath::IsNearlyEqual(Start.X,Finish.X,.01));
+                if(!Straight)
+                {
+                    // Rejoin the perimeter before leaving an inset fixture.
+                    if(Edge%2)Path.Y(Corners[Edge].Y);else Path.X(Corners[Edge].X);
+                    while(Edge!=Last)
+                    {
+                        const int32 Corner=Clockwise ? (Edge+1)%4 : Edge;
+                        Path.Y(Corners[Corner].Y);Path.X(Corners[Corner].X);
+                        Edge=(Edge+(Clockwise ? 1 : 3))%4;
+                    }
+                }
+                if(Last%2){Path.X(Finish.X);Path.Y(Finish.Y);}
+                else {Path.Y(Finish.Y);Path.X(Finish.X);}
+            };
+            int32 LastUniverse=-1,ChainCount=0;
+            FSocketPoint Previous=Desk;
+            FString Channel;
+            for(int32 I=0;I<L.Uplights.Num()&&Lights.IsValidIndex(Index);++I,++Index)
+            {
+                auto* Light=Lights[Index];
+                const FVector Floor=L.Uplights[I].Position;
+                auto End=FSocketPoint::At(Light);
+                End.Local=Heading(Light).UnrotateVector(Floor-End.P);
+                End.P=Floor;
+                const int32 Universe=Light->GetFixturePatch()->GetUniverseID();
+                const bool NewFeed=LastUniverse!=Universe||ChainCount>=32;
+                if(NewFeed)
+                {
+                    Channel=FString::Printf(TEXT("U%d line %d"),Universe,++Branch);
+                    ChainCount=0;
+                }
+                FPath DMX=NewFeed?Trunk(Desk):FPath(Previous);
+                Perimeter(DMX,NewFeed?-1:I-1,I);
+                Link(TEXT("dmx"),NewFeed?Desk:Previous,End,DMX,
+                    NewFeed?FString::Printf(TEXT("DMX U%d"),Universe):TEXT("DMX thru"),TEXT("DMX in"),Channel);
+                FPath AC(Supply);
+                Perimeter(AC,-1,I);
+                Link(TEXT("true1"),Supply,End,AC,TEXT("Perimeter feed"));
+                LastUniverse=Universe;
+                Previous=End;
+                ++ChainCount;
+            }
+        }
+
+        void Build(const TArray<AActor*>& Actors,const FTSAVEventOptions& Options,const FTSAVEventLayout& L)
+        {
+            TArray<ATSAVDMXFixture*> Lights;
+            TArray<ATSAVF34Rig*> Trusses;
+            TArray<ATSAVCameraActor*> Cameras;
+            TArray<ATSAVLEDWall*> Walls;
+            ATSAVVideoSwitcher* Router=nullptr;
+            if(Options.bAudio||Options.HasVideo()||Options.bLighting)
+            {
+                HousePower(Desk);
+                const auto Node=FSocketPoint::Free(TEXT("Stage right network drop"),Supply.P);
+                Link(TEXT("cat6"),Desk,Node,Trunk(Desk),TEXT("Show network"),TEXT("Stage network"));
+            }
+            for(auto* Actor:Actors)
+            {
+                if(auto* Rig=Cast<ATSAVF34Rig>(Actor))Trusses.Add(Rig);
+                else if(auto* Drape=Cast<ATSAVDrape>(Actor))Motors(Drape,-Drape->GetSpec().Width*.5);
+                else if(auto* Light=Cast<ATSAVDMXFixture>(Actor))Lights.Add(Light);
+                else if(auto* Camera=Cast<ATSAVCameraActor>(Actor))Cameras.Add(Camera);
+                else if(auto* Wall=Cast<ATSAVLEDWall>(Actor))
+                {
+                    Walls.Add(Wall);
+                    if(auto* Backdrop=Cast<ATSAVBackdropWall>(Wall); Backdrop && Backdrop->bFlown)
+                        Motors(Backdrop,Backdrop->StageRightTipY());
+                }
+                else if(auto* Switcher=Cast<ATSAVVideoSwitcher>(Actor))Router=Switcher;
+                else if(auto* Piece=Cast<ATSAVEventScenery>(Actor);Piece&&Options.bAudio)
+                {
+                    const auto Kind=Piece->GetSettings().Kind;
+                    if(Kind==ETSAVEventPiece::Lectern||Kind==ETSAVEventPiece::Band)
+                        StageDrop(TEXT("xlr"),FSocketPoint::At(Piece,100),false,true);
+                    else if(Kind==ETSAVEventPiece::SoundStack)
+                    {
+                        StageDrop(TEXT("xlr"),FSocketPoint::At(Piece,80));
+                        StageDrop(TEXT("ac"),FSocketPoint::At(Piece,15),true);
+                    }
+                }
+                else if(auto* Audio=Cast<ATSAVAudioActor>(Actor))
+                {
+                    const auto* Model=Audio->GetModel();
+                    if(!Model)continue;
+                    const auto End=FSocketPoint::At(Audio,Audio->IsFlown()?0:Model->HeightCm*.5);
+                    const bool Rack=Model->Kind==ETSAVAudioKind::Amp||Model->Kind==ETSAVAudioKind::Processor;
+                    if(Rack||Model->bPowered)
+                    {
+                        StageDrop(Rack?TEXT("cat6"):TEXT("xlr"),End,false,false,Audio->IsFlown());
+                        if(!Model->bRemoteDC)StageDrop(TEXT("ac"),End,true,false,Audio->IsFlown());
+                    }
+                    else
+                    {
+                        auto Amp=FSocketPoint::Free(TEXT("Stage right amplifier"),Supply.P);
+                        FPath Path(Amp);
+                        Path.Y(End.P.Y);
+                        if(Audio->IsFlown())Path.Z(End.P.Z);
+                        Link(TEXT("nl4"),Amp,End,Path,TEXT("Speaker out"));
+                    }
+                }
+            }
+            if(Router)Video(Router,Cameras,Walls);
+            Lighting(Lights,Trusses,Options,L);
+        }
+    };
+}
+
+// Save as one planner mutation. Undo/redo exchanges only this build's runs
+// and ports, retaining planner edits in other departments and older routes.
+bool UTSAVCableSubsystem::PreRun(const TArray<AActor*>& Actors,const FTSAVEventOptions& Options,
+    const FTSAVEventLayout& Layout,TFunction<void(bool)>& Toggle)
+{
+    using namespace TSAVWire;
+    ATSAVEventScenery* Control=nullptr;
+    for(auto* Actor:Actors)
+        if(auto* Set=Cast<ATSAVEventScenery>(Actor);Set&&Set->GetSettings().Kind==ETSAVEventPiece::ControlDesk)
+        {Control=Set;break;}
+    if(!Control||!Sync())return false;
+    FPreRuns New(Control,Layout);
+    New.Build(Actors,Options,Layout);
+    if(New.Runs.IsEmpty())return true;
+    struct FState
+    {
+        TSet<FString> DeviceIds;
+        Values Runs,Ports;
+        FString Active;
+    };
+    auto State=MakeShared<FState>();
+    for(auto* Actor:Actors)State->DeviceIds.Add(Key(Actor));
+    State->Runs=MoveTemp(New.Runs);
+    State->Ports=MoveTemp(New.Ports);
+    State->Active=Text(AsObj(State->Runs[0]),TEXT("id"));
+    auto Apply=[Weak=TWeakObjectPtr<UTSAVCableSubsystem>(this),Expected=Session,State](bool Add)
+    {
+        auto* Self=Weak.Get();
+        if(!Self||!Self->Sync()||Self->Session!=Expected)return false;
+        auto Runs=List(Self->Cable,TEXT("runs"));
+        auto Ports=List(Self->Cable,TEXT("ports"));
+        const FString Current=Text(Self->Cable,TEXT("activeId"));
+        if(Add)
+        {
+            Runs.Append(State->Runs);
+            Ports.Append(State->Ports);
+            Self->Cable->SetStringField(TEXT("activeId"),State->Active);
+            State->Runs.Reset();State->Ports.Reset();
+        }
+        else
+        {
+            auto Owned=[&](FString Device)
+            {
+                int32 Slash;
+                if(Device.FindChar(TEXT(' '),Slash))Device.LeftInline(Slash);
+                return State->DeviceIds.Contains(Device);
+            };
+            Runs.RemoveAll([&](const auto& V)
+            {
+                const auto Run=AsObj(V);
+                if(!Owned(Text(Child(Run,TEXT("from")),TEXT("id")))&&!Owned(Text(Child(Run,TEXT("to")),TEXT("id"))))return false;
+                State->Runs.Add(V);
+                return true;
+            });
+            Ports.RemoveAll([&](const auto& V)
+            {
+                if(!Owned(Text(AsObj(V),TEXT("deviceId"))))return false;
+                State->Ports.Add(V);
+                return true;
+            });
+            State->Active=Current;
+            Self->Cable->SetStringField(TEXT("activeId"),Runs.Num()?Text(AsObj(Runs[0]),TEXT("id")):FString());
+        }
+        Self->Cable->SetArrayField(TEXT("runs"),Runs);
+        Self->Cable->SetArrayField(TEXT("ports"),Ports);
+        return Self->Write();
+    };
+    if(!Apply(true))return false;
+    Toggle=[Apply](bool Add){Apply(Add);};
+    return true;
+}

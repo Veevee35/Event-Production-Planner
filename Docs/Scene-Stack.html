@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build a light show | Event Production Planner</title>
+<style>
+*{box-sizing:border-box}body{font:17px/1.5 "Segoe UI",system-ui,sans-serif;background:#0c1624;color:#f0f6fb;margin:0}
+main{width:min(1150px,92vw);margin:auto;padding:24px 0 72px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+h1,h2,h3,p{margin:.35em 0 .65em}h1{font-size:clamp(33px,5vw,54px);line-height:1.16;letter-spacing:-.04em}h2{font-size:28px;letter-spacing:-.025em}p,li,figcaption{color:#bfd2e5}strong{color:#fafcff}a,.tag,th{color:#68e8cc}.tag,th{font-size:13px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+header{border-bottom:1px solid #34465a;padding:4px 0 19px;margin-bottom:38px}a{text-decoration-thickness:1px;text-underline-offset:4px}section{margin-top:36px}img{width:100%;height:auto;border-radius:8px;display:block}figure{margin:0}figcaption{font-size:14px;margin-top:.6em}.split{display:grid;grid-template-columns:42fr 58fr;gap:28px;align-items:center}
+ol{padding:0 0 0 23px}li{margin:.7em 0}li::marker{color:#68e8cc;font-weight:700}.tip{border-left:4px solid #68e8cc;background:#172941;padding:14px 22px;margin-top:18px}.tip p{margin:0}
+table{border-collapse:collapse;width:100%;text-align:left;background:#112239}th,td{padding:10px 14px;border-bottom:1px solid #32475d}td:nth-child(2),td:nth-child(3){white-space:nowrap}td:last-child{color:#bfd2e5}.table{overflow-x:auto}hr{border:none;border-top:1px solid #34465a;margin:28px 0}
+@media(max-width:820px){.split{grid-template-columns:1fr}body{font-size:16px}}
+</style></head>
+<body><main>
+<header><strong>Event Production Planner</strong><nav><a href="Start-Here.html">Event setup</a><a href="Light-Options.html">Aim and color lights</a></nav></header>
+<div class="tag">Quick tools &nbsp; / &nbsp; Light show and scenes</div><h1>Build a light show</h1>
+<p>Each stack has its own fixtures, scenes and timing. Run a slow color change on the walls while you call stage cues by hand.</p>
+<div class="tip"><p><strong>Try a complete show.</strong> Choose <strong>Open &gt; Try lighting show</strong>, then <strong>Quick tools &gt; Light show and scenes</strong>. Click <strong>Perimeter &gt; Chase 120 BPM</strong>. The 16 uplights chase in patch order. Switch to <strong>Stage &gt; Walk on</strong>. The eight stage fixtures fade for half a second, hold for eight seconds and then change to <strong>Opening remarks</strong>. Adjust the lights and save your own copy. Your changes leave the <a href="Guide/Scene-Stack-Practice.tsav">original file</a> intact.</p></div>
+<section class="split"><div><h2>Capture the first scene</h2>
+<ol>
+<li>Drag a box around a group of lights in the room. Use the light tab to set brightness, color and aim. Repeat for other groups.</li>
+<li>Choose <strong>Light show</strong> in the room or <strong>Light show and scenes</strong> in Quick tools. Select <strong>Scene stacks</strong>. Start with <strong>Main</strong>.</li>
+<li>Enter a name like <strong>Doors open</strong>. Set a fade time, then choose <strong>+ Capture current look</strong>. Main starts with <strong>All lights</strong>. Your current selection affects editing. The stack assignment determines what you capture.</li>
+<li>Adjust lights in the room. Return to the <strong>Show console</strong> tab and capture another scene. <strong>Save</strong> the event to keep the stack.</li>
+</ol>
+</div><figure><a href="Guide/SceneStack.png"><img src="Guide/SceneStack.png" alt="Light show scene stack with five cues and a new scene form"></a><figcaption>Click the name of any scene to recall its saved look, positions and aim.</figcaption></figure></section>
+<section class="split" id="assign"><div><h2>Give the walls their own stack</h2>
+<p>Try this in a room with perimeter uplights and a row of front lights.</p>
+<ol>
+<li>Choose <strong>+ New stack</strong>, name it <strong>Walls</strong> and select <strong>Uplights</strong>. Check the assigned count, then choose <strong>Create stack</strong>.</li>
+<li>Choose a blue wash. Set a two-second fade and enable auto-follow with a four-second hold, then capture the scene. Repeat for amber. Enable <strong>Loop stack</strong>.</li>
+<li>Box-select the front lights in the room. Create a second stack called <strong>Stage</strong>. Choose <strong>Room selection</strong>, then <strong>Create stack</strong>. Capture a lectern look and a wider panel look.</li>
+</ol>
+<p>For a custom set, choose <strong>Clear</strong>, search the fixture list, then choose <strong>Add shown</strong>. <strong>Console checks</strong> takes the lights checked in Advanced console. Use a selection shortcut first, then fine-tune the checkboxes.</p></div>
+<figure><a href="Guide/StackFixtures.png"><img loading="lazy" src="Guide/StackFixtures.png" alt="Stack name and fixture list with assignment shortcuts"></a><figcaption>Choose a unique name and check the addresses. Use <strong>All lights</strong> to include future fixtures in new captures.</figcaption></figure></section>
+<section class="split" id="play"><div><h2>Run two stacks together</h2>
+<p>Start the first scene on <strong>Walls</strong>. Switch to <strong>Stage</strong> and press <strong>GO next</strong>. The wall colors keep cycling while you call the stage cues.</p>
+<p><strong>Pause</strong> and <strong>Stop</strong> affect the selected stack. <strong>Stop all stacks</strong> ends every sequence. Use the <a href="Start-Here.html#artnet">Art-Net output controls</a> separately for blackout or disconnect.</p>
+<p>To change the name or fixtures, select a stack and use <strong>Edit mode &gt; Stack settings</strong>. Choose <strong>Save changes</strong>. Changing the assigned lights stops that stack. Recapture existing scenes to include any newly assigned fixtures.</p></div>
+<figure><a href="Guide/StackPlayback.png"><img loading="lazy" src="Guide/StackPlayback.png" alt="Stack tabs with independent playback states and timing controls"></a><figcaption>Switching tabs keeps other stacks playing and turns off Edit mode.</figcaption></figure></section>
+<div class="tip"><p><strong>When two stacks share a light</strong>, the most recent GO takes control of that fixture. An automatic advance can also take it back. For independent looks, assign each light to one running stack and leave Main stopped.</p></div>
+<section><h2>Try a short conference sequence</h2>
+<p>Use manual GO when someone else controls the timing, such as a speaker walking offstage. Turn on <strong>Auto-follow to next scene</strong> for changes with a known duration. Put auto-follow on the scene you want to leave.</p>
+<div class="table"><table>
+<thead><tr><th>Scene</th><th>Fade in</th><th>Advance</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>01 &nbsp; Doors open</td><td>1.5 s</td><td>Manual GO</td><td>Keep the welcome wash until the presenter is ready.</td></tr>
+<tr><td>02 &nbsp; Walk on</td><td>0.5 s</td><td>Auto + 8 s</td><td>Fade up the entrance, wait eight seconds, then start the next scene.</td></tr>
+<tr><td>03 &nbsp; Opening remarks</td><td>1.5 s</td><td>Manual GO</td><td>Bring up the lectern and hold until the next change.</td></tr>
+<tr><td>04 &nbsp; Audience Q&amp;A</td><td>1 s</td><td>Manual GO</td><td>Adjust the front and back washes for audience questions.</td></tr>
+<tr><td>05 &nbsp; Walk out</td><td>2 s</td><td>Manual GO</td><td>Return to the walk-out wash.</td></tr>
+</tbody></table></div>
+<div class="tip"><p>With zero start delay, scene 03 begins 8.5 seconds after you start scene 02. A <strong>Start delay</strong> waits before the fade. A <strong>Hold after fade</strong> waits after it. <strong>Loop stack</strong> allows the final scene to advance back to the first.</p></div></section>
+<section class="split"><div><h2>Change a look during playback</h2>
+<p>Click any fixture to move, aim or recolor it. The change is live. Replaying the scene restores its saved settings. <strong>Pause</strong> holds the sequence timer while you work. <strong>Stop</strong> ends the sequence.</p>
+<h3>Keep an adjustment</h3>
+<ol>
+<li>Recall the scene, make the lighting changes, then turn on <strong>Edit mode</strong>.</li>
+<li>Choose <strong>Edit</strong> beside that scene. This opens its settings without replaying it.</li>
+<li>Use <strong>Replace with current look</strong> to store the current look of the lights assigned to that stack. For a timing or name change alone, choose <strong>Save name and timing</strong>.</li>
+<li>Turn off <strong>Edit mode</strong> to protect the stack and save the event.</li>
+</ol></div>
+<figure><a href="Guide/SceneEditor.png"><img src="Guide/SceneEditor.png" alt="Scene editor with separate timing and look update buttons"></a><figcaption>Move up and Move down change the running order. Review the next scene after moving an automatic cue.</figcaption></figure></section>
+<section class="split"><div><h2>Use the advanced console</h2>
+<p>Choose <strong>Uplights</strong> to select the perimeter fixtures created in Advanced start. This shortcut looks for fixture names beginning with “Uplight ”. You can also use the fixture checkboxes to build custom groups.</p>
+<p>Use the advanced controls for presets, channel programming, effects, executors and recording. A console cue can store only selected attributes. A new scene captures the full look of the assigned lights. Replacing a console cue from the scene editor turns it into a full scene. <a href="Light-Options.html#effects">Learn to tap a tempo and add a chase</a>.</p>
+<p>Save the event for a complete copy with its room, fixtures and patches. The separate show data file stores programming linked to the original fixture IDs.</p></div>
+<figure><a href="Guide/ShowAdvanced.png"><img src="Guide/ShowAdvanced.png" alt="Advanced lighting console with perimeter uplights selected"></a></figure></section>
+<hr><nav><a href="Start-Here.html#artnet">Connect an Art-Net rig</a><a href="Start-Here.html">Return to the event guide</a><a href="Light-Options.html">Review light options</a></nav>
+</main></body></html>

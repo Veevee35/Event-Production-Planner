@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/TSAVTypes.h"
+#include "Stage/TSAVStageSupport.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 
 #include "TSAVCommandSubsystem.generated.h"
@@ -39,6 +41,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
 	AActor* DuplicateActor(AActor* SourceActor, const FVector& WorldOffset = FVector(50.0f, 50.0f, 0.0f));
 
+	/** Each group operation corresponds to a single undo or redo step. */
+	bool DuplicateActors(const TArray<AActor*>& Sources, TArray<AActor*>& OutCopies, const FVector& WorldOffset=FVector(50,50,0));
+	bool DeleteActors(const TArray<AActor*>& Actors);
+	bool SetSelectionTransform(AActor* Primary, const FTransform& NewTransform, const FText& Description);
+
+	/** First uninterrupted DMX range at or after the requested start. Ignore the light being placed. */
+	static bool FindFreePatch(UWorld* World, int32 Span, int32& Universe, int32& Address, const AActor* Ignore = nullptr);
+
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
 	bool DeleteActor(AActor* Actor);
 
@@ -55,11 +65,16 @@ public:
 	bool SetVisible(AActor* Actor, bool bVisible);
 
 	/** Store an actor-specific state change that has already been applied by a tool. */
-	bool CommitAppliedActorState(AActor* Actor, const FString& BeforeState, const FText& Description);
+	bool CommitAppliedActorState(AActor* Actor, const FString& BeforeState, const FText& Description,FString* PlacementError=nullptr);
 	/** Commit a multi-fixture edit as one runtime Undo/Redo operation. */
-	bool CommitAppliedActorStates(const TArray<AActor*>& Actors, const TArray<FString>& BeforeStates, const FText& Description);
+	bool CommitAppliedActorStates(const TArray<AActor*>& Actors, const TArray<FString>& BeforeStates, const FText& Description,
+		const TArray<FTransform>& BeforeTransforms = {});
 	bool CommitSpawnedActor(AActor* Actor, const FText& Description);
-	bool CommitSpawnedActors(const TArray<AActor*>& Actors, const FText& Description);
+	/** Import one calibrated venue and reposition any existing equipment in the same undo step. */
+	bool CommitRoomPlacement(AActor* Room,const TArray<AActor*>& Moved,const TArray<FTransform>& Before,const FText& Description);
+	bool CommitSpawnedActors(const TArray<AActor*>& Actors, const FText& Description, TFunction<void(bool)> ToggleExtras = {});
+	/** Store an already applied project-level edit with no scene actor. */
+	void CommitSetting(const FText& Description,TFunction<void(bool)> Apply);
 
 	/** Begin/end collapse a live gizmo drag into one transform command. */
 	void BeginTransformTransaction(AActor* Actor);
@@ -96,6 +111,7 @@ public:
 
 private:
 	void ExecuteAndStore(const TSharedRef<ITSAVCommand>& Command);
+	void BeginTransform(AActor* Actor,bool bIncludeSelection);
 	void StoreApplied(const TSharedRef<ITSAVCommand>& Command);
 	void NotifyMutation(AActor* Actor);
 
@@ -103,5 +119,12 @@ private:
 	TArray<TSharedPtr<ITSAVCommand>> RedoStack;
 	TWeakObjectPtr<AActor> TransactionActor;
 	FTransform TransactionStartTransform;
+	struct FCompanion
+	{
+		TWeakObjectPtr<AActor> Actor;
+		FTransform Before;
+	};
+	TArray<FCompanion> TransactionGroup;
+	TArray<FTSAVStageSupport> TransactionLoads;
 	bool bTransformTransactionActive = false;
 };

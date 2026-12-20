@@ -1,14 +1,23 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Project/TSAVProjectSubsystem.h"
+#include "Lighting/TSAVArtNetOutput.h"
+#include "Lighting/TSAVHouseLights.h"
+#include "JsonObjectConverter.h"
 
 #include "TSAVPrevisRuntime.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
+#include "HAL/FileManager.h"
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
+#include "Interaction/TSAVSelectionSubsystem.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
@@ -17,6 +26,7 @@
 #include "Serialization/JsonWriter.h"
 #include "TSAVMediaSurfaceActor.h"
 #include "TSAVStateSerializable.h"
+#include "UI/TSAVProjectBrowserWidget.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVProjectSubsystem)
 
@@ -61,7 +71,7 @@ namespace TSAVProject::Private
 
 	bool ValidTransformJson(const TSharedPtr<FJsonObject>& Json)
 	{
-		if (!Json) return true;
+		if (!Json) return false;
 		for (const TCHAR* Group : {TEXT("location"),TEXT("rotation"),TEXT("scale")}) {
 			const TSharedPtr<FJsonObject>* Object=nullptr;
 			if (!Json->TryGetObjectField(Group,Object)) return false;
@@ -111,6 +121,16 @@ namespace TSAVProject::Private
 		FPaths::NormalizeFilename(Result);
 		return Result;
 	}
+
+	void ClearSelections(UGameInstance* Game)
+	{
+		if (!Game) return;
+		for (ULocalPlayer* Player : Game->GetLocalPlayers())
+		{
+			if (auto* Selection = ULocalPlayer::GetSubsystem<UTSAVSelectionSubsystem>(Player))
+				Selection->ClearSelection();
+		}
+	}
 }
 
 void UTSAVProjectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -121,6 +141,8 @@ void UTSAVProjectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 {
+	if(auto* ActiveWorld=GetWorld()) if(auto* Art=ActiveWorld->GetSubsystem<UTSAVArtNetOutput>()) Art->Stop();
+	TSAVProject::Private::ClearSelections(GetGameInstance());
 	if (UWorld* World = GetWorld())
 	{
 		TArray<AActor*> ActorsToDestroy;
@@ -137,6 +159,10 @@ void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 		}
 	}
 
+	PlanSession = FGuid::NewGuid();
+	PlanRevision = 0;
+	PlanJson = TEXT("{}");
+	if(auto* World=GetWorld())World->GetSubsystem<UTSAVHouseLights>()->Restore(FTSAVHouseSettings{});
 	ProjectId = FGuid::NewGuid();
 	ProjectName = InProjectName.IsEmpty() ? TEXT("Untitled Show") : InProjectName;
 	CurrentProjectPath.Reset();
@@ -148,6 +174,83 @@ void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 	OnProjectChanged.Broadcast();
 }
 
+FString UTSAVProjectSubsystem::GetProjectsDirectory()
+{
+	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TSAV Projects")));
+}
+
+bool UTSAVProjectSubsystem::IsProjectNameValid(const FString& Name, FString& Problem)
+{
+	Problem.Reset();
+	if (Name.TrimStartAndEnd().IsEmpty() || Name.Len() > 100)
+	{
+		Problem = TEXT("Enter an event name between 1 and 100 characters.");
+		return false;
+	}
+	// Windows allows ordinary event punctuation such as "A & B", "#" and "@". The
+	// engine's asset-name helper would strip them and collapse distinct event names.
+	bool bReserved = Name.EndsWith(TEXT(".")) || Name != Name.TrimStartAndEnd();
+	for (const TCHAR Character : Name)
+	{
+		if (Character < 32 || FCString::Strchr(TEXT("<>:\"/\\|?*"), Character)) bReserved = true;
+	}
+	if (bReserved)
+	{
+		Problem = TEXT("Use a file name without slashes, reserved characters or a trailing period.");
+		return false;
+	}
+	int32 Dot = Name.Len();
+	if (!Name.FindChar(TEXT('.'), Dot)) Dot = Name.Len();
+	const FString Stem = Name.Left(Dot).TrimEnd().ToUpper();
+	if (Stem == TEXT("CON") || Stem == TEXT("PRN") || Stem == TEXT("AUX") || Stem == TEXT("NUL")
+		|| (Stem.Len() == 4 && (Stem.StartsWith(TEXT("COM")) || Stem.StartsWith(TEXT("LPT"))) && FChar::IsDigit(Stem[3])))
+	{
+		Problem = TEXT("Windows reserves this file name. Choose another event name.");
+		return false;
+	}
+	return true;
+}
+
+void UTSAVProjectSubsystem::SetProjectName(const FString& NewName)
+{
+	const FString Trimmed = NewName.TrimStartAndEnd();
+	if (Trimmed.IsEmpty() || (Trimmed == ProjectName && CurrentProjectPath.IsEmpty())) return;
+	ProjectName = Trimmed;
+	CurrentProjectPath.Reset();
+	bDirty = true;
+	GuardWindowClose();
+	OnProjectChanged.Broadcast();
+}
+
+bool UTSAVProjectSubsystem::SaveNamedProject(const FString& Name)
+{
+	FString Problem;
+	if (!IsProjectNameValid(Name, Problem)) return false;
+	const FString OldName = ProjectName;
+	ProjectName = Name;
+	if (SaveProject(GetDefaultProjectPath())) return true;
+	ProjectName = OldName;
+	return false;
+}
+
+void UTSAVProjectSubsystem::GuardWindowClose()
+{
+#if !WITH_EDITOR
+	// The standalone window may be created after game-instance initialization.
+	if (FApp::IsUnattended()) return;
+	auto* Viewport = GetGameInstance() ? GetGameInstance()->GetGameViewportClient() : nullptr;
+	if (!Viewport || Viewport->OnWindowCloseRequested().IsBound()) return;
+	Viewport->OnWindowCloseRequested().BindWeakLambda(this, [this]
+	{
+		if (!bDirty || !GetGameInstance()) return true;
+		auto* Player = GetGameInstance()->GetFirstLocalPlayerController();
+		if (!Player) return true;
+		UTSAVProjectBrowserWidget::Open(Player, ETSAVProjectAction::Quit);
+		return !UTSAVProjectBrowserWidget::IsOpen(Player);
+	});
+#endif
+}
+
 void UTSAVProjectSubsystem::MarkDirty(const bool bInDirty)
 {
 	if (bDirty == bInDirty)
@@ -156,6 +259,7 @@ void UTSAVProjectSubsystem::MarkDirty(const bool bInDirty)
 	}
 
 	bDirty = bInDirty;
+	if (bDirty) GuardWindowClose();
 	OnProjectChanged.Broadcast();
 }
 
@@ -174,8 +278,10 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	ProjectJson->SetStringField(TEXT("id"), ProjectId.ToString(EGuidFormats::DigitsWithHyphens));
 	ProjectJson->SetStringField(TEXT("name"), ProjectName);
 	Root->SetObjectField(TEXT("project"), ProjectJson);
+	Root->SetStringField(TEXT("showPlan"), PlanJson);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
+	TSet<FGuid> SavedIds;
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		const UTSAVSceneObjectComponent* SceneObject = It->FindComponentByClass<UTSAVSceneObjectComponent>();
@@ -184,6 +290,12 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 			continue;
 		}
 
+		if (!SceneObject->ObjectId.IsValid() || SavedIds.Contains(SceneObject->ObjectId) || !It->GetActorTransform().IsValid())
+		{
+			UE_LOG(LogTSAVPrevisRuntime, Warning, TEXT("Refusing to save invalid or duplicate scene object %s."), *It->GetName());
+			return false;
+		}
+		SavedIds.Add(SceneObject->ObjectId);
 		TSharedRef<FJsonObject> ObjectJson = MakeShared<FJsonObject>();
 		ObjectJson->SetStringField(TEXT("id"), SceneObject->ObjectId.ToString(EGuidFormats::DigitsWithHyphens));
 		ObjectJson->SetStringField(TEXT("class"), It->GetClass()->GetPathName());
@@ -202,7 +314,12 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	}
 	Root->SetArrayField(TEXT("objects"), Objects);
 	Root->SetArrayField(TEXT("videoRoutes"), TArray<TSharedPtr<FJsonValue>>());
-	Root->SetObjectField(TEXT("settings"), MakeShared<FJsonObject>());
+	const auto Settings=MakeShared<FJsonObject>();
+	const auto House=MakeShared<FJsonObject>();
+	const auto& Lighting=World->GetSubsystem<UTSAVHouseLights>()->GetSettings();
+	if(!FJsonObjectConverter::UStructToJsonObject(FTSAVHouseSettings::StaticStruct(),&Lighting,House,0,0))return false;
+	Settings->SetObjectField(TEXT("houseLights"),House);
+	Root->SetObjectField(TEXT("settings"),Settings);
 
 	FString Output;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Output);
@@ -217,10 +334,25 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not create TSAV project directory %s."), *TargetDirectory);
 		return false;
 	}
-	const FString TempPath = TargetPath + TEXT(".tmp");
-	if (!FFileHelper::SaveStringToFile(Output, *TempPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
-		|| !IFileManager::Get().Move(*TargetPath, *TempPath, true, true))
+	IFileManager& Files = IFileManager::Get();
+	const FString TempPath = FPaths::CreateTempFilename(*TargetDirectory, TEXT("event-"), TEXT(".tmp"));
+	ON_SCOPE_EXIT { if (Files.FileExists(*TempPath)) Files.Delete(*TempPath); };
+	if (!FFileHelper::SaveStringToFile(Output, *TempPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
+		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write temporary project for %s."), *TargetPath);
+		return false;
+	}
+	// Keep one previous version. Never replace an existing file unless its backup succeeded.
+	const FString BackupPath = TargetPath + TEXT(".bak");
+	const bool bExists = Files.FileExists(*TargetPath);
+	if (bExists && (Files.IsReadOnly(*TargetPath) || Files.Copy(*BackupPath, *TargetPath, true, false) != COPY_OK))
+	{
+		UE_LOG(LogTSAVPrevisRuntime, Warning, TEXT("Could not back up %s. Original preserved."), *TargetPath);
+		return false;
+	}
+	if (!Files.Move(*TargetPath, *TempPath, true, false))
+	{
+		if (bExists && !Files.FileExists(*TargetPath)) Files.Copy(*TargetPath, *BackupPath, false, false);
 		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write TSAV project file %s (system error %d)."), *TargetPath, FPlatformMisc::GetLastError());
 		return false;
 	}
@@ -231,10 +363,36 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	return true;
 }
 
+FString UTSAVProjectSubsystem::LightingPracticePath()
+{
+	const FString File=TEXT("Scene-Stack-Practice.tsav");
+	const FString Package=FPaths::ConvertRelativePathToFull(FPaths::RootDir()/TEXT("Guide")/File);
+	return FPaths::FileExists(Package)?Package:FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("Docs/Guide")/File);
+}
+
+bool UTSAVProjectSubsystem::OpenLightingPractice()
+{
+	// A template always opens with a fresh project ID and no associated save path.
+	if(!LoadInternal(LightingPracticePath(),true))return false;
+	SetProjectName(TEXT("My Lighting Show"));
+	return true;
+}
+
 bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 {
-	UWorld* World = GetWorld();
 	const FString TargetPath = TSAVProject::Private::NormalizeProjectPath(FilePath, CurrentProjectPath.IsEmpty() ? GetDefaultProjectPath() : CurrentProjectPath);
+	return LoadInternal(TargetPath, false);
+}
+
+bool UTSAVProjectSubsystem::RecoverProject(const FString& FilePath)
+{
+	if (FilePath.IsEmpty()) return false;
+	return LoadInternal(TSAVProject::Private::NormalizeProjectPath(FilePath, FString()) + TEXT(".bak"), true);
+}
+
+bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecover)
+{
+	UWorld* World = GetWorld();
 	FString Input;
 	if (!World || !FFileHelper::LoadFileToString(Input, *TargetPath))
 	{
@@ -268,12 +426,29 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 		|| !(*ProjectJson)->TryGetStringField(TEXT("name"), LoadedProjectName)) return false;
 	const TArray<TSharedPtr<FJsonValue>>* Objects = nullptr;
 	if (!Root->TryGetArrayField(TEXT("objects"), Objects)) return false;
+	FTSAVHouseSettings Lighting;
+	const TSharedPtr<FJsonObject>* Settings=nullptr;
+	const TSharedPtr<FJsonObject>* House=nullptr;
+	if(Root->TryGetObjectField(TEXT("settings"),Settings) && (*Settings)->HasField(TEXT("houseLights")))
+	{
+		if(!(*Settings)->TryGetObjectField(TEXT("houseLights"),House) ||
+			!FJsonObjectConverter::JsonObjectToUStruct(House->ToSharedRef(),&Lighting,0,0) || !Lighting.IsValid())return false;
+	}
 	// Stage and validate every replacement before destroying the current scene.
 	TArray<AActor*> StagedActors;
 	TSet<FGuid> SeenIds;
 	bool bCommitted = false;
 	const bool bWasDirty = bDirty;
-	ON_SCOPE_EXIT { if (!bCommitted) { for (AActor* Actor : StagedActors) Actor->Destroy(); bDirty = bWasDirty; } };
+	ON_SCOPE_EXIT
+	{
+		if (!bCommitted)
+		{
+			for (AActor* Actor : StagedActors) Actor->Destroy();
+			// A staged switcher may already have published to existing walls with matching IDs.
+			for (TActorIterator<ATSAVMediaSurfaceActor> It(World); It; ++It) It->RefreshMedia();
+			bDirty = bWasDirty;
+		}
+	};
 	if (Root->TryGetArrayField(TEXT("objects"), Objects) && Objects)
 	{
 		for (const TSharedPtr<FJsonValue>& Value : *Objects)
@@ -287,8 +462,14 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 			if (!ObjectJson->TryGetStringField(TEXT("class"), ClassPath) || !ObjectJson->TryGetStringField(TEXT("id"), ObjectIdText)
 				|| !FGuid::Parse(ObjectIdText, ObjectId) || !ObjectId.IsValid() || SeenIds.Contains(ObjectId)) return false;
 			SeenIds.Add(ObjectId);
-			UClass* ActorClass = LoadObject<UClass>(nullptr, *ClassPath);
-			if (!ActorClass || !ActorClass->IsChildOf(AActor::StaticClass()))
+			// Projects describe the runtime's scene actors. Never spawn arbitrary gameplay or editor classes.
+			if (!ClassPath.StartsWith(TEXT("/Script/TSAVPrevisRuntime.TSAV")) && !ClassPath.StartsWith(TEXT("/Script/TSAVLEDTools.TSAV"))
+				&& ClassPath != TEXT("/Script/Engine.PointLight") && ClassPath != TEXT("/Script/Engine.SpotLight")
+				&& ClassPath != TEXT("/Script/Engine.RectLight")) return false;
+			UClass* ActorClass = FindObject<UClass>(nullptr, *ClassPath);
+			if (!ActorClass || !ActorClass->IsChildOf(AActor::StaticClass()) || ActorClass->HasAnyClassFlags(CLASS_Abstract)
+				|| (!ActorClass->ImplementsInterface(UTSAVStateSerializable::StaticClass())
+					&& ClassPath != TEXT("/Script/TSAVPrevisRuntime.TSAVSceneObjectActor") && !ClassPath.StartsWith(TEXT("/Script/Engine."))))
 			{
 				return false;
 			}
@@ -300,8 +481,9 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 			int32 ObjectType=0;
 			if (!ObjectJson->TryGetNumberField(TEXT("type"),ObjectType) || !StaticEnum<ETSAVObjectType>()->IsValidEnumValue(ObjectType)) return false;
 			const TSharedPtr<FJsonObject>* Properties = nullptr; FString DisplayName; bool bLocked=false,bVisible=true;
-			if (ObjectJson->TryGetObjectField(TEXT("properties"),Properties)
-				&& (!(*Properties)->TryGetStringField(TEXT("displayName"),DisplayName) || !(*Properties)->TryGetBoolField(TEXT("locked"),bLocked) || !(*Properties)->TryGetBoolField(TEXT("visible"),bVisible))) return false;
+			if (!ObjectJson->TryGetObjectField(TEXT("properties"),Properties)
+				|| !(*Properties)->TryGetStringField(TEXT("displayName"),DisplayName) || !(*Properties)->TryGetBoolField(TEXT("locked"),bLocked)
+				|| !(*Properties)->TryGetBoolField(TEXT("visible"),bVisible)) return false;
 			AActor* Actor = World->SpawnActor<AActor>(ActorClass, TSAVProject::Private::JsonToTransform(TransformJson ? *TransformJson : nullptr), SpawnParameters);
 			if (Actor) StagedActors.Add(Actor);
 			UTSAVSceneObjectComponent* SceneObject = UTSAVSceneObjectComponent::EnsureForActor(Actor);
@@ -318,29 +500,35 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 				SceneObject->SetObjectVisible(bVisible);
 			}
 			FString CustomState;
-			if (ObjectJson->TryGetStringField(TEXT("customState"), CustomState) && !CustomState.IsEmpty())
+			if (ITSAVStateSerializable* Serializable = Cast<ITSAVStateSerializable>(Actor))
 			{
-				if (ITSAVStateSerializable* Serializable = Cast<ITSAVStateSerializable>(Actor))
-				{
-					if (!Serializable->RestoreTSAVState(CustomState)) return false;
-				}
-				else return false;
+				if (!ObjectJson->TryGetStringField(TEXT("customState"), CustomState) || CustomState.IsEmpty()
+					|| !Serializable->RestoreTSAVState(CustomState)) return false;
 			}
+			else if (ObjectJson->HasField(TEXT("customState"))) return false;
 		}
 	}
 
+	if(auto* ActiveWorld=GetWorld()) if(auto* Art=ActiveWorld->GetSubsystem<UTSAVArtNetOutput>()) Art->Stop();
+	TSAVProject::Private::ClearSelections(GetGameInstance());
 	for (AActor* Actor : ActorsToDestroy) Actor->Destroy();
 	bCommitted = true;
-	ProjectId = LoadedProjectId;
-	ProjectName = LoadedProjectName;
+	World->GetSubsystem<UTSAVHouseLights>()->Restore(Lighting);
+	PlanSession = FGuid::NewGuid();
+	PlanRevision = 0;
+	PlanJson = TEXT("{}");
+	Root->TryGetStringField(TEXT("showPlan"), PlanJson);
+	ProjectId = bRecover ? FGuid::NewGuid() : LoadedProjectId;
+	ProjectName = bRecover ? LoadedProjectName.Left(88) + TEXT(" (recovered)") : LoadedProjectName;
 	// Resolve cross-actor video routes after every switcher and camera has been restored.
 	for (TActorIterator<ATSAVMediaSurfaceActor> It(World); It; ++It)
 	{
 		It->RefreshMedia();
 	}
 
-	CurrentProjectPath = TargetPath;
-	bDirty = false;
+	CurrentProjectPath = bRecover ? FString() : TargetPath;
+	bDirty = bRecover;
+	if (bDirty) GuardWindowClose();
 	if (UTSAVCommandSubsystem* Commands = GetGameInstance() ? GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>() : nullptr)
 	{
 		Commands->ClearHistory();
@@ -351,6 +539,7 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 
 FString UTSAVProjectSubsystem::GetDefaultProjectPath() const
 {
-	const FString SafeProjectName = FPaths::MakeValidFileName(ProjectName.IsEmpty() ? TEXT("Untitled Show") : ProjectName);
-	return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TSAV Projects"), SafeProjectName + TEXT(".tsav")));
+	FString Problem;
+	const FString SafeProjectName = IsProjectNameValid(ProjectName, Problem) ? ProjectName : TEXT("Untitled Show");
+	return FPaths::Combine(GetProjectsDirectory(), SafeProjectName + TEXT(".tsav"));
 }

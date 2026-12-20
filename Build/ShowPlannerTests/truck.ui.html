@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>TSAV truck integration checks</title>
+<link rel="stylesheet" href="../ShowPlanner/app.css">
+<link rel="stylesheet" href="../ShowPlanner/truck.css">
+<p id="report">Testing truck interface</p><main id="page"></main>
+<script src="../ShowPlanner/units.js"></script>
+<script src="../ShowPlanner/truck.js"></script>
+<script>
+let seq=0,saves=0,csv,inventory=false;
+const report=document.querySelector('#report');
+const assert=(ok,why)=>{if (!ok) throw Error(why);};
+const items=[
+  {key:'a',name:'Rigging <tag> "Demo"',category:'Rigging',qty:6,massKg:20},
+  {key:'b',name:'Speaker',category:'Audio',qty:2,massKg:30}
+];
+const ctx={
+  uid:()=>String(++seq),state:{},items:()=>items,save:()=>saves++,toast:()=>{},
+  go:()=>inventory=true,csv:(file,rows)=>csv=rows,
+  esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+};
+const el=sel=>{const node=document.querySelector(sel);assert(node,'Missing '+sel);return node;};
+const click=sel=>el(sel).click();
+const change=(sel,value)=>{
+  const field=el(sel);field.value=value;
+  for (const type of ['input','change']) field.dispatchEvent(new Event(type,{bubbles:true}));
+};
+const set=(name,value)=>change('[name="'+name+'"]',value);
+const submit=()=>{
+  const form=el('form');
+  assert(form.checkValidity(),'Failed form validity');
+  form.requestSubmit();
+  assert(!document.querySelector('dialog[open]'),'Dialog remained open');
+};
+try {
+  ctx.scene={imperial:false};
+  let cleanup;
+  const switchTo=imperial=>{
+    const before=saves;
+    if(cleanup)cleanup();
+    ctx.scene.imperial=imperial;
+    const root=document.createElement('main');
+    document.querySelector('main').replaceWith(root);
+    cleanup=TSAVTruck.render(root,ctx);
+    assert(!root.querySelector('[data-units]'),'Local toggle should be absent');
+    assert(before===saves,'Changing display units edited the project');
+  };
+  switchTo(false);
+  assert(!document.querySelector('tag'),'Unescaped HTML');
+  switchTo(false);
+  click('[data-vehicle]');
+  set('name','Box truck');
+  set('length','300');set('width','160');set('height','130');set('payload','150');set('reserve','12');
+  set('doorW','149');set('doorH','106');submit();
+  click('[data-pack="a"]');set('name','Chain motors');set('copies','3');
+  set('quantity',2);set('tare',10);set('accepts','same');set('top',80);set('height',63);submit();
+  assert(ctx.state.truck.cases.length===3,'Case copy count');
+  assert(TSAVTruck.analyze(ctx).full===210,'Requested mass');
+  assert(el('.truck-margin').textContent.includes('60 kg over'),'Over limit warning');
+  assert(document.querySelectorAll('.truck-box').length===3,'Three placed cases');
+  change('[data-tier]','2');
+  assert(document.querySelectorAll('.truck-box').length===1,'Tier toggle');
+  change('[data-tier]','0');
+  click('[data-pack="b"]');click('[data-dest="1"]');submit();
+  assert(ctx.state.truck.cases[0].contents.length===2,'Assign to existing case');
+  click('[data-edit="1"]');click('[data-unlink]');submit();
+  assert(ctx.state.truck.cases[0].contents.length===1,'Unlink content');
+  click('[data-copy="2"]');set('name','Backup');submit();
+  assert(ctx.state.truck.cases.length===4,'Duplicate');
+  click('[data-edit="4"]');click('[data-delete]');click('[data-delete]');
+  assert(ctx.state.truck.cases.length===3,'Remove');
+  switchTo(true);
+  assert(ctx.state.truck.vehicle.length===300,'Display unit conversion preserved');
+  assert(el('.truck-margin').textContent.includes('lb'),'Imperial header missing');
+  switchTo(false);
+  click('[data-vehicle]');set('payload','260');submit();
+  click('[data-edit="1"]');set('quantity','2');submit();
+  click('[data-export]');assert(csv.length===5,'Export missing cases or items');
+  click('[data-inventory]');assert(inventory,'Navigation');
+  assert(saves===8,'Expected one save per action, found '+saves);
+  assert(!document.querySelector('tag'),'Unescaped case markup');
+  cleanup();
+  report.textContent='TRUCK_UI_PASS';
+} catch (err) {
+  report.textContent='TRUCK_UI_FAIL '+err.stack;
+}
+</script>
+</html>

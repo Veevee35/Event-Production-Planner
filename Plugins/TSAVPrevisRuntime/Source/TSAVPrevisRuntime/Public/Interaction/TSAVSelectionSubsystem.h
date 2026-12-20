@@ -34,6 +34,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
 	bool SelectActor(AActor* Actor, bool bAddToSelection = false);
 
+	/** Pick without mutating the user's selection, also used by live cable routing. */
+	static bool Pick(APlayerController* Controller, FVector2D ScreenPosition, AActor*& OutActor,
+		FVector& OutPoint, float Distance = 1000000.f, bool bAllowLocked = false);
+	/** Box uses fixture housings, never light beams or attenuation ranges. */
+	static TArray<AActor*> LightsInBox(APlayerController* Player, FVector2D A, FVector2D B);
+	void SelectLights(const TArray<AActor*>& Hits, bool bAdd, bool bToggle);
+	bool ActivateTab(AActor* Actor);
+	bool IsSelected(AActor* Actor) const { return IsValid(Actor) && Selection.Actors.Contains(Actor); }
+	int32 NumSelected() const;
+	TArray<AActor*> GetSelectedActors() const;
+	void ReplaceSelection(const TArray<AActor*>& Actors);
+	void PruneInvalid();
+
 	/** Outliner selection may inspect locked/hidden objects so users can unlock or reveal them. */
 	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
 	bool SelectActorFromOutliner(AActor* Actor);
@@ -51,6 +64,7 @@ public:
 	FTSAVSelectionChanged OnSelectionChanged;
 
 private:
+	bool Inspect(AActor* Actor, bool bKeepGroup);
 	static bool IsActorSelectable(const AActor* Actor);
 	static void NotifySelectionState(AActor* Actor, bool bSelected);
 

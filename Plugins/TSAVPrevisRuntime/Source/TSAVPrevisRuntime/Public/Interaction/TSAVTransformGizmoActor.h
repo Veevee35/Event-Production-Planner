@@ -7,8 +7,8 @@
 
 #include "TSAVTransformGizmoActor.generated.h"
 
-class UMaterialInstanceDynamic;
 class USceneComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 UENUM(BlueprintType)
@@ -46,9 +46,10 @@ public:
 	bool GetAxisForComponent(const UPrimitiveComponent* Component, int32& OutAxisIndex, FVector& OutWorldAxis) const;
 
 private:
+	virtual void BeginPlay() override;
 	void UpdateFromTarget();
 	void UpdateHandleAppearance();
-	UStaticMeshComponent* CreateAxisHandle(const FName& Name, const FLinearColor& Color);
+	UStaticMeshComponent* CreateAxisHandle(const FName& Name);
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> SceneRoot;
@@ -62,8 +63,17 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> AxisZ;
 
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> AxisMaterials;
+	UPROPERTY(VisibleAnywhere)
+	TArray<TObjectPtr<UStaticMeshComponent>> Tips;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> MoveTip;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> RotateTip;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> ScaleTip;
 
 	TWeakObjectPtr<AActor> TargetActor;
 	ETSAVTransformMode TransformMode = ETSAVTransformMode::Translate;

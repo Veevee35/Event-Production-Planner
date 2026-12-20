@@ -2,10 +2,14 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
+#include "Lighting/TSAVBeat.h"
 class ATSAVLightingShow;
 class ATSAVDMXFixture;
 class SVerticalBox;
 class UWorld;
+class SScrollBox;
+class SEditableTextBox;
+struct FTSAVLightingCue;
 
 /** The same native show console in Unreal Editor and the packaged application. */
 class TSAVPREVISRUNTIME_API STSAVLightingShowPanel final : public SCompoundWidget
@@ -16,6 +20,10 @@ public:
 		SLATE_EVENT(FSimpleDelegate, OnClose)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
+	virtual ~STSAVLightingShowPanel() override;
+#if !UE_BUILD_SHIPPING
+	bool PrepareStackPreview(int32 Step);
+#endif
 	void SelectFixtures(const TArray<ATSAVDMXFixture*>& Fixtures);
 	virtual void Tick(const FGeometry& Geometry, double CurrentTime, float DeltaTime) override;
 private:
@@ -25,6 +33,45 @@ private:
 	void RefreshSlots();
 	void RebuildRawFaders();
 	void RefreshReadout();
+	void SelectUplights();
+	TSharedRef<SWidget> ShowHeader(FSimpleDelegate Close);
+	TSharedRef<SWidget> SceneStack();
+	TSharedRef<SWidget> SceneRecorder();
+	TSharedRef<SWidget> StackBar();
+	void RebuildStackTabs();
+	void SwitchStack(int32 Index);
+	void OpenStackEditor(bool bNew);
+	void CloseStackEditor();
+	void SaveStackEditor();
+	void DeleteEditedStack();
+	TSharedPtr<SScrollBox> StackTabs;
+	TSharedPtr<SVerticalBox> StackEditor;
+	TSharedPtr<SEditableTextBox> StackNameBox;
+	TSet<FGuid> StackFixtureIds;
+	bool bStackAll = false, bCreatingStack = false, bStackDeleteArmed = false;
+	int32 StackEditIndex = INDEX_NONE;
+	void RebuildStack();
+	bool CanEdit() const;
+	void SetEdit(bool bEdit);
+	void SetDraft(int32 Number);
+	void CaptureDraft(bool bReplace);
+	void ChangeDraft(int32 Direction);
+	void DeleteDraft();
+	void PlayScene(int32 Number);
+	void StepScene(bool bNext);
+	const FTSAVLightingCue* Cue(int32 Number) const;
+	FText NowPlaying() const;
+	FText PlayTiming() const;
+	TSharedPtr<SVerticalBox> StackRows;
+	TSharedPtr<SScrollBox> StackList;
+	TSharedPtr<SEditableTextBox> SceneNameBox;
+	int32 DraftNumber = INDEX_NONE;
+	FString SceneName;
+	float SceneFade = 1.f, SceneHold = 2.f, SceneDelay = 0.f;
+	bool bAutoFollow = false, bAdvanced = false, bDeleteArmed = false;
+	bool bWasEditing = false;
+	int32 ShownCue = INDEX_NONE;
+	TMap<int32,TWeakPtr<SWidget>> SceneLinks;
 	TSharedRef<SWidget> Fader(FName Attribute);
 	TSharedRef<SWidget> SlotSection(FName Kind, const FString& Title);
 	TSharedRef<SWidget> TransportSection();
@@ -52,6 +99,9 @@ private:
 	bool bTrack = true;
 	FString EffectAttribute = TEXT("Dimmer");
 	int32 Wave = 0;
+	int32 ChaseDirection = 0;
+	FTSAVTapTempo EffectTap;
+	TSharedRef<SWidget> EffectTempoControls();
 	float Period = 2.0f, Minimum = 0.0f, Maximum = 1.0f, Spread = 1.0f;
 	float RefreshTime = 0.0f;
 	float TransportSeconds = 0.0f;

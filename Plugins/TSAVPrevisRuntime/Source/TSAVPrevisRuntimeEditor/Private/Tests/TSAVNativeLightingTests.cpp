@@ -68,6 +68,30 @@ bool FTSAVNativeLightingTest::RunTest(const FString&)
 	A->SetFixturePatch(Template);
 	B->SetFixturePatch(Template);
 
+	// Verify beam geometry, not just the displayed axis values. A forward
+	// facing generic fixture used to roll around the emission axis on tilt.
+	A->ApplyNormalizedDMX(0.5f, 0.5f, 0.8f, FLinearColor::Blue, 0.0f);
+	const FVector HomeDirection = A->GetBeamLightComponent()->GetForwardVector();
+	A->ApplyNormalizedDMX(0.5f, 0.75f, 0.8f, FLinearColor::Blue, 0.0f);
+	TestTrue(TEXT("Generic tilt changes beam direction"),
+		FVector::DotProduct(HomeDirection, A->GetBeamLightComponent()->GetForwardVector()) < 0.9);
+	TestTrue(TEXT("Photometric output is in lumens"), A->GetBeamLightComponent()->IntensityUnits == ELightUnits::Lumens);
+	FDMXNormalizedAttributeValueMap Auxiliary;
+	Auxiliary.Map.Add(FDMXAttributeName(TEXT("PanRotate")), 1.0f);
+	Auxiliary.Map.Add(FDMXAttributeName(TEXT("DimmerMode")), 0.1f);
+	Auxiliary.Map.Add(FDMXAttributeName(TEXT("ColorAdd_RY")), 1.0f);
+	A->ApplyAttributeValues(Auxiliary, true);
+	TestEqual(TEXT("Rotation speed does not replace pan"), A->CurrentPanDegrees, 0.0f);
+	TestEqual(TEXT("Dimmer mode does not replace dimmer"), A->LastDimmerValue, 0.8f);
+	TestTrue(TEXT("Yellow emitter is not a red channel"), A->GetBeamLightComponent()->GetLightColor().Equals(FLinearColor::Blue, 0.01f));
+	FDMXNormalizedAttributeValueMap Prism;
+	Prism.Map.Add(FDMXAttributeName(TEXT("Prism1")), 1.0f);
+	A->ApplyAttributeValues(Prism, true);
+	TestEqual(TEXT("GDTF prism attribute opens facets"), A->GetActivePrismBeamCount(), 3);
+	Prism.Map.Add(FDMXAttributeName(TEXT("Prism1")), 0.0f);
+	A->ApplyAttributeValues(Prism, true);
+	TestEqual(TEXT("Disengaged facets are hidden"), A->GetActivePrismBeamCount(), 0);
+
 	auto Widget = MakeShared<STSAVDMXLightingConsoleTool>();
 	Widget->Catalog = Catalog;
 	Widget->AttributeFaders = SNew(SVerticalBox);

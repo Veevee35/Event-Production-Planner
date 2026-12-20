@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLaserWidget.h"
+#include "TSAVMeasureField.h"
 #include "Laser/TSAVLaserPreview.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Level.h"
@@ -48,10 +49,10 @@ namespace TSAVLaserUI
 							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Lissajous pattern"))).OnClicked_Lambda([this] { Pattern(2); return FReply::Handled(); })]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Frames per second"),&Draft.FramesPerSecond,1.0f,120.0f)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("ILDA projector number"),&Draft.Projector,0,255)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Projection width (cm)"),&Draft.WidthCm,1.0f,100000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Projection height (cm)"),&Draft.HeightCm,1.0f,100000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Projection distance (cm)"),&Draft.DistanceCm,1.0f,100000.0f)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Preview line width (cm)"),&Draft.LineWidthCm,0.01f,100.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVMeasure::Distance(TEXT("Projection width"),Draft.WidthCm,1.0f,100000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVMeasure::Distance(TEXT("Projection height"),Draft.HeightCm,1.0f,100000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVMeasure::Distance(TEXT("Projection distance"),Draft.DistanceCm,1.0f,100000.0f)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVMeasure::Distance(TEXT("Preview line width"),Draft.LineWidthCm,0.01f,100.0f,TSAVMeasure::EKind::DetailCm)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Intensity (0–1)"),&Draft.Intensity,0.0f,1.0f)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Show beam rays"),&Draft.bShowRays)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Loop frames"),&Draft.bLoop)]
@@ -103,7 +104,17 @@ namespace TSAVLaserUI
 				Current->SetActorLabel(TEXT("TSAV Laser Projector"));
 #endif
 			}
-			if (auto* History=Commands()) { if (bNew) History->CommitSpawnedActor(Current.Get(),FText::FromString(TEXT("Create laser projector"))); else History->CommitAppliedActorState(Current.Get(),Before,FText::FromString(TEXT("Configure laser preview"))); }
+			if (auto* History=Commands())
+			{
+				if (bNew && !History->CommitSpawnedActor(Current.Get(),FText::FromString(TEXT("Create laser projector"))))
+				{
+					Current->Destroy();
+					Current.Reset();
+					Message=TEXT("The laser projector exceeds the selected room bounds.");
+					return;
+				}
+				if (!bNew) History->CommitAppliedActorState(Current.Get(),Before,FText::FromString(TEXT("Configure laser preview")));
+			}
 			Message=TEXT("Preview updated. Save the scene/project to keep frames and settings."); Refresh();
 		}
 		void Import() {

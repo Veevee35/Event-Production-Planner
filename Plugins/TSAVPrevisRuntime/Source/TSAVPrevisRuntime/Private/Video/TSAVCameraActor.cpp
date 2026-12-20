@@ -1,10 +1,14 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Video/TSAVCameraActor.h"
+#include "Scene/TSAVPreviewExposure.h"
+#include "Scene/TSAVScenerySurface.h"
 
 #include "Camera/CameraComponent.h"
 #include "CineCameraComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/LineBatchComponent.h"
+#include "Engine/World.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -49,13 +53,15 @@ ATSAVCameraActor::ATSAVCameraActor()
 	{
 		BaseVisual->SetStaticMesh(CubeMesh.Object);
 		BodyVisual->SetStaticMesh(CubeMesh.Object);
-		LensVisual->SetStaticMesh(CubeMesh.Object);
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		LensVisual->SetStaticMesh(Cylinder.Object);
+		LensVisual->SetRelativeRotation(FRotator(90,0,0));
 	}
 	BaseVisual->SetRelativeScale3D(FVector(0.35f, 0.35f, 0.08f));
 	BaseVisual->SetRelativeLocation(FVector(0.0f, 0.0f, -22.0f));
 	BodyVisual->SetRelativeScale3D(FVector(0.32f, 0.22f, 0.20f));
-	LensVisual->SetRelativeScale3D(FVector(0.25f, 0.10f, 0.10f));
-	LensVisual->SetRelativeLocation(FVector(38.0f, 0.0f, 0.0f));
+	LensVisual->SetRelativeScale3D(FVector(0.15f, 0.15f, 0.31f));
+	LensVisual->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
 	CineCamera->SetRelativeLocation(FVector(50.0f, 0.0f, 0.0f));
 	SceneCapture->SetRelativeLocation(FVector(50.0f, 0.0f, 0.0f));
 	SceneCapture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
@@ -66,6 +72,9 @@ ATSAVCameraActor::ATSAVCameraActor()
 void ATSAVCameraActor::BeginPlay()
 {
 	Super::BeginPlay();
+	// Foreground lines are overlays for the operator, including all cable guides.
+	if(auto* Guides=GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::Foreground))
+		SceneCapture->HideComponent(Guides);
 	ApplyCameraConfiguration();
 }
 
@@ -78,6 +87,9 @@ void ATSAVCameraActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ATSAVCameraActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	TSAVScenery::Tint(BaseVisual,FColor(44,52,66));
+	TSAVScenery::Tint(BodyVisual,FColor(62,74,88));
+	TSAVScenery::Tint(LensVisual,FColor(25,31,39));
 	if (!CameraId.IsValid() && !HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
 	{
 		CameraId = FGuid::NewGuid();
@@ -201,7 +213,7 @@ void ATSAVCameraActor::ApplyCameraConfiguration()
 	const float IrisExposureCompensation = 2.0f * FMath::Log2(2.8f / SafeAperture);
 	const float GainExposureCompensation = GainDb / 6.0206f;
 	const float ExposureCompensation = FMath::Clamp(
-		IrisExposureCompensation + GainExposureCompensation, -15.0f, 15.0f);
+		TSAVPreview::StageExposureEV + IrisExposureCompensation + GainExposureCompensation, -15.0f, 15.0f);
 	auto ApplyOpticalPostProcess = [this, &Filmback, ExposureCompensation](FPostProcessSettings& Settings)
 	{
 		Settings.bOverride_AutoExposureBias = true;

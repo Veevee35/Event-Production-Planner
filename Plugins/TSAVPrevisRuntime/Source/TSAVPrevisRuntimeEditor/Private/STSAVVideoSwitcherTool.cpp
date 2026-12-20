@@ -48,6 +48,10 @@ namespace TSAVVideoSwitcherTool::Private
 		{
 		case ETSAVVideoInputKind::CameraFeed:
 			return LOCTEXT("CameraFeedDetail", "Camera feed");
+		case ETSAVVideoInputKind::StillImage:
+			if (Input.StillPath.IsEmpty()) return LOCTEXT("BuiltinStillDetail", "Built-in stage background");
+			return FText::Format(Input.bStillUnavailable ? LOCTEXT("StillAbsent", "Missing still  |  {0}") :
+				LOCTEXT("StillDetail", "Still  |  {0}"), FText::FromString(Input.StillPath));
 		case ETSAVVideoInputKind::MediaAsset:
 			return Input.MediaSource
 				? FText::Format(LOCTEXT("MediaAssetDetail", "Media asset  |  {0}"), FText::FromString(Input.MediaSource->GetName()))

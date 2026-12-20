@@ -19,7 +19,45 @@ class USpotLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+class FJsonObject;
 struct FDMXFixtureMode;
+
+enum class ETSAVLightLane : uint8 { Pan, Tilt, Zoom, Intensity, Color, Gobo, Count };
+
+// Values 0 through 5 are shared by all lanes and are already in saved shows.
+namespace TSAVColorWave
+{
+	enum : int32 { Flick = 6, DoubleFlick, Decay, Crossfade, Steps, Shuffle, Count };
+	constexpr bool UsesAccent(int32 Wave) { return Wave >= Flick && Wave <= Crossfade; }
+	constexpr bool UsesWidth(int32 Wave) { return Wave >= Flick && Wave <= Decay; }
+}
+
+/** A local preview layer. Stored separately from the cue/programmer values. */
+USTRUCT()
+struct TSAVLEDTOOLS_API FTSAVLightMotion
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Wave = 0; // Off, sine, triangle, pulse, up, down, then TSAVColorWave
+	UPROPERTY() float Seconds = 4.f;
+	UPROPERTY() float Depth = .4f;
+	UPROPERTY() float Phase = 0.f;
+	// Each chased member plays one cycle on its beat. Older shows default to simultaneous playback.
+	UPROPERTY() int32 ChaseCount = 1;
+	UPROPERTY() int32 ChaseIndex = 0;
+	// Timed accent against each light's own base color. Width is a fraction of one beat.
+	UPROPERTY() FLinearColor Accent = FLinearColor(.015f,.82f,1.f);
+	UPROPERTY() float Width = .2f;
+
+	bool IsValidWave(int32 Lane) const
+	{
+		if (Wave < 0 || Wave >= TSAVColorWave::Count) return false;
+		if (Wave < TSAVColorWave::Flick) return true;
+		return Lane == static_cast<int32>(ETSAVLightLane::Color) &&
+			Width >= 0.f && Width <= 1.f && Accent == Accent.GetClamped();
+	}
+};
 
 /**
  * Reusable, articulated DMX fixture assembled by the TSAV DMX Fixture Builder.
@@ -172,7 +210,19 @@ public:
 
 	/** Set optical animation time for deterministic show previews. */
 	void SetOpticsTime(float Seconds);
+	/** The stored look never includes an incidental sample of the running effect. */
+	UPROPERTY(SaveGame) TArray<FTSAVLightMotion> PreviewEffects;
+	float GetPreviewChannel(FName Attribute) const;
+	bool SolvePreviewAim(const FVector& WorldTarget, float& OutPan, float& OutTilt, double& OutError, bool bDirectionOnly=false) const;
+	/** Stand an initialized fixture on its base and aim the wash without tipping the mount. */
+	bool MountUplight(const FVector& FloorCenter, const FVector& WorldTarget);
+	bool HasFixedFloorAim() const { return bFixedFloorAim || !FloorBeamOffset.IsNearlyZero(); }
+	bool AimFloorBeam(const FVector& WorldTarget);
+	void RefreshPreview() { ApplyMotionAndBeam(0.f, true); }
 	int32 GetActivePrismBeamCount() const;
+	int32 GetRepeatedLensCount() const { return RepeatedLensCount; }
+	bool IsShowAccessory() const {return bAccessory;}
+	bool ProjectsBeam() const {return !bAccessory && !bPixelsOnly;}
 	FIntPoint GetMatrixDimensions() const;
 	static FName MatrixAttributeKey(FIntPoint Cell, FName Attribute);
 	static bool ParseMatrixAttributeKey(FName Key, FIntPoint& Cell, FName& Attribute);
@@ -230,7 +280,13 @@ public:
 
 	/** Apply partial programmer input without resetting attributes absent from the update. */
 	void ApplyAttributeValues(const FDMXNormalizedAttributeValueMap& Values, bool bSnap = false);
+	/** Shared by the programmer, network input, matrix cells and project snapshots. */
+	static FString CanonicalizeAttribute(FName AttributeName);
 	FDMXNormalizedAttributeValueMap GetAttributeValues() const;
+	/** Current frame, including local waves. Snapshots always use the unmodulated GetAttributeValues(). */
+	FDMXNormalizedAttributeValueMap GetLiveDMXValues() const;
+	/** Start a single lane on the beat without restarting unrelated lamps or effects. */
+	void RestartMotion(int32 Lane, int32 Beat=0);
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;
 
@@ -275,9 +331,27 @@ private:
 	TObjectPtr<UDMXLibrary> RestoredPatchLibrary;
 	FDMXNormalizedAttributeValueMap LastAttributeValues;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> OpticalMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> HousingMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LensMaterial;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DynamicLens;
+	UPROPERTY() TObjectPtr<UProceduralMeshComponent> EmitterFaces;
+	int32 RepeatedLensCount = 0;
+	void BuildEmitterFaces();
+	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> ShowParts;
+	FName LoadedShowId;
+	bool LoadShowParts();
+	bool bShowReady = false;
+	bool bAccessory = false;
+	bool bPixelsOnly = false;
+	const FJsonObject* FindCatalogLayout() const;
+	void AlignFallbackParts();
 	UPROPERTY(Transient) TArray<TObjectPtr<USpotLightComponent>> PrismLights;
 	UPROPERTY(Transient) TArray<TObjectPtr<USpotLightComponent>> MatrixLights;
-	float OpticsTime = 0;
+	double OpticsTime = 0;
+	double MotionStart[static_cast<int32>(ETSAVLightLane::Count)]{};
+	float PreviewGoboOverride = -1.f;
+	void ModulatePreview(double Time);
+	void SampleMotion(double Time, float& Pan, float& Tilt, float& Zoom, float& Dimmer, FLinearColor& Color, float& Gobo) const;
 	/** Library-owned patch reference, serialized with the actor and tracked by Undo. */
 	UPROPERTY()
 	TObjectPtr<UDMXEntityFixturePatch> IndividualPatch;
@@ -286,13 +360,18 @@ private:
 	void OnFixturePatchReceived(UDMXEntityFixturePatch* FixturePatch, const FDMXNormalizedAttributeValueMap& ValuePerAttribute);
 
 	void ApplyModelSetup();
+	/** Optical aim for a fixed uplight. Keep the emitter at the face of its level housing. */
+	UPROPERTY(SaveGame) FRotator FloorBeamOffset = FRotator::ZeroRotator;
+	UPROPERTY(SaveGame) bool bFixedFloorAim = false;
+	void ApplyFloorOptics(const FQuat& Rest, bool bBuildRim=true);
+	void ResolveCatalogGeometry(const FDMXFixtureMode* Mode);
+	void UpdateLensColor();
 	void ApplyMotionAndBeam(float DeltaSeconds, bool bSnap);
 	void ApplyOptics(float DeltaSeconds, float OuterAngle);
 	bool ApplyMatrixOptics();
 	float OpticsAttribute(FName Attribute, float Default) const;
 	void SetTargetsFromNormalized(float Pan, float Tilt, float Dimmer, const FLinearColor& Color, float Zoom);
 	static bool FindAttributeValue(const FDMXNormalizedAttributeValueMap& Values, FName PreferredName, const TArray<FString>& Aliases, float& OutValue);
-	static FString CanonicalizeAttribute(FName AttributeName);
 
 	UPROPERTY(VisibleAnywhere, Category = "TSAV Fixture|Components")
 	TObjectPtr<USceneComponent> SceneRoot;

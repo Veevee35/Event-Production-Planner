@@ -1,29 +1,173 @@
 param(
     [string] $ArchiveDirectory,
-    [ValidateRange(15, 600)] [int] $TimeoutSeconds = 90
+    [ValidateRange(15, 1800)] [int] $TimeoutSeconds = 300,
+    [switch] $Render,
+    [ValidateSet('All','Phase2','Events','Fixtures','Production')] [string] $Suite = 'All'
 )
 $ErrorActionPreference = 'Stop'
+# A full fixture sheet pass renders over 5,300 frames. Allow time on a busy GPU.
+$DefaultTimeout = -not $PSBoundParameters.ContainsKey('TimeoutSeconds')
 $TsavRoot = Split-Path -Parent $PSScriptRoot
-if (-not $ArchiveDirectory) { $ArchiveDirectory = Join-Path $TsavRoot 'Saved\Packages\NativeSuiteDevelopment' }
+if (-not $ArchiveDirectory) { $ArchiveDirectory = Join-Path $TsavRoot 'Saved\Packages\TSAV59Live' }
 $TsavExe = Join-Path $ArchiveDirectory 'Windows\LiveEventTest\Binaries\Win64\LiveEventTest.exe'
-if (-not (Test-Path -LiteralPath $TsavExe)) { throw "Build a Development package first. Executable not found: $TsavExe" }
+if (-not (Test-Path -LiteralPath $TsavExe)) { throw "Build a Development package first. Executable not found at $TsavExe" }
 $TsavReview = Join-Path $TsavRoot ('Saved\NativePackageReview\Run-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $TsavReview -Force | Out-Null
-$TsavLog = Join-Path $TsavReview 'packaged-smoke.log'
-# The existing runtime validation command operates on this fresh application's
-# scene, saves its own Automation project and exits. It never loads a user's file.
-$TsavArgs = @('-Unattended', '-NullRHI', '-NoSound', '-NoSplash', '-windowed',
-    '-ResX=1280', '-ResY=720', '-ExecCmds=tsav.ValidatePhase2AndQuit',
-    ('-abslog="' + $TsavLog + '"'), ('-UserDir="' + $TsavReview + '"'))
-$TsavProcess = Start-Process -FilePath $TsavExe -ArgumentList $TsavArgs -WorkingDirectory (Split-Path $TsavExe) -WindowStyle Hidden -PassThru
-if (-not $TsavProcess.WaitForExit($TimeoutSeconds * 1000)) {
-    Stop-Process -Id $TsavProcess.Id
-    throw "Packaged smoke test timed out. See $TsavLog"
+Write-Host "Checking standalone in $TsavReview"
+
+function Invoke-TsavPackageTest {
+    param([string] $Name, [string[]] $Expected, [string[]] $Options, [switch] $UseGPU)
+    $TestRoot = Join-Path $TsavReview $Name
+    New-Item -ItemType Directory -Path $TestRoot -Force | Out-Null
+    $TestLog = Join-Path $TestRoot 'Runtime.log'
+    $TestArgs = @('-Unattended', '-NoSound', '-NoSplash', '-windowed', '-ResX=1600', '-ResY=900',
+        ('-abslog="' + $TestLog + '"'), ('-UserDir="' + $TestRoot + '"')) + $Options
+    if ($UseGPU) { $TestArgs += @('-RenderOffscreen','-nopsoPrecache','-NoShaderPipelineCache','-ini:Engine:[SystemSettings]:r.PSOPrecaching=0') } else { $TestArgs += '-NullRHI' }
+    $TestProcess = Start-Process -FilePath $TsavExe -ArgumentList $TestArgs -WorkingDirectory (Split-Path $TsavExe) -WindowStyle Hidden -PassThru
+    $WaitSeconds = if ($DefaultTimeout -and $UseGPU -and $Name -eq 'Fixtures') { 1200 } else { $TimeoutSeconds }
+    if (-not $TestProcess.WaitForExit($WaitSeconds * 1000)) {
+        Stop-Process -Id $TestProcess.Id
+        throw "$Name timed out. See $TestLog"
+    }
+    $TestText = Get-Content -LiteralPath $TestLog -Raw
+    if ($TestProcess.ExitCode -ne 0 -or $TestText -match 'TSAV_PHASE2_VALIDATION_FAILURE|TSAV_EVENTS_FAIL|TSAV_FIXTURE_AUDIT_FAIL|Fatal error:|Error: Ensure condition failed') {
+        throw "$Name failed. See $TestLog"
+    }
+    foreach ($Marker in $Expected) {
+        if (-not $TestText.Contains($Marker)) { throw "Missing result $Marker. See $TestLog" }
+    }
+    if ($UseGPU) {
+        $Image = switch ($Name) {
+            'SceneStack' {'SceneStack.png'}
+            'ArtPanel' {'ArtNet.png'}
+            'LightBox' {'BoxSelect.png'}
+            'Fixtures' {'Fixtures.html'}
+            'Workbench' {'Inspector.png'}
+            'HousePanel' {'LightConsole.png'}
+            'ShowPlanner' {'ShowPlanner.png'}
+            'WireMap' {'ShowPlanner.png'}
+            'Picker' {'Picker.png'}
+            default {'Workspace.png'}
+        }
+        if (-not (Get-ChildItem -LiteralPath $TestRoot -Recurse -File -Filter $Image)) { throw "Missing $Image. See $TestLog" }
+        if ($Name -in 'Conference','Concert','Worship','Banquet') {
+            foreach ($View in 'Audience.png','Plan.png') {
+                if (-not (Test-Path -LiteralPath (Join-Path $TestRoot "Saved\$View"))) { throw "Missing $View. See $TestLog" }
+            }
+        }
+    }
+    Write-Host "Passed $Name. Log in $TestLog"
 }
-$TsavText = Get-Content -LiteralPath $TsavLog -Raw
-foreach ($TsavMarker in @('CODEX_TSAV_PHASE2_COMMAND_PERSISTENCE_SUCCESS', 'CODEX_TSAV_VIDEO_SWITCHER_CAMERA_VISCA_SUCCESS',
-    'CODEX_TSAV_LED_RUNTIME_CONFIGURATOR_VIDEO_SUCCESS', 'CODEX_TSAV_LED_FULLSCREEN_CONFIGURATOR_SUCCESS')) {
-    if (-not $TsavText.Contains($TsavMarker)) { throw "Missing validation result $TsavMarker. See $TsavLog" }
+
+if ($Suite -in 'All','Phase2') {
+    Invoke-TsavPackageTest 'Phase2' @('CODEX_TSAV_PHASE2_COMMAND_PERSISTENCE_SUCCESS', 'CODEX_TSAV_VIDEO_SWITCHER_CAMERA_VISCA_SUCCESS',
+        'CODEX_TSAV_LED_RUNTIME_CONFIGURATOR_VIDEO_SUCCESS', 'CODEX_TSAV_LED_FULLSCREEN_CONFIGURATOR_SUCCESS',
+        'CODEX_TSAV_PROJECT_RECOVERY_SUCCESS', 'TSAV_LED_DRAFT_WORKFLOW_SUCCESS', 'TSAV_LED_POWER_SUPPORT_SUCCESS', 'TSAV_LED_RIG_PASS','TSAV_GLOBAL_UNITS_PASS', 'TSAV_PACK_PICKER_PASS', 'TSAV_WORKSPACE_PASS','TSAV_CABLE_VIEW_PASS','TSAV_BACKDROP_EDITOR_PASS','TSAV_LED_PANEL_EDIT_PASS') @('-ExecCmds=tsav.ValidatePhase2AndQuit')
 }
-if ($TsavProcess.ExitCode -ne 0 -or $TsavText.Contains('CODEX_TSAV_PHASE2_VALIDATION_FAILURE')) { throw "Packaged smoke test failed. See $TsavLog" }
-Write-Host "Packaged TSAV project, undo, camera and LED routing smoke checks passed. Log: $TsavLog"
+if ($Suite -in 'All','Production') {
+    Invoke-TsavPackageTest 'Drape' @('TSAV_DRAPE_PASS') @('-ExecCmds=tsav.ValidateDrapeAndQuit')
+    Invoke-TsavPackageTest 'Selection' @('TSAV_SELECTION_PASS') @('-ExecCmds=tsav.ValidateSelectionAndQuit')
+    Invoke-TsavPackageTest 'Cable' @('TSAV_CABLE_PASS','TSAV_PRERUN_PASS advanced=0','TSAV_PRERUN_PASS advanced=1','TSAV_CABLE_VISIBILITY_PASS') @('-TSAVCableQA')
+    if ($Render) {
+        Invoke-TsavPackageTest 'Workbench' @('TSAV_WORKBENCH_PASS','TSAV_TEAR_OFF_PASS','TSAV_CONSOLE_AIM_WINDOW_PASS') @('-TSAVWorkbenchQA') -UseGPU
+        Invoke-TsavPackageTest 'HousePanel' @('TSAV_WORKBENCH_PASS','TSAV_HOUSE_PANEL_PASS','TSAV_HOUSE_SHORTCUTS_PASS') @('-TSAVWorkbenchQA','-TSAVHousePanel') -UseGPU
+        Invoke-TsavPackageTest 'HouseGrid' @('TSAV_HOUSE_READY','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Conference','-TSAVScreens','-TSAVHouseGrid','-TSAVHouseSplit') -UseGPU
+        Invoke-TsavPackageTest 'WireMap' @('TSAV_MAP_PASS','TSAV_UNIT_WINDOW_PASS') @('-TSAVFeet','-TSAVPlannerQA','-TSAVPlannerWindowQA','-TSAVWireMapQA','-TSAVUnitWindowQA') -UseGPU
+        Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
+        Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS') @('-TSAVStackPanelQA') -UseGPU
+        Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
+        Invoke-TsavPackageTest 'LightBox' @('TSAV_BOX_PASS') @('-TSAVBoxQA') -UseGPU
+        Invoke-TsavPackageTest 'WizardUnits' @('TSAV_WIZARD_UNITS_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Audio','-TSAVWizardUnitsQA') -UseGPU
+    }
+    Invoke-TsavPackageTest 'ArtNet' @('TSAV_ARTNET_PASS') @('-TSAVArtNetQA')
+    Invoke-TsavPackageTest 'ArtSession' @('TSAV_ART_SESSION_PASS') @('-TSAVArtSessionQA')
+    Invoke-TsavPackageTest 'Scenes' @('TSAV_SCENES_PASS','independent=1','stackundo=1') @('-ExecCmds=tsav.ValidateScenesAndQuit')
+    Invoke-TsavPackageTest 'Practice' @('TSAV_PRACTICE_PASS','scenes=8 stacks=2 chase=1') @('-ExecCmds=tsav.PracticeScenesAndQuit')
+    Invoke-TsavPackageTest 'Stage' @('TSAV_STAGE_PASS','TSAV_STAGE_CARRY_PASS') @('-ExecCmds=tsav.ValidateStageAndQuit')
+    Invoke-TsavPackageTest 'F34' @('TSAV_F34_PASS','TSAV_F34_UNITS_PASS') @('-ExecCmds=tsav.ValidateF34AndQuit')
+    Invoke-TsavPackageTest 'Imports' @('TSAV_IMPORT_PASS','TSAV_ROOM_SURFACES_PASS','TSAV_CEILING_CHAINS_PASS','TSAV_ROOM_PLACEMENT_PASS') @('-ExecCmds=tsav.ValidateImportsAndQuit')
+    Invoke-TsavPackageTest 'Audio' @('TSAV_AUDIO_PASS','TSAV_PA_ANGLES_PASS') @('-ExecCmds=tsav.ValidateAudioAndQuit')
+    Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
+    if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
+    Invoke-TsavPackageTest 'Production' @('TSAV_PLANNER_PASS') @('-TSAVPlannerQA')
+}
+if ($Suite -in 'All','Events') {
+    Invoke-TsavPackageTest 'CabinetGeometry' @('Test Completed. Result={Success} Name={CabinetGeometry}') @('"-ExecCmds=Automation RunTests TSAV.LED.CabinetGeometry;Quit"','"-TestExit=Automation Test Queue Empty"')
+    Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
+    if ($Render) {
+        Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
+        Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU
+        $Backdrop = @('-TSAVWelcome','-TSAVScreens','"-TSAVAdvancedPanel=LED backdrop"','-TSAVBackdropCurve','-TSAVDrape','-TSAVDrapeWidth=1370','-TSAVUplights=32','-TSAVSideOffset=91.44')
+        Invoke-TsavPackageTest 'Backdrop' @('TSAV_WORKSPACE_SCREEN') $Backdrop -UseGPU
+        Invoke-TsavPackageTest 'BackdropEditor' @('TSAV_WORKSPACE_SCREEN','TSAV_CABINET_POINTER_PASS') ($Backdrop + @('-TSAVBackdropEditor','-TSAVCabinetDragQA')) -UseGPU
+        Invoke-TsavPackageTest 'BackdropRig' @('TSAV_WORKSPACE_SCREEN') ($Backdrop + '-TSAVBackdropFlown') -UseGPU
+        Invoke-TsavPackageTest 'UplightMap' @('TSAV_WORKSPACE_SCREEN','TSAV_UPLIGHT_MAP_PASS','TSAV_MAP_POINTER_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=32','-TSAVMapQA') -UseGPU
+        Invoke-TsavPackageTest 'QuickMap' @('TSAV_WORKSPACE_SCREEN','TSAV_UPLIGHT_MAP_PASS','TSAV_MAP_POINTER_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVQuickLights','-TSAVUplights=32','-TSAVMapQA') -UseGPU
+        foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
+            Invoke-TsavPackageTest $Example @("TSAV_SAMPLE_READY $Example",'TSAV_WORKSPACE_SCREEN','TSAV_IMAGE_SAVED') @("-TSAVSample=$Example",'-TSAVScreens') -UseGPU
+        }
+    }
+}
+if ($Suite -in 'All','Fixtures') {
+    $FixtureArgs = @('-ExecCmds=tsav.ValidateFixturesAndQuit')
+    if ($Render) { $FixtureArgs += '-TSAVFixtureSheets' }
+    Invoke-TsavPackageTest 'Fixtures' @('TSAV_FIXTURE_AUDIT_PASS','TSAV_OUTPUT_REVIEW') $FixtureArgs -UseGPU:$Render
+    if ($Render) {
+        # The same captures power the standalone picker and offline inspection gallery.
+        $Generated = Join-Path $TsavReview 'Fixtures\Saved\FixtureReview'
+        $Published = Join-Path $ArchiveDirectory 'Windows\FixtureReview'
+        $FixtureRows = @(Import-Csv -LiteralPath (Join-Path $Generated 'Fixtures.csv'))
+        $Pages = @(Get-ChildItem -LiteralPath $Generated -File -Filter 'Fixtures-*.png')
+        if ($FixtureRows.Count -lt 1 -or $Pages.Count -ne [Math]::Ceiling($FixtureRows.Count/64)) {
+            throw "Incomplete fixture sheets in $Generated"
+        }
+        New-Item -ItemType Directory -Path $Published -Force | Out-Null
+        Get-ChildItem -LiteralPath $Generated -File | Copy-Item -Destination $Published -Force
+        Invoke-TsavPackageTest 'Picker' @("TSAV_PREVIEWS_READY pages=$($Pages.Count) rows=$($FixtureRows.Count)", 'Picker.png') @('-TSAVPicker', '-TSAVScreens') -UseGPU
+        if (-not (Test-Path -LiteralPath (Join-Path $TsavReview 'Picker\Saved\Picker.png'))) { throw 'Missing picker image' }
+    }
+}
+
+if ($Suite -in 'Production','All') {
+    $Examples = Join-Path $TsavRoot 'Saved\GeneratedPractice'
+    $ExampleGuide = Join-Path $ArchiveDirectory 'Windows\Guide'
+    New-Item -ItemType Directory -Force -Path $Examples,$ExampleGuide | Out-Null
+    foreach ($Example in 'Practice\Saved\Scene-Stack-Practice.tsav','Cable\Saved\FOH-Cable-Practice.tsav') {
+        $Source = Join-Path $TsavReview $Example
+        if (!(Test-Path -LiteralPath $Source -PathType Leaf)) { throw "Practice show was not generated: $Example" }
+        Copy-Item -LiteralPath $Source -Destination $Examples -Force
+        Copy-Item -LiteralPath $Source -Destination $ExampleGuide -Force
+    }
+}
+# Publish only screenshots generated by a completed test run.
+if ($Render) {
+    $Windows = Join-Path $ArchiveDirectory 'Windows'
+    $Guide = Join-Path $Windows 'Guide'
+    New-Item -ItemType Directory -Force -Path $Guide | Out-Null
+    Copy-Item -LiteralPath (Join-Path $TsavRoot 'Docs\Standalone.md') -Destination $Windows -Force
+    if ($Suite -in 'Production','All') {
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'HousePanel\Saved\LightConsole.png') -Destination (Join-Path $Guide 'HouseLights.png') -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Workbench\Saved\LightConsole.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\SceneStack.png') -Destination $Guide -Force
+    }
+    if ($Suite -in 'Events','All') {
+        foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
+            $ImageFolder = Join-Path $TsavReview "$Example\Saved\TSAV Projects\Images"
+            $Images = @(Get-ChildItem -LiteralPath $ImageFolder -Filter '*.png' -File)
+            if ($Images.Count -ne 1) { throw "Expected a clean PNG export for $Example." }
+            Copy-Item -LiteralPath $Images[0].FullName -Destination (Join-Path $Guide "$Example.png") -Force
+        }
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Conference\Saved\Workspace.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Welcome\Saved\Workspace.png') -Destination (Join-Path $Guide 'Welcome.png') -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'FOHStairs\Saved\Workspace.png') -Destination (Join-Path $Guide 'FOH.png') -Force
+        foreach ($View in 'Backdrop','BackdropEditor','BackdropRig','UplightMap') {
+            Copy-Item -LiteralPath (Join-Path $TsavReview "$View\Saved\Workspace.png") -Destination (Join-Path $Guide "$View.png") -Force
+        }
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Banquet\Saved\Plan.png') -Destination (Join-Path $Guide 'BanquetPlan.png') -Force
+    }
+    if ($Suite -in 'Fixtures','All') {
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Picker\Saved\Picker.png') -Destination $Guide -Force
+    }
+    if ((Test-Path (Join-Path $Guide 'Welcome.png')) -and (Test-Path (Join-Path $Guide 'Picker.png'))) {
+        Copy-Item -LiteralPath (Join-Path $TsavRoot 'Docs\Start-Here.html') -Destination $Windows -Force
+    }
+}

@@ -48,6 +48,7 @@ private:
 	bool bConfirmDelete=false;
 	bool bReturnAfterAim=false;
 	bool bHouseTab=false;
+	bool bHouseSelected=false;
 	float Elapsed=0;
 	FString Search,Feedback;
 
@@ -55,6 +56,7 @@ private:
 	void RebuildLights();
 	void RebuildGroups();
 	void SetLights(TArray<FLight> Next,bool bFixtureClick=false);
+	void PickHouse();
 	void PickMatches(const FString& Prefix,bool bAdd=false);
 	void Toggle(FLight Light,bool bExtend=false);
 	void Recall(int32 Number,bool bAdd=false,bool bExtend=false);

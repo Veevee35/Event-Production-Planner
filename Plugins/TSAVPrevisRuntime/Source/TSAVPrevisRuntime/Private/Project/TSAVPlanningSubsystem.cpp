@@ -100,8 +100,11 @@ namespace TSAVPlanning
             const FString Before=A->CaptureTSAVState();
             const FTransform Pose=A->GetActorTransform();
             const FString Product=A->GetModel()->Id;
+            const bool bSameAngles=FMath::IsNearlyEqual(float(Tilt),A->GetTiltDeg(),.0001f) && Angles==A->GetJointAnglesDeg();
+            if(A->IsSideways() && Tilt!=0.) return TEXT("A rotated front fill rests level on its side. Use yaw to aim it.");
             if(!Cmd || !FTSAVAudioCatalog::Valid(A->GetCount(),A->GetSplayDeg(),Tilt,Angles)||
-               !A->Configure(Product,A->GetCount(),A->GetSplayDeg(),A->IsFlown(),Tilt,Angles))
+               !A->Configure(Product,A->GetCount(),A->GetSplayDeg(),A->IsFlown(),Tilt,Angles,
+                   FMath::Max(1,A->GetMotorCount()),bSameAngles ? A->GetPickPoint() : 0,A->IsSideways()))
                 return TEXT("Use 0 to 15 degrees per joint, top tilt -45 to 75, bottom tilt up to 85.");
             A->SetActorLocationAndRotation(FVector(X,Y,Z)*100.,FRotator(0,Yaw,0));
             Cmd->CommitAppliedActorStates({A},{Before},FText::FromString(TEXT("PA coverage and splay")),{Pose});
@@ -209,12 +212,22 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             FString Label=StaticEnum<ETSAVEventPiece>()->GetNameStringByValue(int64(S.Kind));
             FString Category=TEXT("Scenery");
             if(S.Kind==ETSAVEventPiece::ControlDesk){Category=TEXT("FOH"); Label=TEXT("FOH workstation set");}
+            if(S.Kind==ETSAVEventPiece::CameraRiser){Category=TEXT("Staging"); Label=TEXT("4 x 4 ft camera riser");}
             if(S.Kind==ETSAVEventPiece::SoundStack){Category=TEXT("Audio");Label=TEXT("PA stack (generic)");}
             FObj Entry=Device(Category,TEXT("set:")+Label,Label);
             Dims(Entry,S.Width*Scale.Y,S.Depth*Scale.X,S.Height*Scale.Z);
             if(S.Kind==ETSAVEventPiece::ControlDesk)
             {
                 Loc(Entry,Position+FVector(0,0,Piece->GetFOHHeightCm()*Scale.Z));
+                const auto& Station=Piece->GetFOHSpec();
+                if (Station.LegacyTableWidth==0.f)
+                {
+                    auto Tables=Device(TEXT("Furniture"),TEXT("foh-table-8ft"),TEXT("8 ft FOH table"),Station.TableCount,TEXT(" / tables"));
+                    Dims(Tables,FTSAVFOHStage::TableLength*Scale.Y,90.*Scale.X,76.*Scale.Z);
+                    Loc(Tables,Position+FVector(0,0,Station.Top()*Scale.Z));
+                    Tables->SetBoolField(TEXT("powered"),false);
+                    Tables->SetBoolField(TEXT("part"),true);
+                }
                 for(const auto& Item:Piece->GetFOHItems())
                 {
                     auto Part=Device(TEXT("Stage"),Item.Key,Item.Label,Item.Qty,TEXT(" / ")+Item.Key);
@@ -281,6 +294,20 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             D->SetBoolField(TEXT("speaker"),M->Kind!=ETSAVAudioKind::Amp && M->Kind!=ETSAVAudioKind::Processor);
             D->SetBoolField(TEXT("flown"),A->IsFlown());D->SetNumberField(TEXT("splay"),A->GetSplayDeg());
             D->SetNumberField(TEXT("tilt"),A->GetTiltDeg());
+            D->SetNumberField(TEXT("motors"),A->GetMotorCount());
+            D->SetNumberField(TEXT("pickPoint"),A->GetPickPoint());
+            D->SetBoolField(TEXT("sideways"),A->IsSideways());
+            TArray<FVector> PAHoists;
+            A->GetMotorPositions(PAHoists);
+            for(int32 I=0;I<PAHoists.Num();++I)
+            {
+                auto Motor=Device(TEXT("Hoist"),TEXT("pa:chain-hoist"),TEXT("PA chain hoist"),1,
+                    FString::Printf(TEXT(" / Motor %d"),I+1));
+                Loc(Motor,PAHoists[I]);
+                Motor->SetBoolField(TEXT("part"),true);
+                Motor->SetBoolField(TEXT("powered"),true);
+                Motor->SetBoolField(TEXT("estimated"),true);
+            }
             const TCHAR* Kinds[]={TEXT("Array"),TEXT("Sub"),TEXT("Monitor"),TEXT("Fill"),TEXT("Amp"),TEXT("Processor")};
             D->SetStringField(TEXT("audioKind"),Kinds[static_cast<uint8>(M->Kind)]);
             D->SetStringField(TEXT("coverageKey"),CoverageKey(A));
@@ -307,7 +334,7 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             TArray<TSharedPtr<FJsonValue>> Joints;
             for(float Angle:A->GetJointAnglesDeg())Joints.Add(MakeShared<FJsonValueNumber>(Angle));
             D->SetArrayField(TEXT("jointAnglesDeg"),Joints);
-            FVector Size=FTSAVAudioCatalog::SizeCm(*M,A->GetCount(),A->GetSplayDeg(),A->IsFlown(),A->GetTiltDeg(),A->GetJointAnglesDeg());
+            FVector Size=FTSAVAudioCatalog::SizeCm(*M,A->GetCount(),A->GetSplayDeg(),A->IsFlown(),A->GetTiltDeg(),A->GetJointAnglesDeg(),A->IsSideways());
             Dims(D,Size.Y,Size.X,Size.Z);
         }
         else if(auto* Screen=Cast<ATSAVProjection>(Actor))

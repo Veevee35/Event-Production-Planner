@@ -16,6 +16,8 @@ struct TSAVPREVISRUNTIME_API FTSAVF34Settings
 {
 	GENERATED_BODY()
 
+	// A 1,000 m auto-fit drape can require 83 motors at 40 ft spacing.
+	static constexpr int32 MaxPicks = 128;
 	UPROPERTY() int32 Version = 1;
 	UPROPERTY() FString SKU = TEXT("AUTO");
 	UPROPERTY() float TargetM = 10;

@@ -153,6 +153,8 @@ TSharedRef<SWidget> UTSAVEquipmentWidget::RebuildWidget()
     const FTSAVProjectionSpec P=Screen?Screen->GetSpec():FTSAVProjectionSpec();
     bRear=P.bRear; bGuide=P.bGuide; bLegs=P.bLegs; bRatio=false;
     bFlown=Audio && Audio->IsFlown();
+    bTwoMotors=Audio && Audio->GetMotorCount()==2;
+    bSideways=Audio && Audio->IsSideways();
     ModelId=Audio && Audio->GetModel()?Audio->GetModel()->Id:TEXT("meyer-leopard");
     const FVector Pos=Editing.IsValid()?Editing->GetActorLocation():FVector(Placement.X,Placement.Y,bProjection?P.Height*.5+100:0);
     auto Left=SNew(SVerticalBox),Right=SNew(SVerticalBox);
@@ -248,7 +250,24 @@ TSharedRef<SWidget> UTSAVEquipmentWidget::RebuildWidget()
         Pair(Number(TEXT("count"),TEXT("Units in stack / array"),Audio?Audio->GetCount():1),Choice(TEXT("Ground"),TEXT("Flown"),&bFlown,[this](){
             bFlown=!bFlown;SetLength(TEXT("z"),bFlown?487.68:0.);
         }));
-        Pair(Number(TEXT("splay"),TEXT("Default splay (deg)"),Audio?Audio->GetSplayDeg():0),Number(TEXT("tilt"),TEXT("Top tilt down (deg)"),Audio?Audio->GetTiltDeg():0));
+        auto CanRoll=[this](){
+            const auto* Model=FTSAVAudioCatalog::Find(ModelId);
+            return !bFlown && Model && Model->Kind==ETSAVAudioKind::Fill;
+        };
+        Pair(Number(TEXT("yaw"),TEXT("Z rotation (deg)"),Audio?Audio->GetActorRotation().Yaw:0.),
+            SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this](){return bFlown?EVisibility::Visible:EVisibility::Collapsed;})
+                [Choice(TEXT("1 motor"),TEXT("2 motors"),&bTwoMotors)]]
+            +SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([CanRoll](){return CanRoll()?EVisibility::Visible:EVisibility::Collapsed;})
+                [Choice(TEXT("Upright"),TEXT("Rotated 90 deg"),&bSideways)]]);
+        Right->AddSlot().AutoHeight().Padding(0,5)[SNew(SVerticalBox)
+            .Visibility_Lambda([this](){return bFlown && !bTwoMotors?EVisibility::Visible:EVisibility::Collapsed;})
+            +SVerticalBox::Slot().AutoHeight()[Number(TEXT("pick"),TEXT("Bracket pick (1 front to 13 rear, 0 for direct tilt)"),Audio?Audio->GetPickPoint():0)]
+            +SVerticalBox::Slot().AutoHeight().Padding(0,4)[Label(TEXT("Pick tilt is a preview based on equal cabinet masses. Confirm the pick with the manufacturer."),10)]];
+        Pair(Number(TEXT("splay"),TEXT("Default splay (deg)"),Audio?Audio->GetSplayDeg():0),
+            SNew(SBox).IsEnabled_Lambda([this,CanRoll](){
+                return !(CanRoll() && bSideways) && !(bFlown && !bTwoMotors && FCString::Atoi(*Read(TEXT("pick")))!=0);
+            })[Number(TEXT("tilt"),TEXT("Direct tilt down (deg)"),Audio?Audio->GetTiltDeg():0)]);
         Right->AddSlot().AutoHeight().Padding(0,6)[BuildJoints(Audio)];
         Right->AddSlot().AutoHeight().Padding(0,7)[Label(TEXT("Height is the top of a hang or base of a stack. Confirm hardware, angles and coverage with the equipment supplier."))];
     }
@@ -283,9 +302,14 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
 {
     if(!Result || bUpdating) return false;
     auto Fail=[&](FString S){Result->SetText(FText::FromString(S));Result->SetColorAndOpacity(FLinearColor(1,.53,.26));return false;};
+    const auto* Model=FTSAVAudioCatalog::Find(ModelId);
+    const bool bRoll=!bProjection && !bFlown && bSideways && Model && Model->Kind==ETSAVAudioKind::Fill;
+    const bool bSingle=!bProjection && bFlown && !bTwoMotors;
     for(const auto& It:Inputs)
     {
         if(It.Key==TEXT("name")) continue;
+        if(It.Key==TEXT("pick") && !bSingle) continue;
+        if(It.Key==TEXT("tilt") && (bRoll || (bSingle && FCString::Atoi(*Read(TEXT("pick")))!=0))) continue;
         const FString S=Read(It.Key);
         if(!S.IsNumeric() || !FMath::IsFinite(FCString::Atod(*S)) || FMath::Abs(FCString::Atod(*S))>100000)
             return Fail(TEXT("Enter a number in each field. Use a minus sign for a negative offset."));
@@ -296,7 +320,7 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
     TArray<float> Angles;
     FVector Position=FVector(Cm(TEXT("x")),Cm(TEXT("y")),Cm(TEXT("z")));
     FTSAVProjectionSpec P;
-    const auto* Model=FTSAVAudioCatalog::Find(ModelId);
+    const int32 Pick=bSingle ? FMath::RoundToInt(N(TEXT("pick"))) : 0;
     int Count=FMath::RoundToInt(N(TEXT("count")));float Splay=N(TEXT("splay")),Tilt=N(TEXT("tilt"));
     FString Title,Info;
     if (bProjection)
@@ -322,8 +346,11 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
     {
         if(!Model || Count!=N(TEXT("count")) || Count<1 || Count>32)
             return Fail(TEXT("Choose a model and enter a whole number from 1 to 32 cabinets."));
+        if(bSingle && (Pick!=N(TEXT("pick")) || Pick<0 || Pick>FTSAVAudioCatalog::PickHoles))
+            return Fail(TEXT("Choose bracket hole 1 to 13 or enter 0 for direct tilt."));
+        if(bRoll && Count!=1) return Fail(TEXT("Rotate one front fill at a time. Use separate cabinets for a row."));
+        if(bRoll || Pick) Tilt=0;
         VisibleJoints=Count-1;
-        double Down=Tilt;
         for(int32 I=0;I<VisibleJoints;++I) JointPitch[I]->SetText(FText::FromString(TEXT("-")));
         if(Splay<0 || Splay>15 || Tilt < -45 || Tilt>75)
             return Fail(TEXT("Use 0 to 15 degrees of default splay and a top tilt from -45 to 75 degrees."));
@@ -334,18 +361,24 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
             if(!Entry.IsNumeric() || !FMath::IsFinite(Joint) || Joint<0 || Joint>15)
                 return Fail(FString::Printf(TEXT("Box %d needs a splay between 0 and 15 degrees."),I+2));
             Angles.Add(static_cast<float>(Joint));
-            Down+=Joint;
+        }
+        if(Pick) Tilt=FTSAVAudioCatalog::PickTiltDeg(*Model,Count,Splay,Angles,Pick);
+        double Down=Tilt;
+        for(int32 I=0;I<VisibleJoints;++I)
+        {
+            Down+=Angles[I];
             JointPitch[I]->SetText(FText::FromString(TSAVUnits::Number(Down,3)));
             if(Down>85.0001)
                 return Fail(FString::Printf(TEXT("Box %d exceeds 85 degrees down. Reduce the tilt or splay."),I+2));
         }
         if(!FTSAVAudioCatalog::Valid(Count,Splay,Tilt,Angles)) return Fail(TEXT("Check the angles and top tilt."));
-        FVector Size=FTSAVAudioCatalog::SizeCm(*Model,Count,Splay,bFlown,Tilt,Angles);
+        FVector Size=FTSAVAudioCatalog::SizeCm(*Model,Count,Splay,bFlown,Tilt,Angles,bRoll);
         if(Position.Z<0 || (bFlown && Position.Z<Size.Z))return Fail(TEXT("Stack would extend below the floor. Raise its reference height or use fewer cabinets."));
         Title=FString::Printf(TEXT("%d x %s"),Count,*Model->Label());
         FString Weight=Model->MassKg>0?TSAVUnits::Weight(Count*Model->MassKg):TEXT("Weight unknown");
         Info=FString::Printf(TEXT("%s\n%.2f W x %.2f D x %.2f H %s  %s\nUnits only  /  %s\nSee PA loads for rigging and cable mass."),*Title,
             Size.Y/U,Size.X/U,Size.Z/U,TSAVUnits::DistanceUnit(),Model->bEstimated?TEXT("(approx.)"):TEXT(""),*Weight);
+        if(bFlown) Info+=FString::Printf(TEXT("\nTop tilt %.2f deg   /   Motor top %s"),Tilt,*TSAVUnits::Length(Position.Z+FTSAVAudioCatalog::HoistRiseCm));
     }
     Result->SetText(FText::FromString(Info));
     Result->SetColorAndOpacity(TSAVEquipment::Mint);
@@ -363,7 +396,8 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
     else Actor=GetWorld()->SpawnActor<AActor>(bProjection?ATSAVProjection::StaticClass():ATSAVAudioActor::StaticClass(),Position,FRotator::ZeroRotator);
     if(!Actor)return Fail(TEXT("Could not add this object."));
     FString Before=Cast<ITSAVStateSerializable>(Actor)->CaptureTSAVState();
-    if(!bNew && !Actor->GetActorLocation().Equals(Position,.02))
+    const FTransform BeforePose=Actor->GetActorTransform();
+    if(bProjection && !bNew && !Actor->GetActorLocation().Equals(Position,.02))
     {
         FTransform Tr=Actor->GetActorTransform();Tr.SetLocation(Position);
         Commands->SetActorTransform(Actor,Tr,FText::FromString(TEXT("Position equipment")));
@@ -374,7 +408,16 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
         OK=Screen->Configure(P);
         if(bNew) for(TActorIterator<ATSAVVideoSwitcher> It(GetWorld());It;++It){Screen->SetVideoRoute(*It,TEXT("Program"));break;}
     }
-    else if(auto* Audio=Cast<ATSAVAudioActor>(Actor)) OK=Audio->Configure(ModelId,Count,Splay,bFlown,Tilt,Angles);
+    else if(auto* Audio=Cast<ATSAVAudioActor>(Actor))
+    {
+        OK=Audio->Configure(ModelId,Count,Splay,bFlown,Tilt,Angles,bTwoMotors?2:1,Pick,bRoll);
+        if(OK)
+        {
+            FRotator Orientation=bRoll?FRotator::ZeroRotator:Audio->GetActorRotation();
+            Orientation.Yaw=N(TEXT("yaw"));
+            Actor->SetActorLocationAndRotation(Position,Orientation);
+        }
+    }
     if(!OK){if(bNew)Actor->Destroy();return Fail(TEXT("Could not apply those settings."));}
     auto* Scene=UTSAVSceneObjectComponent::EnsureForActor(Actor);
     if(bNew)
@@ -386,6 +429,13 @@ bool UTSAVEquipmentWidget::Update(bool bApply)
             Actor->Destroy();
             return Fail(TEXT("This equipment exceeds the selected room bounds."));
         }
+    }
+    else if(!bProjection && !BeforePose.Equals(Actor->GetActorTransform(),1.e-7))
+    {
+        if(!Commands->CommitAppliedActorStates({Actor},{Before},FText::FromString(TEXT("Edit audio equipment")),{BeforePose}))
+            return Fail(TEXT("This equipment exceeds the selected room bounds."));
+        const FString Old=Scene->DisplayName.ToString();
+        if(Old.Contains(TEXT(" x ")) && FChar::IsDigit(Old[0])) Commands->SetDisplayName(Actor,FText::FromString(Title));
     }
     else
     {

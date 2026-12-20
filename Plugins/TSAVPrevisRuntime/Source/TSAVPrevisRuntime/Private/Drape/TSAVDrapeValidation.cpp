@@ -126,17 +126,52 @@ namespace TSAVDrapeValidation
             return Fail(TEXT("Support undo or redo"));
         TSharedPtr<FJsonObject> Legacy;
         if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(After),Legacy) || !Legacy)return Fail(TEXT("Flown JSON"));
+        Legacy->RemoveField(TEXT("bAutoMotorSpacing"));
+        Legacy->SetNumberField(TEXT("version"),2);
+        FString Previous;
+        if(!FJsonSerializer::Serialize(Legacy.ToSharedRef(),TJsonWriterFactory<>::Create(&Previous)) ||
+            !Actor->RestoreTSAVState(Previous) || Actor->GetSpec().bAutoMotorSpacing ||
+            Actor->GetSpec().HeaderRig.Picks!=2 || Actor->GetSpec().HeaderRig.EndInsetPercent!=10.f)
+            return Fail(TEXT("Existing project motor positions changed"));
         Legacy->RemoveField(TEXT("headerRig"));
         Legacy->SetNumberField(TEXT("version"),1);
         FString Original;
         if(!FJsonSerializer::Serialize(Legacy.ToSharedRef(),TJsonWriterFactory<>::Create(&Original)))return Fail(TEXT("Legacy JSON"));
+        // Both limits apply to the assembled truss. A 1701 cm drape needs
+        // 1725 cm of truss and a third motor even though 1701 fits two.
+        for(const float Width:{30.f,1590.f,1700.f,1701.f,3100.f,6096.f})
+        {
+            auto Wide=Flown;
+            Wide.Width=Width;
+            if(!Actor->Configure(Wide) || !Actor->RestoreTSAVState(Actor->CaptureTSAVState()) ||
+                !Actor->GetSpec().bAutoMotorSpacing)return Fail(TEXT("Automatic drape spacing persistence"));
+            Actor->GetMotorPositions(Motors);
+            TArray<FVector> Eyes;
+            Actor->AppendCeilingPicks(Eyes);
+            Rows.Reset();
+            Actor->AppendPlannerDevices(Rows,TEXT("Assembly"),TEXT("Wide drape"));
+            const auto& Points=Rows[0]->AsObject()->GetArrayField(TEXT("supportPoints"));
+            const double Span=Rows[0]->AsObject()->GetNumberField(TEXT("headerM"))*100.;
+            if(Motors.Num()!=FMath::Max(2,1+FMath::CeilToInt((Span-16.*30.48)/(40.*30.48))) ||
+                Motors.Num()!=Points.Num() || Motors.Num()!=Eyes.Num() || Parts(Actor,TEXT("Motors"))!=5*Motors.Num() ||
+                Span*.5+Motors[0].Y>8.*30.48 || Span*.5-Motors.Last().Y>8.*30.48)
+                return Fail(TEXT("Drape end inset or auto pick quantity"));
+            for(int32 I=0;I<Motors.Num();++I)
+            {
+                if(!Eyes[I].Equals(Motors[I]+FVector(0,0,34.5),.01) ||
+                    !FMath::IsNearlyEqual(Points[I]->AsObject()->GetNumberField(TEXT("y"))*100.,Motors[I].Y,.01) ||
+                    (I>0 && FVector::Dist(Motors[I],Motors[I-1])>40.*30.48))
+                    return Fail(TEXT("Drape auto spacing, inventory or ceiling chain"));
+            }
+        }
+        Flown.bAutoMotorSpacing=false;
         Flown.HeaderRig.Picks=3;
         if(!Actor->Configure(Flown) || !Actor->RestoreTSAVState(Actor->CaptureTSAVState()) ||
-            Parts(Actor,TEXT("Motors"))!=15 || !Actor->RestoreTSAVState(Original) ||
+            Actor->GetSpec().bAutoMotorSpacing || Parts(Actor,TEXT("Motors"))!=15 || !Actor->RestoreTSAVState(Original) ||
             Actor->CaptureTSAVState()!=After || !Actor->RestoreTSAVState(Before) ||
             Actor->GetSpec().Color!=Ground.Color || Actor->GetSpec().bFlown)
             return Fail(TEXT("Header persistence and legacy migration"));
-        UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_DRAPE_PASS ground=2 bays/3 plates flown=3 bays/4 points inventory=1 color=1 clearance=1 undo=1 redo=1 header=F34 motors=2,3 legacy=1"));
+        UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_DRAPE_PASS ground=2 bays/3 plates flown=3 bays/4 points inventory=1 color=1 clearance=1 undo=1 redo=1 header=F34 motors=2,3 legacy=1 autoSpacing=1"));
         return Actor;
     }
 

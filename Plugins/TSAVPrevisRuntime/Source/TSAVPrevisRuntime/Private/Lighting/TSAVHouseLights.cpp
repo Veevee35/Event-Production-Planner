@@ -43,7 +43,7 @@ namespace TSAVHouse
 		Size=FVector::ZeroVector;
 		if(auto* Model=TSAVRoomBounds::Find(World,true))
 		{
-			Frame=Model->GetActorTransform();
+			Frame=Model->GetInteriorFrame();
 			Size=Model->GetSizeCm();
 		}
 		else for(TActorIterator<ATSAVEventScenery> It(World);It;++It)
@@ -212,7 +212,7 @@ void UTSAVHouseLights::Apply(const FTSAVHouseSettings& Next)
 	const bool bLayout=Settings.Rows!=Next.Rows || Settings.Columns!=Next.Columns ||
 		Settings.bEnabled!=Next.bEnabled;
 	Settings=Next;
-	if(bLayout || (IsActive() && !Rig))Rebuild();
+	if(bLayout || (IsActive() && (!IsValid(Rig) || Rig->IsActorBeingDestroyed() || Lights.Num()!=Grid.X*Grid.Y)))Rebuild();
 	else if(Rig)UpdateLevels();
 }
 
@@ -284,40 +284,53 @@ void UTSAVHouseLights::Rebuild()
 		Spot->SetMobility(EComponentMobility::Movable);
 		Spot->SetRelativeLocationAndRotation(P-FVector(0,0,3),FRotator(-90,0,0));
 		Spot->SetCastShadows(false);
+		// These are small unshadowed downlights. Keep them on the deterministic
+		// local-light path so a fader move has no sampled lighting history.
+		Spot->bAllowMegaLights=false;
 		Spot->SetVolumetricScatteringIntensity(0);
+		Spot->SetIndirectLightingIntensity(0);
+		Spot->SetUseInverseSquaredFalloff(true);
 		Spot->SetIntensityUnits(ELightUnits::Candelas);
 		Spot->SetOuterConeAngle(Outer);
 		Spot->SetInnerConeAngle(Inner);
 		Spot->SetAttenuationRadius(FMath::Sqrt(H*H+FMath::Square(PitchCm*1.23))*1.65);
 		Spot->SetSourceRadius(9.f);
-		Spot->RegisterComponent();
 		Lights.Add(Spot);
 	}
+	// Register the initial level, including zones that start at zero. Avoid
+	// submitting a full grid at the engine default intensity for the first frame.
 	UpdateLevels();
+	for(auto& Light:Lights)Light->RegisterComponent();
 }
 
 void UTSAVHouseLights::UpdateLevels()
 {
+	// Evaluate the dimmer chain once per zone and drive both render paths
+	// from the same value. A dimmer edit never rebuilds the fixture array.
+	const float Peak=180.f*FMath::Square(float(Size.Z-3.)*.01f);
+	struct FOutput {FLinearColor White;float Intensity;};
+	TArray<FOutput,TInlineAllocator<64>> Outputs;
 	for(int32 I=0;I<Settings.Zones.Num();++I)
 	{
 		const auto& Zone=Settings.Zones[I];
 		const FLinearColor White=FLinearColor::MakeFromColorTemperature(Zone.Kelvin);
-		const float Level=Settings.bBlackout?0.f:Settings.Master*Zone.Level;
+		const float Level=Settings.Output(I);
+		Outputs.Add(FOutput{White,Peak*Level});
 		if(Faces[I])
 		{
-			Faces[I]->SetVectorParameterValue(TEXT("Color"),White);
-			Faces[I]->SetScalarParameterValue(TEXT("Fill"),Level*360.f);
+			// The old 360x lens clipped to white through nearly the entire
+			// fader throw at the planner's -5 EV preview exposure.
+			Faces[I]->SetVectorParameterValue(TEXT("Color"),White*Level);
+			Faces[I]->SetScalarParameterValue(TEXT("Fill"),42.f);
 		}
 	}
-	const float Peak=180.f*FMath::Square(float(Size.Z)*.01f);
 	for(int32 I=0;I<Lights.Num();++I)
 	{
-		const auto& Zone=Settings.Zones[Settings.ZoneAt(I/Grid.Y,I%Grid.Y,Grid)];
-		const float Level=Settings.bBlackout?0.f:Settings.Master*Zone.Level;
+		const auto& Output=Outputs[Settings.ZoneAt(I/Grid.Y,I%Grid.Y,Grid)];
 		auto* Spot=Lights[I].Get();
-		Spot->SetLightColor(FLinearColor::MakeFromColorTemperature(Zone.Kelvin));
-		Spot->SetIntensity(Peak*Level);
-		Spot->SetVisibility(Level>0);
+		Spot->SetLightColor(Output.White);
+		Spot->SetIntensity(Output.Intensity);
+		Spot->SetVisibility(Output.Intensity>0);
 	}
 }
 
@@ -398,16 +411,46 @@ bool UTSAVHouseLights::Check(FString& Error)
 	if(Center.Size2D()>.01)return Fail(TEXT("House grid centering"));
 	for(const auto& Pair:Ambient)if(Pair.Key.IsValid() && Pair.Key->IsVisible())return Fail(TEXT("House ambient suppression"));
 	const auto* First=Lights[0].Get();
+	const float Full=First->Intensity;
+	auto CheckLevel=[&](int32 Zone,float Expected)
+	{
+		FLinearColor Face;
+		if(!Faces[Zone] || !Faces[Zone]->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")),Face) ||
+			!Face.Equals(FLinearColor::MakeFromColorTemperature(Settings.Zones[Zone].Kelvin)*Expected,.0001f))return false;
+		int32 Count=0;
+		for(int32 I=0;I<Lights.Num();++I)
+		{
+			if(Settings.ZoneAt(I/Grid.Y,I%Grid.Y,Grid)!=Zone)continue;
+			++Count;
+			if(!Lights[I]->IsRegistered() || Lights[I]->IsVisible()!=(Expected>0) ||
+				!FMath::IsNearlyEqual(Lights[I]->Intensity/Full,Expected,.0001f))return false;
+		}
+		return Count>0;
+	};
+	if(Full<=0 || !CheckLevel(0,1) || !CheckLevel(1,0))return Fail(TEXT("House initial output"));
 	BeginEdit();
 	Scene.Master=.5f;SetSettings(Scene);
+	if(!CheckLevel(0,.5f) || !CheckLevel(1,0))return Fail(TEXT("House live master response"));
 	Scene.Master=.37f;SetSettings(Scene);
 	EndEdit();
-	if(!History->Undo() || Settings.Master!=1 || !History->Redo() || Settings.Master!=.37f || Lights[0]!=First)
+	if(!History->Undo() || Settings.Master!=1 || !CheckLevel(0,1) || !History->Redo() ||
+		Settings.Master!=.37f || !CheckLevel(0,.37f) || Lights[0]!=First)
 		return Fail(TEXT("House dimmer gesture history"));
+	Scene.Zones[1].Level=.5f;
+	Scene.Zones[2].Level=.25f;
+	SetSettings(Scene);
+	if(!CheckLevel(0,.37f) || !CheckLevel(1,.185f) || !CheckLevel(2,.0925f))
+		return Fail(TEXT("House zone dimming, isolation or restore from zero"));
+	Scene.Master=0;
+	SetSettings(Scene);
+	if(!CheckLevel(0,0) || !CheckLevel(1,0))return Fail(TEXT("House master at zero"));
+	Scene.Master=.37f;
+	SetSettings(Scene);
 	Blackout(true);
 	for(const auto& Light:Lights)if(Light->IsVisible() || Light->Intensity>0)return Fail(TEXT("House blackout"));
 	Blackout(false);
-	if(Settings!=Scene || !First->IsVisible())return Fail(TEXT("House restore from blackout"));
+	if(Settings!=Scene || !First->IsVisible() || !CheckLevel(0,.37f) || !CheckLevel(1,.185f))
+		return Fail(TEXT("House restore from blackout"));
 	auto Off=Scene;
 	Off.bEnabled=false;
 	SetSettings(Off);

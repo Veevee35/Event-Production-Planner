@@ -11,7 +11,13 @@
 namespace TSAVAudio
 {
 	using K = ETSAVAudioKind;
-	constexpr double EyeOffsetFraction=.44;
+	constexpr double MotorCenterZ=18.;
+	constexpr double MotorEyeZ=FTSAVAudioCatalog::HoistRiseCm-1.;
+	// Holes are front to rear, with the middle hole directly over box one.
+	static double PickX(double HalfDepth,int32 Hole)
+	{
+		return .66*HalfDepth*(2.*(Hole-1)/(FTSAVAudioCatalog::PickHoles-1)-1.);
+	}
 
 	// Local setup is front = -X, across = Y, up = Z. X-series wedges are
 	// shown lying on their side. Catalog dimensions retain the upright values.
@@ -34,7 +40,7 @@ namespace TSAVAudio
 		double Taper = 0;
 		FVector Top;
 		FLayout(const FTSAVAudioModel& M, int32 Count, float Splay, bool bFlown, float Tilt,
-			const TArray<float>& Angles)
+			const TArray<float>& Angles, bool bSideways=false)
 		{
 			const FVector Half = Cabinet(M) * .5;
 			double Largest = Angles.IsEmpty() ? Splay : 0.;
@@ -50,7 +56,7 @@ namespace TSAVAudio
 			{
 				const double Relative = Index == 0 ? 0. : Angles.IsEmpty() ? Splay : Angles[Index-1];
 				Pitch += Relative;
-				const FQuat Q = FRotator(Pitch, 0, 0).Quaternion();
+				const FQuat Q = FRotator(Pitch, 0, bSideways ? 90 : 0).Quaternion();
 				FVector Center = FVector::ZeroVector;
 				if (Index)
 				{
@@ -472,9 +478,34 @@ namespace TSAVAudio
 					FMath::Min(.196,PlateH*.064),0,8);
 		}
 
+		// One barrel and chain bag per pick. The upper eye is also the origin
+		// of the dynamic chain that reaches the selected ceiling surface.
+		void Hoist(const FVector& Foot, double Radius, double Span)
+		{
+			auto At=[Foot](double X,double Y,double Z){return Foot+FVector(X,Y,Z);};
+			const FVector U=FVector::ForwardVector, V=FVector::UpVector;
+			Tube(Alloy,At(0,0,-2),At(0,0,10),1.1);
+			Brick(Shell,At(0,0,18),FVector(2*Radius,Span*.84,20));
+			Brick(Rim,At(0,0,18),FVector(2*Radius+.5,Span*.34,21));
+			Tube(Inset,At(0,-Span*.95,18),At(0,Span*.55,18),Radius,18);
+			for (int32 S : {-1,1})
+			{
+				const FVector Hub=At(0,S<0 ? -Span*.95 : Span*.55,18);
+				Ring(Rim,Hub,U*S,V,Radius,0,18);
+				Ring(Badge,Hub+FVector(0,S*.09,0),U*S,V,.82*Radius,.67*Radius,18);
+				Ring(Inset,Hub+FVector(0,S*.12,0),U*S,V,.45*Radius,0,18);
+			}
+			Brick(Inset,At(0,Span*.73,14),FVector(1.42*Radius,Span*.5,19));
+			Brick(Rim,At(0,Span*.73,23),FVector(1.5*Radius,Span*.53,2));
+			Tube(Alloy,At(0,0,28),At(0,0,31),1.4);
+			for (int32 S : {-1,1})
+				Ring(Alloy,At(0,.54*S,FTSAVAudioCatalog::HoistRiseCm-3),U*S,V,3,1.42,16);
+		}
+
 		// Preview hardware. The rail system, short cable links and pickup eyes
 		// are visual guides and must not be used as rigging specifications.
-		void Hardware(const FLayout& Layout, FVector Half, bool bFlown, bool bArray)
+		void Hardware(const FLayout& Layout, FVector Half, bool bFlown, bool bArray,
+			int32 Motors, int32 PickPoint, TArray<FVector>& Eyes)
 		{
 			Pose=FTransform::Identity;
 			const double X=Half.X, Y=Half.Y, Z=Half.Z;
@@ -486,15 +517,27 @@ namespace TSAVAudio
 				{
 					Brick(Shell,Top+FVector(0,S*(Y-.5*Rail),3.25),FVector(1.68*X,Rail,5.75));
 					Brick(Rim,Top+FVector(.74*S*X,0,3.25),FVector(Rail,2*Y,5.4));
-					const double Offset=EyeOffsetFraction*S*X;
+					for (int32 Hole=1; Hole<=FTSAVAudioCatalog::PickHoles; ++Hole)
+						Ring(Inset,Top+FVector(PickX(X,Hole),S*Y,3.27),S*FVector::ForwardVector,
+							FVector::UpVector,FMath::Min(.046*X,.69),0,10);
+				}
+				// In direct tilt mode use the closest preview hole over the box centers.
+				double Center=0;
+				for (const auto& Box:Layout.Cabinets) Center+=Box.GetLocation().X;
+				Center/=Layout.Cabinets.Num();
+				if (!PickPoint)
+					PickPoint=FMath::Clamp(FMath::RoundToInt((Center/(.66*X)+1.)*.5*(FTSAVAudioCatalog::PickHoles-1))+1,
+						1,FTSAVAudioCatalog::PickHoles);
+				for (int32 I=0; I<Motors; ++I)
+				{
+					const double Offset=PickX(X,Motors==1 ? PickPoint : (I==0 ? 2 : FTSAVAudioCatalog::PickHoles-1));
 					Brick(Rim,Top+FVector(Offset,0,3.25),FVector(Rail*.79,2*Y-Rail,5.4));
 					Brick(Alloy,Top+FVector(Offset,0,6.4),FVector(1.12*Rail,2*Rail,.92));
 					for (int32 Face : {-1,1})
 						Ring(Alloy,Top+FVector(Offset,.34*Face,8.23),Face*FVector::ForwardVector,
 							FVector::UpVector,1.76,.85,16);
-					for (int32 Index=-4; Index<=4; ++Index)
-						Ring(Inset,Top+FVector(Index*.151*X,S*Y,3.27),S*FVector::ForwardVector,
-							FVector::UpVector,FMath::Min(.08*X,.69),0,10);
+					Hoist(FVector(Offset,0,0),FMath::Min(10.,.33*X),FMath::Min(22.,.98*Y));
+					Eyes.Emplace(Offset,0,MotorEyeZ);
 				}
 			}
 			if (!bFlown && !bArray && Layout.Cabinets.Num()<2) return;
@@ -573,10 +616,24 @@ bool FTSAVAudioCatalog::Valid(int32 Count, float SplayDeg, float TiltDeg, const 
 }
 
 FVector FTSAVAudioCatalog::SizeCm(const FTSAVAudioModel& Model, int32 Count, float SplayDeg, bool bFlown,
-	float TiltDeg, const TArray<float>& JointAnglesDeg)
+	float TiltDeg, const TArray<float>& JointAnglesDeg, bool bSideways)
 {
 	if (!Valid(Count,SplayDeg,TiltDeg,JointAnglesDeg)) return FVector::ZeroVector;
-	return TSAVAudio::FLayout(Model,Count,SplayDeg,bFlown,TiltDeg,JointAnglesDeg).Size;
+	return TSAVAudio::FLayout(Model,Count,SplayDeg,bFlown,TiltDeg,JointAnglesDeg,bSideways).Size;
+}
+
+float FTSAVAudioCatalog::PickTiltDeg(const FTSAVAudioModel& Model, int32 Count, float SplayDeg,
+	const TArray<float>& JointAnglesDeg, int32 PickPoint)
+{
+	// Use the unpitched, splayed assembly to estimate the direction from the
+	// chosen bracket hole to the common center of the identical cabinets.
+	if (PickPoint<1 || PickPoint>PickHoles || !Valid(Count,SplayDeg,-45.f,JointAnglesDeg)) return 0.f;
+	const TSAVAudio::FLayout Level(Model,Count,SplayDeg,true,0,JointAnglesDeg);
+	FVector Center=FVector::ZeroVector;
+	for (const auto& Box:Level.Cabinets) Center+=Box.GetLocation();
+	Center/=Count;
+	const double X=TSAVAudio::PickX(TSAVAudio::Cabinet(Model).X*.5,PickPoint);
+	return FMath::RadiansToDegrees(FMath::Atan2(X-Center.X,-Center.Z));
 }
 
 ATSAVAudioActor::ATSAVAudioActor()
@@ -594,12 +651,16 @@ ATSAVAudioActor::ATSAVAudioActor()
 }
 
 bool ATSAVAudioActor::Configure(const FString& Id, int32 Count, float SplayDeg, bool bFlown, float TiltDeg,
-	const TArray<float>& JointAnglesDeg)
+	const TArray<float>& JointAnglesDeg, int32 Motors, int32 PickPoint, bool bSideways)
 {
 	using namespace TSAVAudio;
 	const FTSAVAudioModel* Model=FTSAVAudioCatalog::Find(Id);
-	if (!Model || !FTSAVAudioCatalog::Valid(Count,SplayDeg,TiltDeg,JointAnglesDeg)) return false;
-	const FLayout Layout(*Model,Count,SplayDeg,bFlown,TiltDeg,JointAnglesDeg);
+	if (!Model || Motors<1 || Motors>2 || PickPoint<0 || PickPoint>FTSAVAudioCatalog::PickHoles ||
+		(PickPoint && (!bFlown || Motors!=1)) ||
+		(bSideways && (bFlown || Count!=1 || Model->Kind!=K::Fill || TiltDeg!=0))) return false;
+	if (PickPoint) TiltDeg=FTSAVAudioCatalog::PickTiltDeg(*Model,Count,SplayDeg,JointAnglesDeg,PickPoint);
+	if (!FTSAVAudioCatalog::Valid(Count,SplayDeg,TiltDeg,JointAnglesDeg)) return false;
+	const FLayout Layout(*Model,Count,SplayDeg,bFlown,TiltDeg,JointAnglesDeg,bSideways);
 	const FVector Half=Cabinet(*Model)*.5;
 	const bool bElectronics = Model->Kind==K::Amp || Model->Kind==K::Processor;
 	FBuilder Build;
@@ -607,27 +668,47 @@ bool ATSAVAudioActor::Configure(const FString& Id, int32 Count, float SplayDeg, 
 	{
 		Build.Pose=Layout.Cabinets[I];
 		if (bElectronics) Build.Electronics(*Model,Half);
-		else Build.Speaker(*Model,Half,Layout.Taper,!bFlown && (I==Count-1 || Model->Kind!=K::Array));
+		else Build.Speaker(*Model,Half,Layout.Taper,!bSideways && !bFlown && (I==Count-1 || Model->Kind!=K::Array));
 	}
-	if (!bElectronics || bFlown) Build.Hardware(Layout,Half,bFlown,Model->Kind==K::Array);
+	TArray<FVector> Eyes;
+	if (!bElectronics || bFlown) Build.Hardware(Layout,Half,bFlown,Model->Kind==K::Array,Motors,PickPoint,Eyes);
+	if (bSideways)
+	{
+		// A rolled, tapered fill has a narrower rear. Support both ends at deck
+		// height using the actual flank rather than the upright cabinet height.
+		Build.Pose=FTransform::Identity;
+		const bool bStraight=Model->Id==TEXT("la-syva") || Model->Id==TEXT("la-soka") || Model->Id.StartsWith(TEXT("meyer-ashby"));
+		for (int32 End:{-1,1})
+		{
+			const double Rise=FMath::Max(.6,Half.Y*(bStraight ? .1 : End<0 ? .07 : .20));
+			Build.Brick(Inset,FVector(End*Half.X*.62,0,Rise*.5),FVector(.19*Half.X,Half.Z*.78,Rise));
+		}
+	}
 	if (!Build.Submit(Geometry,Id.StartsWith(TEXT("meyer-")))) return false;
 	AudioState.ModelId=Model->Id;
 	AudioState.Count=Count;
 	AudioState.SplayDeg=SplayDeg;
 	AudioState.TiltDeg=TiltDeg;
 	AudioState.bFlown=bFlown;
-	EyeSpacingCm=2*EyeOffsetFraction*Half.X;
+	AudioState.Motors=bFlown ? Motors : 1;
+	AudioState.PickPoint=PickPoint;
+	AudioState.bSideways=bSideways;
+	HoistEyes=MoveTemp(Eyes);
 	if (JointAnglesDeg.IsEmpty()) AudioState.JointAnglesDeg.Init(SplayDeg,Count-1);
 	else AudioState.JointAnglesDeg=JointAnglesDeg;
 	return true;
 }
 
+void ATSAVAudioActor::GetMotorPositions(TArray<FVector>& Out) const
+{
+	Out.Reset();
+	for (const FVector& Eye:HoistEyes)
+		Out.Add(GetActorTransform().TransformPosition(FVector(Eye.X,Eye.Y,TSAVAudio::MotorCenterZ)));
+}
+
 void ATSAVAudioActor::AppendCeilingPicks(TArray<FVector>& Out) const
 {
-	// The suspension frame top is the flown actor's local origin. Its two
-	// eyelets are centered 1.77 cm below the top, with a 1.76 cm radius.
-	if (IsFlown()) for (double Side:{-.5,.5})
-		Out.Add(GetActorTransform().TransformPosition(FVector(Side*EyeSpacingCm,0,-.5)));
+	for (const FVector& Eye:HoistEyes) Out.Add(GetActorTransform().TransformPosition(Eye));
 }
 
 FString ATSAVAudioActor::CaptureTSAVState() const
@@ -642,7 +723,14 @@ bool ATSAVAudioActor::RestoreTSAVState(const FString& State)
 	TSharedPtr<FJsonObject> Root;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(State),Root) || !Root) return false;
 	double Version;
-	if (!Root->TryGetNumberField(TEXT("version"),Version) || (Version!=1 && Version!=2)) return false;
+	if (!Root->TryGetNumberField(TEXT("version"),Version) || (Version!=1 && Version!=2 && Version!=3)) return false;
+	if (Version<3)
+	{
+		// Preserve the two suspension points in existing shows.
+		Root->SetNumberField(TEXT("motors"),2);
+		Root->SetNumberField(TEXT("pickPoint"),0);
+		Root->SetBoolField(TEXT("bSideways"),false);
+	}
 	if (Version==1)
 	{
 		// A v1 show had a single splay. Supply the missing field before strict validation.
@@ -655,7 +743,8 @@ bool ATSAVAudioActor::RestoreTSAVState(const FString& State)
 	FTSAVAudioState Value;
 	return FJsonObjectConverter::JsonObjectToUStruct(Root.ToSharedRef(),&Value,0,0,true) &&
 		(Version==1 || Value.Count==Value.JointAnglesDeg.Num()+1) &&
-		Configure(Value.ModelId,Value.Count,Value.SplayDeg,Value.bFlown,Value.TiltDeg,Value.JointAnglesDeg);
+		Configure(Value.ModelId,Value.Count,Value.SplayDeg,Value.bFlown,Value.TiltDeg,Value.JointAnglesDeg,
+			Value.Motors,Value.PickPoint,Value.bSideways);
 }
 
 FVector ATSAVAudioActor::GetCabinetFaces(TArray<FTransform>& Out) const
@@ -663,8 +752,9 @@ FVector ATSAVAudioActor::GetCabinetFaces(TArray<FTransform>& Out) const
 	Out.Reset();
 	const FTSAVAudioModel* Model=GetModel();
 	if(!Model)return FVector::ZeroVector;
-	const FVector Size=TSAVAudio::Cabinet(*Model);
-	const TSAVAudio::FLayout Layout(*Model,GetCount(),GetSplayDeg(),IsFlown(),GetTiltDeg(),GetJointAnglesDeg());
+	FVector Size=TSAVAudio::Cabinet(*Model);
+	if (IsSideways()) Swap(Size.Y,Size.Z);
+	const TSAVAudio::FLayout Layout(*Model,GetCount(),GetSplayDeg(),IsFlown(),GetTiltDeg(),GetJointAnglesDeg(),IsSideways());
 	for(const auto& Pose:Layout.Cabinets)
 	{
 		FTransform Face=Pose;

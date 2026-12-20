@@ -8,6 +8,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Interaction/TSAVPlayerController.h"
+#include "Lighting/TSAVHouseLights.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
@@ -21,7 +22,7 @@ namespace TSAVWorkspaceCapture
 	{
 		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(), TEXT("TSAVScreens"))) return;
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-			[Step=0, Frames=0](float) mutable
+			[Step=0, Frames=0, HouseStep=0, Original=FTSAVHouseSettings()](float) mutable
 			{
 				if (!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport) return true;
 				UWorld* World=GEngine->GameViewport->GetWorld();
@@ -29,6 +30,33 @@ namespace TSAVWorkspaceCapture
 				auto* Player=Cast<ATSAVPlayerController>(World->GetFirstPlayerController());
 				if (!Player || FScreenshotRequest::IsScreenshotRequested() || ++Frames<24) return true;
 				Frames=0;
+				// Hold the same camera and stage look used by Audience.png. Exercise
+				// live changes on the existing grid, well after it has registered.
+				if(Step==3 && HouseStep<5 && FParse::Param(FCommandLine::Get(),TEXT("TSAVHouseFaders")))
+				{
+					auto* House=World->GetSubsystem<UTSAVHouseLights>();
+					if(HouseStep==0)
+					{
+						Original=House->GetSettings();
+						auto Dim=Original;
+						Dim.Master=.25f;
+						House->SetSettings(Dim);
+					}
+					else if(HouseStep==2)
+					{
+						auto Zones=Original;
+						for(int32 I=0;I<Zones.Zones.Num();++I)Zones.Zones[I].Level=I%2?.25f:1.f;
+						House->SetSettings(Zones);
+					}
+					else if(HouseStep==4)House->SetSettings(Original);
+					else
+					{
+						const TCHAR* File=HouseStep==1?TEXT("Master.png"):TEXT("Zones.png");
+						FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/File),true,false);
+					}
+					++HouseStep;
+					return true;
+				}
 				const bool bSwitcher=FParse::Param(FCommandLine::Get(),TEXT("TSAVSwitchView"));
 				if(Step==1 && bSwitcher)
 				{

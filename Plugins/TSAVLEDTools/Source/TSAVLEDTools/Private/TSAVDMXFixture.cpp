@@ -641,7 +641,7 @@ FDMXNormalizedAttributeValueMap ATSAVDMXFixture::GetAttributeValues() const
 		return bInvert ? 1.0f - Value : Value;
 	};
 	Result.Map.Add(FDMXAttributeName(PanAttribute), Axis(TargetPanDegrees, PanOffsetDegrees, PanMinDegrees, PanMaxDegrees, bInvertPan));
-	Result.Map.Add(FDMXAttributeName(TiltAttribute), Axis(TargetTiltDegrees, TiltOffsetDegrees, TiltMinDegrees, TiltMaxDegrees, bInvertTilt));
+	Result.Map.Add(FDMXAttributeName(TiltAttribute), GetPreviewChannel(TEXT("Tilt")));
 	Result.Map.Add(FDMXAttributeName(DimmerAttribute), TargetDimmer);
 	Result.Map.Add(FDMXAttributeName(RedAttribute), TargetColor.R);
 	Result.Map.Add(FDMXAttributeName(GreenAttribute), TargetColor.G);
@@ -833,15 +833,20 @@ bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter, const FVector& Wo
 	const FVector Center = Base.IsValid ? Base.GetCenter() : Housing.GetCenter();
 	AddActorWorldOffset(FloorCenter - FVector(Center.X, Center.Y, Housing.Min.Z));
 
+	// Trim the mounting offsets to retain a common console home across profiles
+	// with different axis ranges, lens offsets and pan/tilt inversion.
+	PreviewPan=.50f;
+	PreviewTilt=.45f;
 	float Pan, Tilt;
 	double Error;
 	if (SolvePreviewAim(WorldTarget, Pan, Tilt, Error))
 	{
-		PreviewPan = Pan;
-		PreviewTilt = Tilt;
-		ApplyNormalizedDMX(Pan, Tilt, TargetDimmer, TargetColor, TargetZoom);
+		PanOffsetDegrees+=(Pan-PreviewPan)*(PanMaxDegrees-PanMinDegrees)*(bInvertPan ? -1.f : 1.f);
+		TiltOffsetDegrees+=(Tilt-PreviewTilt)*(TiltMaxDegrees-TiltMinDegrees)*(bInvertTilt ? -1.f : 1.f);
+		ApplyNormalizedDMX(PreviewPan, PreviewTilt, TargetDimmer, TargetColor, TargetZoom);
 		return true;
 	}
+	ApplyNormalizedDMX(PreviewPan, PreviewTilt, TargetDimmer, TargetColor, TargetZoom);
 	bFixedFloorAim = true;
 	return AimFloorBeam(WorldTarget);
 }

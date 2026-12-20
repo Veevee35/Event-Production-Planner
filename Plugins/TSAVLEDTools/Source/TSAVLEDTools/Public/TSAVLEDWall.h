@@ -185,7 +185,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Support", meta=(EditCondition="!bUseFantekTowers"))
 	bool bFlown = false;
 
-	/** Finish of the stock suspended header. Backdrops store it on their custom F34 rig. */
+	/** Stock header finish for towers and flown walls. Keep the existing project key. */
 	UPROPERTY() bool bBlackFlownTruss = false;
 
 	void AppendSupportDevices(TArray<TSharedPtr<FJsonValue>>& Devices, const TSharedRef<FJsonObject>& Parent) const;
@@ -344,6 +344,7 @@ protected:
 	// Integrated supports share the cabinet mesh's contact points. The support
 	// frame follows yaw only, with tilt and scale already baked into the contacts.
 	USceneComponent* SupportFrame() const;
+	virtual bool UsesBlackHeader() const { return bBlackFlownTruss; }
 	/** Width zero clears a previous rig. Return the fitted span, or zero for the stock preview. */
 	virtual double UpdateFlownHeader(FVector Center, double WidthCm) { return 0.; }
 	virtual bool AppendFlownHeaderDevices(TArray<TSharedPtr<FJsonValue>>& Devices, const TSharedRef<FJsonObject>& Parent) const { return false; }

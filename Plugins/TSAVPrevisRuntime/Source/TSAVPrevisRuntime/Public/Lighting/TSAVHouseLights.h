@@ -33,6 +33,10 @@ struct TSAVPREVISRUNTIME_API FTSAVHouseSettings
 	FTSAVHouseSettings();
 	bool operator==(const FTSAVHouseSettings&) const = default;
 	bool IsValid() const;
+	float Output(int32 Index) const
+	{
+		return bEnabled && !bBlackout && Zones.IsValidIndex(Index)?Master*Zones[Index].Level:0.f;
+	}
 	void Resize(int32 NewRows,int32 NewColumns);
 	int32 ZoneAt(int32 Row,int32 Column,FIntPoint Grid) const;
 };

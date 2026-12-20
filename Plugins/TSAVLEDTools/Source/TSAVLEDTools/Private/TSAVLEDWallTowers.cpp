@@ -334,7 +334,7 @@ void ATSAVLEDWall::UpdateTowerGeometry()
 				HeaderCenter.Z+LastTowerElevation-16.5);
 		if (HeaderLength>0.)
 		{
-			if (!Integrated) Rig.Header(HeaderCenter,HeaderLength,HeaderSpread,!bUseFantekTowers,!bUseFantekTowers && bBlackFlownTruss);
+			if (!Integrated) Rig.Header(HeaderCenter,HeaderLength,HeaderSpread,!bUseFantekTowers,UsesBlackHeader());
 			for (const auto& Anchor:SupportAnchors)
 			{
 				const FVector Axis=Local.TransformVector(Anchor.Tangent);
@@ -467,7 +467,7 @@ void ATSAVLEDWall::AppendSupportDevices(TArray<TSharedPtr<FJsonValue>>& Devices,
 		const auto Item=Parts[I];
 		int32 Qty=1;
 		while (I+Qty<Parts.Num() && Item.Length==Parts[I+Qty].Length) ++Qty;
-		const FString Product=FString(Item.SKU)+(Flown && bBlackFlownTruss ? TEXT(" (black)") : TEXT(""));
+		const FString Product=FString(Item.SKU)+(UsesBlackHeader() ? TEXT(" (black)") : TEXT(""));
 		Part(FString(TEXT("f34:"))+Product,Product,TEXT("Truss Section"),Qty,Item.Mass,true,
 			TEXT("https://www.globaltruss.com/trussing/f34-square-truss/straight-segments-2"));
 		I+=Qty;

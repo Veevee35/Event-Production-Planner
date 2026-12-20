@@ -84,6 +84,13 @@ namespace TSAVImportsReview
         if (!Actor->RestoreTSAVState(Before) || Actor->GetSpec().Key!=S.Key || Actor->GetSpec().MassKg!=175 ||
             Actor->RestoreTSAVState(TEXT("{}")) || Actor->CaptureTSAVState()!=Before)
             return Fail(TEXT("embedded project state"));
+        S.bStage=false;
+        S.Turns=0;
+        S.Multiplier=1.;
+        S.UpstageDeg=90.;
+        if (!S.SetRoomBoundsCm(FBox(FVector::ZeroVector,S.SizeCm())) || !Actor->Configure(S) ||
+            !Proc->GetComponentTransform().TransformVectorNoScale(FVector::RightVector).Equals(FVector::ForwardVector,.001) ||
+            !Actor->GetSizeCm().Equals(FVector(400,300,100),.01)) return Fail(TEXT("Embedded right wall upstage"));
         TArray<FString> Meshes;
         FTSAVModelSpec::Meshes(Meshes);
         const FString Cube=TEXT("/Engine/BasicShapes/Cube.Cube");
@@ -112,10 +119,22 @@ namespace TSAVImportsReview
         if(!IsValid(Room) || !Room->RestoreTSAVState(Room->CaptureTSAVState()) ||
             !Room->GetSizeCm().Equals(Picked.GetSize(),.01)) return Fail(TEXT("Room state restore"));
         FTSAVModelSpec NewSpec=Room->GetSpec();
+        NewSpec.UpstageDeg=112.5;
         if(!NewSpec.SetRoomBoundsCm(FBox(FVector(20,100,25),FVector(3200,3300,720))) ||
             !TSAVRoomBounds::Commit(*Room,NewSpec,false,Message) || !History->Undo() ||
-            !Room->GetSizeCm().Equals(Picked.GetSize(),.01) || !History->Redo() ||
+            !Room->GetSizeCm().Equals(Picked.GetSize(),.01) || Room->GetSpec().UpstageDeg!=0. || !History->Redo() ||
+            Room->GetSpec().UpstageDeg!=112.5 ||
             !Room->GetSizeCm().Equals(NewSpec.InteriorSizeCm(),.01)) return Fail(TEXT("Room edit history: ")+Message);
+        if(!TSAVRoomBounds::Get(World,Frame,Interior) || !Interior.GetSize().Equals(FVector(3200.,3180.,695.),.01) ||
+            !Frame.GetUnitAxis(EAxis::X).Equals(FRotator(0,-22.5,0).Vector(),.001) ||
+            !TSAVRoomBounds::CeilingAt(World,Frame.TransformPosition(FVector(1590,1580,350)),Top) ||
+            !FMath::IsNearlyEqual(Top,695.,.01) ||
+            TSAVRoomBounds::CeilingAt(World,Frame.TransformPosition(FVector(1610,0,100)),Top))
+            return Fail(TEXT("Custom upstage frame and motor ceiling"));
+        auto* Asset=Room->FindComponentByClass<UStaticMeshComponent>();
+        if(!Asset || !Asset->GetComponentTransform().TransformVectorNoScale(FRotator(0,112.5,0).Vector()).Equals(FVector::ForwardVector,.001))
+            return Fail(TEXT("Custom upstage mesh rotation"));
+        if(!TSAVPlacement::Review(World,Message))return Fail(TEXT("Rotated room constraints: ")+Message);
         Room->Destroy();
         FTSAVEventOptions Setup;
         FTSAVEventLayout Layout;
@@ -123,11 +142,15 @@ namespace TSAVImportsReview
         if(!FTSAVEventBuilder::Plan(Setup,Layout,Message) || !FMath::IsNearlyEqual(Layout.RoomWidthCm,3200.f,.01f) ||
             !FMath::IsNearlyEqual(Layout.RoomDepthCm,3000.f,.01f) || !FMath::IsNearlyEqual(Layout.WallHeightCm,850.f,.01f))
             return Fail(TEXT("Usable venue dimensions: ")+Message);
+        Setup.RoomImport.UpstageDeg=270.;
+        if(!FTSAVEventBuilder::Plan(Setup,Layout,Message) || !FMath::IsNearlyEqual(Layout.RoomWidthCm,3000.f,.01f) ||
+            !FMath::IsNearlyEqual(Layout.RoomDepthCm,3200.f,.01f)) return Fail(TEXT("Side wall upstage layout: ")+Message);
+        Setup.RoomImport.UpstageDeg=0.;
         Setup.bAdvanced=true;
         Setup.Rig.TrimCm=1000;
         if(FTSAVEventBuilder::Plan(Setup,Layout,Message) || !Message.Contains(TEXT("ceiling")))
             return Fail(TEXT("Over-height rig: ")+Message);
-        UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ROOM_SURFACES_PASS planes=6 dimensions=1 clearHeight=1 history=1 migration=1"));
+        UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ROOM_SURFACES_PASS planes=6 dimensions=1 clearHeight=1 history=1 migration=1 cardinalWalls=4 customYaw=1"));
         UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_IMPORT_PASS embedded OBJ, floor pivot, scaling, orientation, collision, inventory, versioned local library, history, persistence and %d available Unreal meshes"),Meshes.Num());
         return true;
     }

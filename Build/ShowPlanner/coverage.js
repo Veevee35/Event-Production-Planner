@@ -20,7 +20,10 @@ const patterns={
  'meyer-ultrax40':[110,50],'meyer-ultrax42':[70,50],
  'meyer-ultrax20':[110,50],'meyer-ultrax22':[80,50],'meyer-ultrax23':[110,110]
 };
-function pattern(d){return patterns[String(d.key||'').replace(/^pa:/,'')]||[]}
+function pattern(d){
+ const p=patterns[String(d.key||'').replace(/^pa:/,'')]||[];
+ return d.sideways && p[1] ? [p[1],p[0]] : p;
+}
 function jointSet(d){return d.flown&&d.qty>1?pattern(d)[2]:undefined}
 function snapSplays(d,a){
  const choices=jointSet(d);
@@ -47,6 +50,7 @@ function validate(d,a){
  if(a.coverageKey!==d.coverageKey)return 'The array changed in the room. Reset this preview to see the current layout.';
  if(![a.x,a.y,a.z,a.tilt,a.yaw].every(Number.isFinite)||a.z<0||a.z>1000||Math.abs(a.x)>10000||Math.abs(a.y)>10000||Math.abs(a.yaw)>3600)return 'Check the position and height.';
  if(a.tilt< -45||a.tilt>75)return 'Top tilt must be between -45 and 75 degrees.';
+ if(d.sideways && a.tilt!==0)return 'Rotated front fills rest level on the deck. Use yaw to turn the cabinet.';
  if(a.jointAnglesDeg.length!==d.qty-1||a.jointAnglesDeg.some(t=>!Number.isFinite(t)||t<0||t>15))return 'Each joint takes 0 to 15 degrees.';
  if(a.jointAnglesDeg.reduce((s,v)=>s+v,a.tilt)>85.0001)return 'Reduce tilt or splay to stay within the 85 degree preview limit.';
  return '';
@@ -144,6 +148,7 @@ function aim(d,a,probe,ear,near){
  const b={...a,yaw:bearing(a,probe),jointAnglesDeg:[...a.jointAnglesDeg]};
  const far=Math.hypot(a.x-probe.x,a.y-probe.y),f=facing(b.yaw);
  if(far<.2||d.qty>1&&far<=near)throw Error('Choose a far target beyond the first row.');
+ if(d.sideways)return {...b,tilt:0};
  for(let k=0;k<5;k++){
   const poses=layout(d,b);
   let last=0;
@@ -306,7 +311,9 @@ function render(el,ctx){
   '<div class="row">'+btn('aim','Aim at target','primary')+btn('align','Turn only')+'</div></div>'+
   '<div class="card space"><div class="spread"><h2>Placement and angles</h2>'+btn('reset','Reset','small')+'</div>'+
   '<div class="cv-grid">'+field('x','X',a.x,true,disabled)+field('y','Y',a.y,true,disabled)+field('z',d.flown?'Pick height':'Base height',a.z,true,disabled)+field('yaw','Yaw (&deg;)',a.yaw,false,disabled)+
-  field('tilt','Top down (&deg;)',a.tilt,false,disabled+' min="-45" max="75"')+'</div>'+
+  field('tilt','Top down (&deg;)',a.tilt,false,(d.sideways?' disabled':disabled)+' min="-45" max="75"')+'</div>'+
+  (d.sideways?'<small>This cabinet rests on its side. Aim rotates it about Z only.</small>':'')+
+  (d.pickPoint?'<small>Bracket pick '+e(d.pickPoint)+'. Editing tilt or splay switches the hang to direct tilt.</small>':'')+
   '<div class="scroll"><table><thead><tr><th>Box</th><th>Splay (&deg;)</th><th>Down</th><th>Axis to ear</th></tr></thead><tbody>'+
   d.cabinets.map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+(i?'<input aria-label="Splay to box '+(i+1)+'" type="number" required data-f="j'+(i-1)+'" value="'+e(round(a.jointAnglesDeg[i-1],4))+'" min="0" max="15" step="any"'+disabled+'>':'Top')+'</td><td data-angle></td><td data-range></td></tr>').join('')+
   '</tbody></table></div>'+

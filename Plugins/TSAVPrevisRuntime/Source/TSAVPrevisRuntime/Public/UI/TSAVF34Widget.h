@@ -10,9 +10,9 @@ struct TSAVPREVISRUNTIME_API FTSAVF34Panel
 {
 	static TSharedRef<SWidget> TrussColor(bool& bBlack, TFunction<void()> Changed);
 
-	/** Supply the live stage width in cm for the event wizard. Zero uses the manual target. */
+	/** Supply live stage width in cm. Only a drape supplies its automatic spacing toggle. */
 	static TSharedRef<SWidget> Build(FTSAVF34Settings& S, TFunction<void()> Changed,
-		TFunction<float()> AutoWidthCm, bool bDrapeHeader=false, bool bLEDHeader=false);
+		TFunction<float()> AutoWidthCm, bool* AutoDrapeSpacing=nullptr, bool bLEDHeader=false);
 };
 
 UCLASS()

@@ -64,7 +64,7 @@ namespace TSAVImports
             Inspect(Bytes,Header,Bounds) && Bounds.GetSize().Equals(Spec.SourceSize,.001);
     }
 
-    // All orientation transforms are signed permutations. Opposite corners remain
+    // Source-to-picker transforms are signed permutations. Opposite corners remain
     // opposite corners, even if a new up axis or quarter turn swaps min and max.
     static FVector Orient(const FTSAVModelSpec& Spec,FVector Point)
     {
@@ -248,9 +248,82 @@ FBox FTSAVModelSpec::RoomBoundsCm() const
     return Box;
 }
 
+namespace TSAVImports
+{
+    // Relabel the physical axes by a quarter turn so the row direction stays
+    // closest to the chosen upstage. Only the residual angle affects coverage.
+    static int32 NearestTurn(double Bearing)
+    {
+        return FMath::RoundToInt32(Bearing/90.);
+    }
+
+    static FVector WallSize(const FVector& Size,double Bearing)
+    {
+        return (NearestTurn(Bearing)&1)?FVector(Size.Y,Size.X,Size.Z):Size;
+    }
+}
+
 FVector FTSAVModelSpec::InteriorSizeCm() const
 {
-    return RoomBoundsCm().GetSize();
+    return TSAVImports::WallSize(RoomBoundsCm().GetSize(),UpstageDeg);
+}
+
+double FTSAVModelSpec::InteriorYaw() const
+{
+    return 90.*TSAVImports::NearestTurn(UpstageDeg)-UpstageDeg;
+}
+
+FVector FTSAVModelSpec::LayoutFor(const FVector& PickerSize,double Bearing)
+{
+    const FVector Wall=TSAVImports::WallSize(PickerSize,Bearing);
+    const double Angle=FMath::DegreesToRadians(FMath::Abs(90.*TSAVImports::NearestTurn(Bearing)-Bearing));
+    if (Angle<=UE_DOUBLE_SMALL_NUMBER) return Wall;
+    // Maximize the rectangle inside C*x+S*y <= depth and S*x+C*y <= width.
+    // In a long room only the short wall constrains the optimum. This case
+    // also covers a diagonal in a square room without dividing by cos(90).
+    const double S=FMath::Sin(Angle),C=FMath::Cos(Angle);
+    const double Short=FMath::Min(Wall.X,Wall.Y);
+    if (Short<=2.*C*S*FMath::Max(Wall.X,Wall.Y) || C-S<1.e-8)
+    {
+        const double A=Short/(2.*C),B=Short/(2.*S);
+        return Wall.X<=Wall.Y?FVector(A,B,Wall.Z):FVector(B,A,Wall.Z);
+    }
+    const double Divisor=C*C-S*S;
+    return FVector((C*Wall.X-S*Wall.Y)/Divisor,(C*Wall.Y-S*Wall.X)/Divisor,Wall.Z);
+}
+
+bool FTSAVModelSpec::MapPerimeter(double CenterX,double SetbackCm,FVector& Position,FVector& Outward,FVector& Target,bool bManual) const
+{
+    if (!HasRoomBounds() || FMath::IsNearlyZero(InteriorYaw(),1.e-7)) return false;
+    const FVector Half=InteriorSizeCm()*.5,Plan=LayoutSizeCm()*.5;
+    if (FMath::Min(Plan.X,Plan.Y)<=SetbackCm || SetbackCm<0.) return false;
+    const FTransform Frame(FRotator(0,InteriorYaw(),0),FVector(CenterX,0,0));
+    FVector P;
+    if (bManual)
+    {
+        P=Frame.InverseTransformPosition(Position);
+        Outward=Half.X-FMath::Abs(P.X)<=Half.Y-FMath::Abs(P.Y)?
+            FVector(P.X<0 ? -1 : 1,0,0):FVector(0,P.Y<0 ? -1 : 1,0);
+    }
+    else
+    {
+        // Transfer the relative distance along each wall, preserving the
+        // perpendicular setback even when the event footprint is much smaller.
+        P=Position-Frame.GetLocation();
+        for(int32 Axis=0; Axis<2; ++Axis)
+        {
+            const double Radius=Half[Axis]-SetbackCm;
+            P[Axis]=Outward[Axis]!=0 ? Outward[Axis]*Radius :
+                FMath::Clamp(P[Axis]/(Plan[Axis]-SetbackCm),-1.,1.)*Radius;
+        }
+        Position=Frame.TransformPosition(P);
+    }
+    const int32 Axis=Outward.X!=0?0:1;
+    P[Axis]=Outward[Axis]*Half[Axis];
+    P.Z=Target.Z;
+    Target=Frame.TransformPosition(P);
+    Outward=Frame.TransformVectorNoScale(Outward);
+    return true;
 }
 
 bool FTSAVModelSpec::SetRoomBoundsCm(const FBox& Bounds)
@@ -271,12 +344,14 @@ bool FTSAVModelSpec::SetRoomBoundsCm(const FBox& Bounds)
 void FTSAVModelSpec::ResetRoomBounds()
 {
     RoomFractions.Reset();
+    UpstageDeg=0.;
     Version=1;
 }
 
 bool FTSAVModelSpec::Valid() const
 {
     const bool bMesh=!CookedPath.IsEmpty();
+    if (!(UpstageDeg>=0. && UpstageDeg<360.) || (Version==1 && UpstageDeg!=0.)) return false;
     if (Name.TrimStartAndEnd().IsEmpty() || Name.Len()>96 || Key.TrimStartAndEnd().IsEmpty() || Key.Len()>96 ||
         !(MassKg>=0 && MassKg<=1000000) || !(Multiplier>=0.000001 && Multiplier<=1000000) ||
         !(UnitCm>=.01 && UnitCm<=1000) || Turns<0 || Turns>3 || SourceSize.ContainsNaN() || SourceSize.GetMin()<0 ||
@@ -337,11 +412,13 @@ bool FTSAVModelSpec::FromJson(const FString& Json,FTSAVModelSpec& Result)
     if (Json.Len()<=2 || Json.Len()>48*1024*1024) return false;
     TSharedPtr<FJsonObject> Object;
     if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Object) || !Object.IsValid()) return false;
-    // Preserve strict validation on every pre-existing field. Old documents lack only roomFractions.
+    // Legacy models put the top of the picker upstage. Preserve strict validation on pre-existing fields.
     double ModelVersion=0.;
     if (!Object->TryGetNumberField(TEXT("version"),ModelVersion) || (ModelVersion!=1. && ModelVersion!=2.)) return false;
     if (ModelVersion==1. && !Object->HasField(TEXT("roomFractions")))
         Object->SetArrayField(TEXT("roomFractions"),TArray<TSharedPtr<FJsonValue>>{});
+    if (!Object->HasField(TEXT("upstageDeg"))) Object->SetNumberField(TEXT("upstageDeg"),0.);
+    if (!Object->HasTypedField<EJson::Number>(TEXT("upstageDeg"))) return false;
     const TArray<TSharedPtr<FJsonValue>>* Limits=nullptr;
     if (!Object->TryGetArrayField(TEXT("roomFractions"),Limits) || Limits->Num()!=(ModelVersion==1. ? 0 : 6)) return false;
     for (const auto& Limit : *Limits)
@@ -352,11 +429,17 @@ bool FTSAVModelSpec::FromJson(const FString& Json,FTSAVModelSpec& Result)
     return true;
 }
 
+FTransform ATSAVModel::GetInteriorFrame() const
+{
+    const FTransform Local(FRotator(0,Spec.InteriorYaw(),0),FVector::ZeroVector);
+    return Local*GetActorTransform();
+}
+
 FBox ATSAVModel::GetInteriorWorldBounds() const
 {
     const FVector Size=Spec.InteriorSizeCm();
     const FVector Corner(-Size.X*.5,-Size.Y*.5,0.);
-    return FBox(Corner,Corner+Size).TransformBy(GetActorTransform());
+    return FBox(Corner,Corner+Size).TransformBy(GetInteriorFrame());
 }
 
 #if !UE_BUILD_SHIPPING
@@ -402,11 +485,49 @@ bool FTSAVModelSpec::CheckRoomBounds()
         !Read.HasRoomBounds() || !Read.InteriorSizeCm().Equals(Room.GetSize(),.0001)) return false;
     Read.RoomFractions.Pop();
     if (Read.Valid()) return false;
+    const auto OldSurface=MakeShared<FJsonObject>();
+    if (!FJsonObjectConverter::UStructToJsonObject(StaticStruct(),&Model,OldSurface)) return false;
+    OldSurface->RemoveField(TEXT("upstageDeg"));
+    Json.Reset();
+    if (!FJsonSerializer::Serialize(OldSurface,TJsonWriterFactory<>::Create(&Json)) ||
+        !FromJson(Json,Read) || !Read.HasRoomBounds() || Read.UpstageDeg!=0.) return false;
+    for (const double Bearing : {0.,90.,180.,270.,17.25,45.,71.,135.,200.,315.,359.8})
+    {
+        Model.UpstageDeg=Bearing;
+        Json.Reset();
+        if (!FJsonObjectConverter::UStructToJsonObjectString(Model,Json) || !FromJson(Json,Read) ||
+            !FMath::IsNearlyEqual(Read.UpstageDeg,Bearing,1.e-7) || !Read.RoomBoundsCm().Min.Equals(Room.Min,.001) ||
+            !Read.RoomBoundsCm().Max.Equals(Room.Max,.001)) return false;
+        const FVector Layout=Read.LayoutSizeCm();
+        if (Layout.GetMin()<=0. || !FMath::IsNearlyEqual(Layout.Z,Room.GetSize().Z)) return false;
+        if (Read.InteriorYaw()==0. && !Layout.Equals(Read.InteriorSizeCm(),.001)) return false;
+        // All four corners of the event rectangle must be inside picked walls.
+        for (double X:{-.5,.5})for (double Y:{-.5,.5})
+        {
+            const FVector P=FRotator(0,Bearing,0).RotateVector(Layout*FVector(X,Y,0));
+            if ((P.GetAbs()-Room.GetExtent()).GetMax()>.001) return false;
+        }
+        if (Read.InteriorYaw()==0.) continue;
+        for (FVector N:{FVector::ForwardVector,-FVector::ForwardVector,FVector::RightVector,-FVector::RightVector})
+        {
+            const FVector Center(-432.,0.,0.);
+            FVector P=Center+N*(Layout*.5-FVector(30.48)),T(0.,0.,60.);
+            if (!Read.MapPerimeter(Center.X,30.48,P,N,T) || !FMath::IsNearlyEqual(T.Z,60.) ||
+                !(T-P-FVector(0,0,60)).Equals(N*30.48,.001)) return false;
+            const FVector Local=FRotator(0,Bearing,0).RotateVector(T-Center-FVector(0,0,60));
+            if (!FMath::IsNearlyZero((Local.GetAbs()-Room.GetExtent()).GetMax(),.001)) return false;
+            P=Center;
+            if (!Read.MapPerimeter(Center.X,30.48,P,N,T,true) || !P.Equals(Center,.001)) return false;
+        }
+    }
+    Model.UpstageDeg=360.;
+    if (Model.Valid()) return false;
     Model.ResetRoomBounds();
-    if (!Matches(FVector::ZeroVector,FVector(300,400,100))) return false;
+    if (Model.UpstageDeg!=0. || !Matches(FVector::ZeroVector,FVector(300,400,100))) return false;
     const auto Legacy=MakeShared<FJsonObject>();
     if (!FJsonObjectConverter::UStructToJsonObject(StaticStruct(),&Model,Legacy)) return false;
     Legacy->RemoveField(TEXT("roomFractions"));
+    Legacy->RemoveField(TEXT("upstageDeg"));
     Json.Reset();
     if (!FJsonSerializer::Serialize(Legacy,TJsonWriterFactory<>::Create(&Json)) ||
         !FromJson(Json,Read) || Read.HasRoomBounds() || Read.Version!=1) return false;
@@ -438,7 +559,10 @@ bool ATSAVModel::Configure(const FTSAVModelSpec& Value)
     using namespace TSAVImports;
     if (!Value.Valid()) return false;
     const double Scale=Value.UnitCm*Value.Multiplier;
-    const FRotator Rotation(0.,90.*Value.Turns,0.);
+    // The model rotates about the selected floor center. Keep picker-space
+    // geometry and surface offsets intact when the event bearing changes.
+    const FRotator ToEvent(0.,-Value.UpstageDeg,0.);
+    const FRotator Rotation(0.,90.*Value.Turns-Value.UpstageDeg,0.);
     const FBox Room=Value.RoomBoundsCm();
     FVector Pivot=Room.GetCenter();
     Pivot.Z=Room.Min.Z;
@@ -451,7 +575,7 @@ bool ATSAVModel::Configure(const FTSAVModelSpec& Value)
         if (!Bounds.GetSize().Equals(Value.SourceSize,.01)) return false;
         Geometry->ClearAllMeshSections();
         Asset->SetStaticMesh(Static);
-        Asset->SetRelativeTransform(FTransform(Rotation,Offset-Rotation.RotateVector(Bounds.GetCenter()*Scale),FVector(Scale)));
+        Asset->SetRelativeTransform(FTransform(Rotation,ToEvent.RotateVector(Offset)-Rotation.RotateVector(Bounds.GetCenter()*Scale),FVector(Scale)));
     }
     else
     {
@@ -513,6 +637,7 @@ bool ATSAVModel::Configure(const FTSAVModelSpec& Value)
         UMaterialInterface* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TSAV/Materials/M_TSAVScenery.M_TSAVScenery"));
         Asset->SetStaticMesh(nullptr);
         Geometry->ClearAllMeshSections();
+        Geometry->SetRelativeRotation(ToEvent);
         // Only cook collisions once. Enabling every section during insertion recooks
         // all previously inserted triangles for each successive material.
         for (int32 I=0; I<Sections.Num(); ++I)

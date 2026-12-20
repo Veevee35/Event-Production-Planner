@@ -38,6 +38,12 @@ struct TSAVPREVISRUNTIME_API FTSAVEventAudio
 	TArray<float> JointAnglesDeg;
 	int32 TiltDeg = 6;
 	float TopCm = 520;
+	float ToeInDeg = 0;
+	bool bTwoMotors = false;
+	int32 PickPoint = 0; // 0 = direct down tilt. 1..13 = front to rear.
+	bool bRotateFills = false;
+	int32 ActivePick() const { return bFlown && !bTwoMotors ? PickPoint : 0; }
+	float EffectiveTiltDeg() const;
 };
 
 struct TSAVPREVISRUNTIME_API FTSAVEventVideo
@@ -45,6 +51,12 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 	float SideOffsetCm = 0;
 	ETSAVWallPlacement Placement = ETSAVWallPlacement::Both;
 	int32 Cameras = 2;
+	// Overrides are stored in room coordinates so resizing a layout preserves the shot position.
+	TMap<int32,FVector2D> CameraMoves;
+	// A missing entry means floor-mounted. A raised camera keeps its original tripod height.
+	TMap<int32,float> CameraRisers;
+	static constexpr float RiserSide=121.92f, DefaultRise=60.96f, MaxRise=121.92f;
+	static constexpr float CameraHeight=225.f;
 	int32 Columns = 8;
 	int32 Rows = 5;
 	float WidthMm = 500;
@@ -98,6 +110,9 @@ USTRUCT()
 struct TSAVPREVISRUNTIME_API FTSAVFOHStage
 {
 	GENERATED_BODY()
+	UPROPERTY() int32 TableCount = 1;
+	// Existing shows retain their original desk and equipment footprint until converted.
+	UPROPERTY() float LegacyTableWidth = 0.f;
 	UPROPERTY() bool bEnabled = false;
 	UPROPERTY() float Width = 487.68f;
 	UPROPERTY() float Depth = 243.84f;
@@ -111,6 +126,16 @@ struct TSAVPREVISRUNTIME_API FTSAVFOHStage
 
 	// Stage-facing edge in local desk coordinates. Cameras remain on the floor beyond it.
 	static constexpr float FrontX = 78.f;
+	static constexpr float TableLength = 243.84f; // Eight feet, independent of display units.
+	static constexpr int32 MaxTables = 40; // Largest row fitting a 100 m deck.
+	float TableSpan() const { return LegacyTableWidth>0.f ? LegacyTableWidth : TableCount*TableLength; }
+	float FootprintWidth() const { return bEnabled ? Width : TableSpan(); }
+	void SetTableCount(int32 Count)
+	{
+		LegacyTableWidth=0.f;
+		TableCount=FMath::Clamp(Count,1,MaxTables);
+		Width=FMath::Max(Width,TableSpan());
+	}
 	float Top() const { return bEnabled ? Height : 0.f; }
 	int32 Treads() const;
 	float SideReach(bool bLeft) const;
@@ -118,6 +143,15 @@ struct TSAVPREVISRUNTIME_API FTSAVFOHStage
 	float ExtraDepth() const;
 	FTSAVStageSpec StageSpec() const;
 	bool Plan(FTSAVStagePlan& Plan, FString& Error) const;
+};
+
+/** A unit is one chair, one standing place or one whole banquet table. */
+struct FTSAVSeatingRules
+{
+	bool bCustom = false;
+	int32 MaxAcross = 12;
+	int32 RowsPerBlock = 12;
+	float AisleWidthCm = 121.92f;
 };
 
 /** Zero dimensions request automatic sizing. Guests are exact, including partial rows and tables. */
@@ -130,6 +164,7 @@ struct TSAVPREVISRUNTIME_API FTSAVEventOptions
 	ETSAVEventPreset Preset = ETSAVEventPreset::Conference;
 	int32 Guests = 120;
 	int32 Format = 0;
+	FTSAVSeatingRules Seating;
 	bool bOutdoor = false;
 	FTSAVStageSpec Stage;
 	FTSAVF34Settings Truss;
@@ -162,7 +197,7 @@ UENUM()
 enum class ETSAVEventPiece : uint8
 {
 	Room, Seats, Rounds, SoundStack, Lectern, StageTrim, Backdrop, CameraStand, ScreenStand, ControlDesk, Band, Audience,
-	Outdoor, Classroom, Chevron, Cabaret, Communal
+	Outdoor, Classroom, Chevron, Cabaret, Communal, CameraRiser
 };
 
 struct FTSAVUplightPoint
@@ -232,6 +267,8 @@ struct TSAVPREVISRUNTIME_API FTSAVEventLayout
 	float DeskY = 0;
 	int32 ScreenCount = 0;
 	int32 CameraCount = 0;
+	TArray<FVector> CameraPositions;
+	TSet<int32> MovedCameras;
 	int32 AudioCount = 0;
 	FVector ViewLocation = FVector::ZeroVector;
 	FVector ViewTarget = FVector::ZeroVector;
@@ -241,6 +278,8 @@ struct TSAVPREVISRUNTIME_API FTSAVEventLayout
 struct TSAVPREVISRUNTIME_API FTSAVEventBuilder
 {
 	static bool Plan(const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
+	static bool MoveCamera(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
+		FVector2D WorldXY, FString* Reason=nullptr);
 	/** Commit one floor position. The caller replans to preview it and can remove its map entry to reset. */
 	static bool MoveUplight(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
 		FVector2D WorldXY, bool bSnap=true, FString* Reason=nullptr);

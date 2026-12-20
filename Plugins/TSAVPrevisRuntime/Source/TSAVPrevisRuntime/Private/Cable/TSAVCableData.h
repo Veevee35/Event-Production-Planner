@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #pragma once
 #include "CoreMinimal.h"
+#include "Audio/TSAVAudio.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Scene/TSAVBackdropWall.h"
@@ -70,6 +71,7 @@ namespace TSAVWire
         if(auto* Rig=Cast<ATSAVF34Rig>(Actor))
             FTSAVF34Assembly::MotorPositions(Rig->GetSettings(),Rig->GetActorTransform(),Points);
         else if(auto* Drape=Cast<ATSAVDrape>(Actor))Drape->GetMotorPositions(Points);
+        else if(auto* Hang=Cast<ATSAVAudioActor>(Actor))Hang->GetMotorPositions(Points);
         else if(auto* Backdrop=Cast<ATSAVBackdropWall>(Actor))Backdrop->GetMotorPositions(Points);
     }
 }

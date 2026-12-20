@@ -25,6 +25,7 @@ public:
 	static bool ValidateBackdropRig(UWorld* World, FString& Error);
 #endif
 private:
+	virtual bool UsesBlackHeader() const override { return HeaderRig.bBlack; }
 	virtual double UpdateFlownHeader(FVector Center, double WidthCm) override;
 	virtual bool AppendFlownHeaderDevices(TArray<TSharedPtr<FJsonValue>>& Devices, const TSharedRef<FJsonObject>& Parent) const override;
 	virtual UInstancedStaticMeshComponent* GroundRails() const override;

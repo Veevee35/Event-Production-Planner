@@ -8,5 +8,6 @@ class UWorld;
 
 namespace TSAVHousePanel
 {
-	TSharedRef<SWidget> Make(UWorld* World);
+	// The compact version drives all zones from the fixture attributes column.
+	TSharedRef<SWidget> Make(UWorld* World,bool bAllZones=false);
 }

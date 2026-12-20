@@ -126,7 +126,10 @@ namespace TSAVCableReview
                 Ports.Add(Text(AsObj(Port),TEXT("id")),Text(AsObj(Port),TEXT("deviceId")));
             const double Wall=Layout.StageDepthCm*.5+Layout.UpstageCm-8;
             const double Right=-Layout.RoomWidthCm*.5+8;
-            int32 Motors=0,DMX=0;
+            int32 Motors=0,DMX=0,PAFeeds=0;
+            TSet<FString> PAMotors;
+            for(const auto& Device:List(Scene,TEXT("devices")))
+                if(Text(AsObj(Device),TEXT("key"))==TEXT("pa:chain-hoist")) PAMotors.Add(Text(AsObj(Device),TEXT("id")));
             bool Trunk=false;
             for(const auto& Value:Runs)
             {
@@ -156,11 +159,13 @@ namespace TSAVCableReview
                 if(Profile==TEXT("custom"))
                 {
                     ++Motors;
+                    if(PAMotors.Remove(Text(Child(Run,TEXT("to")),TEXT("id")))) ++PAFeeds;
                     if(Points.Num()<4||FMath::Abs(Points[1].X-Wall)>.01||Points[1].Y>=0||
                         Points[1].Z>.01||Points[2].Z<100||Points[2].Y>Points.Last().Y+.01)return false;
                 }
             }
-            if(!Trunk||!Ports.IsEmpty()||DMX!=Layout.Lights||(Advanced&&Motors<6))return false;
+            if(!Trunk||!Ports.IsEmpty()||DMX!=Layout.Lights||(Advanced&&Motors<6)||!PAMotors.IsEmpty()||
+                PAFeeds!=(Advanced?2:0))return false;
             for(const auto* Profile:{TEXT("xlr"),TEXT("cat6"),TEXT("dmx"),TEXT("sdi3"),TEXT("ac")})
                 if(!Profiles.Contains(Profile))return false;
             if(!History->Undo()||List(Read(),TEXT("runs")).Num()!=0||List(Read(),TEXT("ports")).Num()!=0||

@@ -45,7 +45,8 @@ float ATSAVDMXFixture::GetPreviewChannel(FName Attribute) const
 {
 	using namespace TSAVLightMotion;
 	if (Attribute == TEXT("Pan")) return Normalized(TargetPanDegrees, PanOffsetDegrees, PanMinDegrees, PanMaxDegrees, bInvertPan);
-	if (Attribute == TEXT("Tilt")) return Normalized(TargetTiltDegrees, TiltOffsetDegrees, TiltMinDegrees, TiltMaxDegrees, bInvertTilt);
+	if (Attribute == TEXT("Tilt")) return HasFixedFloorAim() && FMath::IsNearlyEqual(TiltMinDegrees,TiltMaxDegrees) ?
+		PreviewTilt : Normalized(TargetTiltDegrees, TiltOffsetDegrees, TiltMinDegrees, TiltMaxDegrees, bInvertTilt);
 	if (Attribute == TEXT("Zoom")) return TargetZoom;
 	if (Attribute == TEXT("Dimmer")) return TargetDimmer;
 	if (Attribute == TEXT("Red")) return TargetColor.R;

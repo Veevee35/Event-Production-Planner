@@ -34,13 +34,21 @@ struct TSAVPREVISRUNTIME_API FTSAVModelSpec
     /** Version 2 saves the interior as min XYZ, max XYZ fractions on the source mesh.
      * Referencing source axes keeps picked faces attached when changing units, up axis or rotation. */
     UPROPERTY() TArray<double> RoomFractions;
+    /** Upstage bearing clockwise from the top of the surface picker, independent of source-axis corrections. */
+    UPROPERTY() double UpstageDeg=0.;
 
     bool Empty() const { return CookedPath.IsEmpty() && Payload.IsEmpty(); }
     bool Valid() const;
     /** Outer dimensions, including structural thickness and any geometry outside the room. */
     FVector SizeCm() const;
     bool HasRoomBounds() const;
+    /** Physical size and yaw of the calibrated room axes nearest the event axes. */
     FVector InteriorSizeCm() const;
+    double InteriorYaw() const;
+    /** Centered stage-aligned footprint inside the actual walls for automatic layouts. */
+    static FVector LayoutFor(const FVector& PickerSize,double Bearing);
+    FVector LayoutSizeCm() const { return LayoutFor(RoomBoundsCm().GetSize(),UpstageDeg); }
+    bool MapPerimeter(double CenterX,double SetbackCm,FVector& Position,FVector& Outward,FVector& Target,bool bManual=false) const;
     /** Picker coordinates in cm, relative to the oriented outer model's minimum corner. */
     FBox RoomBoundsCm() const;
     bool SetRoomBoundsCm(const FBox& Bounds);
@@ -72,6 +80,7 @@ public:
     bool Configure(const FTSAVModelSpec& Value);
     const FTSAVModelSpec& GetSpec() const { return Spec; }
     FVector GetSizeCm() const { return Spec.InteriorSizeCm()*GetActorScale3D().GetAbs(); }
+    FTransform GetInteriorFrame() const;
     FBox GetInteriorWorldBounds() const;
     virtual FString CaptureTSAVState() const override;
     virtual bool RestoreTSAVState(const FString& State) override;

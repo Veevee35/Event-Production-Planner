@@ -58,6 +58,13 @@ struct FTSAVEquipmentReview
 		if (!Changed || !Tool->Update(false) || Tool->JointPitch[3]->GetText().ToString()!=TEXT("28.75")) return false;
 		Tool->SetUniform(true);
 		if (!Tool->Update(false) || Tool->JointPitch[3]->GetText().ToString()!=TEXT("13")) return false;
+		Tool->Put(TEXT("yaw"),-17.5);
+		Tool->Put(TEXT("pick"),14);
+		if (Tool->Update(false)) return false;
+		Tool->Put(TEXT("pick"),11);
+		if (!Tool->Update(false) || Tool->JointPitch[3]->GetText().ToString()==TEXT("13")) return false;
+		Tool->bTwoMotors=true;
+		if (!Tool->Update(false) || Tool->JointPitch[3]->GetText().ToString()!=TEXT("13")) return false;
 
 		auto* Projection=CreateWidget<UTSAVEquipmentWidget>(PC);
 		if (!Projection) return false;
@@ -114,7 +121,9 @@ namespace TSAVAudioReview
 			const int32 Count=bArray ? 5 : Model.Kind==ETSAVAudioKind::Sub ? 2 : 1;
 			const float Splay=bArray ? 6.f : 0.f, Tilt=bArray ? 3.f : 0.f;
 			if (!Actor->Configure(Model.Id,Count,Splay,bArray,Tilt)) return Failed(Model.Id+TEXT(" configure"));
-			const FVector Expected=Catalog::SizeCm(Model,Count,Splay,bArray,Tilt);
+			FVector Expected=Catalog::SizeCm(Model,Count,Splay,bArray,Tilt);
+			const double MotorRise=bArray ? Catalog::HoistRiseCm : 0.;
+			Expected.Z+=MotorRise;
 			const auto* Body=Mesh->GetProcMeshSection(0);
 			if (!Body || !Body->bEnableCollision || Body->ProcIndexBuffer.Num()<24 ||
 				Mesh->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Block)
@@ -138,7 +147,7 @@ namespace TSAVAudioReview
 			const FVector Actual=Bounds.GetSize();
 			if (!Bounds.IsValid || Actual.GetMin()<=0 ||
 				(Actual-Expected).GetMax()>2.5 || (Expected-Actual).GetMax()>3.5 ||
-				FMath::Abs(bArray?Bounds.Max.Z:Bounds.Min.Z)>1.0)
+				FMath::Abs(bArray?Bounds.Max.Z-MotorRise:Bounds.Min.Z)>1.0)
 				return Failed(FString::Printf(TEXT("%s size expected %s got %s z=%.2f..%.2f"),*Model.Id,*Expected.ToString(),
 					*Actual.ToString(),Bounds.Min.Z,Bounds.Max.Z));
 			const FString State=Actor->CaptureTSAVState();
@@ -154,14 +163,14 @@ namespace TSAVAudioReview
 		const FString Legacy=TEXT("{\"version\":1,\"modelId\":\"meyer-leopard\",\"count\":4,\"bFlown\":true,\"splayDeg\":3,\"tiltDeg\":4}");
 		const TArray<float> Uniform={3.f,3.f,3.f};
 		const TArray<float> Different={.5f,4.25f,10.5f};
-		if (!Actor->RestoreTSAVState(Legacy) || Actor->GetJointAnglesDeg()!=Uniform)
+		if (!Actor->RestoreTSAVState(Legacy) || Actor->GetJointAnglesDeg()!=Uniform || Actor->GetMotorCount()!=2)
 			return Failed(TEXT("Old show splay migration"));
 		Actor->SetActorLocation(FVector(0,0,548.64));
 		const FString UniformState=Actor->CaptureTSAVState();
 		if (!Actor->Configure(TEXT("meyer-leopard"),4,3,true,4,Different)) return Failed(TEXT("Unequal joints"));
 		const FVector MixedSize=Catalog::SizeCm(*Actor->GetModel(),4,3,true,4,Different);
 		if (MixedSize.GetMin()<=0 || MixedSize.Equals(Catalog::SizeCm(*Actor->GetModel(),4,3,true,4),.01) ||
-			!MixedSize.Equals(Mesh->Bounds.BoxExtent*2.,3.5)) return Failed(TEXT("Variable splay bounds"));
+			!(MixedSize+FVector(0,0,Catalog::HoistRiseCm)).Equals(Mesh->Bounds.BoxExtent*2.,3.5)) return Failed(TEXT("Variable splay bounds"));
 		const auto* Grille=Mesh->GetProcMeshSection(2);
 		if (!Grille) return Failed(TEXT("No speaker mesh"));
 		for (double Degrees : {4.,4.5,8.75,19.25})
@@ -184,6 +193,39 @@ namespace TSAVAudioReview
 			return Failed(TEXT("Custom splay limits"));
 		if (FApp::CanEverRender() && !FTSAVEquipmentReview::Check(Actor,World->GetFirstPlayerController()))
 			return Failed(TEXT("Equipment editor input, count or unit conversion"));
+		TArray<FVector> Eyes;
+		Actor->AppendCeilingPicks(Eyes);
+		if (Actor->GetMotorCount()!=1 || Eyes.Num()!=1 || Eyes[0].Z<=Actor->GetActorLocation().Z+30)
+			return Failed(TEXT("Missing single motor or overhead chain eye"));
+		float LastTilt=-90.f;
+		double LastX=-1000.;
+		for (int32 I=1; I<=Catalog::PickHoles; ++I)
+		{
+			if (!Actor->Configure(TEXT("meyer-leopard"),4,3,true,0,Different,1,I))
+				return Failed(TEXT("Fly bracket pick"));
+			Eyes.Reset();
+			Actor->AppendCeilingPicks(Eyes);
+			if (Eyes.Num()!=1 || Eyes[0].X<=LastX || Actor->GetTiltDeg()<=LastTilt)
+				return Failed(TEXT("Moving the pick must move the motor and change tilt"));
+			LastX=Eyes[0].X;
+			LastTilt=Actor->GetTiltDeg();
+		}
+		const FString Picked=Actor->CaptureTSAVState();
+		if (!Actor->Configure(TEXT("la-k2"),2,3,true,5,{},2) || Actor->GetMotorCount()!=2 ||
+			!Actor->RestoreTSAVState(Picked) || Actor->GetPickPoint()!=Catalog::PickHoles || Actor->GetTiltDeg()!=LastTilt ||
+			Actor->Configure(TEXT("la-k2"),2,3,true,5,{},2,7) || Actor->Configure(TEXT("la-k2"),2,3,true,5,{},3))
+			return Failed(TEXT("Motor and pick point restore or invalid count"));
+		if (!Actor->Configure(TEXT("meyer-ultrax40"),1,0,false,0,{},1,0,true) || !Actor->IsSideways())
+			return Failed(TEXT("Rotate fill"));
+		TArray<FTransform> Faces;
+		const auto Size=Actor->GetCabinetFaces(Faces);
+		const auto* Fill=Actor->GetModel();
+		const auto Box=Mesh->Bounds.GetBox();
+		if (Faces.Num()!=1 || FMath::Abs(Size.Y-Fill->HeightCm)>.01 || FMath::Abs(Size.Z-Fill->WidthCm)>.01 ||
+			FMath::Abs(Box.Min.Z-Actor->GetActorLocation().Z)>.01 || FMath::Abs(Box.GetSize().Y-Size.Y)>2. ||
+			FMath::Abs(Box.GetSize().Z-Size.Z)>2. || !Actor->RestoreTSAVState(Actor->CaptureTSAVState()) || !Actor->IsSideways())
+			return Failed(TEXT("Sideways cabinet dimensions, deck contact or restore"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PA_HOISTS_PASS picks=13 motors=1,2 fills=sideways"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PA_ANGLES_PASS joints=3 legacy=1 mesh=1 bounds=1 undo=1 redo=1 limits=1 widget=%d"),FApp::CanEverRender());
 		Actor->Destroy();
 		if (Speakers<60 || Amps<8 || Processors<5) return Failed(TEXT("Incomplete catalog"));

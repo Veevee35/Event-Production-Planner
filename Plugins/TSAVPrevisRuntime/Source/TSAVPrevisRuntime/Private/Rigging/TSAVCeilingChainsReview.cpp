@@ -49,7 +49,7 @@ bool UTSAVCeilingChains::Check(UWorld* World)
 	{
 		Service->Refresh();
 		if (!Service->Geometry || !Service->Geometry->IsRegistered() || Service->Geometry->GetOwner() ||
-			Service->Geometry->GetCollisionEnabled()!=ECollisionEnabled::NoCollision || Service->Drops.Num()!=Before+8) return false;
+			Service->Geometry->GetCollisionEnabled()!=ECollisionEnabled::NoCollision || Service->Drops.Num()!=Before+6+PA->GetMotorCount()) return false;
 		const auto* Section=Service->Geometry->GetProcMeshSection(0);
 		if (!Section || Section->ProcIndexBuffer.IsEmpty()) return false;
 		TArray<FVector> Eyes;
@@ -57,7 +57,7 @@ bool UTSAVCeilingChains::Check(UWorld* World)
 		Drape->AppendCeilingPicks(Eyes);
 		PA->AppendCeilingPicks(Eyes);
 		Wall->AppendCeilingPicks(Eyes);
-		if (Eyes.Num()!=8) return false;
+		if (Eyes.Num()!=6+PA->GetMotorCount()) return false;
 		for (const FVector& Eye:Eyes)
 		{
 			double Height=0.;
@@ -71,7 +71,8 @@ bool UTSAVCeilingChains::Check(UWorld* World)
 		}
 		return Original==Rig->CaptureTSAVState();
 	};
-	if (!Verify()) return false;
+	if (PA->GetMotorCount()!=1 || !Verify()) return false;
+	if (!PA->Configure(TEXT("la-kara"),2,4,true,0,{},2) || PA->GetMotorCount()!=2 || !Verify()) return false;
 	Rig->AddActorWorldOffset(FVector(-45,3,48));
 	Drape->SetActorRotation(FRotator(0,75,0));
 	if (!Verify()) return false;
@@ -82,7 +83,7 @@ bool UTSAVCeilingChains::Check(UWorld* World)
 	if (!Rig->Configure(FTSAVF34Settings{},200) || !Drape->Configure(Curtain)) return false;
 	Service->Refresh();
 	if (Service->Drops.Num()!=Before) return false;
-	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CEILING_CHAINS_PASS truss=2 drape=2 led=2 pa=2 move=1 rotate=1 hidden=1 grounded=1"));
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CEILING_CHAINS_PASS truss=2 drape=2 led=2 pa=1,2 move=1 rotate=1 hidden=1 grounded=1"));
 	return true;
 }
 #endif

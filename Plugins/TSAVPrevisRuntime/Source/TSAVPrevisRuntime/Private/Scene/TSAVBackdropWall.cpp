@@ -204,6 +204,27 @@ bool ATSAVBackdropWall::ValidateBackdropRig(UWorld* World, FString& Error)
 	if (Sections!=2 || Hoists!=3 || Bars!=6 || !Parent->HasField(TEXT("rig")) ||
 		Parent->GetArrayField(TEXT("supportPoints")).Num()!=3)
 		return Fail(TEXT("Backdrop planner inventory or pickups differ from the modeled header."));
+	Wall->bFlown=false;
+	Wall->bUseFantekTowers=true;
+	for (const bool bBlack : {true,false})
+	{
+		Spec.bBlack=bBlack;
+		Wall->SetHeaderRig(Spec);
+		Wall->RebuildPanelLayout();
+		if (!Wall->RestoreTSAVState(Wall->CaptureTSAVState()) || !Wall->bUseFantekTowers ||
+			Wall->GetHeaderRig().bBlack!=bBlack) return Fail(TEXT("Backdrop tower finish restore."));
+		Devices.Reset();
+		Screen->AppendSupportDevices(Devices,Parent);
+		bool bHasTruss=false;
+		for (const auto& Device:Devices)
+		{
+			const auto Key=Device->AsObject()->GetStringField(TEXT("key"));
+			if (!Key.StartsWith(TEXT("f34:"))) continue;
+			bHasTruss=true;
+			if (Key.EndsWith(TEXT(" (black)"))!=bBlack) return Fail(TEXT("Backdrop tower finish inventory."));
+		}
+		if (!bHasTruss) return Fail(TEXT("Backdrop tower header missing."));
+	}
 	Error.Reset();
 	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_BACKDROP_RIG_SUCCESS"));
 	return true;

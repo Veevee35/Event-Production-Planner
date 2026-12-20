@@ -19,7 +19,7 @@ struct TSAVPREVISRUNTIME_API FTSAVDrapeSpec
     GENERATED_BODY()
 
     FTSAVDrapeSpec();
-    UPROPERTY() int32 Version=2;
+    UPROPERTY() int32 Version=3;
     UPROPERTY() float Width=609.6f;
     UPROPERTY() float Height=365.76f;
     UPROPERTY() float Clearance=0;
@@ -27,6 +27,10 @@ struct TSAVPREVISRUNTIME_API FTSAVDrapeSpec
     UPROPERTY() FColor Color=FColor(22,23,29);
     UPROPERTY() float MaxSpan=304.8f;
     UPROPERTY() FTSAVF34Settings HeaderRig;
+    UPROPERTY() bool bAutoMotorSpacing=true;
+
+    /** Fit to the assembled F34 span, including its rounded-up end sections. */
+    void FitHeaderMotors(float StageWidthCm=0.f);
 
     float Bottom() const {return bFlown?Clearance:0.f;}
     float Top() const {return Bottom()+Height;}

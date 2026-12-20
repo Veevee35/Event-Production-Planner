@@ -21,9 +21,9 @@
 namespace TSAVRoomPicker
 {
     static const FLinearColor Ink(.009f,.019f,.033f),Card(.026f,.047f,.077f),Button(.065f,.112f,.166f),
-        Dim(.56f,.69f,.81f),Mint(.13f,.87f,.74f),Gold(1.f,.58f,.17f);
+        Dim(.56f,.69f,.81f),Mint(.13f,.87f,.74f),Gold(1.f,.58f,.17f),Sky(.32f,.73f,1.f);
     // Each pair represents the lower and upper limits of one model axis.
-    static const TCHAR* Names[]={TEXT("Rear wall"),TEXT("Upstage wall"),TEXT("Stage right"),TEXT("Stage left"),TEXT("Floor"),TEXT("Ceiling")};
+    static const TCHAR* Names[]={TEXT("Bottom wall"),TEXT("Top wall"),TEXT("Left wall"),TEXT("Right wall"),TEXT("Floor"),TEXT("Ceiling")};
     static FString Dimensions(const FVector& V)
     {
         return FString::Printf(TEXT("W %s    D %s    H %s"),*TSAVUnits::Length(V.Y),*TSAVUnits::Length(V.X),*TSAVUnits::Length(V.Z));
@@ -52,12 +52,13 @@ namespace TSAVRoomPicker
     {
         FVector Size;
         FBox Limits;
+        double Bearing;
         TArray<FPlaneHit> Faces[3];
         int32 Selected=4;
         bool bSnap=true,bReset=false;
         FString Feedback;
 
-        explicit FRoom(const FTSAVModelSpec& Spec) : Size(Spec.SizeCm()), Limits(Spec.RoomBoundsCm())
+        explicit FRoom(const FTSAVModelSpec& Spec) : Size(Spec.SizeCm()), Limits(Spec.RoomBoundsCm()), Bearing(Spec.UpstageDeg)
         {
             TArray<FVector> Points;
             if (!Spec.RoomTrianglesCm(Points)) return;
@@ -129,10 +130,22 @@ namespace TSAVRoomPicker
                     return &Face;
             return nullptr;
         }
+        void SetBearing(double Degrees)
+        {
+            if (!FMath::IsFinite(Degrees)) return;
+            Bearing=FRotator::ClampAxis(Degrees);
+            bReset=false;
+            Feedback.Reset();
+        }
+        FVector LayoutSize() const {return FTSAVModelSpec::LayoutFor(Limits.GetSize(),Bearing);}
         bool Commit(FTSAVModelSpec& Spec)
         {
             if (bReset) {Spec.ResetRoomBounds();return true;}
-            if (Spec.SetRoomBoundsCm(Limits)) return true;
+            if (Spec.SetRoomBoundsCm(Limits))
+            {
+                Spec.UpstageDeg=Bearing;
+                return true;
+            }
             Feedback=TEXT("Check the interior dimensions before applying.");
             return false;
         }
@@ -152,7 +165,7 @@ namespace TSAVRoomPicker
         }
         FVector2D ComputeDesiredSize(float) const override {return FVector2D(360,145);}
         bool SupportsKeyboardFocus() const override {return true;}
-        // Draw both views looking upstage. The Y axis increases from stage right to stage left.
+        // Keep the picker fixed to the model so turning upstage never moves a picked face.
         struct FView
         {
             FVector2f Min,Max;
@@ -266,12 +279,33 @@ namespace TSAVRoomPicker
                 if (!Vertical)
                 {
                     Rect(5,X-4,(Top+Bottom)*.5f-12,8,24,Color(2+I));
-                    Text(I?View.Max.X+10:View.Min.X-27,(View.Min.Y+View.Max.Y)*.5f-7,I?TEXT("SL"):TEXT("SR"),Color(2+I));
+                    Text(I?View.Max.X+6:View.Min.X-39,(View.Min.Y+View.Max.Y)*.5f-7,I?TEXT("RIGHT"):TEXT("LEFT"),Color(2+I));
                 }
             }
             const float Mid=(View.Min.X+View.Max.X)*.5f;
-            Text(Mid-24,View.Min.Y-21,Vertical?TEXT("CEILING"):TEXT("UPSTAGE"),Color(2*Vertical+1));
-            Text(Mid-18,View.Max.Y+6,Vertical?TEXT("FLOOR"):TEXT("REAR"),Color(2*Vertical));
+            Text(Mid-(Vertical?24:12),View.Min.Y-21,Vertical?TEXT("CEILING"):TEXT("TOP"),Color(2*Vertical+1));
+            Text(Mid-(Vertical?18:26),View.Max.Y+6,Vertical?TEXT("FLOOR"):TEXT("BOTTOM"),Color(2*Vertical));
+            if (!Vertical)
+            {
+                const auto Line=[&](TArray<FVector2f> Points,float Thickness)
+                {
+                    FSlateDrawElement::MakeLines(Out,Layer+6,G.ToPaintGeometry(),MoveTemp(Points),ESlateDrawEffect::None,Sky,true,Thickness);
+                };
+                const FVector2f Center((X0+X1)*.5f,(Top+Bottom)*.5f);
+                const double Radians=FMath::DegreesToRadians(Room->Bearing);
+                const FVector2f Forward(float(FMath::Sin(Radians)),float(-FMath::Cos(Radians)));
+                const FVector2f Right(-Forward.Y,Forward.X);
+                const FVector Layout=Room->LayoutSize();
+                const FVector2f Depth=Forward*float(Layout.X*.5*View.Scale),Width=Right*float(Layout.Y*.5*View.Scale);
+                if (!FMath::IsNearlyZero(FMath::Fmod(Room->Bearing,90.)))
+                    Line({Center+Depth-Width,Center+Depth+Width,Center-Depth+Width,Center-Depth-Width,Center+Depth-Width},1.5f);
+                const float Length=FMath::Min(55.f,float(Layout.X*.4*View.Scale));
+                const FVector2f Tip=Center+Forward*Length;
+                const float Wing=FMath::Min3(9.f,Length*.38f,float(Layout.Y*.2*View.Scale));
+                const FVector2f Neck=Tip-Forward*(Wing*1.4f);
+                Line({Center-Forward*(Length*.5f),Tip},3.f);
+                Line({Neck-Right*Wing,Tip,Neck+Right*Wing},3.f);
+            }
             return Layer+7;
         }
     private:
@@ -323,9 +357,37 @@ namespace TSAVRoomPicker
             return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Card).Padding(12,9)
                 [SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-                        +SHorizontalBox::Slot().FillWidth(1)[Label(bFront?TEXT("FRONT ELEVATION"):TEXT("FLOOR PLAN"),10,Mint,true)]
-                        +SHorizontalBox::Slot().AutoWidth()[Label(bFront?TEXT("Floor and ceiling"):TEXT("Four walls"))]]
+                        +SHorizontalBox::Slot().FillWidth(1)[Label(bFront?TEXT("MODEL ELEVATION"):TEXT("FLOOR PLAN"),10,Mint,true)]
+                        +SHorizontalBox::Slot().AutoWidth()[Label(bFront?TEXT("Floor and ceiling"):TEXT("Arrow points upstage"),10,bFront?Dim:Sky)]]
                     +SVerticalBox::Slot().FillHeight(1)[SAssignNew(Chart,SSection,Room.ToSharedRef(),bFront)]];
+        }
+
+        TSharedRef<SWidget> Orientation()
+        {
+            auto Buttons=SNew(SHorizontalBox);
+            Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[Label(TEXT("Upstage"),12,Sky,true)];
+            int32 Quarter=0;
+            for (int32 Side:{1,3,0,2})
+            {
+                const double Angle=90.*Quarter++;
+                Buttons->AddSlot().FillWidth(1).Padding(0,0,5,0)[Action(Names[Side],
+                    [this,Angle]{Room->SetBearing(Angle);},
+                    [this,Angle]{return Room->Bearing==Angle;})];
+            }
+            Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,7,0)[Label(TEXT("Custom"),10,FLinearColor::White,true)];
+            Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center)
+                [SNew(SBox).WidthOverride(90)
+                    [SNew(SNumericEntryBox<double>).AllowSpin(true).MinValue(-360.).MaxValue(360.)
+                        .MinSliderValue(0.).MaxSliderValue(360.).Delta(1.).MaxFractionalDigits(2)
+                        .Value_Lambda([this]{return Room->Bearing;})
+                        .OnValueChanged_Lambda([this](double Value){Room->SetBearing(Value);})
+                        .OnValueCommitted_Lambda([this](double Value,ETextCommit::Type){Room->SetBearing(Value);})]];
+            Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(5,0,0,0)[Label(TEXT("deg"))];
+            return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Card).Padding(12,8)
+                [SNew(SVerticalBox)
+                    +SVerticalBox::Slot().AutoHeight()[Buttons]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+                    [Label(TEXT("Choose a wall or enter degrees clockwise from the top. The blue outline shows the usable area for an angled layout."))]];
         }
 
         TSharedRef<SWidget> Inspector()
@@ -398,21 +460,23 @@ namespace TSAVRoomPicker
                             +SVerticalBox::Slot().FillHeight(.62f).Padding(0,0,0,10)[Plot(false)]
                             +SVerticalBox::Slot().FillHeight(.38f)[Plot(true)]]
                         +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(335)[Inspector()]]]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)[Orientation()]
                     +SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)
                     [SNew(SHorizontalBox)
                         +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
                         [SNew(SVerticalBox)
                             +SVerticalBox::Slot().AutoHeight()
                             [SNew(STextBlock).ColorAndOpacity(Mint).AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Bold",11))
-                                .Text_Lambda([this]{return FText::FromString(TEXT("Interior    ")+Dimensions(Room->Limits.GetSize()));})]
+                                .Text_Lambda([this]{return FText::FromString(TEXT("Event layout    ")+Dimensions(Room->LayoutSize()));})]
                             +SVerticalBox::Slot().AutoHeight()
                             [SNew(STextBlock).ColorAndOpacity(Gold).AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Regular",10))
                                 .Text_Lambda([this]{return FText::FromString(Room->Feedback);})]]
                         +SHorizontalBox::Slot().AutoWidth().Padding(8,0)[Action(TEXT("Reset"),[this]
                         {
                             Room->Limits=FBox(FVector::ZeroVector,Room->Size);
+                            Room->Bearing=0.;
                             Room->bReset=true;
-                            Room->Feedback=TEXT("Apply to remove the saved surface limits.");
+                            Room->Feedback=TEXT("Apply to clear the surfaces and restore the original orientation.");
                         })]
                         +SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Action(TEXT("Cancel"),[this]{if(Finish)Finish(false);})]
                         +SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Apply surfaces"),[this]{if(Finish)Finish(true);},[]{return true;})]]]];
@@ -462,6 +526,12 @@ namespace TSAVRoomPicker
             Chart->SetPoint(View,P,I,false);
             if (!FMath::IsNearlyEqual(Room.At(I),Target,.005)) return false;
         }
+        const double Original=Room.Bearing;
+        Room.SetBearing(-90.);
+        if (!Room.Commit(Spec) || Spec.UpstageDeg!=270. || !Spec.HasRoomBounds()) return false;
+        Room.SetBearing(26.5);
+        if (!Room.Commit(Spec) || Spec.UpstageDeg!=26.5) return false;
+        Room.SetBearing(Original);
         if (!Room.Commit(Spec) || !Spec.HasRoomBounds()) return false;
         const auto Result=Spec.RoomBoundsCm();
         return Result.Min.Equals(DesiredBoundsCm.Min,.005) && Result.Max.Equals(DesiredBoundsCm.Max,.005);

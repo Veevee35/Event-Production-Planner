@@ -94,10 +94,25 @@ FTSAVDrapeSpec::FTSAVDrapeSpec()
         }
 }
 
+void FTSAVDrapeSpec::FitHeaderMotors(float StageWidthCm)
+{
+    if (!bFlown || !bAutoMotorSpacing) return;
+    const float FitWidth=Width==0.f ? FMath::Max(75.f,StageWidthCm) : HeaderWidthCm();
+    const double Span=ATSAVF34Rig::SizeCm(HeaderRig,FitWidth).Y;
+    if (Span<=0.) return;
+    // Preserve the old 10% inset on short runs. Use the fewest equal bays
+    // that fit, with 0.2 mm of rounding allowance for float pick fractions.
+    constexpr double EndLimit=8.*30.48-.02, PitchLimit=40.*30.48-.02;
+    const int32 BaysNeeded=FMath::Max(1,FMath::CeilToInt((Span-2.*EndLimit)/PitchLimit));
+    const double Inset=FMath::Clamp(Span*.1,(Span-BaysNeeded*PitchLimit)*.5,EndLimit);
+    HeaderRig.Picks=BaysNeeded+1;
+    HeaderRig.EndInsetPercent=float(100.*Inset/Span);
+}
+
 bool FTSAVDrapeSpec::Validate(FString& Error) const
 {
     Error.Reset();
-    if(Version!=2)Error=TEXT("This drape uses an unsupported version.");
+    if(Version!=3)Error=TEXT("This drape uses an unsupported version.");
     else if(!FMath::IsFinite(Width)||Width<30.f||Width>100000.f)Error=FString::Printf(TEXT("Enter a drape width from %s to %s."),*TSAVUnits::Length(30),*TSAVUnits::Length(100000));
     else if(!FMath::IsFinite(Height)||Height<30.f||Height>3000.f)Error=FString::Printf(TEXT("Enter a drape height from %s to %s."),*TSAVUnits::Length(30),*TSAVUnits::Length(3000));
     else if(!FMath::IsFinite(Clearance)||Clearance<0||Clearance>3000.f)Error=FString::Printf(TEXT("Enter the lower edge from %s to %s above the floor."),*TSAVUnits::Length(0),*TSAVUnits::Length(3000));
@@ -203,12 +218,14 @@ bool ATSAVDrape::Configure(const FTSAVDrapeSpec& Value)
 #if WITH_EDITOR
     Modify();
 #endif
+    FTSAVDrapeSpec Fitted=Value;
+    Fitted.FitHeaderMotors();
     if(Value.bFlown)
     {
-        if(!HeaderAssembly.Configure(Value.HeaderRig,Value.HeaderWidthCm(),Value.HeaderCenter()))return false;
+        if(!HeaderAssembly.Configure(Fitted.HeaderRig,Value.HeaderWidthCm(),Value.HeaderCenter()))return false;
     }
     else HeaderAssembly.Clear();
-    Spec=Value;
+    Spec=Fitted;
     Spec.HeaderRig.TargetM=Value.HeaderWidthCm()*.01f;
     Fabric->SetProcMeshSection(0,Panel);
     TSAVScenery::Tint(Fabric,Value.Color,.58f);
@@ -315,8 +332,14 @@ bool ATSAVDrape::RestoreTSAVState(const FString& State)
     {
         // Original projects stored the cloth and bars only. Preserve strict
         // validation of those fields while supplying the new support defaults.
-        Object->SetNumberField(TEXT("version"),2);
         Object->SetObjectField(TEXT("headerRig"),FJsonObjectConverter::UStructToJsonObject(Restored.HeaderRig));
+    }
+    if(Version==1 || Version==2)
+    {
+        // A v2 file explicitly stored its motor layout. Keep those picks
+        // until the user switches that drape to automatic spacing.
+        Object->SetNumberField(TEXT("version"),3);
+        Object->SetBoolField(TEXT("bAutoMotorSpacing"),Version==1);
     }
     return FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(),&Restored,0,0,true) && Configure(Restored);
 }

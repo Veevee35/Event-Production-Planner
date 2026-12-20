@@ -404,7 +404,13 @@ namespace TSAVWire
                 {
                     const auto* Model=Audio->GetModel();
                     if(!Model)continue;
-                    const auto End=FSocketPoint::At(Audio,Audio->IsFlown()?0:Model->HeightCm*.5);
+                    const auto End=FSocketPoint::At(Audio,Audio->IsFlown()?0:(Audio->IsSideways()?Model->WidthCm:Model->HeightCm)*.5);
+                    if(Audio->IsFlown())
+                    {
+                        // Bring both hangs to a common SR pick before the wall drop.
+                        const double TipY=-L.StageWidthCm*.5-L.PAOffsetCm-L.WingCm*.5;
+                        Motors(Audio,FMath::Max(StageRight+1.,TipY));
+                    }
                     const bool Rack=Model->Kind==ETSAVAudioKind::Amp||Model->Kind==ETSAVAudioKind::Processor;
                     if(Rack||Model->bPowered)
                     {

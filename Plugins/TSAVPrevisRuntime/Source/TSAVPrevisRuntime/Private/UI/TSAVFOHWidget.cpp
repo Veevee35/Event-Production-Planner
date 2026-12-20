@@ -60,6 +60,30 @@ namespace TSAVFOH
 						.ColorAndOpacity_Lambda([this,Index]{return FSlateColor(Data->StairPlacement==Index ? Ink : FLinearColor::White);})]];
 			}
 			ChildSlot[SNew(SVerticalBox)
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)
+				[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
+					[Text(TEXT("FOH tables"),12,FLinearColor::White)]
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)
+					[SNew(SBox).WidthOverride(85)[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(FTSAVFOHStage::MaxTables)
+						.Value_Lambda([this]{return Data->TableCount;})
+						.OnValueCommitted_Lambda([this](int32 Count,ETextCommit::Type)
+						{
+							if (Count!=Data->TableCount) { Data->SetTableCount(Count); Changed(); }
+						})]]
+					+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+					[SNew(STextBlock).AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Regular",11)).ColorAndOpacity(Accent)
+						.Text_Lambda([this]
+						{
+							const int32 Decimals=TSAVUnits::Feet() ? 0 : 2;
+							if (Data->LegacyTableWidth>0.f)
+								return FText::FromString(TEXT("Saved desk  /  ")+TSAVUnits::Length(Data->LegacyTableWidth));
+							return FText::FromString(TSAVUnits::Length(FTSAVFOHStage::TableLength,Decimals)+TEXT(" each   /   ")+
+								TSAVUnits::Length(Data->TableSpan(),Decimals)+TEXT(" total width"));
+						})]
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[SNew(SBox).Visibility_Lambda([this]{return Data->LegacyTableWidth>0.f ? EVisibility::Visible : EVisibility::Collapsed;})
+						[Button(TEXT("Use 8 ft table"),[this]{Data->SetTableCount(1);Changed();})]]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[SNew(SCheckBox)
 					.IsChecked_Lambda([this]{return Data->bEnabled?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
 					.OnCheckStateChanged_Lambda([this](ECheckBoxState V){Data->bEnabled=V==ECheckBoxState::Checked;Changed();})
@@ -72,6 +96,8 @@ namespace TSAVFOH
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,7,0)[Preset(12)]
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)[Preset(16)]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)
+						[Button(TEXT("Fit tables"),[this]{Data->Width=Data->TableSpan();Changed();})]
 						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[SNew(SCheckBox)
 							.IsChecked_Lambda([this]{return Data->bSkirt?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
 							.OnCheckStateChanged_Lambda([this](ECheckBoxState V){Data->bSkirt=V==ECheckBoxState::Checked;Changed();})
@@ -120,6 +146,7 @@ namespace TSAVFOH
 		TSharedRef<SWidget> Preset(int32 Feet)
 		{
 			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(12,8))
+				.IsEnabled_Lambda([this,Feet]{return Feet*30.48f+.01f>=Data->TableSpan();})
 				.ButtonColorAndOpacity(Idle)
 				.OnClicked_Lambda([this,Feet]{Data->Width=Feet*30.48f;Data->Depth=243.84f;Changed();return FReply::Handled();})
 				[SNew(STextBlock).ColorAndOpacity(FLinearColor::White).Font(FCoreStyle::GetDefaultFontStyle("Regular",11))
@@ -158,7 +185,7 @@ namespace TSAVFOH
 				[SNew(SBox).WidthOverride(570).MaxDesiredHeight(560)
 				[SNew(SScrollBox)+SScrollBox::Slot()[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Front of house"),20,FLinearColor::White)]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,18)[Text(TEXT("A three-position desk and operator chairs. The deck extends behind the desk, keeping the camera area clear."))]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,18)[Text(TEXT("The three operator positions stay centered. Add tables on either side for extra equipment. The platform widens to fit."))]
 					+SVerticalBox::Slot().AutoHeight()[FTSAVFOHUI::Editor(Spec,[this]{Error.Reset();})]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,14,0,20)[SNew(STextBlock).AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Regular",11))
 						.ColorAndOpacity_Lambda([this]{return Error.IsEmpty()?Muted:FLinearColor(1,.5f,.25f);})
@@ -200,7 +227,7 @@ namespace TSAVFOH
 				auto* Identity=Actor?UTSAVSceneObjectComponent::EnsureForActor(Actor):nullptr;
 				FTSAVEventPieceSettings Settings;
 				Settings.Kind=ETSAVEventPiece::ControlDesk;
-				Settings.Width=320;Settings.Depth=90;Settings.Height=134;
+				Settings.Width=Spec.TableSpan();Settings.Depth=90;Settings.Height=134;
 				if (Identity)
 				{
 					Identity->DisplayName=FText::FromString(TEXT("FOH | Workstation"));

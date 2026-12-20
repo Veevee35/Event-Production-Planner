@@ -5,8 +5,8 @@ const kind=k=>k.startsWith('share:')?'share':k==='density'?'density':['jump','ta
 const joints=d=>Array.isArray(d.jointAnglesDeg)?d.jointAnglesDeg.map(x=>+x):Array(Math.max(0,d.qty-1)).fill(+d.splay||0);
 function schedule(ctx){
  const u=Units.forScene(ctx);
- const rows=[['Location','Deployment','Model','Units','Boxes kg','Hardware kg','Cable m','Cable kg','Estimated kg','Estimated lb','Limit kg','Missing data','Tilt (deg)','Adjacent cabinet splays (deg)'],
-   ...loads(ctx).map(r=>[r.d.name,r.d.flown?'Flown':'Ground',r.d.brand+' '+r.d.model,r.d.qty,r.cabinet,r.c.hardware??'',r.meters,r.cable,r.total,+(r.total*2.204623).toFixed(2),r.limit||'',r.missing.join(', '),r.d.tilt??r.d.tiltDeg??'',joints(r.d).join(' / ')])];
+ const rows=[['Location','Deployment','Model','Units','Boxes kg','Hardware kg','Cable m','Cable kg','Estimated kg','Estimated lb','Limit kg','Missing data','Motors','Bracket pick','Yaw (deg)','Tilt (deg)','Adjacent cabinet splays (deg)'],
+   ...loads(ctx).map(r=>[r.d.name,r.d.flown?'Flown':r.d.sideways?'Ground, 90 deg':'Ground',r.d.brand+' '+r.d.model,r.d.qty,r.cabinet,r.c.hardware??'',r.meters,r.cable,r.total,+(r.total*2.204623).toFixed(2),r.limit||'',r.missing.join(', '),r.d.motors??'',r.d.pickPoint||'',r.d.yaw??'',r.d.tilt??r.d.tiltDeg??'',joints(r.d).join(' / ')])];
  return u.columns(rows,{4:'mass',5:'mass',6:'length',7:'mass',8:'mass',10:'mass'},[9]);
 }
 const value=(v,d=0)=>v==null||v===''?d:Math.max(0,Number(v)||0);
@@ -51,7 +51,8 @@ function render(el,ctx){
  const note=d=>{
    const values=joints(d);
    if(!values.length && d.tilt==null)return '';
-   return '<p class="muted">Tilt '+e(d.tilt??d.tiltDeg??0)+'&deg;'+(values.length?' &middot; Splay, top to bottom<br>'+values.map((a,i)=>(i+1)+'&ndash;'+(i+2)+' '+e(a)+'&deg;').join(' &middot; '):'')+'</p>';
+   const mount=d.motors?e(d.motors)+(d.motors===1?' motor':' motors')+(d.pickPoint?' &middot; Pick '+e(d.pickPoint):'')+'<br>':d.sideways?'Rotated 90&deg;<br>':'';
+   return '<p class="muted">'+mount+'Yaw '+e(d.yaw??0)+'&deg; &middot; Tilt '+e(d.tilt??d.tiltDeg??0)+'&deg;'+(values.length?' &middot; Splay, top to bottom<br>'+values.map((a,i)=>(i+1)+'&ndash;'+(i+2)+' '+e(a)+'&deg;').join(' &middot; '):'')+'</p>';
  };
  function paint(){
   const rows=loads(ctx);

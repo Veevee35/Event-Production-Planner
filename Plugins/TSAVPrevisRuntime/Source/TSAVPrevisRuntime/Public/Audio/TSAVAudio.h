@@ -38,7 +38,13 @@ struct TSAVPREVISRUNTIME_API FTSAVAudioCatalog
 	static const TArray<FTSAVAudioModel>& All();
 	static const FTSAVAudioModel* Find(const FString& Id);
 	static FVector SizeCm(const FTSAVAudioModel& Model, int32 Count = 1, float SplayDeg = 0,
-		bool bFlown = false, float TiltDeg = 0, const TArray<float>& JointAnglesDeg = {});
+		bool bFlown = false, float TiltDeg = 0, const TArray<float>& JointAnglesDeg = {}, bool bSideways = false);
+	// SizeCm measures down from the fly frame. Allow this additional clearance above it.
+	static constexpr float HoistRiseCm = 36.f;
+	static constexpr int32 PickHoles = 13;
+	// Preview based on equal cabinet masses. Zero selects direct tilt instead.
+	static float PickTiltDeg(const FTSAVAudioModel& Model, int32 Count, float SplayDeg,
+		const TArray<float>& JointAnglesDeg, int32 PickPoint);
 	// One relative angle per seam from the uppermost cabinet downwards.
 	// An empty list requests a uniform layout using SplayDeg.
 	static bool Valid(int32 Count, float SplayDeg, float TiltDeg, const TArray<float>& JointAnglesDeg = {});
@@ -49,13 +55,16 @@ struct FTSAVAudioState
 {
 	GENERATED_BODY()
 
-	UPROPERTY() int32 Version = 2;
+	UPROPERTY() int32 Version = 3;
 	UPROPERTY() FString ModelId;
 	UPROPERTY() int32 Count = 1;
 	UPROPERTY() bool bFlown = false;
 	UPROPERTY() float SplayDeg = 0;
 	UPROPERTY() float TiltDeg = 0;
 	UPROPERTY() TArray<float> JointAnglesDeg;
+	UPROPERTY() int32 Motors = 1;
+	UPROPERTY() int32 PickPoint = 0;
+	UPROPERTY() bool bSideways = false;
 };
 
 /** One independently selectable PA stack, hang, wedge or rack.
@@ -68,13 +77,18 @@ class TSAVPREVISRUNTIME_API ATSAVAudioActor final : public AActor, public ITSAVS
 public:
 	ATSAVAudioActor();
 	bool Configure(const FString& Id, int32 Count = 1, float SplayDeg = 0,
-		bool bFlown = false, float TiltDeg = 0, const TArray<float>& JointAnglesDeg = {});
+		bool bFlown = false, float TiltDeg = 0, const TArray<float>& JointAnglesDeg = {},
+		int32 Motors = 1, int32 PickPoint = 0, bool bSideways = false);
 	const FTSAVAudioModel* GetModel() const { return FTSAVAudioCatalog::Find(AudioState.ModelId); }
 	int32 GetCount() const { return AudioState.Count; }
 	float GetSplayDeg() const { return AudioState.SplayDeg; }
 	const TArray<float>& GetJointAnglesDeg() const { return AudioState.JointAnglesDeg; }
 	float GetTiltDeg() const { return AudioState.TiltDeg; }
 	bool IsFlown() const { return AudioState.bFlown; }
+	int32 GetMotorCount() const { return IsFlown() ? AudioState.Motors : 0; }
+	int32 GetPickPoint() const { return AudioState.PickPoint; }
+	bool IsSideways() const { return AudioState.bSideways; }
+	void GetMotorPositions(TArray<FVector>& Out) const;
 	void AppendCeilingPicks(TArray<FVector>& Out) const;
 	/** Front centers and rotations in world space, in the same order as the geometry. */
 	FVector GetCabinetFaces(TArray<FTransform>& Out) const;
@@ -83,6 +97,6 @@ public:
 
 private:
 	UPROPERTY() FTSAVAudioState AudioState;
-	UPROPERTY(Transient) double EyeSpacingCm=0.;
+	TArray<FVector> HoistEyes;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Geometry;
 };

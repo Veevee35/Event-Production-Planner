@@ -273,10 +273,10 @@ namespace TSAVModelUI
                     [SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Dim).Font(FCoreStyle::GetDefaultFontStyle("Regular",10))
                         .Text_Lambda([this]
                         {
-                            if (!Value->HasRoomBounds()) return FText::FromString(TEXT("Pick the finished floor, inside walls and ceiling for placement and motor chains."));
-                            const auto D=Value->InteriorSizeCm();
-                            return FText::FromString(FString::Printf(TEXT("Interior    W %s    D %s    H %s"),
-                                *TSAVUnits::Length(D.Y),*TSAVUnits::Length(D.X),*TSAVUnits::Length(D.Z)));
+                            if (!Value->HasRoomBounds()) return FText::FromString(TEXT("Pick the floor, walls and ceiling, then choose an upstage wall or custom angle."));
+                            const auto D=Value->LayoutSizeCm();
+                            return FText::FromString(FString::Printf(TEXT("Upstage %s deg    Layout W %s    D %s    H %s"),
+                                *TSAVUnits::Number(Value->UpstageDeg,2),*TSAVUnits::Length(D.Y),*TSAVUnits::Length(D.X),*TSAVUnits::Length(D.Z)));
                         })]];
             }
             Col->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)

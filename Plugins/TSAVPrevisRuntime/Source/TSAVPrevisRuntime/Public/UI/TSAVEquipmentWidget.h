@@ -29,6 +29,7 @@ private:
     TSharedPtr<class STextBlock> Result;
     FString ModelId;
     bool bFlown=false,bRear=false,bRatio=false,bGuide=true,bLegs=true,bUpdating=false;
+    bool bTwoMotors=false,bSideways=false;
     void RefreshList(const FString& Filter);
     void Units();
     void SetLength(const FString& Key,double Cm);

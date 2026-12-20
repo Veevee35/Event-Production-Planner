@@ -807,7 +807,7 @@ void UTSAVCommandSubsystem::UpdateTransformTransaction(AActor* Actor,const FTran
 			TArray<AActor*> Contents;
 			for (TActorIterator<AActor> It(Room->GetWorld());It;++It)
 				if (*It!=Room && It->FindComponentByClass<UTSAVSceneObjectComponent>()) Contents.Add(*It);
-			if (!TSAVPlacement::Fit(Contents,Room->GetActorTransform(),Interior,Correction)) { Reject();return; }
+			if (!TSAVPlacement::Fit(Contents,Room->GetInteriorFrame(),Interior,Correction)) { Reject();return; }
 			if (!Correction.IsNearlyZero()) Room->AddActorWorldOffset(-Correction,false,nullptr,ETeleportType::TeleportPhysics);
 		}
 		else

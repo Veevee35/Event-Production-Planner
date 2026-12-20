@@ -133,6 +133,7 @@ namespace TSAVDrapeControls
             Value=Args._Model;
             Changed=Args._Notify;
             AutoWidth=Args._Automatic;
+            Value->FitHeaderMotors(AutoWidth ? AutoWidth() : 0.f);
             auto Content=SNew(SVerticalBox);
             auto Add=[Content](TSharedRef<SWidget> Widget,float Space=8)
             {
@@ -203,12 +204,13 @@ namespace TSAVDrapeControls
                     auto D=*Value;
                     if(D.Width==0 && AutoWidth)D.Width=AutoWidth();
                     return D.HeaderWidthCm();
-                },true)]);
+                },&Value->bAutoMotorSpacing)]);
             ChildSlot[Content];
         }
     private:
         void Refresh()
         {
+            Value->FitHeaderMotors(AutoWidth ? AutoWidth() : 0.f);
             if(Preview)Preview->Invalidate(EInvalidateWidgetReason::Paint);
             if(Changed)Changed();
         }
@@ -223,8 +225,19 @@ namespace TSAVDrapeControls
             const int32 N=D.Bays();
             FString Label=FString::Printf(TEXT("%.2f %s wide   /   Top %.2f %s\n%d panel(s) and bars   /   %d %s"),
                 D.Width/Scale,Units,D.Top()/Scale,Units,N,N+1,D.bFlown?TEXT("bar ties"):TEXT("uprights with bases"));
-            if(D.bFlown)Label+=FString::Printf(TEXT("\n%s F34 center trim %.2f %s   /   %d motors"),
-                D.HeaderRig.bBlack?TEXT("Black"):TEXT("Silver"),D.HeaderCenter().Z/Scale,Units,D.HeaderRig.Picks);
+            if(D.bFlown)
+            {
+                Label+=FString::Printf(TEXT("\n%s F34 center trim %.2f %s   /   %d motor%s"),
+                    D.HeaderRig.bBlack?TEXT("Black"):TEXT("Silver"),D.HeaderCenter().Z/Scale,Units,D.HeaderRig.Picks,
+                    D.HeaderRig.Picks==1?TEXT(""):TEXT("s"));
+                if(D.HeaderRig.Picks>1)
+                {
+                    const double Span=ATSAVF34Rig::SizeCm(D.HeaderRig,D.HeaderWidthCm()).Y;
+                    const double Inset=Span*D.HeaderRig.EndInsetPercent*.01;
+                    Label+=FString::Printf(TEXT("\n%s from each end   /   %s between motors"),
+                        *TSAVUnits::Length(Inset),*TSAVUnits::Length((Span-2.*Inset)/(D.HeaderRig.Picks-1)));
+                }
+            }
             return FText::FromString(Label);
         }
         void BuildMeasures()
@@ -334,6 +347,7 @@ namespace TSAVDrapeControls
             if(!World||!FTSAVStagePlan::FindLargest(World,Stage,Size))return false;
             Size*=Stage.GetScale3D().GetAbs();
             Data.Width=FMath::Clamp(float(Size.X),30.f,100000.f);
+            Data.FitHeaderMotors();
             double Extra=0;
             for(TActorIterator<ATSAVStage> It(World);It;++It)
                 if(It->GetActorLocation().Equals(Stage.GetLocation(),.1))

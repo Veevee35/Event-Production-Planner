@@ -37,8 +37,30 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVEventBuilder)
 
+float FTSAVEventAudio::EffectiveTiltDeg() const
+{
+	const auto* Model=ActivePick() ? FTSAVAudioCatalog::Find(Main) : nullptr;
+	return Model ? FTSAVAudioCatalog::PickTiltDeg(*Model,MainPerSide,SplayDeg,JointAnglesDeg,ActivePick()) : float(TiltDeg);
+}
+
 namespace TSAVEvent
 {
+	static FVector MainFootprint(const FTSAVAudioModel& Main,const FTSAVEventAudio& A)
+	{
+		const FVector Size=FTSAVAudioCatalog::SizeCm(Main,A.MainPerSide,A.SplayDeg,A.bFlown,A.EffectiveTiltDeg(),A.JointAnglesDeg);
+		const double Yaw=FMath::DegreesToRadians(double(A.ToeInDeg));
+		const double S=FMath::Abs(FMath::Sin(Yaw)), C=FMath::Abs(FMath::Cos(Yaw));
+		// Ground stacks are centered. A curved hang pivots at box one, so
+		// allow its full reach on either side of the vertical suspension line.
+		const double Depth=A.bFlown ? 2*Size.X : Size.X;
+		return FVector(C*Depth+S*Size.Y,C*Size.Y+S*Depth,Size.Z);
+	}
+
+	static FVector FillSize(const FTSAVEventAudio& A)
+	{
+		return FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(A.Fill),1,0,false,0,{},A.bRotateFills);
+	}
+
 	// Nominal preview spacing in cm, not an occupancy or rigging calculation.
 	constexpr float SeatPitch = 56;
 	constexpr float RowPitch = 95;
@@ -175,12 +197,18 @@ FTSAVStageSpec FTSAVFOHStage::StageSpec() const
 
 bool FTSAVFOHStage::Plan(FTSAVStagePlan& Out, FString& Error) const
 {
+	if (TableCount<1 || TableCount>MaxTables || !FMath::IsFinite(LegacyTableWidth) || LegacyTableWidth<0 ||
+		(LegacyTableWidth>0 && (TableCount!=1 || LegacyTableWidth>100000)))
+	{
+		Error=FString::Printf(TEXT("FOH  |  Enter a table count from 1 to %d."),MaxTables);
+		return false;
+	}
 	if (!bEnabled) { Out={}; return true; }
 	if (!FMath::IsFinite(Width) || !FMath::IsFinite(Depth) || !FMath::IsFinite(Height) ||
-		Width<320 || Width>10000 || Depth<195 || Depth>10000 || Height<10 || Height>500)
+		Width+.01f<TableSpan() || Width>10000 || Depth<195 || Depth>10000 || Height<10 || Height>500)
 	{
 		Error=FString::Printf(TEXT("FOH  |  The desk needs at least %s x %s of deck. Enter a height from %s to %s."),
-			*TSAVUnits::Length(320),*TSAVUnits::Length(195),*TSAVUnits::Length(10),*TSAVUnits::Length(500));
+			*TSAVUnits::Length(TableSpan(),2),*TSAVUnits::Length(195),*TSAVUnits::Length(10),*TSAVUnits::Length(500));
 		return false;
 	}
 	if (StairPlacement<0 || StairPlacement>4 || StairSteps<0 || StairSteps>20 ||
@@ -227,10 +255,17 @@ bool ATSAVEventScenery::RestoreTSAVState(const FString& State)
 	FTSAVFOHStage Riser;
 	TSharedPtr<FJsonObject> Object;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(State),Object) || !Object) return false;
+	bool bOldDesk=true;
 	if (Object->HasField(TEXT("riser")))
 	{
 		const TSharedPtr<FJsonObject>* Nested=nullptr;
 		if (!Object->TryGetObjectField(TEXT("riser"),Nested) || !Nested || !Nested->IsValid()) return false;
+		bOldDesk=!(*Nested)->HasField(TEXT("tableCount"));
+		if (bOldDesk)
+		{
+			(*Nested)->SetNumberField(TEXT("tableCount"),1);
+			(*Nested)->SetNumberField(TEXT("legacyTableWidth"),0);
+		}
 		// Pre-stair projects retain their original footprint and inventory.
 		if (!(*Nested)->HasField(TEXT("stairPlacement")))
 		{
@@ -245,7 +280,10 @@ bool ATSAVEventScenery::RestoreTSAVState(const FString& State)
 	// Partial migration only. All preexisting scenery fields stay strict on old shows.
 	if (!Object->HasField(TEXT("bWashWalls"))) Object->SetBoolField(TEXT("bWashWalls"),false);
 	if (!Object->HasField(TEXT("bConcertRoom"))) Object->SetBoolField(TEXT("bConcertRoom"),false);
-	return FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(),&Settings,0,0,true) && Configure(Settings,Riser);
+	if (!FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(),&Settings,0,0,true)) return false;
+	if (bOldDesk && Settings.Kind==ETSAVEventPiece::ControlDesk)
+		Riser.LegacyTableWidth=Settings.Width>100.f ? Settings.Width : 180.f;
+	return Configure(Settings,Riser);
 }
 
 void ATSAVEventScenery::UpdateWashShadows(bool bActive)
@@ -277,7 +315,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	using namespace TSAVEvent;
 	// Version 1 retains the original detail for saved projects. Version 2 marks
 	// reduced-detail audience sections, so all banks use the same detail on reload.
-	if ((Settings.Version != 1 && Settings.Version != 2) || static_cast<uint8>(Settings.Kind) > static_cast<uint8>(ETSAVEventPiece::Communal)
+	if ((Settings.Version != 1 && Settings.Version != 2) || static_cast<uint8>(Settings.Kind) > static_cast<uint8>(ETSAVEventPiece::CameraRiser)
 		|| Settings.Count < 1 || Settings.Count > 1500 || Settings.Columns < 1 || Settings.Columns > 1000)
 		return false;
 	FTSAVStagePlan RiserPlan;
@@ -295,6 +333,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	// Geometry restoration alone must not move any other actor on file load.
 	Piece = Settings;
 	FOH=NewFOH;
+	if (Piece.Kind==EPiece::ControlDesk && !FOH.LegacyTableWidth) Piece.Width=FOH.TableSpan();
 	const bool bRoom = Piece.Kind == ETSAVEventPiece::Room;
 	const bool bCompact = Piece.Version == 2;
 	const bool bOutside = Piece.Kind == EPiece::Outdoor;
@@ -734,6 +773,23 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 			Part(Trim, FVector(-11, Side * W * .49, H * .5), FVector(8, 4, H));
 		}
 		break;
+	case ETSAVEventPiece::CameraRiser:
+		if (H<15 || H>FTSAVEventVideo::MaxRise+.01f || W<30 || D<30) return false;
+		Part(Dark,FVector(0,0,H-1.5),FVector(D,W,3));
+		Part(Black,FVector(0,0,H-5),FVector(D-.2,W-.2,4));
+		for (int32 Side:{-1,1})
+		{
+			Part(Metal,FVector(Side*(D*.5-1),0,H-3.5),FVector(2,W,1.5));
+			Part(Metal,FVector(0,Side*(W*.5-1),H-3.5),FVector(D-4,2,1.5));
+			for (int32 End:{-1,1})
+			{
+				const FVector Foot(Side*(D*.5-7),End*(W*.5-7),0);
+				Part(Metal,Foot+FVector(0,0,(H-6)*.5),FVector(5,5,H-6));
+				Part(Black,Foot+FVector(0,0,1),FVector(10,10,2));
+				if (H>45) Rod(Foot+FVector(0,0,H-36),Foot+FVector(-Side*27,0,H-7),2.5f);
+			}
+		}
+		break;
 	case ETSAVEventPiece::CameraStand:
 		for (int32 Leg = 0; Leg < 3; ++Leg)
 		{
@@ -798,20 +854,33 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 			}
 			WorktopOffset.Z=Top;
 		}
-		// Earlier saved projects use the original single desk dimensions.
-		const double Span = W > 100 ? W : 180;
-		Part(Dark, FVector(0,0,73), FVector(90,Span,6));
-		Part(Black,FVector(43,0,37),FVector(4,Span,74));
-		Part(Trim,FVector(-45,0,74),FVector(1,Span,3));
-		for (int32 S : {-1,1})
+		// Each table has its own top, skirt and supports. Added work area is
+		// reserved for equipment rather than spawning duplicate control desks.
+		const double Span=FOH.TableSpan()/FOH.TableCount;
+		for (int32 I=0; I<FOH.TableCount; ++I)
 		{
-			Part(Black,FVector(0,S*(Span*.5-3),35),FVector(90,6,70));
-			Rod(FVector(-35,S*Span*.22,0),FVector(-35,S*Span*.22,70),4);
+			const double Center=(I-.5*(FOH.TableCount-1))*Span;
+			Part(Dark,FVector(0,Center,73),FVector(90,Span,6));
+			Part(Black,FVector(43,Center,35),FVector(4,Span,70));
+			Part(Trim,FVector(-45,Center,74),FVector(1,Span-1,3));
+			for (int32 S : {-1,1})
+			{
+				const double Y=Center+S*(Span*.5-15);
+				Rod(FVector(-34,Y,0),FVector(-34,Y,70),4);
+				Rod(FVector(34,Y,0),FVector(34,Y,70),4);
+				Rod(FVector(-34,Y,14),FVector(34,Y,14),3);
+			}
+			if (I) Part(Black,FVector(0,Center-Span*.5,76.04),FVector(90,.45,.08));
 		}
 		if (W<=100) break;
+		// A 96 cm video switcher gets the middle 100 cm. Fit the side
+		// controllers, faders and displays fully inside the remaining bays.
+		const bool bSingleTable=FOH.LegacyTableWidth==0.f && FOH.TableCount==1;
+		const double SideWidth=bSingleTable ? (FOH.TableSpan()-100.)*.5-6. : 85.;
+		const double PitchY=bSingleTable ? 53.+SideWidth*.5 : 102.;
 		for (int32 Station : {-1,0,1})
 		{
-			const double Y = Station*102;
+			const double Y=Station*PitchY;
 			Chair(FVector(-85,Y,0),0);
 			Part(Black,FVector(26,Y,77),FVector(24,35,2));
 			Rod(FVector(26,Y,77),FVector(26,Y,112),5);
@@ -825,10 +894,10 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 			// Leave the center bay free for the editable switcher, including when
 			// video is added to a desk after the initial build.
 			if (!Station) continue;
-			Part(Black,FVector(-15,Y,81),FVector(52,85,10));
+			Part(Black,FVector(-15,Y,81),FVector(52,SideWidth,10));
 			for (int32 Bank=0; Bank<15; ++Bank)
 			{
-				const double FaderY=Y-35+Bank*5;
+				const double FaderY=Y+(Bank-7)*5.*SideWidth/85.;
 				Part(Dark,FVector(-22,FaderY,86.4),FVector(25,2,1));
 				Part(Trim,FVector(-31+Bank*11%19,FaderY,87.5),FVector(4,4,2));
 				Part(Lamps,FVector(-4,FaderY,86.5),FVector(3,3,1));
@@ -997,16 +1066,18 @@ namespace TSAVEvent
 		return Spec.Bays();
 	}
 
-	static bool UplightClear(const FTSAVEventOptions& O, const FTSAVEventLayout& L, const FTSAVStagePlan& Deck,
-		FVector2D XY, FString* Reason, bool bCursor=false)
+	static constexpr double TripodRadius=61.; // Also encloses half of a 4 ft riser along each axis.
+	enum class EFloorItem { Light, Cursor, Camera };
+	static bool FloorClear(const FTSAVEventOptions& O, const FTSAVEventLayout& L, const FTSAVStagePlan& Deck,
+		FVector2D XY, FString* Reason, EFloorItem Item=EFloorItem::Light)
 	{
+		const double Pad=Item==EFloorItem::Camera ? TripodRadius : Item==EFloorItem::Cursor ? 0. : UplightPad;
 		auto Reject=[Reason](const TCHAR* Why) { if (Reason) *Reason=Why; return false; };
 		const double X=XY.X, Y=XY.Y;
 		const double D=L.StageDepthCm*.5,W=L.StageWidthCm*.5;
 		// Leave room for the housing, the drape foot plates and rear stair access.
-		const double Pad=bCursor ? 0. : UplightPad;
 		if (FMath::Abs(X)<D+Pad && FMath::Abs(Y)<W+Pad)
-			return Reject(TEXT("Keep floor lights off the stage."));
+			return Reject(TEXT("Choose a floor position off the stage."));
 		for (const auto& Flight : Deck.Stairs)
 		{
 			const bool AlongY=Flight.Edge==0 || Flight.Edge==3;
@@ -1021,14 +1092,14 @@ namespace TSAVEvent
 		if (O.bDrape && FMath::Abs(Y)<L.DrapeWidth*.5+PlateClearance)
 		{
 			if (X>L.DrapeX-Pad)
-				return Reject(TEXT("Place the light in front of the drape or beyond its ends."));
+				return Reject(TEXT("Choose a position in front of the drape or beyond its ends."));
 			if (!O.Drape.bFlown && X>L.DrapeX-30.-Pad)
 			{
 				// Ground drape bases are 60 x 46 cm, one at each bay break.
 				const double Bay=double(L.DrapeWidth)/DrapeBays(O,L);
 				const double Along=Y+L.DrapeWidth*.5;
 				if (FMath::Abs(Along-FMath::RoundToDouble(Along/Bay)*Bay)<PlateClearance-.001)
-					return Reject(TEXT("Move the light between the drape foot plates."));
+					return Reject(TEXT("Keep clear of the drape foot plates."));
 			}
 		}
 		const bool ScreenSide=O.Video.Placement==ETSAVWallPlacement::Both ||
@@ -1051,7 +1122,7 @@ namespace TSAVEvent
 			const auto* Sub=A.SubsPerSide ? FTSAVAudioCatalog::Find(A.Sub) : nullptr;
 			const auto* Main=!A.bFlown && A.MainPerSide ? FTSAVAudioCatalog::Find(A.Main) : nullptr;
 			if ((Sub && Overlaps(FTSAVAudioCatalog::SizeCm(*Sub,A.SubsPerSide))) ||
-				(Main && Overlaps(FTSAVAudioCatalog::SizeCm(*Main,A.MainPerSide,A.SplayDeg,false,A.TiltDeg,A.JointAnglesDeg))))
+				(Main && Overlaps(MainFootprint(*Main,A))))
 				return Reject(TEXT("Keep the speaker stacks clear."));
 		}
 		for (const auto& Section : L.Sections)
@@ -1059,19 +1130,65 @@ namespace TSAVEvent
 				return Reject(TEXT("Keep the audience area clear."));
 		const auto& FOH=O.FOH;
 		const double Front=L.DeskX+FTSAVFOHStage::FrontX;
-		const double Rear=FOH.bEnabled ? Front-FOH.Depth-FOH.RearReach() : L.DeskX-90.;
-		const double Half=FOH.bEnabled ? FOH.Width*.5+FOH.SideReach(Y<L.DeskY) : 160.;
+		const double Rear=FOH.bEnabled ? Front-FOH.Depth-FOH.RearReach() : L.DeskX-112.;
+		const double Half=FOH.FootprintWidth()*.5+FOH.SideReach(Y<L.DeskY);
 		if (X>Rear-Pad && X<Front+Pad && FMath::Abs(Y-L.DeskY)<Half+Pad)
 			return Reject(TEXT("Keep the FOH desk and stairs clear."));
+		if (Item==EFloorItem::Camera)
+		{
+			for (const auto& Light:L.Uplights)
+				if ((XY-FVector2D(Light.Position)).GetAbsMax()<TripodRadius+UplightPad)
+					return Reject(TEXT("Keep the tripod clear of the uplights."));
+		}
+		else for (const FVector& Camera:L.CameraPositions)
+			if ((XY-FVector2D(Camera)).GetAbsMax()<TripodRadius+Pad)
+				return Reject(TEXT("Keep the camera tripods clear."));
+		return true;
+	}
+
+	static FBox2D CameraFloor(const FTSAVEventLayout& L)
+	{
+		const double X=L.StageDepthCm*.5+L.UpstageCm, Y=L.RoomWidthCm*.5-TripodRadius;
+		return FBox2D(FVector2D(X-L.RoomDepthCm+TripodRadius,-Y),FVector2D(X-TripodRadius,Y));
+	}
+
+	static void PlanCameras(const FTSAVEventOptions& O,FTSAVEventLayout& L,const FTSAVStagePlan& Deck)
+	{
+		const FBox2D Floor=CameraFloor(L);
+		TArray<FVector> Home;
 		for (int32 I=0; I<L.CameraCount; ++I)
 		{
 			const double Offset=L.CameraCount==1 ? 0 : I==0 ? -78 : I==1 ? 78 : I==2 ? -232 : 232;
 			const double CameraY=O.bCenterWideShot && FMath::Abs(L.DeskY)>365 && !I ? 0. : L.DeskY+Offset;
-			if (FVector2D::DistSquared(XY,FVector2D(L.DeskX+165,CameraY))<FMath::Square(61.+Pad))
-				return Reject(TEXT("Keep the camera tripods clear."));
+			const float Height=FTSAVEventVideo::CameraHeight+O.Video.CameraRisers.FindRef(I);
+			Home.Emplace(L.DeskX+165,CameraY,Height);
+			L.CameraPositions.Add(Home[I]);
+			if (const auto* UV=O.Video.CameraMoves.Find(I))
+			{
+				const auto XY=Floor.Min+*UV*Floor.GetSize();
+				if (!XY.ContainsNaN() && Floor.IsInsideOrOn(XY) && FloorClear(O,L,Deck,XY,nullptr,EFloorItem::Camera))
+				{
+					L.CameraPositions[I]=FVector(XY,Height);
+					L.MovedCameras.Add(I);
+				}
+			}
 		}
-
-		return true;
+		// A room resize or a reset can invalidate another shot at a vacated tripod position.
+		for (int32 Pass=0; Pass<L.CameraCount; ++Pass)
+		{
+			bool bChanged=false;
+			for (int32 I=0;I<L.CameraCount;++I) if (L.MovedCameras.Contains(I))
+				for (int32 J=0;J<L.CameraCount;++J)
+				{
+					if (I==J || (I<J && L.MovedCameras.Contains(J))) continue;
+					if (FVector2D(L.CameraPositions[I]-L.CameraPositions[J]).GetAbsMax()>=2.*TripodRadius) continue;
+					L.CameraPositions[I]=Home[I];
+					L.MovedCameras.Remove(I);
+					bChanged=true;
+					break;
+				}
+			if (!bChanged) break;
+		}
 	}
 
 	static bool PlaceUplight(const FTSAVEventOptions& O, const FTSAVEventLayout& L, const FTSAVStagePlan& Deck,
@@ -1087,7 +1204,7 @@ namespace TSAVEvent
 		const bool Cloth=FacesCloth(L,XY.Y);
 		const double Front=Cloth ? L.DrapeX-UplightInset : Floor.Max.X;
 		if (bSnap && Cloth && XY.X<=L.DrapeX) XY.X=FMath::Min(XY.X,Front);
-		if (!UplightClear(O,L,Deck,XY,Reason,bSnap)) return false;
+		if (!FloorClear(O,L,Deck,XY,Reason,bSnap ? EFloorItem::Cursor : EFloorItem::Light)) return false;
 
 		// Project onto only one run. Near corners the closest wall owns the
 		// fixture, so its coordinate along that wall stays under the cursor.
@@ -1098,7 +1215,7 @@ namespace TSAVEvent
 		if (bSnap)
 		{
 			XY+=FVector2D(Outward)*Gap;
-			if (!UplightClear(O,L,Deck,XY,Reason)) return false;
+		if (!FloorClear(O,L,Deck,XY,Reason)) return false;
 		}
 		Point.Position=FVector(XY,0);
 		Point.Outward=Outward;
@@ -1144,9 +1261,9 @@ namespace TSAVEvent
 		} while (bRestored);
 	}
 
-	static bool PlanUplights(const FTSAVEventOptions& O, FTSAVEventLayout& L, const FTSAVStagePlan& Deck, FString& Message)
+	static bool PlanFloorEquipment(const FTSAVEventOptions& O, FTSAVEventLayout& L, const FTSAVStagePlan& Deck, FString& Message)
 	{
-		if (!HasUplights(O)) return true;
+		if (!HasUplights(O)) { PlanCameras(O,L,Deck); return true; }
 		const int32 N=O.Rig.UplightCount;
 		const FBox2D Floor=UplightFloor(L);
 		const double W=Floor.GetSize().Y;
@@ -1255,6 +1372,7 @@ namespace TSAVEvent
 			}
 			L.Uplights.Add(Point);
 		}
+		PlanCameras(O,L,Deck);
 		ApplyUplightMoves(O,L,Deck);
 		// Aim at a point on the assigned surface, including when a dragged light
 		// sits farther from it. Rear and upstage have distinct world X planes.
@@ -1320,7 +1438,10 @@ namespace TSAVEvent
 		if (Audio.MainPerSide<1 || Audio.MainPerSide>32 || Audio.SubsPerSide<0 || Audio.SubsPerSide>6 ||
 			Audio.Monitors<0 || Audio.Monitors>12 || Audio.Fills<0 || Audio.Fills>12 || Audio.RackUnits<0 || Audio.RackUnits>16)
 			return Fail(Message,TEXT("Audio  |  Allow 1 to 32 mains and 0 to 6 subs per side, up to 12 fills or monitors and 16 rack units."));
-		if (!FTSAVAudioCatalog::Valid(Audio.MainPerSide,Audio.SplayDeg,Audio.TiltDeg,Audio.JointAnglesDeg) ||
+		if (!FMath::IsFinite(Audio.ToeInDeg) || FMath::Abs(Audio.ToeInDeg)>90 ||
+			Audio.ActivePick()<0 || Audio.ActivePick()>FTSAVAudioCatalog::PickHoles)
+			return Fail(Message,TEXT("Audio  |  Use -90 to +90 degrees of toe-in and select a listed fly bracket point."));
+		if (!FTSAVAudioCatalog::Valid(Audio.MainPerSide,Audio.SplayDeg,Audio.EffectiveTiltDeg(),Audio.JointAnglesDeg) ||
 			(Audio.bFlown && (!FMath::IsFinite(Audio.TopCm) || Audio.TopCm<150 || Audio.TopCm>3000)))
 			return Fail(Message,FString::Printf(TEXT("Audio  |  Use 0 to 15 deg per joint, -45 to 75 deg tilt and a total down angle up to 85 deg. Set flown height to %s to %s."),
 			*TSAVUnits::Length(150),*TSAVUnits::Length(3000)));
@@ -1331,7 +1452,7 @@ namespace TSAVEvent
 		const auto* Rack=FTSAVAudioCatalog::Find(Audio.Rack);
 		if (!Main || (Audio.SubsPerSide && !Sub) || (Audio.Monitors && !Monitor) || (Audio.Fills && !Fill) || (Audio.RackUnits && !Rack))
 			return Fail(Message,TEXT("Audio  |  Choose a listed cabinet for each active position."));
-		const FVector ArraySize=FTSAVAudioCatalog::SizeCm(*Main,Audio.MainPerSide,Audio.SplayDeg,Audio.bFlown,Audio.TiltDeg,Audio.JointAnglesDeg);
+		const FVector ArraySize=MainFootprint(*Main,Audio);
 		const FVector Subs=Audio.SubsPerSide ? FTSAVAudioCatalog::SizeCm(*Sub,Audio.SubsPerSide) : FVector::ZeroVector;
 		if (Audio.bFlown && Audio.TopCm-ArraySize.Z<Subs.Z+15)
 			return Fail(Message,TEXT("Audio  |  The flown array would hit the floor or subs. Raise the top or use fewer boxes."));
@@ -1478,17 +1599,31 @@ namespace TSAVEvent
 		const int32 Units = (Options.Guests+Capacity-1)/Capacity;
 		Layout.Tables = PerTable ? Units : 0;
 		const auto Spacing = Pitch(Format.Kind);
-		const int32 BankWidth = Capacity>1 ? 5 : 18;
+		const auto& Rules = Options.Seating;
+		if (Rules.bCustom)
+		{
+			if (Rules.MaxAcross<1 || Rules.MaxAcross>FTSAVEventBuilder::MaxGuests ||
+				Rules.RowsPerBlock<1 || Rules.RowsPerBlock>FTSAVEventBuilder::MaxGuests)
+				return Fail(Message,TEXT("Room  |  Enter a block width and row count between 1 and 20,000."));
+			if (!FMath::IsFinite(Rules.AisleWidthCm) || Rules.AisleWidthCm<1.f || Rules.AisleWidthCm>100000.f)
+				return Fail(Message,TEXT("Room  |  Enter a positive aisle width that fits the venue."));
+		}
+		const int32 BankWidth = Rules.bCustom ? Rules.MaxAcross : (Capacity>1 ? 5 : 18);
+		const int32 BankRows = Rules.bCustom ? Rules.RowsPerBlock : RowsPerBank;
+		const float AisleCm = Rules.bCustom ? Rules.AisleWidthCm : CrossAisle;
+		const float CenterCm = Rules.bCustom ? AisleCm : Format.CenterAisle;
 		const float Clearances = Layout.UpstageCm + Layout.ApronCm + (Options.HasVideo() ? RearClearance : 305.f) + Options.FOH.ExtraDepth()
 			+ Options.ExtraRearCm + RearGap(Options);
 		const auto WidthFor = [&](int32 Columns)
 		{
-			const int32 Gaps = FMath::Max(0,((Columns+1)/2-1)/BankWidth) + FMath::Max(0,(Columns/2-1)/BankWidth);
-			return 240.f + Spacing.X*Columns + (Columns>1 ? Format.CenterAisle : 0) + Gaps*CrossAisle;
+			// Reserve both halves even with an odd guest count so the aisle stays on center.
+			const int32 Places = Rules.bCustom && Columns>1 ? Columns+Columns%2 : Columns;
+			const int32 Gaps = ((Places+1)/2-1)/BankWidth + FMath::Max(0,(Places/2-1)/BankWidth);
+			return 2.f*FMath::Max(120.f,AisleCm) + Spacing.X*Places + (Places>1 ? CenterCm : 0) + Gaps*AisleCm;
 		};
 		const auto RequiredDepth = [&](int32 Rows)
 		{
-			return Clearances + Layout.StageDepthCm + Spacing.Y*Rows + (Rows-1)/RowsPerBank*CrossAisle;
+			return Clearances + Layout.StageDepthCm + Spacing.Y*Rows + (Rows-1)/BankRows*AisleCm;
 		};
 		const float LimitWidth = RoomWidth>0 ? RoomWidth : 100000.f;
 		const float LimitDepth = RoomDepth>0 ? RoomDepth : 100000.f;
@@ -1503,6 +1638,11 @@ namespace TSAVEvent
 			++Layout.Columns;
 			Layout.Rows = (Units+Layout.Columns-1)/Layout.Columns;
 		}
+		if (Rules.bCustom && Layout.Columns%2 && Layout.Columns<MaxColumns)
+		{
+			++Layout.Columns;
+			Layout.Rows = (Units+Layout.Columns-1)/Layout.Columns;
+		}
 		if (RequiredDepth(Layout.Rows)>LimitDepth)
 			return Fail(Message,FString::Printf(TEXT("Room  |  Allow %s of depth, widen the venue or use Auto."),
 				*TSAVUnits::Length(RequiredDepth(Layout.Rows))));
@@ -1511,25 +1651,35 @@ namespace TSAVEvent
 		Layout.RoomDepthCm = RoomDepth>0 ? RoomDepth :
 			100.f*FMath::CeilToFloat(RequiredDepth(Layout.Rows)/100.f);
 		const float Front = -Layout.StageDepthCm*.5f-Layout.ApronCm;
+		const int32 HalfRow = (Layout.Columns+1)/2;
+		const int32 BanksPerSide = (HalfRow+BankWidth-1)/BankWidth;
+		// Each saved scenery actor holds up to 1,500 guests. Tall blocks can use
+		// adjacent actors without inserting an extra aisle at their shared edge.
+		const int32 BatchRows = 1500/(FMath::Min(BankWidth,HalfRow)*Capacity);
 		int32 Remaining = Options.Guests;
 		for (int32 First=0; First<Layout.Rows;)
 		{
 			// Separate the partial final row or table, centered on the main aisle.
 			const int32 Cols = FMath::Min(Layout.Columns,(Remaining+Capacity-1)/Capacity);
-			const int32 Rows = FMath::Clamp(Remaining/(Layout.Columns*Capacity),1,RowsPerBank);
-			const float X = Front-(First+Rows*.5f)*Spacing.Y-(First/RowsPerBank)*CrossAisle;
-			const float Gap = Cols>1 ? Format.CenterAisle*.5f : 0;
-			const float Shift = Cols%2 ? (Spacing.X+(Cols>1 && (Cols/2)%BankWidth==0 ? CrossAisle : 0))*.5f : 0;
+			const int32 Rows = FMath::Clamp(Remaining/(Layout.Columns*Capacity),1,FMath::Min(BatchRows,BankRows-First%BankRows));
+			const float X = Front-(First+Rows*.5f)*Spacing.Y-(First/BankRows)*AisleCm;
+			const int32 AlignedCols = Rules.bCustom ? Layout.Columns : Cols;
+			const float Gap = AlignedCols>1 ? CenterCm*.5f : 0;
+			const float Shift = !Rules.bCustom && Cols%2 ?
+				(Spacing.X+(Cols>1 && (Cols/2)%BankWidth==0 ? AisleCm : 0))*.5f : (AlignedCols==1 ? Spacing.X*.5f : 0.f);
 			for (int32 Side : {-1,1})
 			{
 				const int32 Half = (Cols+(Side<0 ? 1 : 0))/2;
-				for (int32 Start=0; Start<Half; Start+=BankWidth)
+				for (int32 Start=0, Bank=0; Start<Half; ++Bank)
 				{
-					const int32 Span = FMath::Min(BankWidth,Half-Start);
-					const float Y = Shift+Side*(Gap+(Start+Span*.5f)*Spacing.X+Start/BankWidth*CrossAisle);
+					// Balance the blocks on each side. Keep the same breaks in a short final row.
+					const int32 End = Rules.bCustom ? ((Bank+1)*HalfRow+BanksPerSide-1)/BanksPerSide : Start+BankWidth;
+					const int32 Span = FMath::Min(End,Half)-Start;
+					const float Y = Shift+Side*(Gap+(Start+Span*.5f)*Spacing.X+Bank*AisleCm);
 					const int32 Qty = FMath::Min(Remaining,Span*Rows*Capacity);
 					Layout.Sections.Add(FTSAVAudienceSection{FVector(X,Y,0), Span*Spacing.X, Rows*Spacing.Y, Qty, Span, First+1});
 					Remaining-=Qty;
+					Start+=Span;
 				}
 			}
 			First+=Rows;
@@ -1545,6 +1695,35 @@ const TArray<FTSAVEventBuilder::FLightOption>& FTSAVEventBuilder::LightOptions(b
 		if (const auto* Source=Cast<UTSAVDMXFixtureCatalog>(UTSAVDMXFixtureCatalog::DefaultCatalogPath.TryLoad()))
 			Catalog.Init(*Source);
 	return bFloor ? Catalog.Floor : Catalog.Truss;
+}
+
+bool FTSAVEventBuilder::MoveCamera(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
+	FVector2D WorldXY, FString* Reason)
+{
+	using namespace TSAVEvent;
+	if (Reason) Reason->Reset();
+	const auto Floor=CameraFloor(Layout);
+	if (!Options.HasVideo() || !Layout.CameraPositions.IsValidIndex(Index) || WorldXY.ContainsNaN() || !Floor.IsInsideOrOn(WorldXY))
+	{
+		if (Reason) *Reason=TEXT("Keep all three tripod feet inside the room.");
+		return false;
+	}
+	for (int32 I=0; I<Layout.CameraPositions.Num(); ++I)
+		if (I!=Index && (WorldXY-FVector2D(Layout.CameraPositions[I])).GetAbsMax()<2.*TripodRadius)
+		{
+			if (Reason) *Reason=TEXT("Leave room for the other tripod.");
+			return false;
+		}
+	FTSAVStagePlan Deck;
+	FString Error;
+	if (Options.StageImport.Empty() && !Deck.Build(StageSpec(Options,Layout),Error,TSAVUnits::Feet()))
+	{
+		if (Reason) *Reason=Error;
+		return false;
+	}
+	if (!FloorClear(Options,Layout,Deck,WorldXY,Reason,EFloorItem::Camera)) return false;
+	Options.Video.CameraMoves.Add(Index,(WorldXY-Floor.Min)/Floor.GetSize());
+	return true;
 }
 
 bool FTSAVEventBuilder::MoveUplight(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
@@ -1605,7 +1784,7 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 	const bool HasStage = !Options.StageImport.Empty();
 	if (HasVenue && !Options.RoomImport.Valid()) return Fail(Message,TEXT("Models  |  Choose a valid venue or remove its model."));
 	if (HasStage && !Options.StageImport.Valid()) return Fail(Message,TEXT("Models  |  Choose a valid stage or remove its model."));
-	const FVector Interior=HasVenue?Options.RoomImport.InteriorSizeCm():FVector::ZeroVector;
+	const FVector Interior=HasVenue?Options.RoomImport.LayoutSizeCm():FVector::ZeroVector;
 	const float RoomWidth = HasVenue ? float(Interior.Y) : Options.RoomWidthCm;
 	const float RoomDepth = HasVenue ? float(Interior.X) : Options.RoomDepthCm;
 	const float StageWidth = HasStage ? float(Options.StageImport.SizeCm().Y) : Options.StageWidthCm;
@@ -1693,7 +1872,7 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 		if (Options.bLighting) Need=50.f*FMath::Max(Options.Rig.Front,Options.Rig.Rear);
 		if (Options.bAudio)
 		{
-			if (Options.Audio.Fills) Need=FMath::Max(Need,285.f+Options.Audio.Fills*(FTSAVAudioCatalog::Find(Options.Audio.Fill)->WidthCm+6));
+			if (Options.Audio.Fills) Need=FMath::Max(Need,285.f+Options.Audio.Fills*(float(FillSize(Options.Audio).Y)+6));
 			if (Options.Audio.Monitors) Need=FMath::Max(Need,210.f+Options.Audio.Monitors*(static_cast<float>(FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Options.Audio.Monitor)).Y)+8));
 		}
 		if (StageWidth==0 && Layout.StageWidthCm<Need) Layout.StageWidthCm=DeckUnit*FMath::CeilToFloat(Need/DeckUnit);
@@ -1728,19 +1907,19 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 	if (Options.bAdvanced && Options.bAudio)
 	{
 		const auto& Audio=Options.Audio;
-		const auto Fit=[&](const FString& Id,int32 Count,TArray<float>& Centers)
+		const auto Fit=[&](const FString& Id,int32 Count,TArray<float>& Centers,bool bFill)
 		{
 			if (Count==0) return true;
-			const auto Size=FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Id));
+			const auto Size=bFill ? FillSize(Audio) : FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Id));
 			return FrontPositions(Deck.Stairs,Layout.StageWidthCm,float(Size.Y),Count,Centers);
 		};
-		if (!Fit(Audio.Fill,Audio.Fills,Layout.FillCenters) || !Fit(Audio.Monitor,Audio.Monitors,Layout.MonitorCenters))
+		if (!Fit(Audio.Fill,Audio.Fills,Layout.FillCenters,true) || !Fit(Audio.Monitor,Audio.Monitors,Layout.MonitorCenters,false))
 			return Fail(Message,TEXT("Audio  |  The stairs block the fills or wedges. Move stairs, widen the stage or use fewer cabinets."));
 		// Fills sit just inside the lip. Wedges face upstage and need an
 		// independent row behind the fills, clear of the stair openings.
 		if (Audio.Fills)
 		{
-			const auto FillBox=FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Audio.Fill));
+			const auto FillBox=FillSize(Audio);
 			Layout.MonitorInsetCm=static_cast<float>(FillBox.X)+12.f;
 		}
 		const double WedgeDepth=Audio.Monitors ? FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Audio.Monitor)).X : 0.;
@@ -1792,15 +1971,14 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 		const float RunWidth=Spec.bFlown ? float(ATSAVF34Rig::SizeCm(Spec.HeaderRig,Spec.HeaderWidthCm()).Y) : Spec.Width;
 		MinStageSpan=FMath::Max(MinStageSpan,RunWidth+100.f);
 	}
-	if (Options.FOH.bEnabled)
 	{
 		FTSAVStagePlan Platform;
 		if (!Options.FOH.Plan(Platform,Message)) return false;
 		// Keep a centered workstation centered even when it has a single stair flight.
 		const float SideSpace=FMath::Max(Options.FOH.SideReach(true),Options.FOH.SideReach(false));
-		const float PlatformSpan=Options.FOH.Width+2.f*(SideSpace+120.f);
-		if (RoomWidth>0 && RoomWidth<PlatformSpan && SideSpace>0)
-			return Fail(Message,FString::Printf(TEXT("FOH  |  Side stairs need %s of room width. Choose rear stairs or a narrower platform."),
+		const float PlatformSpan=Options.FOH.FootprintWidth()+2.f*(SideSpace+120.f);
+		if (RoomWidth>0 && RoomWidth<PlatformSpan)
+			return Fail(Message,FString::Printf(TEXT("FOH  |  Allow %s of room width for the workstation and side clearance. Reduce the table count, narrow the platform or use rear stairs."),
 				*TSAVUnits::Length(PlatformSpan)));
 		MinStageSpan=FMath::Max(MinStageSpan,PlatformSpan);
 		Layout.WallHeightCm=FMath::Max(Layout.WallHeightCm,Options.FOH.Top()+225.f);
@@ -1826,8 +2004,9 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 			return TooHigh(TEXT("Drape"),Options.Drape.OverallTop());
 		if (Options.Backdrop.bEnabled && Layout.BackdropBounds.Max.Z>Interior.Z)
 			return TooHigh(TEXT("LED backdrop and support"),float(Layout.BackdropBounds.Max.Z));
-		if (Options.bAdvanced && Options.bAudio && Options.Audio.bFlown && Options.Audio.MainPerSide>0 && Options.Audio.TopCm>Interior.Z)
-			return TooHigh(TEXT("Flown PA"),Options.Audio.TopCm);
+		if (Options.bAdvanced && Options.bAudio && Options.Audio.bFlown && Options.Audio.MainPerSide>0 &&
+			Options.Audio.TopCm+FTSAVAudioCatalog::HoistRiseCm>Interior.Z)
+			return TooHigh(TEXT("Flown PA and motor"),Options.Audio.TopCm+FTSAVAudioCatalog::HoistRiseCm);
 		if (Options.bVideo)
 		{
 			const auto& Video=Options.Video;
@@ -1845,10 +2024,18 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 	if (Options.Desk!=ETSAVDeskPosition::Center)
 	{
 		const bool bLeft=Options.Desk==ETSAVDeskPosition::HouseLeft;
-		const float SideInset=Options.FOH.bEnabled ? Options.FOH.Width*.5f+Options.FOH.SideReach(bLeft)+120.f : 0.f;
+		const float SideInset=Options.FOH.FootprintWidth()*.5f+Options.FOH.SideReach(bLeft)+120.f;
 		Layout.DeskY=(bLeft ? -1.f : 1.f)*FMath::Max(0.f,Layout.RoomWidthCm*.5f-FMath::Max(335.f,SideInset));
 	}
-	if (!PlanUplights(Options,Layout,Deck,Message)) return false;
+	for (int32 I=0;I<Layout.CameraCount;++I)
+	{
+		const float Rise=Options.Video.CameraRisers.FindRef(I);
+		if (!FMath::IsFinite(Rise) || (Rise!=0 && (Rise<15 || Rise>FTSAVEventVideo::MaxRise)))
+			return Fail(Message,TEXT("Video  |  Choose a camera riser height between 6 and 48 inches."));
+		if (Options.RoomImport.HasRoomBounds() && FTSAVEventVideo::CameraHeight+Rise+20>Layout.WallHeightCm)
+			return Fail(Message,FString::Printf(TEXT("Video  |  Camera %d is above the ceiling. Lower the riser."),I+1));
+	}
+	if (!PlanFloorEquipment(Options,Layout,Deck,Message)) return false;
 	// Look diagonally from the operator side. Pull back enough to keep side desks
 	// clear of the inspector and leave the stage in the upper third of the view.
 	const bool bSideDesk=FMath::Abs(Layout.DeskY)>1;
@@ -1953,9 +2140,11 @@ namespace TSAVEvent
 			const auto* Model=FTSAVAudioCatalog::Find(Id);
 			if (!Model) return false;
 			const FString Title=FString::Printf(TEXT("%s | %s x %d"),*Position,*Model->Label(),Qty);
-			auto* Actor=Assembly.Add<ATSAVAudioActor>(At,FRotator(0,bReverse ? 180 : 0,0),Title,ETSAVObjectType::Scenic);
-			return Actor && Actor->Configure(Id,Qty,bMain ? Audio.SplayDeg : 0,bMain && Audio.bFlown,bMain ? Audio.TiltDeg : 0,
-				bMain ? Audio.JointAnglesDeg : TArray<float>{});
+			const double Yaw=bMain ? (At.Y<0 ? -Audio.ToeInDeg : Audio.ToeInDeg) : bReverse ? 180. : 0.;
+			auto* Actor=Assembly.Add<ATSAVAudioActor>(At,FRotator(0,Yaw,0),Title,ETSAVObjectType::Scenic);
+			return Actor && Actor->Configure(Id,Qty,bMain ? Audio.SplayDeg : 0,bMain && Audio.bFlown,bMain ? Audio.EffectiveTiltDeg() : 0,
+				bMain ? Audio.JointAnglesDeg : TArray<float>{},bMain && Audio.bTwoMotors ? 2 : 1,bMain ? Audio.ActivePick() : 0,
+				Model->Kind==ETSAVAudioKind::Fill && Audio.bRotateFills);
 		};
 		const float W = Layout.StageWidthCm, D = Layout.StageDepthCm, H = Layout.StageHeightCm;
 		const auto Subs=Audio.SubsPerSide ? FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Audio.Sub),Audio.SubsPerSide) : FVector::ZeroVector;
@@ -1975,7 +2164,7 @@ namespace TSAVEvent
 		}
 		for (int32 I=0; I<Audio.Fills; ++I)
 		{
-			const auto Size=FTSAVAudioCatalog::SizeCm(*FTSAVAudioCatalog::Find(Audio.Fill));
+			const auto Size=FillSize(Audio);
 			const double Y=Layout.FillCenters[I];
 			if (!Place(Audio.Fill,FString::Printf(TEXT("Front fill %02d"),I+1),FVector(-D*.5+Size.X*.5+4,Y,H))) return false;
 		}
@@ -2035,7 +2224,7 @@ namespace TSAVEvent
 		auto* Desk=Assembly.Add<ATSAVEventScenery>(FVector(Layout.DeskX,Layout.DeskY,0),FRotator::ZeroRotator,DeskName,ETSAVObjectType::Scenic);
 		FTSAVEventPieceSettings Workstation;
 		Workstation.Kind=ETSAVEventPiece::ControlDesk;
-		Workstation.Width=320;Workstation.Depth=90;Workstation.Height=134;
+		Workstation.Width=Options.FOH.TableSpan();Workstation.Depth=90;Workstation.Height=134;
 		Workstation.Accent=Assembly.Accent;
 		Workstation.Count=Options.HasVideo() ? 2 : 1;
 		if (!Desk || !Desk->Configure(Workstation,Options.FOH)) return false;
@@ -2176,17 +2365,19 @@ namespace TSAVEvent
 			const auto* Room=Options.RoomImport.HasRoomBounds() ? TSAVRoomBounds::Find(Assembly.World) : nullptr;
 			for (int32 I=0; I<Layout.Uplights.Num(); ++I)
 			{
-				const auto& Point=Layout.Uplights[I];
+				auto Point=Layout.Uplights[I];
+				const bool bCurtain=Point.Outward.X>0 && FacesCloth(Layout,Point.Position.Y);
+				if (Room && !bCurtain)
+					Options.RoomImport.MapPerimeter(Layout.StageDepthCm*.5+Layout.UpstageCm-Layout.RoomDepthCm*.5,
+						UplightInset,Point.Position,Point.Outward,Point.SurfaceTarget,Point.bManual);
 				auto* Light=Assembly.Add<ATSAVDMXFixture>(Point.Position,Point.Outward.Rotation(),
 					FString::Printf(TEXT("Uplight %03d | %s"),I+1,*Model.Name),ETSAVObjectType::Fixture);
 				if (!Light || !Light->ApplyFixtureDefinition(*Profile) || !PatchNext(Light)) return false;
-				Light->PreviewPan=.5f;
-				Light->PreviewTilt=.5f;
 				Light->PreviewDimmer=.0045f*(Options.bAdvanced ? Rig.LevelPercent : 100);
 				Light->PreviewColor=Point.Color;
-				Light->ApplyNormalizedDMX(.5f,.5f,Light->PreviewDimmer,Point.Color,.48f);
+				Light->ApplyNormalizedDMX(.5f,.45f,Light->PreviewDimmer,Point.Color,.48f);
 				FVector Target=Point.SurfaceTarget;
-				if (Room && !(Point.Outward.X>0 && FacesCloth(Layout,Point.Position.Y)))
+				if (Room && !bCurtain)
 				{
 					// The picked bounds can be at the face of a column. Aim through
 					// the recess to the actual wall, without moving the fixture or
@@ -2212,14 +2403,15 @@ namespace TSAVEvent
 		const TCHAR* Shots[]={TEXT("CAM 1 | Stage"),TEXT("CAM 2 | Detail"),TEXT("CAM 3 | Left"),TEXT("CAM 4 | Right")};
 		for (int32 I = 0; I < Layout.CameraCount; ++I)
 		{
-			const double Offset=Layout.CameraCount==1 ? 0 : I==0 ? -78 : I==1 ? 78 : I==2 ? -232 : 232;
-			const bool bWideAtCenter=Options.bCenterWideShot && FMath::Abs(Layout.DeskY)>365 && I==0;
-			const FVector Position(Layout.DeskX+165,bWideAtCenter ? 0. : Layout.DeskY+Offset,225);
+			const FVector Position=Layout.CameraPositions[I];
 			const FVector Subject(I ? -D * .22 : 0, I==2 ? -W*.25f : I==3 ? W*.25f : 0, H + (I ? 100 : 135));
 			const FRotator Aim = (Subject - Position).Rotation();
 			const FString Name = Shots[I];
-			if (!Assembly.Decor(ETSAVEventPiece::CameraStand, Name + TEXT(" tripod"), FVector(Position.X, Position.Y, 0),
-				1, 1, Position.Z - 26)) return false;
+			const float Rise=WallSpec.CameraRisers.FindRef(I);
+			if (Rise>0 && !Assembly.Decor(ETSAVEventPiece::CameraRiser,Name+TEXT(" riser"),FVector(Position.X,Position.Y,0),
+				FTSAVEventVideo::RiserSide,FTSAVEventVideo::RiserSide,Rise)) return false;
+			if (!Assembly.Decor(ETSAVEventPiece::CameraStand, Name + TEXT(" tripod"), FVector(Position.X, Position.Y, Rise),
+				1, 1, FTSAVEventVideo::CameraHeight - 26)) return false;
 			auto* Camera = Assembly.Add<ATSAVCameraActor>(Position, FRotator(0, Aim.Yaw, 0), Name, ETSAVObjectType::Camera);
 			if (!Camera) return false;
 			Camera->CameraLabel = FText::FromString(Name);
@@ -2278,6 +2470,7 @@ namespace TSAVEvent
 			Wall->CanvasResolution = FIntPoint(Wall->Columns*Wall->PanelResolutionX, Wall->Rows*Wall->PanelResolutionY);
 			Wall->bUsePanelDefinition = false;
 			Wall->bShowPanelSeams = Options.bAdvanced && WallSpec.bShowSeams;
+			Wall->bBlackFlownTruss=WallSpec.bBlackFlownTruss;
 			if (Options.bAdvanced)
 			{
 				Wall->PanelWatts=WallSpec.PanelWatts;
@@ -2287,7 +2480,6 @@ namespace TSAVEvent
 				Wall->bPanelPowerConfirmed=WallSpec.bPanelPowerConfirmed;
 				Wall->bUseFantekTowers=WallSpec.bUseFantekTowers;
 				Wall->bFlown=WallSpec.bFlown;
-				Wall->bBlackFlownTruss=WallSpec.bBlackFlownTruss;
 			}
 			Wall->EmissiveStrength = 3.f;
 			Wall->RebuildPanelLayout();

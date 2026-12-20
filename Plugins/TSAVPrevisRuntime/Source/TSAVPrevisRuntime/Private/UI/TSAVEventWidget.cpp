@@ -119,31 +119,39 @@ namespace TSAVWelcome
 		{
 			Draft=&InDraft;
 			Changed=MoveTemp(InChanged);
-			if (!Layout.Uplights.IsValidIndex(Selected)) Selected=INDEX_NONE;
-			if (!Layout.Uplights.IsValidIndex(Hover)) Hover=INDEX_NONE;
+			if (!ValidPoint(Selected)) Selected=INDEX_NONE;
+			if (!ValidPoint(Hover,bHoverCamera)) Hover=INDEX_NONE;
 			Problem.Reset();
 		}
 		void AttachHost(TSharedPtr<SBox> InHost) { Host=InHost; }
-		FString Hint() const
+		FString Hint(bool bForCamera=false) const
 		{
-			if (!Problem.IsEmpty()) return Problem;
+			if (!Problem.IsEmpty() && bForCamera==bCameras) return Problem;
+			if (bForCamera)
+			{
+				if (Draft && Layout.MovedCameras.Num()<Draft->Video.CameraMoves.Num())
+					return TEXT("Some saved positions no longer fit. Those cameras use automatic positions. Reset all to clear saved moves.");
+				return TEXT("Drag a blue camera on the preview or open the map. Right-click a camera to reset.");
+			}
 			if (Draft && ManualCount()<Draft->Rig.UplightMoves.Num())
 				return TEXT("Layout changed. Unavailable positions use automatic spacing. Reset all clears the saved positions.");
 			return FString::Printf(TEXT("Drag to snap %s from a wall or drape. Shift-drag to move freely. Right-click to reset."),
 				*Setback(FTSAVUplightPoint::SetbackCm));
 		}
-		TSharedPtr<SPlan> OpenMap()
+		TSharedPtr<SPlan> OpenMap(bool bForCamera=false)
 		{
 			const auto Panel=Host.Pin();
-			if (!Panel || !Draft || Layout.Uplights.IsEmpty()) return nullptr;
+			if (!Panel || !Draft || !PointCount(bForCamera)) return nullptr;
 			const auto Big=SNew(SPlan);
 			Big->bExpanded=true;
 			Big->Preview=SharedThis(this);
 			Big->Draft=Draft;
 			Big->Host=Panel;
-			Big->Initial=Draft->Rig.UplightMoves;
+			Big->bCameras=bForCamera;
+			Big->Initial=Big->Moves();
+			if (bForCamera) Big->InitialRisers=Draft->Video.CameraRisers;
 			Big->CopyPlan(*this);
-			Big->Selected=Layout.Uplights.IsValidIndex(Selected) ? Selected : 0;
+			Big->Selected=bCameras==bForCamera && ValidPoint(Selected) ? Selected : 0;
 			auto Button=[Big](const TCHAR* Title,TFunction<void()> Click,bool bPrimary=false)
 			{
 				return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(11,9))
@@ -157,7 +165,7 @@ namespace TSAVWelcome
 			Panel->SetContent(SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(26)
 				[SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,18)[SNew(SHorizontalBox)
-					+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("Perimeter uplights"),22,FLinearColor::White,true)]
+					+SHorizontalBox::Slot().FillWidth(1)[Label(bForCamera ? TEXT("Camera positions") : TEXT("Perimeter uplights"),22,FLinearColor::White,true)]
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,20,0)
 						[Label(TEXT("STAGE AT TOP    /    STAGE RIGHT ON LEFT"),10,Muted,true)]
 					+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Fit room"),[Big]{Big->Fit();})]]
@@ -166,27 +174,47 @@ namespace TSAVWelcome
 					+SHorizontalBox::Slot().AutoWidth().Padding(14,0,0,0)[SNew(SBox).WidthOverride(280)
 						[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Card).Padding(18)
 						[SNew(SVerticalBox)
-						+SVerticalBox::Slot().AutoHeight()[Label(TEXT("SELECTED LIGHT"),10,Turquoise,true)]
+						+SVerticalBox::Slot().AutoHeight()[Label(bForCamera ? TEXT("SELECTED CAMERA") : TEXT("SELECTED LIGHT"),10,Turquoise,true)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,12)[SNew(STextBlock).Font(Font(16,true)).ColorAndOpacity(FLinearColor::White)
-							.Text_Lambda([Big]{return FText::FromString(FString::Printf(TEXT("Uplight %02d  /  %d"),Big->Selected+1,Big->Layout.Uplights.Num()));})]
+							.Text_Lambda([Big]{return FText::FromString(FString::Printf(TEXT("%s %02d  /  %d"),Big->bCameras ? TEXT("Camera") : TEXT("Uplight"),Big->Selected+1,Big->PointCount(Big->bCameras)));})]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 							+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Button(TEXT("Previous"),[Big]{Big->Step(-1);})]
 							+SHorizontalBox::Slot().FillWidth(1).Padding(4,0,0,0)[Button(TEXT("Next"),[Big]{Big->Step(1);})]]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,15,0,18)[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(FLinearColor::White)
+						+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,10)[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(FLinearColor::White)
 							.Text_Lambda([Big]{return FText::FromString(Big->Readout());})]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)
+							[SNew(SVerticalBox).Visibility(bForCamera ? EVisibility::Visible : EVisibility::Collapsed)
+							+SVerticalBox::Slot().AutoHeight()
+								[SNew(SCheckBox).IsChecked_Lambda([Big]{return Big->Rise()>0 ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;})
+								.OnCheckStateChanged_Lambda([Big](ECheckBoxState State){
+									const float Available=Big->Layout.WallHeightCm-FTSAVEventVideo::CameraHeight-20.f;
+									Big->SetRise(State==ECheckBoxState::Checked ? FMath::Clamp(Available,15.24f,FTSAVEventVideo::DefaultRise) : 0.f);
+								})[Label(TSAVUnits::Feet() ? TEXT("Camera riser   4 x 4 ft") : TEXT("Camera riser   1.22 x 1.22 m"),11,FLinearColor::White,true)]]
+							+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,3)
+								[SNew(SHorizontalBox).IsEnabled_Lambda([Big]{return Big->Rise()>0;})
+								+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
+									[Label(FString::Printf(TEXT("Height (%s)"),TSAVUnits::DetailUnit()),11)]
+								+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).MinFractionalDigits(0).MaxFractionalDigits(2)
+									.MinValue(float(TSAVUnits::Short(15.24))).MaxValue(float(TSAVUnits::Short(FTSAVEventVideo::MaxRise)))
+									.Value_Lambda([Big]{return float(TSAVUnits::Short(Big->Rise()>0 ? Big->Rise() : FTSAVEventVideo::DefaultRise));})
+									.OnValueCommitted_Lambda([Big](float Value,ETextCommit::Type){
+										if (Big->Rise()>0 && FMath::IsFinite(Value))
+											Big->SetRise(FMath::Clamp(float(TSAVUnits::ShortCm(Value)),15.24f,FTSAVEventVideo::MaxRise));
+									})]]]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SBox).IsEnabled_Lambda([Big]{
-							return Big->Draft->Rig.UplightMoves.Contains(Big->Selected);})[Button(TEXT("Reset selected"),[Big]{Big->ResetPositions(false);})]]
+							return Big->Moves().Contains(Big->Selected);})[Button(TEXT("Reset selected"),[Big]{Big->ResetPositions(false);})]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,20)[SNew(SBox).IsEnabled_Lambda([Big]{
-							return !Big->Draft->Rig.UplightMoves.IsEmpty();})[Button(TEXT("Reset all positions"),[Big]{Big->ResetPositions(true);})]]
+							return !Big->Moves().IsEmpty();})[Button(TEXT("Reset all positions"),[Big]{Big->ResetPositions(true);})]]
 						+SVerticalBox::Slot().AutoHeight()[Label(TEXT("PLACEMENT"),10,Turquoise,true)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,10)[Label(FString::Printf(
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,10)[Label(bForCamera ?
+							FString(TEXT("Drag a numbered camera to clear floor space. It stays aimed at its stage shot. Gold outlines mark moved cameras.")) : FString::Printf(
 							TEXT("Drag to snap %s from the nearest wall or drape. Shift-drag to move freely. Gold outlines mark moved lights."),
 							*Setback(FTSAVUplightPoint::SetbackCm)),11)]
 						+SVerticalBox::Slot().AutoHeight()[Label(FString::Printf(TEXT("Arrow keys move by 1 %s. Hold Shift for 10. Scroll to zoom and drag empty space to pan."),TSAVUnits::DetailUnit()),11)]
 						+SVerticalBox::Slot().FillHeight(1).VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(11,true)).AutoWrapText(true)
 							.ColorAndOpacity(FLinearColor(1,.65f,.25f)).Text_Lambda([Big]{
-								return FText::FromString(Big->Problem.IsEmpty() && Big->ManualCount()==Big->Draft->Rig.UplightMoves.Num() ?
-									FString() : Big->Hint());})]
+								return FText::FromString(Big->Problem.IsEmpty() && Big->ManualCount()==Big->Moves().Num() ?
+									FString() : Big->Hint(Big->bCameras));})]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 							+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Button(TEXT("Cancel"),[Big]{Big->CloseMap(false);})]
 							+SHorizontalBox::Slot().FillWidth(1).Padding(4,0,0,0)[Button(TEXT("Apply"),[Big]{Big->CloseMap(true);},true)]]
@@ -202,7 +230,31 @@ namespace TSAVWelcome
 		TWeakPtr<SPlan> Preview;
 		TWeakPtr<SBox> Host;
 		TMap<int32,FVector2D> Initial,BeforeDrag;
+		TMap<int32,float> InitialRisers;
 		bool bExpanded=false,bPanning=false,bMoving=false;
+		bool bCameras=false,bHoverCamera=false;
+		int32 PointCount(bool bCamera) const { return bCamera ? Layout.CameraPositions.Num() : Layout.Uplights.Num(); }
+		bool ValidPoint(int32 I,bool bCamera) const { return I>=0 && I<PointCount(bCamera); }
+		bool ValidPoint(int32 I) const { return ValidPoint(I,bCameras); }
+		const FVector& PointAt(int32 I,bool bCamera) const
+		{
+			return bCamera ? Layout.CameraPositions[I] : Layout.Uplights[I].Position;
+		}
+		TMap<int32,FVector2D>& Moves() const { return bCameras ? Draft->Video.CameraMoves : Draft->Rig.UplightMoves; }
+		float Rise() const { return Draft->Video.CameraRisers.FindRef(Selected); }
+		void SetRise(float Height)
+		{
+			if (!bCameras || !ValidPoint(Selected)) return;
+			if (Height>0 && Draft->RoomImport.HasRoomBounds() && FTSAVEventVideo::CameraHeight+Height+20>Layout.WallHeightCm)
+			{
+				Problem=TEXT("Too high for this ceiling. Choose a lower riser.");
+				return;
+			}
+			if (Height>0) Draft->Video.CameraRisers.Add(Selected,Height);
+			else Draft->Video.CameraRisers.Remove(Selected);
+			Problem.Reset();
+			Replan();
+		}
 		int32 Selected=INDEX_NONE, Hover=INDEX_NONE, Grabbed=INDEX_NONE;
 		FVector2f GrabOffset=FVector2f::ZeroVector, Press=FVector2f::ZeroVector, Pan=FVector2f::ZeroVector;
 		float Zoom=1;
@@ -229,7 +281,13 @@ namespace TSAVWelcome
 			const auto Mini=Preview.Pin();
 			const auto Panel=Host.Pin();
 			if (!Mini || !Panel) return;
-			if (!bApply) { Draft->Rig.UplightMoves=Initial; Replan(); }
+			if (!bApply)
+			{
+				Moves()=Initial;
+				if (bCameras) Draft->Video.CameraRisers=InitialRisers;
+				Replan();
+			}
+			Mini->bCameras=bCameras;
 			Mini->Selected=Selected;
 			Mini->Invalidate(EInvalidateWidgetReason::Paint);
 			Panel->SetVisibility(EVisibility::Collapsed);
@@ -238,6 +296,7 @@ namespace TSAVWelcome
 		}
 		int32 ManualCount() const
 		{
+			if (bCameras) return Layout.MovedCameras.Num();
 			int32 Count=0;
 			for (const auto& P:Layout.Uplights) if (P.bManual) ++Count;
 			return Count;
@@ -248,7 +307,15 @@ namespace TSAVWelcome
 		}
 		FString Readout() const
 		{
-			if (!Layout.Uplights.IsValidIndex(Selected)) return FString();
+			if (!ValidPoint(Selected)) return FString();
+			if (bCameras)
+			{
+				const auto& C=Layout.CameraPositions[Selected];
+				const TCHAR* Shots[]={TEXT("Wide"),TEXT("Detail"),TEXT("Left"),TEXT("Right")};
+				return FString::Printf(TEXT("%s   /   %s\nLens height         %s\nFrom left wall      %s\nFrom top wall      %s"),
+					Shots[Selected],Layout.MovedCameras.Contains(Selected) ? TEXT("Manual") : TEXT("Automatic"),*TSAVUnits::Length(C.Z),
+					*TSAVUnits::Length(Layout.RoomWidthCm*.5+C.Y),*TSAVUnits::Length(Layout.UpstageCm+Layout.StageDepthCm*.5-C.X));
+			}
 			const auto& Light=Layout.Uplights[Selected];
 			const auto& P=Light.Position;
 			const double Left=Layout.RoomWidthCm*.5+P.Y, Top=Layout.UpstageCm+Layout.StageDepthCm*.5-P.X;
@@ -263,15 +330,15 @@ namespace TSAVWelcome
 		}
 		void ResetPositions(bool bAll)
 		{
-			if (bAll) Draft->Rig.UplightMoves.Reset();
-			else Draft->Rig.UplightMoves.Remove(Selected);
+			if (bAll) Moves().Reset();
+			else Moves().Remove(Selected);
 			Problem.Reset();
 			Replan();
 			if (Zoom>1) Fit();
 		}
 		void Step(int32 Delta)
 		{
-			const int32 N=Layout.Uplights.Num();
+			const int32 N=PointCount(bCameras);
 			if (!N) return;
 			Selected=(Selected+N+Delta)%N;
 			Problem.Reset();
@@ -307,20 +374,30 @@ namespace TSAVWelcome
 			const float Top=(Size.Y-Scale*Layout.RoomDepthCm)*.5f+Pan.Y;
 			return {Scale,Size.X*.5f+Pan.X,Top,Top+Scale*(Layout.UpstageCm+.5f*Layout.StageDepthCm)};
 		}
-		int32 Nearest(const FView& Map,FVector2f Pixel) const
+		int32 Nearest(const FView& Map,FVector2f Pixel,bool* HitCamera=nullptr) const
 		{
 			float Best=FMath::Square(bExpanded ? 15.f : 9.f);
 			int32 Index=INDEX_NONE;
-			for (int32 I=0;I<Layout.Uplights.Num();++I)
+			for (const bool bCamera:{false,true})
 			{
-				const float Distance=(Map.Screen(Layout.Uplights[I].Position)-Pixel).SizeSquared();
-				if (Distance<Best) { Best=Distance; Index=I; }
+				if (bExpanded && bCamera!=bCameras) continue;
+				for (int32 I=0;I<PointCount(bCamera);++I)
+				{
+					const float Distance=(Map.Screen(PointAt(I,bCamera))-Pixel).SizeSquared();
+					if (Distance<Best)
+					{
+						Best=Distance;
+						Index=I;
+						if (HitCamera) *HitCamera=bCamera;
+					}
+				}
 			}
 			return Index;
 		}
 		bool Place(FVector2D XY,bool bSnap)
 		{
-			if (!Draft || !FTSAVEventBuilder::MoveUplight(*Draft,Layout,Selected,XY,bSnap,&Problem))
+			if (!Draft || !(bCameras ? FTSAVEventBuilder::MoveCamera(*Draft,Layout,Selected,XY,&Problem) :
+				FTSAVEventBuilder::MoveUplight(*Draft,Layout,Selected,XY,bSnap,&Problem)))
 			{
 				Invalidate(EInvalidateWidgetReason::Paint);
 				return false;
@@ -330,13 +407,13 @@ namespace TSAVWelcome
 		}
 		bool BeginGrab(const FView& Map,FVector2f Pixel)
 		{
-			Selected=Nearest(Map,Pixel);
+			Selected=Nearest(Map,Pixel,&bCameras);
 			Problem.Reset();
 			if (Selected==INDEX_NONE || !Draft) return false;
 			Grabbed=Selected;
-			GrabOffset=Map.Screen(Layout.Uplights[Grabbed].Position)-Pixel;
+			GrabOffset=Map.Screen(PointAt(Grabbed,bCameras))-Pixel;
 			Press=Pixel;
-			BeforeDrag=Draft->Rig.UplightMoves;
+			BeforeDrag=Moves();
 			bMoving=false;
 			return true;
 		}
@@ -351,7 +428,7 @@ namespace TSAVWelcome
 			if (Grabbed!=INDEX_NONE && bMoving && (bCancel || !Problem.IsEmpty()))
 			{
 				FString Message=Problem;
-				Draft->Rig.UplightMoves=BeforeDrag;
+				Moves()=BeforeDrag;
 				Replan();
 				Problem=bCancel ? FString() : Message;
 			}
@@ -367,7 +444,7 @@ namespace TSAVWelcome
 			Invalidate(EInvalidateWidgetReason::Paint);
 		}
 	public:
-		virtual bool SupportsKeyboardFocus() const override {return !Layout.Uplights.IsEmpty();}
+		virtual bool SupportsKeyboardFocus() const override {return !Layout.Uplights.IsEmpty() || !Layout.CameraPositions.IsEmpty();}
 		virtual FCursorReply OnCursorQuery(const FGeometry& G,const FPointerEvent& E) const override
 		{
 			if (Grabbed!=INDEX_NONE || bPanning) return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
@@ -377,12 +454,12 @@ namespace TSAVWelcome
 		}
 		virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
 		{
-			if (!Draft || Layout.Uplights.IsEmpty() || HasMouseCapture()) return FReply::Unhandled();
+			if (!Draft || !SupportsKeyboardFocus() || HasMouseCapture()) return FReply::Unhandled();
 			const auto Map=View(FVector2f(G.GetLocalSize()));
 			const FVector2f Pixel(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
 			if (E.GetEffectingButton()==EKeys::RightMouseButton)
 			{
-				const int32 I=Nearest(Map,Pixel);
+				const int32 I=Nearest(Map,Pixel,&bCameras);
 				if (I==INDEX_NONE) return FReply::Unhandled();
 				Selected=I;
 				ResetPositions(false);
@@ -406,8 +483,9 @@ namespace TSAVWelcome
 			else if (Grabbed!=INDEX_NONE) DragTo(View(Size),Pixel,!E.IsShiftDown());
 			else
 			{
-				const int32 I=Nearest(View(Size),Pixel);
-				if (Hover!=I) { Hover=I; Invalidate(EInvalidateWidgetReason::Paint); }
+				const bool bWasCamera=bHoverCamera;
+				const int32 I=Nearest(View(Size),Pixel,&bHoverCamera);
+				if (Hover!=I || bWasCamera!=bHoverCamera) { Hover=I; Invalidate(EInvalidateWidgetReason::Paint); }
 				return FReply::Unhandled();
 			}
 			return FReply::Handled();
@@ -419,7 +497,7 @@ namespace TSAVWelcome
 			const FVector2f Pixel(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
 			DragTo(Map,Pixel,!E.IsShiftDown());
 			EndGrab(false);
-			Hover=Nearest(Map,Pixel);
+			Hover=Nearest(Map,Pixel,&bHoverCamera);
 			return FReply::Handled().ReleaseMouseCapture();
 		}
 		virtual void OnMouseCaptureLost(const FCaptureLostEvent& Event) override
@@ -451,16 +529,44 @@ namespace TSAVWelcome
 				if (HasMouseCapture()) { EndGrab(true); return FReply::Handled().ReleaseMouseCapture(); }
 				if (bExpanded) { CloseMap(false); return FReply::Handled(); }
 			}
-			if (HasMouseCapture() || !Layout.Uplights.IsValidIndex(Selected)) return FReply::Unhandled();
+			if (HasMouseCapture() || !ValidPoint(Selected)) return FReply::Unhandled();
 			const int32 DX=int32(Key==EKeys::Up)-int32(Key==EKeys::Down);
 			const int32 DY=int32(Key==EKeys::Right)-int32(Key==EKeys::Left);
 			if (!DX && !DY) return FReply::Unhandled();
-			const auto P=FVector2D(Layout.Uplights[Selected].Position);
+			const auto P=FVector2D(PointAt(Selected,bCameras));
 			Place(P+FVector2D(DX,DY)*TSAVUnits::ShortCm(E.IsShiftDown()?10:1),false);
 			return FReply::Handled();
 		}
 
 #if !UE_BUILD_SHIPPING
+		void ReviewCameras()
+		{
+			if (!Draft || Layout.CameraPositions.Num()<2) return;
+			const auto Home=Layout.CameraPositions;
+			const auto First=OpenMap(true);
+			if (!First) return;
+			First->SetRise(91.44f);
+			First->Place(FVector2D(Layout.DeskX+165,Layout.RoomWidthCm*.5-125.),false);
+			const bool bMoved=First->Layout.MovedCameras.Contains(0) && First->Layout.CameraPositions[0].Z>310.;
+			First->CloseMap(false);
+			if (!bMoved || !Draft->Video.CameraRisers.IsEmpty() || !Draft->Video.CameraMoves.IsEmpty() ||
+				Layout.CameraPositions!=Home) return;
+			const auto Big=OpenMap(true);
+			if (!Big) return;
+			Big->SetRise(FTSAVEventVideo::DefaultRise);
+			TSAVDragReview::AfterLayout([Big]{
+				const auto& G=Big->GetCachedGeometry();
+				const auto Map=Big->View(FVector2f(G.GetLocalSize()));
+				if (Big->Layout.CameraPositions.Num()<2) return;
+				const auto Start=Big->Layout.CameraPositions[0];
+				const FVector Goal(Start.X,125.-Big->Layout.RoomWidthCm*.5,Start.Z);
+				const bool bRouted=TSAVDragReview::Drag(Big.ToSharedRef(),G.LocalToAbsolute(Map.Screen(Start)),G.LocalToAbsolute(Map.Screen(Goal)));
+				const bool bSuccess=bRouted && Big->Layout.MovedCameras.Contains(0) && Big->Layout.CameraPositions.Num()>=2 &&
+					Big->Layout.CameraPositions[0].Equals(Goal,.1) && Big->Layout.CameraPositions[1].Z==FTSAVEventVideo::CameraHeight &&
+					FMath::Abs(Start.Z-FTSAVEventVideo::CameraHeight-FTSAVEventVideo::DefaultRise)<.01;
+				UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_MAP_%s routed=%d cancel=1 riser=1 %s"),bSuccess ? TEXT("PASS") : TEXT("FAIL"),bRouted,*Big->Problem);
+			});
+		}
 		void Review()
 		{
 			// Exercise hit testing, transforms, the real draft callback, rejection and both resets.
@@ -575,8 +681,27 @@ namespace TSAVWelcome
 					(Side<0 ? Options.Video.Placement==ETSAVWallPlacement::HouseLeft : Options.Video.Placement==ETSAVWallPlacement::HouseRight);
 				if(Options.bVideo && bSide)
 					Rect(M+Side*(SW*.5f+Layout.WingCm*Scale+Screen*.5f)-Screen*.5f,Top+SD*.5f,Screen,3,FLinearColor(.11f,.56f,1));
-				if(Options.bAudio) Rect(M+Side*(SW*.5f+Layout.PAOffsetCm*Scale)-2,Top+SD-5,4,6,Muted);
+				if (Options.bAudio)
+				{
+					const FVector2f P(M+Side*(SW*.5f+Layout.PAOffsetCm*Scale),Top+SD-40.f*Scale);
+					const float Angle=Options.bAdvanced ? FMath::DegreesToRadians(Options.Audio.ToeInDeg)*Side : 0.f;
+					const FVector2f Aim(-FMath::Sin(Angle),FMath::Cos(Angle));
+					const FVector2f HalfFace=FVector2f(Aim.Y,-Aim.X)*(bExpanded ? 6.f : 3.f);
+					FSlateDrawElement::MakeLines(Out,++Layer,G.ToPaintGeometry(),{P-HalfFace,P+HalfFace},
+						ESlateDrawEffect::None,Muted,true,bExpanded ? 6.f : 3.f);
+					if (Options.bAdvanced)
+						FSlateDrawElement::MakeLines(Out,++Layer,G.ToPaintGeometry(),{P,P+Aim*(bExpanded ? 17.f : 9.f)},
+							ESlateDrawEffect::None,FLinearColor(1.f,.7f,.25f),true,1.5f);
+				}
 			}
+			if (Options.bAdvanced && Options.bAudio && !Layout.FillCenters.IsEmpty())
+				if (const auto* Model=FTSAVAudioCatalog::Find(Options.Audio.Fill))
+				{
+					const float Span=FMath::Max(1.f,(Options.Audio.bRotateFills ? Model->HeightCm : Model->WidthCm)*Scale);
+					const float Depth=FMath::Max(1.f,Model->DepthCm*Scale);
+					for (float Center:Layout.FillCenters)
+						Rect(M+Center*Scale-Span*.5f,Top+SD-4.f*Scale-Depth,Span,Depth,FLinearColor(.9f,.7f,.35f));
+				}
 			const int32 StageLights=Layout.Lights-Layout.Uplights.Num();
 			for(int I=0;I<StageLights;++I) Rect(M-SW/2+SW*(I+.5f)/StageLights-1.5f,Top+2,3,3,FLinearColor(1,.55f,.1f));
 			const float Desk=M+Layout.DeskY*Scale;
@@ -617,35 +742,69 @@ namespace TSAVWelcome
 						DeckTop+DeckD*.5f-Stair.Offset*Scale-Span*.5f,Run,Span,Turquoise);
 				}
 			}
-			Rect(Desk-160*Scale,OpsY-2,320*Scale,4,Turquoise);
-			if (bExpanded && 320*Scale>34) Caption(Desk-11,OpsY+3,TEXT("FOH"),FLinearColor::White);
-			for (int I=0;I<Layout.CameraCount;++I)
-			{
-				const bool bWideAtCenter=Options.bCenterWideShot && FMath::Abs(Layout.DeskY)>365 && I==0;
-				const float Offset=Layout.CameraCount==1 ? 0 : I==0 ? -78 : I==1 ? 78 : I==2 ? -232 : 232;
-				Rect((bWideAtCenter ? M : Desk + Offset*Scale)-1,OpsY-165*Scale-1,3,3,FLinearColor(.11f,.56f,1));
-			}
+			const float WorkWidth=Options.FOH.TableSpan()*Scale;
+			const float WorkDepth=FMath::Max(3.f,90.f*Scale);
+			const float TableWidth=FTSAVFOHStage::TableLength*Scale;
+			for (int32 I=0; I<Options.FOH.TableCount; ++I)
+				Rect(Desk-WorkWidth*.5f+I*TableWidth,OpsY-WorkDepth*.5f,
+					TableWidth-FMath::Min(1.f,TableWidth*.08f),WorkDepth,Turquoise);
+			if (bExpanded && WorkWidth>34) Caption(Desk-11,OpsY+WorkDepth*.5f+1,TEXT("FOH"),FLinearColor::White);
 			const FLinearColor Gold(1.f,.58f,.12f);
+			for (int32 I=0;I<Layout.CameraPositions.Num();++I)
+			{
+				const auto& C=Layout.CameraPositions[I];
+				const auto P=Map.Screen(C);
+				const bool bPicked=bCameras && I==Selected;
+				const bool bActive=bPicked || (bHoverCamera && I==Hover);
+				const bool bLarge=bExpanded && bCameras;
+				const float R=bLarge ? 10.f : 4.f;
+				const FLinearColor Blue(.12f,.55f,1.f);
+				if (bLarge)
+				{
+					const FVector Aim(I ? -Layout.StageDepthCm*.22 : 0.,I==2 ? -Layout.StageWidthCm*.25 : I==3 ? Layout.StageWidthCm*.25 : 0.,0);
+					FSlateDrawElement::MakeLines(Out,++Layer,G.ToPaintGeometry(),{P,Map.Screen(Aim)},ESlateDrawEffect::None,
+						bPicked ? Turquoise : FLinearColor(.10f,.25f,.46f),true,bPicked ? 2.f : 1.f);
+				}
+				auto Box=[&](float Size,const FLinearColor& Color){Rect(P.X-Size,P.Y-Size,Size*2,Size*2,Color);};
+				if (Options.Video.CameraRisers.Contains(I))
+				{
+					const float Half=FTSAVEventVideo::RiserSide*Scale*.5f;
+					Box(Half,Turquoise);
+					Box(Half-1.5f,Card);
+					if (bLarge) Caption(P.X-3.f,P.Y+R+4,TEXT("R"),Turquoise);
+				}
+				if (bActive) Box(R+4,!Problem.IsEmpty() && bPicked ? FLinearColor(1,.18f,.14f) : bPicked ? Turquoise : FLinearColor::White);
+				Box(R+2,Layout.MovedCameras.Contains(I) ? Gold : Ink);
+				Box(R,Blue);
+				if (bLarge) Caption(P.X-3.3f,P.Y-6.5f,FString::FromInt(I+1),Ink);
+			}
+			const int32 SelectedLight=bCameras ? INDEX_NONE : Selected;
+			const int32 HoverLight=bHoverCamera ? INDEX_NONE : Hover;
 			auto Marker=[&](int32 I)
 			{
 				if (!Layout.Uplights.IsValidIndex(I)) return;
 				const auto& Point=Layout.Uplights[I];
 				const auto P=Map.Screen(Point.Position);
-				const bool bActive=I==Selected || I==Hover;
+				const bool bActive=I==SelectedLight || I==HoverLight;
+				if (bExpanded && bCameras)
+				{
+					Rect(P.X-3,P.Y-3,6,6,Muted);
+					return;
+				}
 				const bool bNumber=bExpanded && (Layout.UplightPitchCm*Scale>30 || bActive);
 				const float R=bNumber ? (I>=99 ? 12.f : 10.f) : (bExpanded ? 5.f : 2.5f);
 				auto Square=[&](float Radius,FLinearColor Color)
 				{
 					Rect(P.X-Radius,P.Y-Radius,Radius*2,Radius*2,Color);
 				};
-				if (bExpanded && (bActive || bNumber))
+				if (bExpanded && !bCameras && (bActive || bNumber))
 				{
 					const FVector2f Direction(Point.Outward.Y,-Point.Outward.X);
 					const TArray<FVector2f> Ray={P,P+Direction*(R+9)};
 					FSlateDrawElement::MakeLines(Out,++Layer,G.ToPaintGeometry(),Ray,ESlateDrawEffect::None,Point.Color,true,3.f);
 				}
-				if (bActive) Square(R+(bExpanded ? 5 : 3),!Problem.IsEmpty() && I==Selected ?
-					FLinearColor(1,.18f,.14f) : I==Selected ? Turquoise : FLinearColor::White);
+				if (bActive) Square(R+(bExpanded ? 5 : 3),!Problem.IsEmpty() && I==SelectedLight ?
+					FLinearColor(1,.18f,.14f) : I==SelectedLight ? Turquoise : FLinearColor::White);
 				Square(R+(Point.bManual ? 2 : 1),Point.bManual ? Gold : Ink);
 				Square(R,Point.Color);
 				if (bNumber)
@@ -655,9 +814,9 @@ namespace TSAVWelcome
 					Caption(P.X-3.3f*Number.Len(),P.Y-6.5f,Number,FLinearColor::White);
 				}
 			};
-			for (int32 I=0;I<Layout.Uplights.Num();++I) if (I!=Selected && I!=Hover) Marker(I);
-			if (Hover!=Selected) Marker(Hover);
-			Marker(Selected);
+			for (int32 I=0;I<Layout.Uplights.Num();++I) if (I!=SelectedLight && I!=HoverLight) Marker(I);
+			if (HoverLight!=SelectedLight) Marker(HoverLight);
+			Marker(SelectedLight);
 			return Layer;
 		}
 	};
@@ -851,6 +1010,7 @@ namespace TSAVWelcome
 							+SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)[SNew(SHorizontalBox)
 								+SHorizontalBox::Slot().FillWidth(2).Padding(0,0,12,0)[Field(TEXT("Event name"),0,TEXT("Optional"))]
 								+SHorizontalBox::Slot().FillWidth(1)[Field(TEXT("Guests  /  1 to 20,000"),1,TEXT("120"))]]
+							+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SeatingControls()]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,18,0,8)[Label(TEXT("02    Size the space"),14,FLinearColor::White,true)]
 							+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Muted)
 								.Text_Lambda([this]{return FText::FromString(Options.RoomImport.Empty() ?
@@ -911,6 +1071,8 @@ namespace TSAVWelcome
 			if (FApp::IsUnattended() && Options.Backdrop.bFlown && Page==9) bShowBackdropRig=true;
 			if (FApp::IsUnattended() && !Plan->Layout.Uplights.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("TSAVMapQA")))
 				Plan->Review();
+			if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("TSAVCameraMapQA")))
+				Plan->ReviewCameras();
 			if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("TSAVBackdropEditor")))
 				FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this,&SEventSetup::OpenReviewEditor));
 			if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("TSAVWizardUnitsQA")))
@@ -1003,10 +1165,14 @@ namespace TSAVWelcome
 			Numbers.Add(FNumberCheck{Tab,Caption,Kind,Edit,[this,Edit,Destination,Kind,LastText]()
 			{
 				if constexpr (std::is_same_v<T,int32>)
+				{
 					if (Destination==&Options.Rig.UplightCount && !Options.Rig.bPerimeter) return true;
+					if (Destination==&Options.Audio.TiltDeg && Options.Audio.ActivePick()) return true;
+				}
 				if constexpr (std::is_same_v<T,float>)
 				{
 					if (Destination==&BendAngle && CurveMode!=1 && CurveMode!=2) return true;
+					if (Destination==&Options.Seating.AisleWidthCm && !Options.Seating.bCustom) return true;
 					if (Destination==&Options.Backdrop.BottomCm && Options.Backdrop.OnDeck()) return true;
 					if ((Destination==&Options.Audio.TopCm && !Options.Audio.bFlown) ||
 						(Destination==&Options.Video.BottomCm && !Options.Video.bUseFantekTowers && !Options.Video.bFlown)) return true;
@@ -1156,7 +1322,7 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight().Padding(0,5)[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Turquoise)
 						.Text_Lambda([this]
 						{
-							double Total=Options.Audio.TiltDeg;
+							double Total=Options.Audio.EffectiveTiltDeg();
 							for (float Deg:Options.Audio.JointAnglesDeg) Total+=Deg;
 							return FText::FromString(FString::Printf(TEXT("Bottom cabinet tilt   %.2f deg   /   85 deg preview limit"),Total));
 						})]];
@@ -1164,6 +1330,9 @@ namespace TSAVWelcome
 		TSharedRef<SWidget> AudioPage()
 		{
 			auto& PA=Options.Audio;
+			TArray<FString> Holes={TEXT("Auto / use tilt")};
+			for (int32 I=1; I<=FTSAVAudioCatalog::PickHoles; ++I)
+				Holes.Add(FString::Printf(TEXT("%d%s"),I,I==1 ? TEXT("  Front") : I==7 ? TEXT("  Center") : I==13 ? TEXT("  Rear") : TEXT("")));
 			auto Set=[this](bool bLAcoustics)
 			{
 				auto& Sound=Options.Audio;
@@ -1187,11 +1356,25 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[AudioRow(ETSAVAudioKind::Array,TEXT("Main array"),&PA.Main,TEXT("Per side"),&PA.MainPerSide)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[Line({
 						SNew(SBox).IsEnabled_Lambda([this]{ return Options.Audio.bFlown; })[Number(1,TEXT("Array top"),&PA.TopCm,EMeasure::Distance)],
-						Number(1,TEXT("Default splay (deg)"),&PA.SplayDeg),Number(1,TEXT("Down tilt (deg)"),&PA.TiltDeg)})]
+						Number(1,TEXT("Default splay (deg)"),&PA.SplayDeg),
+						SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{return Options.Audio.ActivePick() ? 1 : 0;})
+							+SWidgetSwitcher::Slot()[Number(1,TEXT("Down tilt (deg)"),&PA.TiltDeg)]
+							+SWidgetSwitcher::Slot()[SNew(STextBlock).Font(Font(11,true)).ColorAndOpacity(Turquoise)
+								.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("Pick tilt\n%.2f deg"),Options.Audio.EffectiveTiltDeg()));})]})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Line({
+						Number(1,TEXT("Toe-in / Z (deg)"),&PA.ToeInDeg),
+						SNew(SBox).IsEnabled_Lambda([this]{return Options.Audio.bFlown;})
+							[Menu(TEXT("Motors per hang"),{TEXT("1 motor"),TEXT("2 motors")},
+								[this]{return FString(Options.Audio.bTwoMotors ? TEXT("2 motors") : TEXT("1 motor"));},
+								[this](int32 I){Options.Audio.bTwoMotors=I==1;})],
+						SNew(SBox).IsEnabled_Lambda([this]{return Options.Audio.bFlown && !Options.Audio.bTwoMotors;})
+							[ListField(TEXT("Fly bracket pick"),Holes,&PA.PickPoint)]})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,9,8)[Label(TEXT("Positive toe-in turns both mains inward. Negative turns out. Choose a single pick to preview tilt from cabinet centers. Verify the hang with the manufacturer."),10)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[JointEditor()]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[AudioRow(ETSAVAudioKind::Sub,TEXT("Subwoofer"),&PA.Sub,TEXT("Per side"),&PA.SubsPerSide)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[AudioRow(ETSAVAudioKind::Monitor,TEXT("Stage monitor"),&PA.Monitor,TEXT("Total"),&PA.Monitors)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[AudioRow(ETSAVAudioKind::Fill,TEXT("Front fill"),&PA.Fill,TEXT("Total"),&PA.Fills)]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Check(TEXT("Rotate front fills 90 degrees on the deck"),&PA.bRotateFills)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[AudioRow(ETSAVAudioKind::Amp,TEXT("Amplifier or processor"),&PA.Rack,TEXT("Total"),&PA.RackUnits)]
 					+SVerticalBox::Slot().AutoHeight()[Label(TEXT("Set any optional count to 0 to omit it. Size amplification separately. Check weights and estimated cabling in Show planner > PA loads."),10)]
 				];
@@ -1312,7 +1495,7 @@ namespace TSAVWelcome
 		TSharedRef<SWidget> BackdropRigControls()
 		{
 			return FTSAVF34Panel::Build(Options.Backdrop.HeaderRig,[this]{if (Status && !bConverting) Refresh();},
-				[this]{return HeaderSpanCm;},false,true);
+				[this]{return HeaderSpanCm;},nullptr,true);
 		}
 		TSharedRef<SWidget> BackdropPage()
 		{
@@ -1350,8 +1533,8 @@ namespace TSAVWelcome
 						Number(9,TEXT("Cabinet width"),&B.PanelWidthCm,EMeasure::PanelCm),Number(9,TEXT("Cabinet height"),&B.PanelHeightCm,EMeasure::PanelCm),
 						Number(9,TEXT("Pixels across"),&B.PanelResolutionX),Number(9,TEXT("Pixels down"),&B.PanelResolutionY)})]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Line({
-						Menu(TEXT("Support"),{TEXT("On stage"),TEXT("Flown truss"),TEXT("Fantek towers")},
-							[this]()->FString{return Options.Backdrop.bFlown ? TEXT("Flown truss") : Options.Backdrop.bUseFantekTowers ? TEXT("Fantek towers") : TEXT("On stage");},
+						Menu(TEXT("Support"),{TEXT("On stage"),TEXT("Flown truss"),TEXT("Crank-up towers")},
+							[this]()->FString{return Options.Backdrop.bFlown ? TEXT("Flown truss") : Options.Backdrop.bUseFantekTowers ? TEXT("Crank-up towers") : TEXT("On stage");},
 							[this](int I){Options.Backdrop.bFlown=I==1;Options.Backdrop.bUseFantekTowers=I==2;}),
 						Menu(TEXT("Switcher output"),Outputs,[this]{return Options.Backdrop.Output.ToString();},
 							[this,Outputs](int I){Options.Backdrop.Output=FName(*Outputs[I]);}),
@@ -1361,7 +1544,7 @@ namespace TSAVWelcome
 								.Visibility_Lambda([this]{return Options.Backdrop.bFlown ? EVisibility::Visible : EVisibility::Collapsed;})
 								[Action(TEXT("Truss & motors  >"),[this]{bShowBackdropRig=true;Body->ScrollToStart();})]]})]
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).Padding(FMargin(0,0,9,9))
-						.Visibility_Lambda([this]{return Options.Backdrop.bFlown ? EVisibility::Visible : EVisibility::Collapsed;})
+						.Visibility_Lambda([this]{return Options.Backdrop.bFlown || Options.Backdrop.bUseFantekTowers ? EVisibility::Visible : EVisibility::Collapsed;})
 						[FTSAVF34Panel::TrussColor(B.HeaderRig.bBlack,[this]{Refresh();})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)[Line({
 						Menu(TEXT("Horizontal shape"),{TEXT("Flat"),TEXT("Faceted"),TEXT("Smooth curve"),TEXT("Custom cabinets")},
@@ -1388,11 +1571,23 @@ namespace TSAVWelcome
 						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(TEXT("Backdrop truss & motors"),14,FLinearColor::White,true)]]
 					+SVerticalBox::Slot().AutoHeight()[SAssignNew(BackdropRigEditor,SBox)[BackdropRigControls()]]];
 		}
+		TSharedRef<SWidget> CameraMapControls()
+		{
+			return SNew(SHorizontalBox)
+				.Visibility_Lambda([this]{return Options.HasVideo() ? EVisibility::Visible : EVisibility::Collapsed;})
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox)
+					.IsEnabled_Lambda([this]{return Plan && !Plan->Layout.CameraPositions.IsEmpty();})
+					[Action(TEXT("Camera map & risers"),[this]{Plan->OpenMap(true);})]]
+				+SHorizontalBox::Slot().FillWidth(1).Padding(12,0,0,0).VAlign(VAlign_Center)
+					[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Turquoise)
+					.Text_Lambda([this]{return FText::FromString(Plan ? Plan->Hint(true) : FString());})];
+		}
 		TSharedRef<SWidget> VideoPage()
 		{
 			auto& Wall=Options.Video;
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Header(TEXT("Side LED screens"),&Options.bVideo)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[CameraMapControls()]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Label(TEXT("The gap moves each screen outward from the stage, beyond the PA and stairs. Side screens follow Program. Use LED backdrop for the independent center screen."),11)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Line({
 					SNew(SBox).IsEnabled_Lambda([this]{return Options.bVideo;})[Number(2,TEXT("Extra gap per side"),&Wall.SideOffsetCm,EMeasure::Distance)],
@@ -1401,6 +1596,9 @@ namespace TSAVWelcome
 				+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Turquoise)
 					.Visibility_Lambda([this]{return Options.bAdvanced?EVisibility::Collapsed:EVisibility::Visible;})
 					.Text(FText::FromString(TEXT("Quick start uses two cameras and automatically sized side screens. Choose Advanced start for camera count, cabinet specs, support and power.")))]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,8,9,0)[SNew(SBox)
+					.Visibility_Lambda([this]{return !Options.bAdvanced && Options.bVideo ? EVisibility::Visible : EVisibility::Collapsed;})
+					[FTSAVF34Panel::TrussColor(Wall.bBlackFlownTruss,[this]{Refresh();})]]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SVerticalBox).IsEnabled_Lambda([this]{return Options.bVideo;})
 					.Visibility_Lambda([this]{return Options.bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,18)[Line({
@@ -1414,12 +1612,12 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,16)[Line({
 						Number(2,TEXT("Columns"),&Wall.Columns),Number(2,TEXT("Rows"),&Wall.Rows),Check(TEXT("Show seams"),&Wall.bShowSeams)})]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Menu(TEXT("Wall support"),
-						{TEXT("ProX Fantek 992 towers + truss"),TEXT("Flown truss"),TEXT("Ground support preview")},
+						{TEXT("Fantek crank-up towers + truss"),TEXT("Flown truss"),TEXT("Ground support preview")},
 						[this]()->FString{return Options.Video.bFlown ? TEXT("Flown truss") : Options.Video.bUseFantekTowers ?
-							TEXT("ProX Fantek 992 towers + truss") : TEXT("Ground support preview");},
+							TEXT("Fantek crank-up towers + truss") : TEXT("Ground support preview");},
 						[this](int32 Index){Options.Video.bUseFantekTowers=Index==0;Options.Video.bFlown=Index==1;})]
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).Padding(FMargin(0,0,9,8))
-						.Visibility_Lambda([this]{return Options.Video.bFlown ? EVisibility::Visible : EVisibility::Collapsed;})
+						.Visibility_Lambda([this]{return Options.Video.bFlown || Options.Video.bUseFantekTowers ? EVisibility::Visible : EVisibility::Collapsed;})
 						[FTSAVF34Panel::TrussColor(Wall.bBlackFlownTruss,[this]{Refresh();})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,9,10)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
 						.Text_Lambda([this]{
@@ -1557,14 +1755,15 @@ namespace TSAVWelcome
 		{
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Label(TEXT("Front of house"),16,FLinearColor::White,true)]
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,16)[Label(TEXT("Choose a location as you face the stage. The desk has three operator stations. Its camera positions move with the initial layout."),11)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,16)[Label(TEXT("Choose a position as you face the stage. Tables form one row with the video switcher in the center. The platform widens as you add tables."),11)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Line({
 					ListField(TEXT("Mix position"),{TEXT("Rear center"),TEXT("House left"),TEXT("House right")},&Options.Desk),
 					Number(4,TEXT("Extra space behind desk"),&Options.ExtraRearCm,EMeasure::Distance)})]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,8)[SNew(SBox).IsEnabled_Lambda([this]{return Options.HasVideo();})
-					[Check(TEXT("Keep Camera 1 in the center aisle when a side desk leaves room"),&Options.bCenterWideShot)]]
+					[Check(TEXT("Keep automatic Camera 1 centered when a side desk leaves room"),&Options.bCenterWideShot)]]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,9)[CameraMapControls()]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,8)[SAssignNew(DeskEditor,SBox)[FOHControls()]]
-				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,17)[Label(TEXT("Auto room dimensions include the platform and stairs. Check landing clearance in Top view. Camera tripods stay on the floor."),11)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,17)[Label(TEXT("Auto room dimensions include the platform and stairs. Camera risers are independent of the FOH platform. Check clearance in Top view."),11)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Label(TEXT("Sightlines"),14,FLinearColor::White,true)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[SNew(SBox)
 					.IsEnabled_Lambda([this]{return Options.Preset!=ETSAVEventPreset::Concert || Options.Format!=0;})
@@ -1587,6 +1786,31 @@ namespace TSAVWelcome
 			return SNew(SCheckBox).IsChecked_Lambda([Flag] { return *Flag ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 				.OnCheckStateChanged_Lambda([this,Flag](ECheckBoxState State){ *Flag=State==ECheckBoxState::Checked; Refresh(); })
 				[Label(Name,11,FLinearColor::White)];
+		}
+		TSharedRef<SWidget> SeatingControls()
+		{
+			auto& Seats=Options.Seating;
+			return SNew(SVerticalBox)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().AutoWidth()[Check(TEXT("Customize seating blocks"),&Seats.bCustom)]
+					+SHorizontalBox::Slot().FillWidth(1).Padding(12,0,9,0).VAlign(VAlign_Center).HAlign(HAlign_Right)
+						[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Turquoise).Text_Lambda([this]
+						{
+							if (!Plan || !bValid) return FText::GetEmpty();
+							const auto& L=Plan->Layout;
+							const TCHAR* Unit=L.Seating==ETSAVEventPiece::Audience ? (L.Columns==1 ? TEXT("person") : TEXT("people")) :
+								FTSAVEventBuilder::SeatsPerTable(L.Seating)>1 ? (L.Columns==1 ? TEXT("table") : TEXT("tables")) :
+								(L.Columns==1 ? TEXT("chair") : TEXT("chairs"));
+							return FText::FromString(FString::Printf(TEXT("%d %s across   /   %d row%s total"),L.Columns,Unit,L.Rows,L.Rows==1 ? TEXT("") : TEXT("s")));
+						})]]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(SVerticalBox)
+					.Visibility_Lambda([this]{return Options.Seating.bCustom ? EVisibility::Visible : EVisibility::Collapsed;})
+					+SVerticalBox::Slot().AutoHeight()[Line({
+						Number(0,TEXT("Max per row in a block"),&Seats.MaxAcross),
+						Number(0,TEXT("Rows per block"),&Seats.RowsPerBlock),
+						Number(0,TEXT("Aisle width"),&Seats.AisleWidthCm,EMeasure::Distance)})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)
+						[Label(TEXT("Count chairs, standing guests or whole banquet tables. The aisle width applies between blocks, across rows and along both sides."),10)]];
 		}
 		TSharedRef<SWidget> Field(const FString& Caption,int Index,const FString& Hint=TEXT("Auto"))
 		{
@@ -1632,7 +1856,8 @@ namespace TSAVWelcome
 		{
 			for (const auto& Entry : Numbers)
 			{
-				if (Entry.Tab==2)
+				if (Entry.Tab==0) { if (!Options.Seating.bCustom) continue; }
+				else if (Entry.Tab==2)
 				{
 					if (Entry.Target==&Options.Video.Cameras ? !Options.HasVideo() || !Options.bAdvanced :
 						!Options.bVideo || (!Options.bAdvanced && Entry.Target!=&Options.Video.SideOffsetCm)) continue;
@@ -1713,6 +1938,7 @@ namespace TSAVWelcome
 			BackdropPreview->Path=Plan->Layout.BackdropPath;
 			BackdropPreview->Invalidate(EInvalidateWidgetReason::Paint);
 			if (Layout.StageWidthCm>0) Dimensions=FVector(Layout.StageWidthCm,Layout.StageDepthCm,Layout.StageHeightCm);
+			if (Options.bDrape) Options.Drape.FitHeaderMotors(float(Dimensions.X));
 			// Do not copy imported mesh payloads on every keystroke.
 			Plan->Options.bAdvanced=Options.bAdvanced;
 			Plan->Options.bOutdoor=Options.bOutdoor && Options.RoomImport.Empty();
@@ -1757,6 +1983,8 @@ namespace TSAVWelcome
 				else if (B.bFlown)
 					Detail+=FString::Printf(TEXT("\n%s F34    %d motor%s    /    %s"),B.HeaderRig.bBlack?TEXT("Black"):TEXT("Silver"),
 						B.HeaderRig.Picks,B.HeaderRig.Picks==1?TEXT(""):TEXT("s"),*B.HeaderRig.Motor);
+				else if (B.bUseFantekTowers)
+					Detail+=FString::Printf(TEXT("\n%s F34    /    2 Fantek towers"),B.HeaderRig.bBlack?TEXT("Black"):TEXT("Silver"));
 			}
 			else if(bValid)
 			{
@@ -1784,7 +2012,8 @@ namespace TSAVWelcome
 				if(Options.Backdrop.bEnabled)
 					Detail+=FString::Printf(TEXT("\nBackdrop    %d x %d px   /   %s"),Options.Backdrop.Resolution().X,Options.Backdrop.Resolution().Y,*Options.Backdrop.Output.ToString());
 				if(Layout.AudioCount) Detail+=FString::Printf(TEXT("\n%d PA and rack items"),Layout.AudioCount);
-				Detail+=FString::Printf(TEXT("\nFOH   /   %.1f %s from stage lip"),(-Layout.DeskX-Layout.StageDepthCm*.5f)/Factor(),Unit);
+				Detail+=FString::Printf(TEXT("\nFOH   /   %d table%s   /   %.1f %s from stage lip"),Options.FOH.TableCount,
+					Options.FOH.TableCount==1 ? TEXT("") : TEXT("s"),(-Layout.DeskX-Layout.StageDepthCm*.5f)/Factor(),Unit);
 				if (Options.FOH.bEnabled) Detail+=FString::Printf(TEXT("   /   %.1f %s high"),Options.FOH.Top()/Factor(),Unit);
 			}
 			Summary->SetText(FText::FromString(Detail));
@@ -1825,6 +2054,9 @@ namespace TSAVWelcome
 			};
 			Fields[2]->SetText(FText::FromString(TEXT("150.5")));
 			Fields[4]->SetText(FText::FromString(TEXT("32")));
+			Options.Seating.bCustom=true;
+			Write(TEXT("Aisle width"),TEXT("4.5"));
+			Write(TEXT("Rows per block"),TEXT("3"));
 			Write(TEXT("Array top"),TEXT("18.25"));
 			Write(TEXT("Height, 0 for Auto"),TEXT("30"));
 			Write(TEXT("Width"),TEXT("24"));
@@ -1846,6 +2078,7 @@ namespace TSAVWelcome
 			auto CheckPhysical=[this]
 			{
 				return FMath::IsNearlyEqual(Options.RoomWidthCm,4587.24f,.005f) &&
+					FMath::IsNearlyEqual(Options.Seating.AisleWidthCm,137.16f,.005f) && Options.Seating.RowsPerBlock==3 &&
 					FMath::IsNearlyEqual(Options.StageWidthCm,975.36f,.005f) &&
 					FMath::IsNearlyEqual(Options.DeckHeightCm,76.2f,.005f) &&
 					FMath::IsNearlyEqual(Options.Audio.TopCm,556.26f,.005f) &&
@@ -1875,7 +2108,9 @@ namespace TSAVWelcome
 			Fields[4]->SetText(FText::GetEmpty());
 			Options.bAdvanced=false;
 			Options.Backdrop.bFlown=false;
+			Write(TEXT("Max per row in a block"),TEXT("4"));
 			Refresh();
+			bPassed &= Options.Seating.MaxAcross==4;
 			FitBackdropWidth();
 			bPassed &= bValid && Plan->Layout.ScreenCount==3 && Plan->Layout.BackdropFaceWidthCm<=Plan->Layout.StageWidthCm+.01;
 			Options.bVideo=false;

@@ -4,6 +4,14 @@ const assert=require('node:assert/strict');
 const A=require('../ShowPlanner/coverage.js');
 const d={id:'l',coverageKey:'v1',x:2,y:1,z:6,yaw:0,tilt:0,flown:true,audioKind:'Array',qty:4,cabinetHeight:.25,cabinetDepth:.5,jointAnglesDeg:[0,0,0]};
 const near=(a,b,t=1e-7)=>assert(Math.abs(a-b)<t,a+' vs '+b);
+test('Sideways fills stay flat, turn toward the target and use the rotated pattern',()=>{
+ const fill={...d,qty:1,audioKind:'Fill',flown:false,sideways:true,key:'pa:meyer-ultrax40',jointAnglesDeg:[],z:.6,cabinetHeight:.32};
+ const a=A.aim(fill,A.change(fill),{x:2,y:-2},1.2,1);
+ near(a.tilt,0);near(a.yaw,90);near(A.layout(fill,a)[0].z,.76);
+ assert.equal(A.validate(fill,a),'');
+ assert(A.validate(fill,{...a,tilt:3}));
+ const beam=A.settings(fill,{});assert.equal(beam.h,50);assert.equal(beam.v,110);
+});
 test('Flown hinge, ground contact, tilt, yaw and native pick offset',()=>{
  const a=A.change(d);
  const boxes=A.layout(d,a);

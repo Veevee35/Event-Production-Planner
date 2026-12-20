@@ -84,12 +84,15 @@ namespace TSAVPlatform
 						!State->TryGetObjectField(TEXT("riser"),Riser) ||
 						!FJsonObjectConverter::JsonObjectToUStruct(Riser->ToSharedRef(),&D)) return false;
 				}
+				// Retain the old worktop span when the count and riser height
+				// change together. Only the deck below it takes the new footprint.
+				const double WorktopWidth=D.TableSpan();
 				Top=D.Top();
 				// When enabling a riser, use its new footprint at floor height.
 				if (!D.bEnabled && Desk->GetFOHSpec().bEnabled) D=Desk->GetFOHSpec();
 				if (D.bEnabled)
 					Faces.Add({T,FVector(FTSAVFOHStage::FrontX-D.Depth*.5,0,Top),D.Depth,D.Width});
-				Faces.Add({T,FVector(0,0,Top+76.),90.,FMath::Max(180.f,Desk->GetSettings().Width)});
+				Faces.Add({T,FVector(0,0,Top+76.),90.,WorktopWidth});
 			}
 			return !Faces.IsEmpty();
 		}

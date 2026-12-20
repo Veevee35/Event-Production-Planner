@@ -1039,12 +1039,12 @@ void UTSAVLEDWallConfiguratorWidget::LoadFromWall()
 	if (const auto* StageWall=Cast<ATSAVBackdropWall>(SourceWall))
 		HeaderDraft=StageWall->GetHeaderRig();
 	else HeaderDraft.bBlack=SourceWall->bBlackFlownTruss;
-	RefreshHeaderControls();
 	SupportCombo->ClearOptions();
-	SupportCombo->AddOption(TEXT("Fantek FT8045 pair + F34"));
+	SupportCombo->AddOption(TEXT("Fantek FT8045 crank-up towers + F34"));
 	SupportCombo->AddOption(bStageScreen ? TEXT("On stage") : TEXT("Ground support (layout only)"));
 	SupportCombo->AddOption(bStageScreen ? TEXT("Flown on truss") : TEXT("Flown F34 header"));
 	SupportCombo->SetSelectedIndex(SourceWall->bUseFantekTowers ? 0 : SourceWall->bFlown ? 2 : 1);
+	RefreshHeaderControls();
 	SetFieldText(ColumnSeams, JoinFloatValues(SourceWall->ColumnSeamAnglesDegrees));
 	SetFieldText(RowSeams, JoinFloatValues(SourceWall->RowSeamAnglesDegrees));
 	SetFieldText(CurvedColumns, JoinEnabledIndices(SourceWall->ColumnInternalCurveEnabled));
@@ -1175,14 +1175,14 @@ void UTSAVLEDWallConfiguratorWidget::ReadShape(FTSAVLEDShape& Shape) const
 void UTSAVLEDWallConfiguratorWidget::RefreshHeaderControls()
 {
 	if (!HeaderControls) return;
-	if (!IsValid(ConfiguredWall) || !ConfiguredWall->IsA<ATSAVBackdropWall>())
+	if (!SupportCombo || SupportCombo->GetSelectedIndex()!=2 || !IsValid(ConfiguredWall) || !ConfiguredWall->IsA<ATSAVBackdropWall>())
 	{
 		HeaderControls->SetContent(FTSAVF34Panel::TrussColor(HeaderDraft.bBlack,
 			[this]{RefreshSummaryAndCanvas();}));
 		return;
 	}
 	HeaderControls->SetContent(FTSAVF34Panel::Build(HeaderDraft,
-		[this]{RefreshSummaryAndCanvas();},[this]{return HeaderWidthCm;},false,true));
+		[this]{RefreshSummaryAndCanvas();},[this]{return HeaderWidthCm;},nullptr,true));
 }
 
 void UTSAVLEDWallConfiguratorWidget::RefreshCurvePreview()
@@ -1192,7 +1192,7 @@ void UTSAVLEDWallConfiguratorWidget::RefreshCurvePreview()
 	ReadShape(Shape);
 	if (HeaderControls && SupportCombo)
 	{
-		const bool bShow=SupportCombo->GetSelectedIndex()==2;
+		const bool bShow=SupportCombo->GetSelectedIndex()==2 || SupportCombo->GetSelectedIndex()==0;
 		HeaderControls->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (bShow && Shape.bAudienceOrder)
 		{
@@ -1472,8 +1472,7 @@ void UTSAVLEDWallConfiguratorWidget::RefreshSummaryAndCanvas()
 			for(int32 C=0;C<LayoutColumns;++C)
 				for(int32 I=C;I<PanelEdgeStyles.Num();I+=LayoutColumns)
 					if(PanelEdgeStyles[I]!=ETSAVLEDPanelEdgeStyle::Disabled){++Bars;break;}
-			const TCHAR* Header = SupportCombo->GetSelectedIndex()==2 ?
-				(HeaderDraft.bBlack ? TEXT("Black F34 truss") : TEXT("Silver F34 truss")) : TEXT("F34 header");
+			const TCHAR* Header = HeaderDraft.bBlack ? TEXT("Black F34 truss") : TEXT("Silver F34 truss");
 			Summary=FString::Printf(TEXT("%s   |   %d fly bars, %d shackles, %d GAC Flex steel-core spansets"),Header,Bars,Bars,Bars);
 			Summary+=SupportCombo->GetSelectedIndex()==2
 				? (bStageScreen ? TEXT("\nSet the backdrop truss and motors below.") : TEXT("\nReview the overhead picks in Show Planner > Truss & motors."))
@@ -1657,6 +1656,7 @@ void UTSAVLEDWallConfiguratorWidget::CircuitViewChanged(bool)
 
 void UTSAVLEDWallConfiguratorWidget::LinkChanged(FString, ESelectInfo::Type How)
 {
+	RefreshHeaderControls();
 	RebuildPanelGrid();
 	if (How != ESelectInfo::Direct) RefreshSummaryAndCanvas();
 }
@@ -2839,7 +2839,7 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateDraftWorkflow()
 			if(Key.StartsWith(TEXT("rig:shackle")))Bows+=Qty;
 			if(Key.StartsWith(TEXT("f34:")))
 			{
-				if (Key.EndsWith(TEXT(" (black)"))!=(Wall->bFlown && Wall->bBlackFlownTruss)) return false;
+				if (Key.EndsWith(TEXT(" (black)"))!=Wall->bBlackFlownTruss) return false;
 				Headers+=Qty;
 			}
 			if(Key.StartsWith(TEXT("prox:")))Lifts+=Qty;
@@ -2847,11 +2847,6 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateDraftWorkflow()
 		return Wall->SupportColumnCount()==Count && Bars==Count && Bows==Count && Slings==Count &&
 			(Headers>0)==(Count>0) && Lifts==Towers && (Count==0||Parent->GetArrayField(TEXT("supportPoints")).Num()==2);
 	};
-	if (!VerifySupport(ConfiguredWall,8,2))return Fail(TEXT("tower rig takeoff"));
-	SupportCombo->SetSelectedIndex(2);
-	RefreshSummaryAndCanvas();
-	if (HeaderControls->GetVisibility()!=ESlateVisibility::Visible || HeaderDraft.bBlack)
-		return Fail(TEXT("stock flown LED truss color control"));
 	auto SilverInstances=[](ATSAVLEDWall* Wall)
 	{
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Meshes(Wall);
@@ -2859,6 +2854,22 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateDraftWorkflow()
 			if (Mesh->GetName().StartsWith(TEXT("LED F34 chords"))) return Mesh->GetInstanceCount();
 		return 0;
 	};
+	if (!VerifySupport(ConfiguredWall,8,2) || HeaderControls->GetVisibility()!=ESlateVisibility::Visible)
+		return Fail(TEXT("tower rig takeoff or color control"));
+	const int32 TowerSilver=SilverInstances(ConfiguredWall);
+	HeaderDraft.bBlack=true;
+	ApplyFieldsToWall(*ConfiguredWall);
+	const FString BlackTowers=ConfiguredWall->CaptureTSAVState();
+	if (!ConfiguredWall->RestoreTSAVState(DraftPower) || ConfiguredWall->bBlackFlownTruss ||
+		!ConfiguredWall->RestoreTSAVState(BlackTowers) || !ConfiguredWall->bBlackFlownTruss ||
+		!VerifySupport(ConfiguredWall,8,2) || TowerInstances(ConfiguredWall)<100 ||
+		SilverInstances(ConfiguredWall)>=TowerSilver)
+		return Fail(TEXT("tower header color, geometry, persistence or inventory"));
+	SupportCombo->SetSelectedIndex(2);
+	RefreshSummaryAndCanvas();
+	if (HeaderControls->GetVisibility()!=ESlateVisibility::Visible || !HeaderDraft.bBlack)
+		return Fail(TEXT("stock flown LED truss color control"));
+	HeaderDraft.bBlack=false;
 	ApplyFieldsToWall(*ConfiguredWall);
 	const int32 SilverHeader=SilverInstances(ConfiguredWall);
 	HeaderDraft.bBlack=true;

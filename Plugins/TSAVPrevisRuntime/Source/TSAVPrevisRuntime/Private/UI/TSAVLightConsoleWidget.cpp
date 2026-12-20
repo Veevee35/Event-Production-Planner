@@ -10,6 +10,7 @@
 #include "UI/TSAVDialogStyle.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVBasicLights.h"
+#include "Lighting/TSAVHouseLights.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Interaction/TSAVPlayerController.h"
@@ -164,7 +165,7 @@ void UTSAVLightConsoleWidget::Refresh(bool bForce)
 	{
 		Roster=MoveTemp(Next);
 		RebuildLights();
-		SetLights(Picked);
+		if(!bHouseSelected)SetLights(Picked);
 	}
 
 	TArray<FLight> Room;
@@ -175,7 +176,7 @@ void UTSAVLightConsoleWidget::Refresh(bool bForce)
 	{
 		RoomLights=MoveTemp(Room);
 		// Inspecting a screen or truss on the main monitor must not empty a detached desk.
-		if(!RoomLights.IsEmpty()){ForgetGroup(); SetLights(RoomLights);}
+		if(!RoomLights.IsEmpty() && !(bForce && bHouseSelected)){ForgetGroup(); SetLights(RoomLights);}
 	}
 
 	auto* Show=ATSAVLightingShow::Find(GetWorld());
@@ -192,6 +193,7 @@ void UTSAVLightConsoleWidget::Refresh(bool bForce)
 
 void UTSAVLightConsoleWidget::SetLights(TArray<FLight> Next,bool bFixtureClick)
 {
+	bHouseSelected=false;
 	if(!bFixtureClick)
 	{
 		FixtureAnchor.Reset();
@@ -202,6 +204,16 @@ void UTSAVLightConsoleWidget::SetLights(TArray<FLight> Next,bool bFixtureClick)
 	Controls->SelectConsoleLights(Picked);
 	bConfirmDelete=false;
 	Feedback.Reset();
+}
+
+void UTSAVLightConsoleWidget::PickHouse()
+{
+	// The ceiling rig is a venue setting, independent of show groups and DMX.
+	CancelAim();
+	ForgetGroup();
+	SetLights({});
+	bHouseSelected=true;
+	if(auto* House=GetWorld()->GetSubsystem<UTSAVHouseLights>())House->RefreshRoom();
 }
 
 bool UTSAVLightConsoleWidget::Matches(const FEntry& Entry) const
@@ -450,11 +462,24 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::FixtureColumn()
 			+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("Select shown"),[this]{PickMatches(TEXT(""));})]
 			+SHorizontalBox::Slot().FillWidth(1).Padding(4,0)[Action(TEXT("+ Add shown"),[this]{PickMatches(TEXT(""),true);})]
 			+SHorizontalBox::Slot().FillWidth(.72f)[Action(TEXT("Clear"),[this]{ForgetGroup();SetLights({});})]]
-		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)
+		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)
 		[SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("Front"),[this]{PickMatches(TEXT("Front "));})]
 			+SHorizontalBox::Slot().FillWidth(1).Padding(4,0)[Action(TEXT("Back"),[this]{PickMatches(TEXT("Back "));})]
 			+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("Uplights"),[this]{PickMatches(TEXT("Uplight "));})]]
+		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)
+		[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).ContentPadding(FMargin(6,8))
+			.ButtonColorAndOpacity_Lambda([this]{return FSlateColor(bHouseSelected?Active:Button);})
+			.ToolTipText(FText::FromString(TEXT("Select all ceiling lights. Adjust the house master or set every zone together.")))
+			.OnClicked_Lambda([this]{PickHouse();return FReply::Handled();})
+			[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity_Lambda([this]{return FSlateColor(bHouseSelected?Mint:White);})
+				.Text_Lambda([this]
+				{
+					const auto* House=GetWorld()?GetWorld()->GetSubsystem<UTSAVHouseLights>():nullptr;
+					if(!House || !House->IsActive())return FText::FromString(TEXT("House lights   /   Off"));
+					if(House->GetSettings().bBlackout)return FText::FromString(TEXT("House lights   /   Blackout"));
+					return FText::FromString(FString::Printf(TEXT("House lights   /   Master %.0f%%"),100.f*House->GetSettings().Master));
+				})]]
 		+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(LightRows,SVerticalBox)]]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)
 		[SNew(SHorizontalBox)
@@ -496,7 +521,7 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 		if (Weak.IsValid()) Weak->AimChanged(bActive);
 	};
 	Controls->SelectConsoleLights({});
-	const auto Attributes=SNew(SVerticalBox)
+	const auto FixtureAttributes=SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)
 		[SNew(STextBlock).Font(Font(15,true)).ColorAndOpacity(Mint).Text_Lambda([this]
 			{return FText::FromString(FString::Printf(TEXT("%d selected"),Picked.Num()));})]
@@ -504,6 +529,9 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 			.Visibility_Lambda([this]{return Picked.IsEmpty()?EVisibility::Visible:EVisibility::Collapsed;})
 			[Label(TEXT("Pick fixtures or a group to aim in 3D and edit intensity, color, position and effects."),Muted)]]
 		+SVerticalBox::Slot().FillHeight(1)[Controls->TakeWidget()];
+	const auto Attributes=SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{return bHouseSelected?1:0;})
+		+SWidgetSwitcher::Slot()[FixtureAttributes]
+		+SWidgetSwitcher::Slot()[TSAVHousePanel::Make(GetWorld(),true)];
 	auto Column=[](TSharedRef<SWidget> Content)
 	{
 		return SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Panel).Padding(15)[Content];
@@ -550,8 +578,13 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 			+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
 			[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
 				.Visibility_Lambda([this]{return bHouseTab?EVisibility::Collapsed:EVisibility::Visible;})
-				.Text_Lambda([this]{return FText::FromString(Feedback.IsEmpty()?
-					TEXT("Click to toggle a fixture. Shift-click to select a range of fixtures or groups in order. Mixed values stay separate until edited."):Feedback);})]];
+				.Text_Lambda([this]
+				{
+					if(!Feedback.IsEmpty())return FText::FromString(Feedback);
+					return FText::FromString(bHouseSelected?
+						TEXT("All ceiling lights selected. Adjust the master to preserve zone levels. Choose a fixture or group to switch back."):
+						TEXT("Click to toggle a fixture. Shift-click to select a range of fixtures or groups in order. Mixed values stay separate until edited."));
+				})]];
 	Refresh(true);
 	return Root;
 }
@@ -588,6 +621,13 @@ bool UTSAVLightConsoleWidget::CheckConsole()
 	auto* Spot=Cast<ATSAVBasicSpot>(Original[1].Get());
 	if (!PC || !Selection || !Spot) return false;
 	const auto Room=Selection->GetSelectedActors();
+	PickHouse();
+	Refresh();
+	if(!bHouseSelected || bHouseTab || !Picked.IsEmpty() || Controls->IsOpen() ||
+		ActiveGroup!=INDEX_NONE || Selection->GetSelectedActors()!=Room) return false;
+	Recall(Number);
+	if(bHouseSelected || !Controls->IsOpen() || Picked!=Original)return false;
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CONSOLE_HOUSE_PASS select=1 groupReturn=1 roomUnchanged=1"));
 	const auto Pose=Spot->GetActorTransform();
 	ForgetGroup();
 	SetLights({Original[0],Original[2]});

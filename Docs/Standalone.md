@@ -13,12 +13,14 @@
 
 
 - Choose **Open > Try lighting show** and open **Quick tools > Light show and scenes**. The example has 24 lights and eight scenes. Start **Perimeter > Chase 120 BPM**, then switch to **Stage** for the five stage looks. **Walk on** advances to **Opening remarks** after a 0.5 second fade and an eight second hold. To update a stored look, select **Edit mode > Edit > Replace with current look**. See [Scene-Stack.html](Scene-Stack.html).
-- In **Quick start** or **Advanced start**, choose **Lighting > Room perimeter uplights**. Set the total, model and color. Each base sits flat on the floor with its center **1 ft (30.48 cm)** from its wall. The beam washes up that wall. Where drape covers the wall, the planner measures from the fabric and keeps lights clear of the foot plates. A center LED backdrop leaves the wash on the exposed sides. Check corners and doors on imported venues.
+- In **Quick start** or **Advanced start**, choose **Lighting > Room perimeter uplights**. Set the total, model and color. The console starts each perimeter light at **50 pan** and **45 tilt**. Mounting offsets point the beam at its own wall or drape. Each base sits flat on the floor with its center **1 ft (30.48 cm)** from its wall. The beam washes up that wall. Where drape covers the wall, the planner measures from the fabric and keeps lights clear of the foot plates. A center LED backdrop leaves the wash on the exposed sides. Check corners and doors on imported venues.
 - Drag a fixture in the preview or open **Edit uplight map** for a numbered, zoomable plan. The light faces the closest wall or drape and snaps to the same 1 ft setback. Hold **Shift** to drag freely or use the arrow keys to nudge. Gold outlines mark manual placements. Right-click a light to reset it. **Apply** keeps the map and **Cancel** rolls back this round of edits.
 - The room, stage and drape can change while you plan. If an edited position becomes unavailable, that light uses automatic spacing until the position is clear again. **Reset all positions** clears saved overrides. The built event uses the displayed placements for aiming and pre-run cables.
 - Choose **Show planner > PA coverage**. Draw the audience, set ear height, select a stack and click a far target. Set the near range and click **Aim at target**. Review each cabinet in the side view before **Apply to room**. **Aim CSV** exports the grille positions and axis intersections. The calculation uses a flat listening plane and editable geometric angles. Confirm real acoustic behavior and hardware in the manufacturer's tools.
 
 ### Set house lights by zone
+
+For a quick change, open **Light console > Fixtures & groups** and select **House lights** below the fixture shortcuts. The master scales the whole grid while preserving the mix. Use the all-zone level to set the same level everywhere. A blackout or a zero master keeps every zone dark.
 
 Open **Quick tools > Light console > House lights** in an indoor venue. **Auto house lights** starts off. Turn it on to replace the general room lighting with downlights on a centered **10 ft × 10 ft (3.048 m)** grid. In an imported room, check the floor and ceiling under **Build > Room surface bounds** first.
 
@@ -57,15 +59,22 @@ Use **Units** on the room toolbar to switch at any time. The app remembers the c
 
 Planner CSV headings identify the exported units. Product names, part numbers and your own labels keep their original text. JSON backups keep their stored units. When importing a model, select the units used by the source file so the app can scale it correctly.
 
+### Customize seats and cameras
+
+- In **Room**, enable **Customize seating blocks**. Choose the maximum seats across, the number of rows between cross aisles and the aisle width. Banquet formats count tables across. Check the seating map and guest count before building.
+- With video enabled, drag a blue camera on the preview or open **Video > Camera map & risers**. You can also open the map from **FOH**. The stage is at the top. Select a numbered camera, then drag it to open floor. Its line points to the subject. Scroll to zoom, drag empty space to pan, or use the arrow keys for small moves.
+- Check **Camera riser** for the selected camera to add a 4 × 4 ft platform. Set its height from 6 to 48 inches. The default is 24 inches. Check the displayed lens height and clearance. Right-click restores the camera position. **Cancel** discards both moves and riser changes. **Apply** keeps them for the build.
+- When a screen or backdrop uses crank-up towers, choose the F34 truss finish in the support settings.
+
 ### Add pipe and drape or raise front of house
 
 New events start without a backdrop. Both **Quick start** and **Advanced start** have **Drape** and **FOH** pages.
 
 - Under **Drape**, turn on **Include in event**. Choose a fabric color, height and maximum bay width. Use **Fit to stage** or enter a width. Ground support places uprights and floor plates at the ends and between bays.
-- Choose **Flown** to add a dedicated, auto-fit F34 header. Set the lower edge and scroll down to choose the finish, motor model, pick count, end inset, chain and hardware. The default is black F34 with two GIS LP500 motors and 12 m of chain each. The header and motors move, save and undo with the drape. Older flown drapes also receive this default header.
+- Choose **Flown** to add a dedicated, auto-fit F34 header. Set the lower edge and scroll down to choose the finish, motor model, pick count, end inset, chain and hardware. Auto spacing keeps the first and last motors within 8 ft of the truss ends and adjacent motors at most 40 ft apart. This is a layout starting point. Check load limits and actual rigging points with your rigger. The header and motors move, save and undo with the drape. Older flown drapes also receive this default header.
 - **Show planner > Truss & motors** assigns the cloth, bars and ties to the center of the drape's own run. Enter their weights in Inventory, then review motor settings, rigging, venue limits and support reactions. Bar ties and motor picks have separate counts. With room surfaces set, the chains extend to the chosen ceiling. The planner counts the full chain mass.
 - To add a run later, choose **Quick tools > Pipe and drape**. Place it **Behind the stage** or **In front of camera**, then position it in the room. Click the drape to edit it. For an older event, select its backdrop and choose **Replace with pipe and drape**. Reversing that replacement takes two undo steps.
-- In **FOH**, choose a desk position as you face the stage. Enable **Raise front of house on a stage** and set width, depth and height. **Skirt all sides** adds the skirt to the parts list. The desk and chairs rise together. Camera tripods stay on the floor.
+- In **FOH**, choose a desk position as you face the stage. Enable **Raise front of house on a stage** and set width, depth and height. **Skirt all sides** adds the skirt to the parts list. The desk and chairs rise together. Enter the number of 8 ft tables to place side by side. Camera risers are separate from the FOH platform.
 - Under **FOH stairs**, choose **House left**, **House right**, **Both sides**, **Rear** or **None**. A new riser starts with 3 ft wide stairs on house left and handrails. Keep **Auto steps** on to follow the riser height, or turn it off to enter a step count. Check the stair run, landing and access in **Top** view.
 - Choose **Quick tools > FOH stage** to add a desk or select an existing desk to edit its riser. Clear the stage option to return the desk to floor level. Review decks, legs, custom pieces and skirting in **Inventory**.
 
@@ -93,9 +102,10 @@ Tower and flown walls have one fly bar, one shackle and one steel-core GAC Flex 
 
 1. In **Advanced start > Models**, browse for a file, pick an installed Unreal mesh or choose **Library**. In an open show, use **Quick tools > Import room** or **Stage asset**.
 2. Choose the source units and up axis. Rotate to orient the stage, then match the model width to a known dimension. Check the resulting depth and height.
-3. For a venue, choose **Set room surfaces**. Drag the four wall handles in the floor plan to the inside faces. In the front elevation, set the finished floor and the lowest clear ceiling above the rig. Select a surface to choose a detected model face or type its inset from the outside edge. Hold **Shift** as you drag to bypass snapping.
-4. Check the interior dimensions, then choose **Apply surfaces**. Use **Save to library** to keep a new reusable copy. Choose **Build event** in the wizard or **Place model** in an open show. The event file includes the geometry and surfaces.
-5. For an existing venue, open **Build > Room surface bounds**. Applying the edit fits equipment inside the room. If an object is too large or locked outside the new limits, address it first. **Undo** restores the previous surfaces and positions together. **Reset** followed by **Apply surfaces** removes the limits.
+3. For a venue, choose **Set room surfaces**. Drag the four wall handles in the floor plan to the inside faces. In the model elevation, set the finished floor and the lowest clear ceiling above the rig. Select a surface to choose a detected model face or type its inset from the outside edge. Hold **Shift** as you drag to bypass snapping.
+4. Under **Upstage**, choose the wall behind the stage or enter a **Custom** angle in degrees clockwise from the top of the plan. The arrow points upstage. For a diagonal layout, the blue outline marks the centered rectangle used to place the stage, seating and FOH. You can still place equipment anywhere inside the selected walls.
+5. Check the event layout dimensions, then choose **Apply surfaces**. Use **Save to library** to keep a new reusable copy. Choose **Build event** in the wizard or **Place model** in an open show. The event file includes the geometry, surfaces and orientation.
+6. For an existing venue, open **Build > Room surface bounds**. Changing upstage rotates the venue around the center of its floor. Applying the edit fits equipment inside the room. If an object is too large or locked outside the new limits, address it first. **Undo** restores the previous surfaces, orientation and positions together. **Reset** followed by **Apply surfaces** removes the limits and restores the original orientation.
 
 The room uses four straight walls, a level floor and one flat ceiling. Inspect columns, recesses and changes in height separately. Chains for truss, flown drape, LED and PA follow the selected ceiling. Confirm actual rigging points and available chain length separately.
 
@@ -146,6 +156,7 @@ Keep the original file in place. Shows store its path. If a still goes missing, 
 ## Plan the production
 
 - Switch to **Advanced start** to pick cabinet counts, speaker models, rigging positions, LED dimensions and pixels, camera count, front and rear truss fixtures, and FOH position. **Quick start** keeps simple defaults.
+- In **Advanced start > Audio**, use **Toe-in / Z** to turn both hangs toward the center, or enter a negative value to point them outward. One motor per hang is the default. Choose a fly-bracket pick for a visual tilt estimate, or use two motors and adjust the tilt. Confirm hardware, angles and loads against the manufacturer's rigging documentation. **Rotate front fills 90 degrees on the deck** places cabinets on their sides.
 - In **Advanced start > Audio**, choose flown mains and at least two cabinets per side. Enable **Set each cabinet angle** to set the gaps on both hangs. **Down tilt** sets the first box. Each following angle adds to the one above it. For example, a 3-degree tilt followed by gaps of 2 and 4 degrees gives box angles of 3, 5 and 9 degrees down. Use **Reset angles to default** to start over.
 - After building, select one hang to adjust that side independently. Enter splays from 0 to 15 degrees and check each resulting angle. The preview limits the bottom tilt to 85 degrees. **Set all to default** replaces custom angles. Review the top tilt and joint angles under **Show planner > PA loads**. Verify the available hardware settings for your cabinet model.
 - To spread lights, choose **Even spread** or **Cross-shoot** below **Aim**. Click **Aim**, then Shift-drag a line in the room. Release to apply the preview. One Undo restores the group. Cross-shoot reverses the assignments regardless of drag direction.

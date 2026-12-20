@@ -169,9 +169,10 @@ TSharedRef<SWidget> FTSAVF34Panel::TrussColor(bool& bBlack, TFunction<void()> Ch
 			Button(TEXT("Black"),[&bBlack,Changed]{bBlack=true;Changed();},[&bBlack]{return bBlack;}))];
 }
 
-TSharedRef<SWidget> FTSAVF34Panel::Build(FTSAVF34Settings& S, TFunction<void()> Changed, TFunction<float()> AutoWidthCm, bool bDrapeHeader, bool bLEDHeader)
+TSharedRef<SWidget> FTSAVF34Panel::Build(FTSAVF34Settings& S, TFunction<void()> Changed, TFunction<float()> AutoWidthCm, bool* AutoDrapeSpacing, bool bLEDHeader)
 {
 	using namespace TSAVF34UI;
+	const bool bDrapeHeader=AutoDrapeSpacing!=nullptr;
 	if (!Changed) Changed = []{};
 	if (!AutoWidthCm) AutoWidthCm = []{return 0.f;};
 	auto Fields = SNew(SVerticalBox);
@@ -259,13 +260,24 @@ TSharedRef<SWidget> FTSAVF34Panel::Build(FTSAVF34Settings& S, TFunction<void()> 
 	{
 		return S.Motor==TEXT("None") ? EVisibility::Collapsed : EVisibility::Visible;
 	});
+	if (bDrapeHeader)
+	{
+		Details->AddSlot().AutoHeight().Padding(0,3)[Pair(
+			Button(TEXT("Auto spacing"),[AutoDrapeSpacing,Changed]{*AutoDrapeSpacing=true;Changed();},[AutoDrapeSpacing]{return *AutoDrapeSpacing;}),
+			Button(TEXT("Manual spacing"),[AutoDrapeSpacing,Changed]{*AutoDrapeSpacing=false;Changed();},[AutoDrapeSpacing]{return !*AutoDrapeSpacing;}))];
+		Details->AddSlot().AutoHeight().Padding(0,3)[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Dim)
+			.Text_Lambda([]{return FText::FromString(FString::Printf(TEXT("Auto places motors within %s of both truss ends and no more than %s apart."),
+				*TSAVUnits::Length(8.*30.48),*TSAVUnits::Length(40.*30.48)));})];
+	}
+	auto ManualSpacing=[AutoDrapeSpacing]{return !AutoDrapeSpacing || !*AutoDrapeSpacing;};
 	Details->AddSlot().AutoHeight().Padding(0,3)[Pair(
-		Number(TEXT("Motor count"),S.Picks,1,64,Changed),Measure(TEXT("Chain per motor"),TSAVMeasure::EKind::Meters,S.ChainM,0.f,500.f,Changed))];
+		SNew(SBox).IsEnabled_Lambda(ManualSpacing)[Number(TEXT("Motor count"),S.Picks,1,FTSAVF34Settings::MaxPicks,Changed)],
+		Measure(TEXT("Chain per motor"),TSAVMeasure::EKind::Meters,S.ChainM,0.f,500.f,Changed))];
 	Details->AddSlot().AutoHeight().Padding(0,3)[Pair(
 		Measure(TEXT("Motor body"),TSAVMeasure::EKind::Kilograms,S.BodyKg,0.f,5000.f,Changed),Measure(TEXT("Chain"),TSAVMeasure::EKind::KgPerMeter,S.ChainKgPerM,0.f,100.f,Changed))];
 	Details->AddSlot().AutoHeight().Padding(0,3)[Pair(
 		Measure(TEXT("Motor WLL"),TSAVMeasure::EKind::Kilograms,S.WLLKg,0.f,100000.f,Changed),
-		SNew(SBox).Visibility_Lambda([&S,Ring,Part]
+		SNew(SBox).IsEnabled_Lambda(ManualSpacing).Visibility_Lambda([&S,Ring,Part]
 		{
 			return S.Picks>1 && !(Ring() && S.Count==Part()->MaxCount()) ? EVisibility::Visible : EVisibility::Hidden;
 		})[Number(TEXT("Inset each end (%)"),S.EndInsetPercent,0.f,45.f,Changed)])];

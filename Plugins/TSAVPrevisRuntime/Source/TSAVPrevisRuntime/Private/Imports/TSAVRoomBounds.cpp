@@ -26,7 +26,7 @@ namespace TSAVRoomBounds
 	{
 		if (!Room.GetSpec().HasRoomBounds())return false;
 		const FVector Size=Room.GetSpec().InteriorSizeCm();
-		Frame=Room.GetActorTransform();
+		Frame=Room.GetInteriorFrame();
 		if (Frame.ContainsNaN() || Frame.GetScale3D().GetAbs().GetMin()<KINDA_SMALL_NUMBER ||
 			Size.ContainsNaN() || Size.GetMin()<=0) return false;
 		Interior=FBox(FVector(-Size.X*.5,-Size.Y*.5,0),FVector(Size.X*.5,Size.Y*.5,Size.Z));

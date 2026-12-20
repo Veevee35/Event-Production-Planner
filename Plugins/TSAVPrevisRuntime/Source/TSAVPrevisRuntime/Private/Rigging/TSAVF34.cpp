@@ -178,7 +178,7 @@ namespace TSAVF34
 
 			const auto Motors = FTSAVF34Catalog::Motors();
 			if (!Motors.ContainsByPredicate([&](const FTSAVF34Motor& M){return S.Motor == M.Model;}) ||
-				S.Picks < 1 || S.Picks > 64 || !(S.EndInsetPercent >= 0 && S.EndInsetPercent <= 45) ||
+				S.Picks < 1 || S.Picks > FTSAVF34Settings::MaxPicks || !(S.EndInsetPercent >= 0 && S.EndInsetPercent <= 45) ||
 				!(S.BodyKg >= 0 && S.BodyKg <= 5000) || !(S.WLLKg >= 0 && S.WLLKg <= 100000) ||
 				!(S.ChainKgPerM >= 0 && S.ChainKgPerM <= 100) || !(S.ChainM >= 0 && S.ChainM <= 500) ||
 				!(S.ExtraKg >= 0 && S.ExtraKg <= 100000))

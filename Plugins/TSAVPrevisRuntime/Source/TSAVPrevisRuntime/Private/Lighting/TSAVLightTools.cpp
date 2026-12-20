@@ -196,7 +196,7 @@ static bool ApplyAim(AActor* Actor, const FVector& Target, FString& Message, boo
 		Message=TEXT("A point source shines in all directions.");
 		return false;
 	}
-	if (Fixture && !bRotateMount && (!FMath::IsNearlyEqual(Fixture->PanMinDegrees,Fixture->PanMaxDegrees) ||
+	if (Fixture && !bRotateMount && (Fixture->IsPerimeterMount() || !FMath::IsNearlyEqual(Fixture->PanMinDegrees,Fixture->PanMaxDegrees) ||
 		!FMath::IsNearlyEqual(Fixture->TiltMinDegrees,Fixture->TiltMaxDegrees)))
 	{
 		float Pan=0,Tilt=0;

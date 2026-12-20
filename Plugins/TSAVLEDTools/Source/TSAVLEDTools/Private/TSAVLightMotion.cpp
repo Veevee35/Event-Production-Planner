@@ -41,12 +41,28 @@ namespace TSAVLightMotion
 	}
 }
 
-float ATSAVDMXFixture::GetPreviewChannel(FName Attribute) const
+float ATSAVDMXFixture::AxisDegrees(float Value, bool bTilt) const
+{
+	const float Unit=FMath::Clamp(Value,0.f,1.f);
+	// 50 is vertical, 45 tips nine degrees toward the local forward wall.
+	if (bPerimeterMount) return bTilt ? (.5f-Unit)*180.f : (Unit-.5f)*360.f;
+	return bTilt ? FMath::Lerp(TiltMinDegrees,TiltMaxDegrees,bInvertTilt ? 1.f-Unit : Unit)+TiltOffsetDegrees :
+		FMath::Lerp(PanMinDegrees,PanMaxDegrees,bInvertPan ? 1.f-Unit : Unit)+PanOffsetDegrees;
+}
+
+float ATSAVDMXFixture::AxisValue(float Degrees, bool bTilt) const
 {
 	using namespace TSAVLightMotion;
-	if (Attribute == TEXT("Pan")) return Normalized(TargetPanDegrees, PanOffsetDegrees, PanMinDegrees, PanMaxDegrees, bInvertPan);
-	if (Attribute == TEXT("Tilt")) return HasFixedFloorAim() && FMath::IsNearlyEqual(TiltMinDegrees,TiltMaxDegrees) ?
-		PreviewTilt : Normalized(TargetTiltDegrees, TiltOffsetDegrees, TiltMinDegrees, TiltMaxDegrees, bInvertTilt);
+	if (bPerimeterMount) return FMath::Clamp(bTilt ? .5f-Degrees/180.f : .5f+Degrees/360.f,0.f,1.f);
+	if (bTilt && HasFixedFloorAim() && FMath::IsNearlyEqual(TiltMinDegrees,TiltMaxDegrees)) return PreviewTilt;
+	return bTilt ? Normalized(Degrees,TiltOffsetDegrees,TiltMinDegrees,TiltMaxDegrees,bInvertTilt) :
+		Normalized(Degrees,PanOffsetDegrees,PanMinDegrees,PanMaxDegrees,bInvertPan);
+}
+
+float ATSAVDMXFixture::GetPreviewChannel(FName Attribute) const
+{
+	if (Attribute == TEXT("Pan")) return AxisValue(TargetPanDegrees,false);
+	if (Attribute == TEXT("Tilt")) return AxisValue(TargetTiltDegrees,true);
 	if (Attribute == TEXT("Zoom")) return TargetZoom;
 	if (Attribute == TEXT("Dimmer")) return TargetDimmer;
 	if (Attribute == TEXT("Red")) return TargetColor.R;
@@ -76,8 +92,8 @@ FDMXNormalizedAttributeValueMap ATSAVDMXFixture::GetLiveDMXValues() const
 	float Pan=TargetPanDegrees, Tilt=TargetTiltDegrees, Zoom=TargetZoom, Dimmer=TargetDimmer, Gobo=-1.f;
 	FLinearColor Color=TargetColor;
 	SampleMotion(OpticsTime,Pan,Tilt,Zoom,Dimmer,Color,Gobo);
-	const float P=TSAVLightMotion::Normalized(Pan,PanOffsetDegrees,PanMinDegrees,PanMaxDegrees,bInvertPan);
-	const float T=TSAVLightMotion::Normalized(Tilt,TiltOffsetDegrees,TiltMinDegrees,TiltMaxDegrees,bInvertTilt);
+	const float P=AxisValue(Pan,false);
+	const float T=AxisValue(Tilt,true);
 	for (auto& Pair:Out.Map)
 	{
 		const FName Name=Pair.Key.Name;
@@ -133,10 +149,10 @@ void ATSAVDMXFixture::SampleMotion(double Time, float& Pan, float& Tilt, float& 
 		switch (static_cast<ETSAVLightLane>(Index))
 		{
 			case ETSAVLightLane::Pan:
-				Pan=FMath::Lerp(PanMinDegrees,PanMaxDegrees,FMath::Clamp(TSAVLightMotion::Normalized(Pan,PanOffsetDegrees,PanMinDegrees,PanMaxDegrees,false)+(bInvertPan ? -Offset : Offset),0.f,1.f))+PanOffsetDegrees;
+				Pan=AxisDegrees(AxisValue(Pan,false)+Offset,false);
 				break;
 			case ETSAVLightLane::Tilt:
-				Tilt=FMath::Lerp(TiltMinDegrees,TiltMaxDegrees,FMath::Clamp(TSAVLightMotion::Normalized(Tilt,TiltOffsetDegrees,TiltMinDegrees,TiltMaxDegrees,false)+(bInvertTilt ? -Offset : Offset),0.f,1.f))+TiltOffsetDegrees;
+				Tilt=AxisDegrees(AxisValue(Tilt,true)+Offset,true);
 				break;
 			case ETSAVLightLane::Zoom:
 				Zoom=FMath::Clamp(Zoom+Offset,0.f,1.f);
@@ -166,8 +182,8 @@ void ATSAVDMXFixture::SampleMotion(double Time, float& Pan, float& Tilt, float& 
 bool ATSAVDMXFixture::SolvePreviewAim(const FVector& WorldTarget, float& OutPan, float& OutTilt, double& OutError, bool bDirectionOnly) const
 {
 	if (!ModelRoot || !LensRoot || WorldTarget.ContainsNaN()) return false;
-	const double PanRange=PanMaxDegrees-PanMinDegrees;
-	const double TiltRange=TiltMaxDegrees-TiltMinDegrees;
+	const double PanRange=bPerimeterMount ? 360. : PanMaxDegrees-PanMinDegrees;
+	const double TiltRange=bPerimeterMount ? 180. : TiltMaxDegrees-TiltMinDegrees;
 	if (FMath::IsNearlyZero(PanRange) && FMath::IsNearlyZero(TiltRange)) return false;
 
 	// Evaluate the actual lens hierarchy without moving the fixture during the
@@ -179,11 +195,23 @@ bool ATSAVDMXFixture::SolvePreviewAim(const FVector& WorldTarget, float& OutPan,
 	const double StartPan=GetPreviewChannel(TEXT("Pan")), StartTilt=GetPreviewChannel(TEXT("Tilt"));
 	auto ErrorAt = [&](double P, double T)
 	{
-		const double PanRad=FMath::DegreesToRadians(PanMinDegrees+PanOffsetDegrees+PanRange*(bInvertPan ? 1.-P : P));
-		const double TiltRad=FMath::DegreesToRadians(TiltMinDegrees+TiltOffsetDegrees+TiltRange*(bInvertTilt ? 1.-T : T));
-		const FTransform PanPose(PanRest*FQuat(FVector::UpVector,PanRad),PanPivotOffset);
-		const FTransform TiltPose(TiltRest*FQuat(TiltAxis,TiltRad),TiltPivotOffset);
-		const FTransform Pose=Lens*(TiltPose*(PanPose*Mount));
+		FQuat PanRotation,TiltRotation;
+		FTransform Glass=Lens;
+		if (bPerimeterMount)
+		{
+			FQuat Aim;
+			PerimeterPose(AxisDegrees(P,false),AxisDegrees(T,true),PanRotation,TiltRotation,Aim);
+			Glass.SetRotation(Aim);
+			if (bFixedFloorAim) Glass.SetLocation(FloorLensCenter(Aim));
+		}
+		else
+		{
+			const double PanRad=FMath::DegreesToRadians(PanMinDegrees+PanOffsetDegrees+PanRange*(bInvertPan ? 1.-P : P));
+			const double TiltRad=FMath::DegreesToRadians(TiltMinDegrees+TiltOffsetDegrees+TiltRange*(bInvertTilt ? 1.-T : T));
+			PanRotation=PanRest*FQuat(FVector::UpVector,PanRad);
+			TiltRotation=TiltRest*FQuat(TiltAxis,TiltRad);
+		}
+		const FTransform Pose=Glass*(FTransform(TiltRotation,TiltPivotOffset)*(FTransform(PanRotation,PanPivotOffset)*Mount));
 		const FVector ToPoint=bDirectionOnly ? WorldTarget : (WorldTarget-Pose.GetLocation()).GetSafeNormal();
 		return (Pose.GetRotation().GetForwardVector()-ToPoint).SizeSquared();
 	};

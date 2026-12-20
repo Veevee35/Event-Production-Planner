@@ -15,6 +15,7 @@
 #include "Library/DMXEntityFixturePatch.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ComparisonUtility.h"
 #include "UI/TSAVLightingShowWidget.h"
 #include "UI/TSAVLightConsoleWidget.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -1866,12 +1867,13 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		CameraViscaIpField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::CameraViscaIpCommitted);
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "ViscaIpLabel", "CAMERA IP"), *CameraViscaIpField);
 		CameraViscaPortField = CreateEditField(*WidgetTree, FText::GetEmpty());
-		CameraViscaPortField->SetText(FText::AsNumber(ContextCamera->ViscaPort));
+		// Keep editable numbers parseable by Atoi/Atof, including five-digit VISCA ports.
+		CameraViscaPortField->SetText(FText::FromString(FString::FromInt(ContextCamera->ViscaPort)));
 		CameraViscaPortField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::CameraViscaPortCommitted);
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "ViscaPortLabel", "VISCA UDP PORT"), *CameraViscaPortField);
-		CameraPanField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraPanField->SetText(FText::AsNumber(ContextCamera->PanDegrees));
-		CameraTiltField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraTiltField->SetText(FText::AsNumber(ContextCamera->TiltDegrees));
-		CameraZoomField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraZoomField->SetText(FText::AsNumber(ContextCamera->ZoomNormalized));
+		CameraPanField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraPanField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->PanDegrees,4)));
+		CameraTiltField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraTiltField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->TiltDegrees,4)));
+		CameraZoomField = CreateEditField(*WidgetTree, FText::GetEmpty()); CameraZoomField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->ZoomNormalized,7)));
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "PanLabel", "PAN (-170 TO 170)"), *CameraPanField);
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "TiltLabel", "TILT (-30 TO 90)"), *CameraTiltField);
 		AddLabeledField(*WidgetTree, *ContextToolPanel, NSLOCTEXT("TSAVPreVis", "ZoomLabel", "ZOOM (0 TO 1)"), *CameraZoomField);
@@ -1880,7 +1882,8 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 			? NSLOCTEXT("TSAVPreVis", "DisableVisca", "Disable VISCA Output") : NSLOCTEXT("TSAVPreVis", "EnableVisca", "Enable VISCA Output"));
 		EnableVisca->OnClicked.AddDynamic(this, &UTSAVMainWidget::CameraToggleViscaClicked);
 		ContextToolPanel->AddChildToVerticalBox(EnableVisca);
-		UButton* ApplyPtz = CreateModeButton(*WidgetTree, NSLOCTEXT("TSAVPreVis", "ApplyPtz", "Apply / Send PTZ"));
+		UButton* ApplyPtz = CreateModeButton(*WidgetTree, ContextCamera->bEnableViscaOverIp
+			? NSLOCTEXT("TSAVPreVis", "ApplyPtz", "Apply / Send PTZ") : NSLOCTEXT("TSAVPreVis", "PreviewPtz", "Apply PTZ to preview"));
 		ApplyPtz->OnClicked.AddDynamic(this, &UTSAVMainWidget::CameraApplyPtzClicked);
 		ContextToolPanel->AddChildToVerticalBox(ApplyPtz);
 		UHorizontalBox* PtzActions = WidgetTree->ConstructWidget<UHorizontalBox>();
@@ -2105,6 +2108,12 @@ void UTSAVMainWidget::CameraFocalLengthCommitted(const FText& Text, ETextCommit:
 	if (!ContextCamera) { return; }
 	const FString Before = ContextCamera->CaptureTSAVState();
 	ContextCamera->SetLens(FCString::Atod(*Text.ToString())*(TSAVUnits::Feet()?25.4:1.), ContextCamera->Aperture, ContextCamera->FocusDistanceCm);
+	if (ContextCamera->IsPTZ())
+	{
+		// The next Apply PTZ must keep this focal length when only pan/tilt changes.
+		if (CameraZoomField) CameraZoomField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->ZoomNormalized,7)));
+		if (CameraFocalLengthField) CameraFocalLengthField->SetText(FText::FromString(TSAVUnits::Number(ContextCamera->FocalLengthMm/(TSAVUnits::Feet()?25.4:1.),7)));
+	}
 	CommitContextState(ContextCamera, Before, NSLOCTEXT("TSAVPreVis", "FocalLengthCommand", "Change Focal Length"));
 }
 
@@ -2312,6 +2321,8 @@ void UTSAVMainWidget::RefreshOutliner()
 	Tip(TEXT("Hold the right mouse button and use W A S D to walk, Q and E to move down and up."));
 	Objects.StableSort([](const UTSAVSceneObjectComponent& A,const UTSAVSceneObjectComponent& B)
 	{
+		if (A.ObjectType==ETSAVObjectType::Camera && B.ObjectType==A.ObjectType)
+			return UE::ComparisonUtility::CompareNaturalOrder(A.DisplayName.ToString(),B.DisplayName.ToString())<0;
 		return static_cast<int32>(A.ObjectType)<static_cast<int32>(B.ObjectType);
 	});
 	const auto* Selection=GetOwningLocalPlayer()?GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>():nullptr;

@@ -10,6 +10,8 @@
 #include "TSAVLEDWall.h"
 #include "TSAVVideoSwitcher.h"
 #include "Video/TSAVCameraActor.h"
+#include "Misc/ComparisonUtility.h"
+#include "Video/TSAVProjection.h"
 #include "Algo/Reverse.h"
 
 namespace TSAVWire
@@ -56,9 +58,11 @@ namespace TSAVWire
         Values Runs,Ports;
         TMap<FString,int32> SocketCounts;
         FSocketPoint Desk,Supply;
+        const TArray<FVector>& CameraCenters;
         double Upstage,Rear,StageRight;
 
         FPreRuns(ATSAVEventScenery* Control,const FTSAVEventLayout& L)
+            : CameraCenters(L.CameraPositions)
         {
             // +X is upstage. The audience faces +X, so stage right is -Y.
             // Stay just inside the venue on both the floor and overhead.
@@ -136,12 +140,12 @@ namespace TSAVWire
 
         // FOH leaves behind the workstation, runs along the audience rear
         // wall, then up the stage-right wall. Never cross the seating area.
-        FPath Trunk(const FSocketPoint& Source) const
+        FPath Trunk(FPath Path) const
         {
-            FPath Path(Source);
             Path.Z(0);Path.X(Rear);Path.Y(StageRight);Path.X(Upstage);
             return Path;
         }
+        FPath Trunk(const FSocketPoint& Source) const { return Trunk(FPath(Source)); }
         void HousePower(const FSocketPoint& End)
         {
             auto Path=Trunk(End);
@@ -211,11 +215,31 @@ namespace TSAVWire
             HousePower(Switch);
             for(int32 I=0;I<Cameras.Num();++I)
             {
-                const auto Cam=FSocketPoint::At(Cameras[I]);
-                FPath Patch(Cam);
+                const bool PTZ=Cameras[I]->IsPTZ();
+                const auto Cam=FSocketPoint::At(Cameras[I],PTZ?-20.:0.);
+                FPath Drop(Cam);
+                // Dual heads share a pole. Run along its crossbar before dropping
+                // to the floor, but keep every endpoint bound to its own camera.
+                if(PTZ)
+                    for(const auto& Center:CameraCenters)
+                        if(FMath::Abs(Center.X-Cam.P.X)<.1 && FMath::Abs(Center.Y-Cam.P.Y)<=FTSAVEventVideo::PlateSide*.5)
+                        {
+                            Drop.Y(Center.Y);
+                            break;
+                        }
+                FPath Patch=Drop;
                 Patch.Z(0);Patch.X(Switch.P.X);Patch.Y(Switch.P.Y);
                 Link(TEXT("sdi3"),Cam,Switch,Patch,TEXT("SDI out"),FString::Printf(TEXT("SDI in %d"),I+1));
-                HousePower(Cam);
+                if(PTZ)
+                {
+                    FPath Control=Drop;
+                    Control.Z(0);Control.X(Desk.P.X);Control.Y(Desk.P.Y);Control.Z(Desk.P.Z);
+                    Algo::Reverse(Control.Points);
+                    Link(TEXT("cat6"),Desk,Cam,Control,FString::Printf(TEXT("PTZ control %d"),I+1),TEXT("PTZ LAN"));
+                }
+                FPath AC=Trunk(Drop);
+                Algo::Reverse(AC.Points);
+                Link(TEXT("ac"),Supply,Cam,AC,TEXT("FOH feed"));
             }
             for(auto* Wall:Walls)
             {
@@ -237,6 +261,25 @@ namespace TSAVWire
                 // circuits are separately mapped and checked in the power plan.
                 Link(TEXT("soc"),Supply,Screen,Route(Supply),TEXT("Video feed"),TEXT("Wall distribution"));
             }
+        }
+
+        void Projector(ATSAVVideoSwitcher* Router,ATSAVProjection* Display)
+        {
+            // Match the planner's separate, powered / lens device. It tracks
+            // the projector when the operator edits throw or changes sides.
+            const FSocketPoint Lens{Key(Display)+TEXT(" / lens"),UTSAVCableSubsystem::NameOf(Display)+TEXT(" / projector"),Display->LensWorld()};
+            const auto Switch=FSocketPoint::At(Router);
+            auto Route=[&](const FSocketPoint& Start)
+            {
+                FPath Path=Start.Device.IsEmpty()?FPath(Start):Trunk(Start);
+                Path.Y(Lens.P.Y);
+                Path.X(Lens.P.X);
+                Path.Z(Lens.P.Z);
+                return Path;
+            };
+            Link(TEXT("sdi3b"),Switch,Lens,Route(Switch),Display->VideoBusName.ToString(),TEXT("Projector SDI"));
+            Link(TEXT("cat6"),Desk,Lens,Route(Desk),TEXT("Video network"),TEXT("Projector LAN"));
+            Link(TEXT("ac"),Supply,Lens,Route(Supply),TEXT("Video feed"),TEXT("Projector power"));
         }
 
         void Lighting(const TArray<ATSAVDMXFixture*>& Lights,const TArray<ATSAVF34Rig*>& Trusses,
@@ -369,6 +412,7 @@ namespace TSAVWire
             TArray<ATSAVF34Rig*> Trusses;
             TArray<ATSAVCameraActor*> Cameras;
             TArray<ATSAVLEDWall*> Walls;
+            TArray<ATSAVProjection*> Projectors;
             ATSAVVideoSwitcher* Router=nullptr;
             if(Options.bAudio||Options.HasVideo()||Options.bLighting)
             {
@@ -388,6 +432,7 @@ namespace TSAVWire
                     if(auto* Backdrop=Cast<ATSAVBackdropWall>(Wall); Backdrop && Backdrop->bFlown)
                         Motors(Backdrop,Backdrop->StageRightTipY());
                 }
+                else if(auto* Display=Cast<ATSAVProjection>(Actor))Projectors.Add(Display);
                 else if(auto* Switcher=Cast<ATSAVVideoSwitcher>(Actor))Router=Switcher;
                 else if(auto* Piece=Cast<ATSAVEventScenery>(Actor);Piece&&Options.bAudio)
                 {
@@ -427,7 +472,17 @@ namespace TSAVWire
                     }
                 }
             }
-            if(Router)Video(Router,Cameras,Walls);
+            if(Router)
+            {
+                // Secondary PTZ heads spawn beside their partner but have their
+                // own input numbers after all primary feeds.
+                Cameras.StableSort([](const ATSAVCameraActor& A,const ATSAVCameraActor& B)
+                {
+                    return UE::ComparisonUtility::CompareNaturalOrder(A.CameraLabel.ToString(),B.CameraLabel.ToString())<0;
+                });
+                Video(Router,Cameras,Walls);
+            }
+            if(Router)for(auto* Display:Projectors)Projector(Router,Display);
             Lighting(Lights,Trusses,Options,L);
         }
     };

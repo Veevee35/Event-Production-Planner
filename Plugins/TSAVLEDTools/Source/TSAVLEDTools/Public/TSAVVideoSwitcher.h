@@ -153,6 +153,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 private:
@@ -165,6 +166,8 @@ private:
 	UMediaSource* ResolveMediaSource(FTSAVVideoInput& Input);
 	UTexture* ResolveStill(FTSAVVideoInput& Input);
 	void BroadcastBusChanged(FName BusName);
+	void UpdateRealtimeProviders(bool bReleaseAll = false);
+	TArray<TWeakObjectPtr<AActor>> RealtimeProviders;
 	void NormalizeBusSelections();
 	int32 PruneUnavailableProviderInputs();
 

@@ -25,6 +25,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "TSAVMediaSurfaceActor.h"
+#include "TSAVVideoSwitcher.h"
 #include "TSAVStateSerializable.h"
 #include "UI/TSAVProjectBrowserWidget.h"
 
@@ -521,6 +522,9 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	ProjectId = bRecover ? FGuid::NewGuid() : LoadedProjectId;
 	ProjectName = bRecover ? LoadedProjectName.Left(88) + TEXT(" (recovered)") : LoadedProjectName;
 	// Resolve cross-actor video routes after every switcher and camera has been restored.
+	// A staged router can initially resolve a saved ID to a retiring camera.
+	// Rebind Preview and Aux captures too, even when no wall monitors them.
+	for (TActorIterator<ATSAVVideoSwitcher> It(World); It; ++It) It->RefreshOutputs();
 	for (TActorIterator<ATSAVMediaSurfaceActor> It(World); It; ++It)
 	{
 		It->RefreshMedia();

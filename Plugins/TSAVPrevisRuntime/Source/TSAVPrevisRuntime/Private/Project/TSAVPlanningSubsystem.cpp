@@ -213,9 +213,28 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             FString Category=TEXT("Scenery");
             if(S.Kind==ETSAVEventPiece::ControlDesk){Category=TEXT("FOH"); Label=TEXT("FOH workstation set");}
             if(S.Kind==ETSAVEventPiece::CameraRiser){Category=TEXT("Staging"); Label=TEXT("4 x 4 ft camera riser");}
+            if(S.Kind==ETSAVEventPiece::OperatorDeck){Category=TEXT("Staging"); Label=TEXT("4 x 4 ft operator deck");}
+            if(S.Kind==ETSAVEventPiece::CameraPole){Category=TEXT("Video"); Label=S.Count==2 ? TEXT("Dual PTZ Schedule 40 pole with 18 in plate") : TEXT("PTZ Schedule 40 pole with 18 in plate");}
+            if(S.Kind==ETSAVEventPiece::CameraStand){Category=TEXT("Video"); Label=TEXT("Camera tripod");}
             if(S.Kind==ETSAVEventPiece::SoundStack){Category=TEXT("Audio");Label=TEXT("PA stack (generic)");}
             FObj Entry=Device(Category,TEXT("set:")+Label,Label);
             Dims(Entry,S.Width*Scale.Y,S.Depth*Scale.X,S.Height*Scale.Z);
+            if(S.Kind==ETSAVEventPiece::OperatorDeck || S.Kind==ETSAVEventPiece::CameraRiser ||
+               S.Kind==ETSAVEventPiece::CameraPole || S.Kind==ETSAVEventPiece::CameraStand)
+                Entry->SetBoolField(TEXT("powered"),false);
+            if(S.Kind==ETSAVEventPiece::OperatorDeck)
+            {
+                const int32 Steps=FTSAVEventVideo::StairSteps(S.Height);
+                const float Run=Steps*FTSAVEventVideo::Tread;
+                const bool Rear=S.Columns==1;
+                const float Offset=(FTSAVEventVideo::RiserSide+Run)*.5f;
+                auto Flight=Device(TEXT("Staging"),FString::Printf(TEXT("operator-stairs-%d"),Steps),
+                    FString::Printf(TEXT("Camera operator stairs (%d treads)"),Steps),1,TEXT(" / stairs"));
+                Flight->SetBoolField(TEXT("powered"),false);
+                Flight->SetBoolField(TEXT("part"),true);
+                Dims(Flight,(Rear ? FTSAVEventVideo::StairWidth : Run)*Scale.Y,(Rear ? Run : FTSAVEventVideo::StairWidth)*Scale.X,S.Height*Scale.Z);
+                Loc(Flight,Actor->GetActorTransform().TransformPosition(Rear ? FVector(-Offset,0,0) : FVector(0,S.Columns==2 ? -Offset : Offset,0)));
+            }
             if(S.Kind==ETSAVEventPiece::ControlDesk)
             {
                 Loc(Entry,Position+FVector(0,0,Piece->GetFOHHeightCm()*Scale.Z));
@@ -408,7 +427,8 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             if(S.Kind!=ETSAVScenicKind::Lift)D->SetBoolField(TEXT("powered"),false);
         }
         else if(Cast<ATSAVVideoSwitcher>(Actor))Device(TEXT("Video"),TEXT("switcher"),TEXT("Video switcher"));
-        else if(Cast<ATSAVCameraActor>(Actor))Device(TEXT("Video"),TEXT("camera"),TEXT("Camera"));
+        else if(auto* Camera=Cast<ATSAVCameraActor>(Actor))
+            Device(TEXT("Video"),Camera->IsPTZ()?TEXT("ptz-camera"):TEXT("camera"),Camera->IsPTZ()?TEXT("PTZ camera"):TEXT("Camera"));
         else if(auto* Single=Cast<ATSAVLEDPanel>(Actor))
         {
             const FIntPoint R=Single->GetNativePixelResolution();

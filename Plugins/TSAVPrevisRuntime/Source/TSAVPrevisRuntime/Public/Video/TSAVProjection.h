@@ -20,6 +20,7 @@ struct FTSAVProjectionSpec
     UPROPERTY() FString Media;
 
     bool Valid() const;
+    FIntPoint Resolution() const {return FIntPoint(1920,FMath::Clamp(FMath::RoundToInt(1920.f*Height/FMath::Max(1.f,Width)),1,16384));}
     FVector Lens() const {return FVector(bRear ? Distance : -Distance, Side, Rise);}
 };
 

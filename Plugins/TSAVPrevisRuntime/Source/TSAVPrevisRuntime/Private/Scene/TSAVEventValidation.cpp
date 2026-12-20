@@ -8,6 +8,7 @@
 #include "Audio/TSAVAudio.h"
 #include "Cable/TSAVCableData.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
@@ -24,6 +25,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Lighting/TSAVLightTools.h"
+#include "UI/TSAVLightPanel.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DelayedAutoRegister.h"
@@ -284,13 +286,11 @@ namespace TSAVEventValidation
 						FVector::DotProduct(Beam->GetForwardVector(),Point.Outward)<=0)
 						return Failure(TEXT("Perimeter beam not aimed up toward the wall"));
 					const FVector Origin=Beam->GetComponentLocation(), Ray=Beam->GetForwardVector();
-					const FVector Hit=Origin+Ray*((Point.SurfaceTarget.Z-Origin.Z)/Ray.Z);
-					if (!Hit.Equals(Point.SurfaceTarget,.5))
-						return Failure(FString::Printf(TEXT("Off-target uplight %s, expected %s hit %s"),*Name,*Point.SurfaceTarget.ToString(),*Hit.ToString()));
-					const double Rear=Layout.StageDepthCm*.5+Layout.UpstageCm-Layout.RoomDepthCm;
-					if (FMath::Abs(Point.Position.X-Rear-30.48)<.01 && FMath::Abs(Point.Position.Y)<Layout.RoomWidthCm*.5-31 &&
-						(Ray.X>=0 || FMath::Abs(Hit.X-Rear)>.5))
-						return Failure(TEXT("Rear uplight misses the back wall behind FOH"));
+					const double Angle=FMath::DegreesToRadians(9.);
+					const FVector Expected=Point.Outward*FMath::Sin(Angle)+FVector::UpVector*FMath::Cos(Angle);
+					if (!Light->IsPerimeterMount() || Light->PanOffsetDegrees!=0.f || Light->TiltOffsetDegrees!=0.f ||
+						!Ray.Equals(Expected,.0001))
+						return Failure(FString::Printf(TEXT("Uplight %s needs the shared 9 degree wall wash, got %s"),*Name,*Ray.ToString()));
 					if (!Light->PreviewColor.Equals(Point.Color,.003f)) return Failure(TEXT("Uplight color not restored"));
 					FBox Bounds(ForceInit), Base(ForceInit);
 					TInlineComponentArray<UPrimitiveComponent*> Components(Light);
@@ -539,12 +539,13 @@ namespace TSAVEventValidation
 		return true;
 	}
 
-	static bool CheckBackdropFeeds(const FString& Json, ATSAVLEDWall* Wall, ATSAVVideoSwitcher* Switcher)
+	static bool CheckScreenFeeds(const FString& Json, ATSAVMediaSurfaceActor* Wall, ATSAVVideoSwitcher* Switcher)
 	{
 		using namespace TSAVWire;
 		Obj Plan;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Plan)) return false;
-		const FString Destination=Key(Wall);
+		auto* Screen=Cast<ATSAVProjection>(Wall);
+		const FString Destination=Key(Wall)+(Screen ? TEXT(" / lens") : TEXT(""));
 		int32 Signal=0, Data=0, Power=0;
 		TArray<FVector> Motors;
 		MotorPoints(Wall,Motors);
@@ -564,6 +565,7 @@ namespace TSAVEventValidation
 				continue;
 			}
 			if (IdTo!=Destination) continue;
+			if (Screen && !ReadPt(To).Equals(Screen->LensWorld(),.05)) return false;
 			for (const auto& Cable : List(Run,TEXT("cables")))
 			{
 				const auto Lead=AsObj(Cable);
@@ -575,7 +577,7 @@ namespace TSAVEventValidation
 					++Signal;
 				}
 				if (Profile==TEXT("cat6")) ++Data;
-				if (Profile==TEXT("soc")) ++Power;
+				if (Profile==(Screen ? TEXT("ac") : TEXT("soc"))) ++Power;
 			}
 		}
 		return Signal==1 && Data==1 && Power==1 && Routed.Num()==Motors.Num();
@@ -586,7 +588,7 @@ namespace TSAVEventValidation
 		const auto& Spec=O.Backdrop;
 		auto* Switcher=UTSAVSwitcherWidget::FindRouter(World);
 		ATSAVLEDWall* Back=nullptr;
-		TArray<ATSAVLEDWall*> Sides;
+		TArray<ATSAVMediaSurfaceActor*> Sides;
 		for (TActorIterator<ATSAVLEDWall> It(World); It; ++It)
 		{
 			auto* Meta=It->FindComponentByClass<UTSAVSceneObjectComponent>();
@@ -598,6 +600,7 @@ namespace TSAVEventValidation
 			}
 			else Sides.Add(*It);
 		}
+		for (TActorIterator<ATSAVProjection> It(World); It; ++It) Sides.Add(*It);
 		if (!Switcher || !Back || Sides.Num()+1!=L.ScreenCount || Back->GetVideoSwitcher()!=Switcher ||
 			Back->VideoBusName!=Spec.Output || !Back->GetActorLocation().Equals(L.BackdropLocation,.05) ||
 			Back->GetActorForwardVector().X>-.999)
@@ -652,10 +655,42 @@ namespace TSAVEventValidation
 		{
 			const double Offset=L.StageWidthCm*.5+L.WingCm+L.ScreenWidthCm*.5;
 			if (FMath::Abs(FMath::Abs(Side->GetActorLocation().Y)-Offset)>.05 || Side->VideoBusName!=TEXT("Program") ||
-				Side->GetVideoSwitcher()!=Switcher || !FMath::IsNearlyEqual(Side->Columns*Side->GetEffectivePanelWidthCm(),L.ScreenWidthCm,.05f))
+				Side->GetVideoSwitcher()!=Switcher)
 				return Failure(TEXT("Backdrop changed side screen spacing, width or routing"));
+			if (O.Video.bProjection)
+			{
+				auto* Screen=Cast<ATSAVProjection>(Side);
+				const auto& P=O.Video.Projection;
+				const FVector Origin(0,Side->GetActorLocation().Y,O.Video.ProjectionBottomCm+P.Height*.5);
+				if (!Screen || !Screen->GetActorLocation().Equals(Origin,.05) || !Screen->GetSpec().bLegs ||
+					!FMath::IsNearlyEqual(Screen->GetSpec().Width,P.Width,.05f) ||
+					!FMath::IsNearlyEqual(Screen->GetSpec().Height,P.Height,.05f) ||
+					Screen->GetSpec().bGuide!=P.bGuide || !Screen->LensWorld().Equals(Origin+P.Lens(),.05) ||
+					(O.Video.Placement==ETSAVWallPlacement::HouseRight && Origin.Y<0) ||
+					(P.bRear ? L.DrapeX : L.StageDepthCm*.5+L.ApronCm)<P.Distance+66 ||
+					!CheckScreenFeeds(PlanJson,Screen,Switcher))
+					return Failure(TEXT("Projection image, lens, throw clearance or feeds"));
+			}
+			else
+			{
+				auto* Wall=Cast<ATSAVLEDWall>(Side);
+				if (!Wall || !FMath::IsNearlyEqual(Wall->Columns*Wall->GetEffectivePanelWidthCm(),L.ScreenWidthCm,.05f))
+					return Failure(TEXT("Side LED width or type"));
+			}
 		}
-		if (!CheckBackdropFeeds(PlanJson,Back,Switcher)) return Failure(TEXT("Backdrop SDI, data or power pre-run"));
+		if (O.Video.bProjection)
+		{
+			int32 Frames=0,Projectors=0;
+			const auto Snapshot=World->GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>()->Snapshot();
+			for (const auto& Item : Snapshot->GetArrayField(TEXT("devices")))
+			{
+				const auto Key=Item->AsObject()->GetStringField(TEXT("key"));
+				if (Key.StartsWith(TEXT("screen:"))) ++Frames;
+				if (Key.StartsWith(TEXT("projector:"))) ++Projectors;
+			}
+			if (Frames!=Sides.Num() || Projectors!=Frames) return Failure(TEXT("Projection inventory mismatch"));
+		}
+		if (!CheckScreenFeeds(PlanJson,Back,Switcher)) return Failure(TEXT("Backdrop SDI, data or power pre-run"));
 		// The backdrop must publish its own input changes and retain its picture across a Program cut.
 		const FName Bus=Spec.Output;
 		const auto PgmId=Switcher->GetBusInputId(TEXT("Program"));
@@ -737,6 +772,11 @@ namespace TSAVEventValidation
 		Invalid.Video.SideOffsetCm=-10;
 		if (FTSAVEventBuilder::Plan(Invalid,L,Reason)) return Failure(TEXT("Negative side offset accepted"));
 		Invalid.Video.SideOffsetCm=0;
+		Invalid.Video.bProjection=true;
+		Invalid.Video.Projection.Distance=-1.f;
+		if (FTSAVEventBuilder::Plan(Invalid,L,Reason)) return Failure(TEXT("Negative projector throw accepted"));
+		Invalid.Video.bProjection=false;
+		if (!FTSAVEventBuilder::Plan(Invalid,L,Reason)) return Failure(TEXT("Hidden projection field blocked LED"));
 		Invalid.Backdrop.bEnabled=true;
 		Invalid.Backdrop.PanelResolutionX=0;
 		if (FTSAVEventBuilder::Plan(Invalid,L,Reason)) return Failure(TEXT("Zero backdrop resolution accepted"));
@@ -751,13 +791,25 @@ namespace TSAVEventValidation
 		Invalid.Backdrop.PanelEdgeStyles.Init(ETSAVLEDPanelEdgeStyle::Disabled,Invalid.Backdrop.Columns*Invalid.Backdrop.Rows);
 		if (FTSAVEventBuilder::Plan(Invalid,L,Reason)) return Failure(TEXT("Empty backdrop accepted"));
 
-		for (int32 Trial=0; Trial<3; ++Trial)
+		// Leave the backdrop-only trial active for the still-input check below.
+		for (int32 Trial : {0,1,3,4,2})
 		{
 			FTSAVEventOptions O;
 			O.bLighting=O.bAudio=false;
-			O.bAdvanced=Trial!=0;
+			O.bAdvanced=Trial!=0 && Trial!=3;
 			O.bVideo=Trial!=2;
 			O.bDrape=true;
+			O.Video.bProjection=Trial>=3;
+			if (Trial==4)
+			{
+				O.Video.Placement=ETSAVWallPlacement::HouseRight;
+				O.Video.Columns=0; // Inactive cabinet fields cannot block projection.
+				O.Video.Projection.bRear=O.Video.Projection.bGuide=true;
+				O.Video.Projection.Width=420;
+				O.Video.Projection.Height=236.25f;
+				O.Video.Projection.Distance=650;
+				O.Video.ProjectionBottomCm=125;
+			}
 			auto& B=O.Backdrop;
 			B.bEnabled=true;
 			if (O.bAdvanced)
@@ -799,7 +851,7 @@ namespace TSAVEventValidation
 			const FString Name=FString::Printf(TEXT("Backdrop %d"),Trial);
 			Project->NewProject(Name);
 			if (!FTSAVEventBuilder::Build(World,O,L,Reason)) return Failure(Name+TEXT(" ")+Reason);
-			if (L.ScreenCount!=(O.bVideo ? 3 : 1) || L.CameraCount!=2 || !L.BackdropBounds.IsValid || L.BackdropPath.Num()<2 ||
+			if (L.ScreenCount!=(Trial==4 ? 2 : O.bVideo ? 3 : 1) || L.CameraCount!=2 || !L.BackdropBounds.IsValid || L.BackdropPath.Num()<2 ||
 				FMath::Abs(L.BackdropBounds.GetCenter().Y)>.1 ||
 				FMath::Abs(L.BackdropBounds.Min.Z-L.StageHeightCm-(B.OnDeck()?0:B.BottomCm))>.1 ||
 				L.DrapeX<=L.BackdropBounds.Max.X || (B.OnDeck() ?
@@ -820,6 +872,7 @@ namespace TSAVEventValidation
 					return Failure(TEXT("Backdrop edit ")+Reason);
 			}
 		}
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PROJECTION_SIDES_PASS quick=1 advanced=1 front=1 rear=1 single=1 dual=1 program=1 cables=1 inventory=1 history=1 reload=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_DECK_BACKDROP_PASS flat=1 smooth=1 faceted=1 resize=1 bends=1 reload=1 edits=1"));
 		// Exercise the same image decoder and input persistence used by the file picker.
 		auto* Switcher=UTSAVSwitcherWidget::FindRouter(World);
@@ -876,6 +929,212 @@ namespace TSAVEventValidation
 			}
 		}
 		return DMX==1 && Power==1;
+	}
+
+	static bool CheckCameraCabling(const FString& Json, const TArray<ATSAVCameraActor*>& Feeds, ATSAVVideoSwitcher* Router)
+	{
+		using namespace TSAVWire;
+		Obj Plan;
+		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Plan)) return false;
+		const auto Runs=List(Child(Child(Plan,TEXT("state")),TEXT("cable")),TEXT("runs"));
+		for (auto* Camera : Feeds)
+		{
+			const auto Id=Key(Camera);
+			int32 SDI=0, AC=0, LAN=0;
+			for (const auto& Value : Runs)
+			{
+				const auto Run=AsObj(Value);
+				const auto From=Text(Child(Run,TEXT("from")),TEXT("id"));
+				const auto To=Text(Child(Run,TEXT("to")),TEXT("id"));
+				if (From!=Id && To!=Id) continue;
+				for (const auto& Cable : List(Run,TEXT("cables")))
+				{
+					const FString Profile=Text(AsObj(Cable),TEXT("profile"));
+					if (From==Id && To==Key(Router) && Profile==TEXT("sdi3")) ++SDI;
+					if (To==Id && Profile==TEXT("ac")) ++AC;
+					if (To==Id && Profile==TEXT("cat6")) ++LAN;
+				}
+			}
+			if (SDI!=1 || AC!=1 || LAN!=int32(Camera->IsPTZ()))
+				return Failure(FString::Printf(TEXT("%s cabling SDI=%d AC=%d CAT6=%d"),*Camera->CameraLabel.ToString(),SDI,AC,LAN));
+		}
+		return true;
+	}
+
+	static bool CheckCameraRouting(ATSAVVideoSwitcher* Router, const TArray<ATSAVCameraActor*>& Feeds)
+	{
+		TArray<FGuid> Inputs;
+		for (const auto& Input : Router->Inputs)
+		{
+			if (Input.Kind!=ETSAVVideoInputKind::CameraFeed) continue;
+			const int32 Index=Inputs.Num();
+			if (!Feeds.IsValidIndex(Index) || Feeds[Index]->CameraId!=Input.ProviderId || !Input.InputId.IsValid() ||
+				Inputs.Contains(Input.InputId)) return Failure(TEXT("Duplicate, missing or misordered camera input"));
+			Inputs.Add(Input.InputId);
+		}
+		if (Inputs.Num()!=Feeds.Num()) return Failure(TEXT("Switcher input count differs from camera count"));
+		auto ActiveFeeds=[&]
+		{
+			for (int32 I=0;I<Feeds.Num();++I)
+			{
+				const auto* Capture=Feeds[I]->GetSceneCaptureComponent();
+				const bool bOnBus=Router->Buses.ContainsByPredicate([&](const FTSAVVideoBus& Bus){return Bus.SelectedInputId==Inputs[I];});
+				if (!Capture || Capture->bCaptureEveryFrame!=bOnBus)
+					return Failure(FString::Printf(TEXT("Camera %d capture state disagrees with switcher routing"), I+1));
+			}
+			return true;
+		};
+		if (!ActiveFeeds()) return false;
+		const auto Program=Router->GetBusInputId(TEXT("Program"));
+		const auto Preview=Router->GetBusInputId(TEXT("Preview"));
+		TSet<UTexture*> Signals;
+		for (int32 I=0;I<Feeds.Num();++I)
+		{
+			if (!Router->SetBusInput(TEXT("Preview"),Inputs[I]) || Router->GetBusInputId(TEXT("Program"))!=Program || !ActiveFeeds())
+				return Failure(TEXT("Changing camera on Preview affected Program or capture activity"));
+			auto* Texture=Router->GetOutputTexture(TEXT("Preview"));
+			if (!Texture || Texture!=Feeds[I]->GetTSAVVideoTexture() || Signals.Contains(Texture))
+				return Failure(TEXT("Camera feeds do not have independent Preview textures"));
+			Signals.Add(Texture);
+		}
+		Router->Cut();
+		if (!ActiveFeeds() || Router->GetOutputTexture(TEXT("Program"))!=Feeds.Last()->GetTSAVVideoTexture())
+			return Failure(TEXT("Could not take final PTZ feed live"));
+		Router->Cut();
+		return Router->GetBusInputId(TEXT("Program"))==Program && Router->SetBusInput(TEXT("Preview"),Preview) && ActiveFeeds();
+	}
+
+	static bool ValidateCameraSupports(UWorld* World, const FString& Directory)
+	{
+		using V=FTSAVEventVideo;
+		FTSAVEventOptions O;
+		O.bAudio=O.bLighting=false;
+		FTSAVEventLayout L;
+		FString Reason;
+		auto& Video=O.Video;
+		for (bool Advanced : {false,true})
+		{
+			O.bAdvanced=Advanced;
+			Video.Cameras=13;
+			if (FTSAVEventBuilder::Plan(O,L,Reason)) return Failure(TEXT("Accepted thirteen camera positions"));
+			Video.Cameras=12;
+			if (!FTSAVEventBuilder::Plan(O,L,Reason) || L.CameraPositions.Num()!=12)
+				return Failure(TEXT("Could not place twelve tripods. ")+Reason);
+			for (int32 I=1;I<12;++I) for (int32 J=0;J<I;++J)
+				if (FVector2D(L.CameraPositions[I]-L.CameraPositions[J]).GetAbsMax()<121.9)
+					return Failure(TEXT("Automatic tripod positions overlap"));
+			Video.PTZHeads.Add(0,2);
+			if (FTSAVEventBuilder::Plan(O,L,Reason)) return Failure(TEXT("Accepted thirteenth feed on a second PTZ head"));
+			Video.Cameras=1;
+			Video.PTZHeads.Add(0,3);
+			if (FTSAVEventBuilder::Plan(O,L,Reason)) return Failure(TEXT("Accepted three PTZ heads on one pole"));
+			Video.PTZHeads.Reset();
+			Video.OperatorStairs.Add(0,0);
+			if (FTSAVEventBuilder::Plan(O,L,Reason)) return Failure(TEXT("Accepted operator platform without camera riser"));
+			Video.OperatorStairs.Reset();
+		}
+
+		// Three independently raised tripods exercise the rear, left and right stair
+		// edges. Position 4 has a single PTZ and 5 and 10 each have a second head.
+		Video.Cameras=10;
+		Video.PTZHeads={{3,1},{4,2},{9,2}};
+		for (int32 I=0;I<3;++I)
+		{
+			Video.CameraRisers.Add(I,30.48f*(I+1));
+			Video.OperatorStairs.Add(I,I);
+		}
+		Video.CameraRisers.Add(4,60.96f);
+		auto* Project=World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+		auto* History=World->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+		Project->NewProject(TEXT("Camera support review"));
+		if (!FTSAVEventBuilder::Build(World,O,L,Reason) || L.CameraPositions.Num()!=10 || Video.FeedCount()!=12)
+			return Failure(TEXT("Mixed camera support build failed. ")+Reason);
+		for (int32 I=0;I<3;++I)
+		{
+			const FVector2D Deck=FVector2D(L.CameraPositions[I])-FVector2D(V::RiserSide,0);
+			const FVector2D Out=I==0 ? FVector2D(-1,0) : FVector2D(0,I==1 ? -1 : 1);
+			const FVector2D Flight=Deck+Out*(V::RiserSide*.5+V::Tread*1.5);
+			if (FTSAVEventBuilder::MoveCamera(O,L,3,Deck) || FTSAVEventBuilder::MoveCamera(O,L,3,Flight))
+				return Failure(TEXT("Allowed a camera pole to overlap an operator deck or its stairs"));
+		}
+		TArray<FGuid> SavedIds;
+		auto Check=[&](bool bReload)
+		{
+			for (int32 I=0;I<Video.Cameras;++I)
+			{
+				const FVector Base(FVector2D(L.CameraPositions[I]),0.);
+				const float Rise=Video.CameraRisers.FindRef(I);
+				const int32 Heads=Video.PTZHeads.FindRef(I);
+				int32 Stands=0, Risers=0, Decks=0;
+				for (TActorIterator<ATSAVEventScenery> It(World);It;++It)
+				{
+					const auto& S=It->GetSettings();
+					const auto At=It->GetActorLocation();
+					if (S.Kind==ETSAVEventPiece::OperatorDeck && At.Equals(Base-FVector(121.92,0,0),.02))
+					{
+						if (S.Columns!=I+1 || FMath::Abs(S.Height-Rise)>.01 || S.Width!=V::RiserSide || S.Depth!=S.Width)
+							return Failure(TEXT("Operator deck must match camera riser and selected stair side"));
+						const FVector Out=I==0 ? FVector(-1,0,0) : FVector(0,I==1 ? -1 : 1,0);
+						// Inspect the actual mesh, not just its saved orientation field.
+						int32 Treads=0;
+						TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
+						for (auto* Mesh : Parts) for (int32 K=0;K<Mesh->GetInstanceCount();++K)
+						{
+							FTransform Pose;
+							if (!Mesh->GetInstanceTransform(K,Pose)) continue;
+							const FVector Size=Pose.GetScale3D()*100.;
+							if (FVector::DotProduct(Out,Pose.GetLocation())>60.96 &&
+								FMath::Abs(FMath::Max(Size.X,Size.Y)-V::StairWidth)<.02 && Size.Z>2.) ++Treads;
+						}
+						if (Treads!=V::StairSteps(Rise)) return Failure(TEXT("Missing or misdirected operator stairs"));
+						++Decks;
+					}
+					if (S.Kind==ETSAVEventPiece::CameraRiser && At.Equals(Base,.02) && FMath::Abs(S.Height-Rise)<.01) ++Risers;
+					if (!At.Equals(Base+FVector(0,0,Rise),.02)) continue;
+					if (Heads && S.Kind==ETSAVEventPiece::CameraPole && S.Count==Heads &&
+						S.Width==V::PlateSide && S.Depth==S.Width && FMath::Abs(S.Height-205.f)<.01) ++Stands;
+					if (!Heads && S.Kind==ETSAVEventPiece::CameraStand) ++Stands;
+				}
+				if (Stands!=1 || Risers!=int32(Rise>0) || Decks!=int32(I<3))
+					return Failure(FString::Printf(TEXT("Camera %d stand, riser or operator deck differs from map"),I+1));
+			}
+			TArray<ATSAVCameraActor*> Feeds;
+			Feeds.Init(nullptr,12);
+			for (TActorIterator<ATSAVCameraActor> It(World);It;++It)
+			{
+				const int32 Number=FCString::Atoi(*It->CameraLabel.ToString().Mid(4));
+				if (!Feeds.IsValidIndex(Number-1) || Feeds[Number-1]) return Failure(TEXT("Invalid camera number"));
+				Feeds[Number-1]=*It;
+				const int32 Index=Number==11 ? 4 : Number==12 ? 9 : Number-1;
+				const int32 Heads=Video.PTZHeads.FindRef(Index);
+				const double Offset=Heads==2 ? (Number>10 ? 19. : -19.) : 0.;
+				if (!It->CameraId.IsValid() || It->IsPTZ()!=(Heads>0) ||
+					!It->GetActorLocation().Equals(L.CameraPositions[Index]+FVector(0,Offset,0),.02))
+					return Failure(TEXT("PTZ head identity, type or offset changed"));
+			}
+			if (Feeds.Contains(nullptr)) return Failure(TEXT("Missing camera feed"));
+			if (SavedIds.IsEmpty()) for (auto* Feed : Feeds) SavedIds.Add(Feed->CameraId);
+			for (int32 I=0;I<Feeds.Num();++I)
+				if (Feeds[I]->CameraId!=SavedIds[I]) return Failure(TEXT("Camera identity lost on redo or reload"));
+			auto* Router=UTSAVSwitcherWidget::FindRouter(World);
+			if (!Router || !CheckCameraCabling(Project->PlanJson,Feeds,Router) || !CheckCameraRouting(Router,Feeds)) return false;
+			// Aim both heads on the same pole independently. Never send VISCA during validation.
+			if (!bReload)
+			{
+				Feeds[4]->ApplyPTZ(13,-6,.25f,false);
+				Feeds[10]->ApplyPTZ(-29,8,.75f,false);
+			}
+			return Feeds[4]->PanDegrees==13 && Feeds[4]->TiltDegrees==-6 && Feeds[4]->ZoomNormalized==.25f &&
+				Feeds[10]->PanDegrees==-29 && Feeds[10]->TiltDegrees==8 && Feeds[10]->ZoomNormalized==.75f &&
+				FMath::IsNearlyEqual(Feeds[4]->FocalLengthMm,23.f) && FMath::IsNearlyEqual(Feeds[10]->FocalLengthMm,61.f);
+		};
+		const FString File=FPaths::ConvertRelativePathToFull(Directory / TEXT("Camera supports.tsav"));
+		if (!Check(false) || !History->Undo() || ObjectCount(World) || !History->Redo() || !Check(false))
+			return Failure(TEXT("Camera setup or undo / redo"));
+		if (!Project->SaveProject(File) || !Project->LoadProject(File) || !Check(true))
+			return Failure(TEXT("Camera support or independent PTZ save / reload"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_SUPPORTS_PASS feeds=12 poles=3 operatorDecks=3 stairs=rear,left,right independent=1 cables=1 history=1 reload=1"));
+		return true;
 	}
 
 	static bool Validate(UWorld* World)
@@ -1318,7 +1577,28 @@ namespace TSAVEventValidation
 			if (!Inspect(World,Options,Layout,Reference) || !History->Undo() || ObjectCount(World) || !History->Redo() ||
 				!Inspect(World,Options,Layout,Reference) || !Project->SaveProject(File) || !Project->LoadProject(File) ||
 				!Inspect(World,Options,Layout,Reference)) return Failure(TEXT("Mixed startup catalog save or history ")+Name);
+
+			TArray<TWeakObjectPtr<AActor>> FloorGroup;
+			for (TActorIterator<ATSAVDMXFixture> It(World); It; ++It)
+				if (It->IsPerimeterMount()) FloorGroup.Add(*It);
+			auto* Panel=CreateWidget<UTSAVLightPanel>(World->GetFirstPlayerController());
+			if (!Panel || FloorGroup.Num()!=Options.Rig.UplightCount) return Failure(TEXT("Missing perimeter console group"));
+			Panel->SelectConsoleLights(FloorGroup);
+			auto* Primary=CastChecked<ATSAVDMXFixture>(FloorGroup[0].Get());
+			Panel->ApplyQuickLook(Primary,{{TEXT("Tilt"),.5f}},nullptr);
+			// A different fader packet must not overwrite the virtual axes of a PAR.
+			Panel->ApplyQuickLook(Primary,{{TEXT("Dimmer"),.63f}},nullptr);
+			for (const auto& Member:FloorGroup)
+			{
+				const auto* Light=CastChecked<ATSAVDMXFixture>(Member.Get());
+				if (!Light->GetBeamLightComponent()->GetForwardVector().Equals(FVector::UpVector,.0001) ||
+					!FMath::IsNearlyEqual(Light->GetPreviewChannel(TEXT("Tilt")),.5f,.0001f))
+					return Failure(TEXT("Common perimeter tilt 50 must be straight up on every wall"));
+			}
+			Panel->ApplyQuickLook(Primary,{{TEXT("Tilt"),.45f}},nullptr);
+			if (!Inspect(World,Options,Layout,Reference)) return Failure(TEXT("Console did not restore common wall angle"));
 		}
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_UPLIGHT_UNIFORM_PASS shared=1 vertical=50 wall=45 fixed=1 mover=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_STARTUP_MIXED_PASS fixtures=20 undo=1 redo=1 save=1 reload=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_FOH_STAIRS_PASS left=1 right=1 both=1 rear=1 inventory=1 history=1 legacy=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_FOH_TABLES_PASS feet=8 floor=3 riser=2 auto-width=1 history=1 legacy=1"));
@@ -1328,7 +1608,7 @@ namespace TSAVEventValidation
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_UPLIGHT_AIM_PASS rear=1 walls=4 drape=1 lens=1 restored=1 manual=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_UPLIGHT_MOVE_PASS snap=1 resize=1 drape=1 blockers=1 reset=1 cables=1 history=1 reload=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_ADVANCED_PASS tests=5"));
-		if (!ValidateBackdrop(World,Directory)) return false;
+		if (!ValidateCameraSupports(World,Directory) || !ValidateBackdrop(World,Directory)) return false;
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_EVENTS_PASS presets=4 tests=5 advanced=5"));
 		return true;
 	}
@@ -1404,6 +1684,7 @@ namespace TSAVEventValidation
 					for (int Column:{1,2}) B.PanelEdgeStyles[Row*B.Columns+Column]=ETSAVLEDPanelEdgeStyle::Disabled;
 			}
 			FParse::Value(FCommandLine::Get(),TEXT("TSAVSideOffset="),Options.Video.SideOffsetCm);
+			Options.Video.bProjection=FParse::Param(FCommandLine::Get(),TEXT("TSAVProjectionSides"));
 			if(FParse::Param(FCommandLine::Get(),TEXT("TSAVFlownLED")))
 			{
 				Options.bAdvanced=true;

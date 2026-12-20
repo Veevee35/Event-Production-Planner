@@ -1060,12 +1060,14 @@ void ATSAVPlayerController::ViewAudience()
 	const FVector Dimensions = Size * Origin.GetScale3D().GetAbs();
 	const FVector Forward = FRotator(0, Origin.Rotator().Yaw + 90, 0).Vector();
 	double Distance = Dimensions.Y * 0.5 + FMath::Max(600.0, Dimensions.X);
-	// FOH can leave a camera in the center aisle. Step ahead of its tripod
+	// FOH can leave a camera in the center aisle. Step ahead of its support
 	// without moving the equipment or changing the stage-facing sightline.
 	const FVector Across = FVector::CrossProduct(FVector::UpVector,Forward);
 	for (TActorIterator<ATSAVEventScenery> It(GetWorld()); It; ++It)
 	{
-		if (It->IsHidden() || It->GetSettings().Kind!=ETSAVEventPiece::CameraStand) continue;
+		if (It->IsHidden()) continue;
+		const auto Kind=It->GetSettings().Kind;
+		if (Kind!=ETSAVEventPiece::CameraStand && Kind!=ETSAVEventPiece::CameraPole) continue;
 		const FVector Offset=Origin.GetLocation()-It->GetActorLocation();
 		const double Clearance=70.0*It->GetActorScale3D().GetAbsMax();
 		if (FMath::Abs(FVector::DotProduct(Offset,Across))>Clearance) continue;

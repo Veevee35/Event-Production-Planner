@@ -28,7 +28,7 @@ ATSAVProjection::ATSAVProjection()
 
 FIntPoint ATSAVProjection::GetNativePixelResolution() const
 {
-    return FIntPoint(1920, FMath::Clamp(FMath::RoundToInt(1920.f*Spec.Height/FMath::Max(1.f,Spec.Width)),1,16384));
+    return Spec.Resolution();
 }
 
 void ATSAVProjection::OnDisplayMaterialUpdated(UMaterialInterface* Material)

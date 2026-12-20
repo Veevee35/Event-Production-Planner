@@ -60,6 +60,7 @@ namespace TSAVLightPanelUI
 	static bool HasAxis(const ATSAVDMXFixture* Head,int32 Index)
 	{
 		if(!Head)return false;
+		if(Head->IsPerimeterMount())return true;
 		if(Index==0)return !FMath::IsNearlyEqual(Head->PanMinDegrees,Head->PanMaxDegrees);
 		if(Index==1)return !FMath::IsNearlyEqual(Head->TiltMinDegrees,Head->TiltMaxDegrees);
 		return true;
@@ -684,6 +685,35 @@ TSharedRef<SWidget> UTSAVLightPanel::LookPage()
 		[Button(TEXT("Full"),[this]{ Edit(TEXT("Full light"),[this]{ Change(TEXT("Dimmer"),1); }); })]
 	];
 	Fader(TEXT("Intensity"),TEXT("Dimmer"));
+	// Keep these shortcuts out of mixed selections so a wall reset cannot
+	// change the position of a truss fixture.
+	auto UplightPosition=[this](const FString& Caption, float Tilt)
+	{
+		return Button(Caption,[this,Tilt]
+		{
+			Edit(TEXT("Uplight position"),[this,Tilt]
+			{
+				Change(TEXT("Pan"),.5f);
+				Change(TEXT("Tilt"),Tilt);
+			});
+		},[this,Tilt]
+		{
+			return !Mixed(TEXT("Pan")) && !Mixed(TEXT("Tilt")) && FMath::IsNearlyEqual(Read(TEXT("Pan")),.5f,.0001f)
+				&& FMath::IsNearlyEqual(Read(TEXT("Tilt")),Tilt,.0001f);
+		});
+	};
+	Body->AddSlot().AutoHeight().Padding(0,2,0,4)
+	[SNew(SHorizontalBox).Visibility_Lambda([this]
+	{
+		for (const auto& Member:Members)
+		{
+			const auto* Head=Cast<ATSAVDMXFixture>(Member.Get());
+			if (!Head || !Head->IsPerimeterMount()) return EVisibility::Collapsed;
+		}
+		return If(!Members.IsEmpty());
+	})
+	+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,2,0)[UplightPosition(TEXT("Up  50"),.5f)]
+	+SHorizontalBox::Slot().FillWidth(1).Padding(2,0,0,0)[UplightPosition(TEXT("Wall  45"),.45f)]];
 	if(bConsole)
 	{
 		Body->AddSlot().AutoHeight()[SNew(SBox).Visibility_Lambda([this]{return If(PanReference.IsValid());})[Slider(TEXT("Pan"),TEXT("Pan"))]];

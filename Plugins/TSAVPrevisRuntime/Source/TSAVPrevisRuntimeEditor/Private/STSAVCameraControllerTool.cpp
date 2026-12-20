@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Scene/TSAVEventBuilder.h"
 #include "ScopedTransaction.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -299,7 +300,10 @@ STSAVCameraControllerTool::~STSAVCameraControllerTool()
 
 void STSAVCameraControllerTool::Construct(const FArguments& InArgs)
 {
-	CameraSlots.SetNum(4);
+	CameraSlots.SetNum(FTSAVEventVideo::MaxFeeds);
+	auto Banks=SNew(SUniformGridPanel).SlotPadding(FMargin(0.f,0.f,8.f,8.f));
+	for (int32 Index=0; Index<CameraSlots.Num(); ++Index)
+		Banks->AddSlot(Index%2,Index/2)[BuildCameraBank(Index)];
 
 	ChildSlot
 	[
@@ -313,7 +317,7 @@ void STSAVCameraControllerTool::Construct(const FArguments& InArgs)
 			.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Title", "FOUR-CAMERA CONTROLLER"))
+				.Text(LOCTEXT("Title", "CAMERA CONTROLLER"))
 				.Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall")))
 			]
 			+ SVerticalBox::Slot()
@@ -321,7 +325,7 @@ void STSAVCameraControllerTool::Construct(const FArguments& InArgs)
 			.Padding(0.0f, 0.0f, 0.0f, 10.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Description", "Assign up to four cameras. Sliders update the Unreal camera live; VISCA-enabled banks send rate-limited live moves and a final exact value on release. Typed values apply when committed."))
+				.Text(LOCTEXT("Description", "Assign up to 12 cameras. Sliders update the Unreal camera live. VISCA-enabled banks send rate-limited moves and a final value on release. Typed values apply when committed."))
 				.AutoWrapText(true)
 			]
 			+ SVerticalBox::Slot()
@@ -338,7 +342,7 @@ void STSAVCameraControllerTool::Construct(const FArguments& InArgs)
 				+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 12.0f, 0.0f)
 				[
 					SNew(SButton)
-					.Text(LOCTEXT("UseSelected", "Load Selected (Max 4)"))
+					.Text(LOCTEXT("UseSelected", "Load Selected (Max 12)"))
 					.OnClicked(this, &STSAVCameraControllerTool::UseSelectedCameras)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)
@@ -366,12 +370,7 @@ void STSAVCameraControllerTool::Construct(const FArguments& InArgs)
 				SNew(SScrollBox)
 				+ SScrollBox::Slot()
 				[
-					SNew(SUniformGridPanel)
-					.SlotPadding(FMargin(0.0f, 0.0f, 8.0f, 8.0f))
-					+ SUniformGridPanel::Slot(0, 0)[BuildCameraBank(0)]
-					+ SUniformGridPanel::Slot(1, 0)[BuildCameraBank(1)]
-					+ SUniformGridPanel::Slot(0, 1)[BuildCameraBank(2)]
-					+ SUniformGridPanel::Slot(1, 1)[BuildCameraBank(3)]
+					Banks
 				]
 			]
 			+ SVerticalBox::Slot()
@@ -930,7 +929,7 @@ FReply STSAVCameraControllerTool::UseSelectedCameras()
 		return FReply::Handled();
 	}
 	TArray<ATSAVCameraActor*> Selected;
-	for (FSelectionIterator It(*GEditor->GetSelectedActors()); It && Selected.Num() < 4; ++It)
+	for (FSelectionIterator It(*GEditor->GetSelectedActors()); It && Selected.Num() < CameraSlots.Num(); ++It)
 	{
 		if (ATSAVCameraActor* Camera = Cast<ATSAVCameraActor>(*It))
 		{
@@ -939,7 +938,7 @@ FReply STSAVCameraControllerTool::UseSelectedCameras()
 	}
 	if (Selected.IsEmpty())
 	{
-		SetStatus(LOCTEXT("NoSelectedCameras", "Select one to four TSAV Production Cameras in the level first."), false);
+		SetStatus(LOCTEXT("NoSelectedCameras", "Select 1 to 12 TSAV Production Cameras in the level first."), false);
 		return FReply::Handled();
 	}
 	for (int32 Index = 0; Index < CameraSlots.Num(); ++Index)
@@ -1075,13 +1074,14 @@ int32 STSAVCameraControllerTool::GetAssignedCameraCount() const
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FTSAVCameraControllerWidgetConstructionTest,
-	"TSAV.Editor.CameraController.ConstructsFourBanks",
+	"TSAV.Editor.CameraController.ConstructsTwelveBanks",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FTSAVCameraControllerWidgetConstructionTest::RunTest(const FString& Parameters)
 {
 	const TSharedRef<STSAVCameraControllerTool> Controller = SNew(STSAVCameraControllerTool);
 	TestEqual(TEXT("Camera controller has a root widget"), Controller->GetChildren()->Num(), 1);
+	TestEqual(TEXT("Each feed has a bank"), Controller->CameraSlots.Num(), 12);
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	if (!TestNotNull(TEXT("Editor world is available"), World))
 	{

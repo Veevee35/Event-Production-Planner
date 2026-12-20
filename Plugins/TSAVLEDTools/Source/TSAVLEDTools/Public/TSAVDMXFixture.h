@@ -214,8 +214,9 @@ public:
 	UPROPERTY(SaveGame) TArray<FTSAVLightMotion> PreviewEffects;
 	float GetPreviewChannel(FName Attribute) const;
 	bool SolvePreviewAim(const FVector& WorldTarget, float& OutPan, float& OutTilt, double& OutError, bool bDirectionOnly=false) const;
-	/** Stand an initialized fixture on its base and aim the wash without tipping the mount. */
-	bool MountUplight(const FVector& FloorCenter, const FVector& WorldTarget);
+	/** Mount facing the assigned wall. Every perimeter fixture shares the same local controls. */
+	bool MountUplight(const FVector& FloorCenter);
+	bool IsPerimeterMount() const { return bPerimeterMount; }
 	bool HasFixedFloorAim() const { return bFixedFloorAim || !FloorBeamOffset.IsNearlyZero(); }
 	bool AimFloorBeam(const FVector& WorldTarget);
 	void RefreshPreview() { ApplyMotionAndBeam(0.f, true); }
@@ -360,10 +361,17 @@ private:
 	void OnFixturePatchReceived(UDMXEntityFixturePatch* FixturePatch, const FDMXNormalizedAttributeValueMap& ValuePerAttribute);
 
 	void ApplyModelSetup();
-	/** Optical aim for a fixed uplight. Keep the emitter at the face of its level housing. */
+	/** Perimeter controls are in the mount's frame, independent of the physical DMX profile. */
+	UPROPERTY(SaveGame) bool bPerimeterMount = false;
+	FQuat FloorLensRest = FQuat::Identity;
+	void PerimeterPose(float Pan, float Tilt, FQuat& PanPose, FQuat& TiltPose, FQuat& LensPose) const;
+	float AxisDegrees(float Value, bool bTilt) const;
+	float AxisValue(float Degrees, bool bTilt) const;
+	/** Legacy optical offsets remain readable for previously aimed fixed fixtures. */
 	UPROPERTY(SaveGame) FRotator FloorBeamOffset = FRotator::ZeroRotator;
 	UPROPERTY(SaveGame) bool bFixedFloorAim = false;
-	void ApplyFloorOptics(const FQuat& Rest, bool bBuildRim=true);
+	FVector FloorLensCenter(const FQuat& Aim, double* OutFace=nullptr) const;
+	void ApplyFloorOptics(const FQuat& Aim, bool bBuildRim=true);
 	void ResolveCatalogGeometry(const FDMXFixtureMode* Mode);
 	void UpdateLensColor();
 	void ApplyMotionAndBeam(float DeltaSeconds, bool bSnap);

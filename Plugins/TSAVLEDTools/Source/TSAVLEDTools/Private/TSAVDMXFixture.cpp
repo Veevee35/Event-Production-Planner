@@ -260,6 +260,7 @@ bool ATSAVDMXFixture::ApplyFixtureDefinition(const FTSAVDMXFixtureDefinition& De
 	PreviewEffects.Reset();
 	FloorBeamOffset = FRotator::ZeroRotator;
 	bFixedFloorAim = false;
+	bPerimeterMount = false;
 	OpticsTime = 0;
 	FixtureDefinitionId = Definition.DefinitionId;
 	GDTFSource = Definition.GDTFSource.LoadSynchronous();
@@ -594,13 +595,8 @@ void ATSAVDMXFixture::ApplyAttributeValues(const FDMXNormalizedAttributeValueMap
 {
 	for (const auto& Pair : ValuePerAttribute.Map)
 		if (FMath::IsFinite(Pair.Value)) LastAttributeValues.Map.Add(FDMXAttributeName(FName(*CanonicalizeAttribute(Pair.Key.Name))), FMath::Clamp(Pair.Value, 0.0f, 1.0f));
-	const auto NormalizedAxis = [](float Target, float Offset, float Minimum, float Maximum, bool bInvert)
-	{
-		const float Value = FMath::IsNearlyEqual(Minimum, Maximum) ? 0.5f : FMath::Clamp((Target - Offset - Minimum) / (Maximum - Minimum), 0.0f, 1.0f);
-		return bInvert ? 1.0f - Value : Value;
-	};
-	float PanValue = NormalizedAxis(TargetPanDegrees, PanOffsetDegrees, PanMinDegrees, PanMaxDegrees, bInvertPan);
-	float TiltValue = NormalizedAxis(TargetTiltDegrees, TiltOffsetDegrees, TiltMinDegrees, TiltMaxDegrees, bInvertTilt);
+	float PanValue = AxisValue(TargetPanDegrees,false);
+	float TiltValue = AxisValue(TargetTiltDegrees,true);
 	float DimmerValue = TargetDimmer;
 	float ZoomValue = TargetZoom;
 	float RedValue = TargetColor.R;
@@ -635,12 +631,7 @@ FDMXNormalizedAttributeValueMap ATSAVDMXFixture::GetAttributeValues() const
 	for (FName Name : {TEXT("Shutter"),TEXT("Strobe"),TEXT("Iris"),TEXT("Frost"),TEXT("ColorWheel"),TEXT("Cyan"),TEXT("Magenta"),TEXT("Yellow"),TEXT("CTO"),TEXT("Gobo"),TEXT("GoboRotation"),TEXT("GoboSpin"),TEXT("Prism"),TEXT("PrismRotation"),TEXT("BladeTop"),TEXT("BladeBottom"),TEXT("BladeLeft"),TEXT("BladeRight"),TEXT("ColorAdd_W"),TEXT("ColorAdd_A")})
 		Result.Map.Add(FDMXAttributeName(Name),OpticsAttribute(Name,Name==TEXT("Shutter") || Name==TEXT("Iris") ? 1.0f : Name==TEXT("GoboSpin") ? 0.5f : 0.0f));
 	Result.Map.Add(FDMXAttributeName(TEXT("Focus")), OpticsAttribute(TEXT("Focus"), 1.f));
-	const auto Axis = [](float Target, float Offset, float Minimum, float Maximum, bool bInvert)
-	{
-		const float Value = FMath::IsNearlyEqual(Minimum, Maximum) ? 0.5f : FMath::Clamp((Target - Offset - Minimum) / (Maximum - Minimum), 0.0f, 1.0f);
-		return bInvert ? 1.0f - Value : Value;
-	};
-	Result.Map.Add(FDMXAttributeName(PanAttribute), Axis(TargetPanDegrees, PanOffsetDegrees, PanMinDegrees, PanMaxDegrees, bInvertPan));
+	Result.Map.Add(FDMXAttributeName(PanAttribute), GetPreviewChannel(TEXT("Pan")));
 	Result.Map.Add(FDMXAttributeName(TiltAttribute), GetPreviewChannel(TEXT("Tilt")));
 	Result.Map.Add(FDMXAttributeName(DimmerAttribute), TargetDimmer);
 	Result.Map.Add(FDMXAttributeName(RedAttribute), TargetColor.R);
@@ -768,8 +759,18 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 	PreviewEffects.Reset();
 	FloorBeamOffset = FRotator::ZeroRotator;
 	bFixedFloorAim = false;
+	bPerimeterMount = false;
 	for (const auto& Pair : (*Properties)->Values)
 		FindFProperty<FProperty>(StaticClass(), *Pair.Key)->ImportText_InContainer(*Pair.Value->AsString(), this, this, PPF_None);
+	// 5.9.4 assigned the same displayed home to each floor fixture but baked a
+	// different wall-target correction into its profile. Keep stored channels.
+	if (!(*Properties)->HasField(TEXT("bPerimeterMount")) &&
+		(bFixedFloorAim || (PreviewPan==.5f && PreviewTilt==.45f && (PanOffsetDegrees!=0.f || TiltOffsetDegrees!=0.f))))
+	{
+		bPerimeterMount=true;
+		PanOffsetDegrees=TiltOffsetDegrees=0.f;
+		FloorBeamOffset=FRotator::ZeroRotator;
+	}
 	if (bHasMode)
 	{
 		RestoredPatchLibrary = NewObject<UDMXLibrary>(this, NAME_None, RF_Transactional);
@@ -802,9 +803,9 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 	return true;
 }
 
-bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter, const FVector& WorldTarget)
+bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter)
 {
-	if (!BeamLight || WorldTarget.ContainsNaN()) return false;
+	if (!BeamLight || FloorCenter.ContainsNaN()) return false;
 
 	// GDTF hanging profiles have the head below their mounting plane. Invert
 	// the model once, keeping the actor's yaw aligned with its assigned wall.
@@ -816,8 +817,15 @@ bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter, const FVector& Wo
 		ModelRoot->SetRelativeRotation(ModelRotation);
 	}
 
-	// Seat the housing before solving. The lens can be substantially higher
-	// than the floor, and can be displaced from the center of the base.
+	// The actor's yaw already faces its wall. Use the same travel for every
+	// uplight, including fixed PARs with no hardware pan or tilt channels.
+	bPerimeterMount=true;
+	bFixedFloorAim=FMath::IsNearlyEqual(TiltMinDegrees,TiltMaxDegrees);
+	PreviewPan=.50f;
+	PreviewTilt=.45f;
+	ApplyNormalizedDMX(PreviewPan,PreviewTilt,TargetDimmer,TargetColor,TargetZoom);
+
+	// Seat the level housing in the actual starting pose.
 	FBox Housing(ForceInit), Base(ForceInit);
 	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
 	for (const auto* Part : Parts)
@@ -833,41 +841,62 @@ bool ATSAVDMXFixture::MountUplight(const FVector& FloorCenter, const FVector& Wo
 	const FVector Center = Base.IsValid ? Base.GetCenter() : Housing.GetCenter();
 	AddActorWorldOffset(FloorCenter - FVector(Center.X, Center.Y, Housing.Min.Z));
 
-	// Trim the mounting offsets to retain a common console home across profiles
-	// with different axis ranges, lens offsets and pan/tilt inversion.
-	PreviewPan=.50f;
-	PreviewTilt=.45f;
-	float Pan, Tilt;
-	double Error;
-	if (SolvePreviewAim(WorldTarget, Pan, Tilt, Error))
-	{
-		PanOffsetDegrees+=(Pan-PreviewPan)*(PanMaxDegrees-PanMinDegrees)*(bInvertPan ? -1.f : 1.f);
-		TiltOffsetDegrees+=(Tilt-PreviewTilt)*(TiltMaxDegrees-TiltMinDegrees)*(bInvertTilt ? -1.f : 1.f);
-		ApplyNormalizedDMX(PreviewPan, PreviewTilt, TargetDimmer, TargetColor, TargetZoom);
-		return true;
-	}
-	ApplyNormalizedDMX(PreviewPan, PreviewTilt, TargetDimmer, TargetColor, TargetZoom);
-	bFixedFloorAim = true;
-	return AimFloorBeam(WorldTarget);
+	return true;
 }
 
-void ATSAVDMXFixture::ApplyFloorOptics(const FQuat& Rest, bool bBuildRim)
+void ATSAVDMXFixture::PerimeterPose(float Pan, float Tilt, FQuat& PanPose, FQuat& TiltPose, FQuat& LensPose) const
 {
-	const FQuat Aim = Rest * FloorBeamOffset.Quaternion();
-	LensRoot->SetRelativeRotation(Aim);
+	const FQuat Model=ModelRotation.Quaternion();
+	PanPose=PanPivotRotation.Quaternion();
+	TiltPose=TiltPivotRotation.Quaternion();
+	LensPose=FloorLensRest;
+	const double Yaw=FMath::DegreesToRadians(double(Pan));
+	const FVector Direction=FQuat(FVector::UpVector,Yaw).RotateVector(
+		FQuat(FVector::RightVector,FMath::DegreesToRadians(double(Tilt))).RotateVector(FVector::UpVector));
+	if (bFixedFloorAim)
+	{
+		const FVector Local=(Model*PanPose*TiltPose).UnrotateVector(Direction);
+		LensPose=FQuat::FindBetweenNormals(FloorLensRest.GetForwardVector(),Local)*FloorLensRest;
+		return;
+	}
+	// Turn the yoke so its hinge lies across the wash, then tip the complete
+	// head. Imported rigs may have a reversed Z axis or a different rest pose.
+	const FVector Axis=FMath::Abs(BeamRotation.Vector().X)>.999 ? -FVector::RightVector : FVector::ForwardVector;
+	const FVector Hinge=(Model*PanPose*TiltPose).RotateVector(Axis);
+	const double Swivel=Yaw+UE_DOUBLE_PI*.5-FMath::Atan2(Hinge.Y,Hinge.X);
+	PanPose=Model.Inverse()*FQuat(FVector::UpVector,Swivel)*Model*PanPose;
+	const FVector Local=(Model*PanPose).UnrotateVector(Direction);
+	TiltPose=FQuat::FindBetweenNormals((TiltPose*LensPose).GetForwardVector(),Local)*TiltPose;
+}
+
+FVector ATSAVDMXFixture::FloorLensCenter(const FQuat& Aim, double* OutFace) const
+{
 	// Floor PAR profiles use a stock disk recessed in a solid housing. Tip
 	// the glass with the beam about the rim, not the mesh's distant pivot.
 	if (!BaseMesh || HeadMesh || !LensMesh || RepeatedLensCount ||
 		!LensMesh->GetPathName().StartsWith(TEXT("/DMXFixtures/LightFixtures/Meshes/SM_MovingHead_Lens.")) ||
-		FMath::Abs(Rest.GetForwardVector().Z)<.99) return;
-	const FQuat Glass = Aim * Rest.Inverse() * LensMeshRotation.Quaternion();
-	const FBox Disk = LensMesh->GetBoundingBox();
+		FMath::Abs(FloorLensRest.GetForwardVector().Z)<.99) return LensRoot->GetRelativeLocation();
 	const FTransform Body = BaseVisual->GetComponentTransform().GetRelativeTransform(TiltPivot->GetComponentTransform());
 	const FBox Box = BaseVisual->CalcBounds(Body).GetBox();
-	const double Sign = FMath::Sign(Rest.GetForwardVector().Z);
-	const double Radius = (Disk.GetExtent()*LensMeshScale).GetAbsMax();
+	const double Sign = FMath::Sign(FloorLensRest.GetForwardVector().Z);
+	const double Radius = (LensMesh->GetBoundingBox().GetExtent()*LensMeshScale).GetAbsMax();
+	const double Face = Sign>0 ? Box.Max.Z : Box.Min.Z;
+	if (OutFace) *OutFace=Face;
 	FVector Center = LensOffset;
-	Center.Z = (Sign>0 ? Box.Max.Z : Box.Min.Z) + Sign*(.08 + Radius*Aim.GetForwardVector().Size2D());
+	Center.Z = Face + Sign*(.08 + Radius*Aim.GetForwardVector().Size2D());
+	return Center;
+}
+
+void ATSAVDMXFixture::ApplyFloorOptics(const FQuat& Aim, bool bBuildRim)
+{
+	LensRoot->SetRelativeRotation(Aim);
+	double Face=TNumericLimits<double>::Max();
+	const FVector Center=FloorLensCenter(Aim,&Face);
+	if (Face==TNumericLimits<double>::Max()) return;
+	const FQuat Glass = Aim * FloorLensRest.Inverse() * LensMeshRotation.Quaternion();
+	const FBox Disk = LensMesh->GetBoundingBox();
+	const double Sign = FMath::Sign(FloorLensRest.GetForwardVector().Z);
+	const double Radius = (Disk.GetExtent()*LensMeshScale).GetAbsMax();
 	LensRoot->SetRelativeLocation(Center);
 	LensVisual->SetRelativeLocationAndRotation(Center-Glass.RotateVector(Disk.GetCenter()*LensMeshScale), Glass);
 	if (!bBuildRim || !HousingMaterial) return;
@@ -877,7 +906,7 @@ void ATSAVDMXFixture::ApplyFloorOptics(const FQuat& Rest, bool bBuildRim)
 	constexpr int32 Segments=32;
 	TArray<FVector> Points, Normals;
 	TArray<int32> Triangles;
-	const FVector Lip(Center.X,Center.Y,(Sign>0 ? Box.Max.Z : Box.Min.Z)-Sign*.5);
+	const FVector Lip(Center.X,Center.Y,Face-Sign*.5);
 	for (int32 I=0; I<Segments; ++I)
 	{
 		const double Angle=-Sign*2.*UE_DOUBLE_PI*I/Segments;
@@ -907,10 +936,10 @@ bool ATSAVDMXFixture::AimFloorBeam(const FVector& WorldTarget)
 		const FVector Direction = (Target-LensRoot->GetRelativeLocation()).GetSafeNormal();
 		if (Direction.IsNearlyZero()) break;
 		FloorBeamOffset = FQuat::FindBetweenNormals(FVector::ForwardVector, Rest.UnrotateVector(Direction)).Rotator();
-		ApplyFloorOptics(Rest,false);
+		ApplyFloorOptics(Rest*FloorBeamOffset.Quaternion(),false);
 		if ((Target-LensRoot->GetRelativeLocation()).GetSafeNormal().Equals(Direction,1.e-6)) break;
 	}
-	ApplyFloorOptics(Rest);
+	ApplyFloorOptics(Rest*FloorBeamOffset.Quaternion());
 	return true;
 }
 
@@ -980,7 +1009,8 @@ void ATSAVDMXFixture::ApplyModelSetup()
 	LensVisual->SetVisibility(RepeatedLensCount == 0);
 	bShowReady=LoadShowParts();
 	// Restore after the matrix and fallback loaders have registered the lens.
-	if (HasFixedFloorAim()) ApplyFloorOptics(LensRoot->GetRelativeRotation().Quaternion());
+	FloorLensRest=LensRoot->GetRelativeRotation().Quaternion();
+	if (!bPerimeterMount && HasFixedFloorAim()) ApplyFloorOptics(FloorLensRest*FloorBeamOffset.Quaternion());
 	if (LensMaterial && !FixtureDefinitionId.IsNone() &&
 		(RepeatedLensCount > 0 || (LensMesh && LensVisual->GetNumMaterials() == 1)))
 	{
@@ -1163,14 +1193,28 @@ void ATSAVDMXFixture::ApplyMotionAndBeam(float DeltaSeconds, bool bSnap)
 		? TargetTiltDegrees
 		: FMath::FInterpConstantTo(CurrentTiltDegrees, TargetTiltDegrees, DeltaSeconds, TiltSpeedDegreesPerSecond);
 
-	const FQuat PanMotion(FVector::UpVector, FMath::DegreesToRadians(CurrentPanDegrees));
-	// Generic / manual profiles face +X, so a roll around X would leave the
-	// beam stationary. GDTF heads normally face -Z and hinge around X.
-	const FVector TiltAxis = FMath::Abs(BeamRotation.Vector().X) > 0.999
-		? -FVector::RightVector : FVector::ForwardVector;
-	const FQuat TiltMotion(TiltAxis, FMath::DegreesToRadians(CurrentTiltDegrees));
-	PanPivot->SetRelativeRotation(PanPivotRotation.Quaternion() * PanMotion);
-	TiltPivot->SetRelativeRotation(TiltPivotRotation.Quaternion() * TiltMotion);
+	if (bPerimeterMount)
+	{
+		FQuat PanPose,TiltPose,Aim;
+		PerimeterPose(CurrentPanDegrees,CurrentTiltDegrees,PanPose,TiltPose,Aim);
+		PanPivot->SetRelativeRotation(PanPose);
+		TiltPivot->SetRelativeRotation(TiltPose);
+		// Also seat the disk on a restored vertical look, where its raw lens
+		// rotation may already equal the requested beam direction.
+		if (bFixedFloorAim && (bSnap || !LensRoot->GetRelativeRotation().Quaternion().Equals(Aim,1.e-8)))
+			ApplyFloorOptics(Aim);
+	}
+	else
+	{
+		const FQuat PanMotion(FVector::UpVector, FMath::DegreesToRadians(CurrentPanDegrees));
+		// Generic / manual profiles face +X, so a roll around X would leave the
+		// beam stationary. GDTF heads normally face -Z and hinge around X.
+		const FVector TiltAxis = FMath::Abs(BeamRotation.Vector().X) > 0.999
+			? -FVector::RightVector : FVector::ForwardVector;
+		const FQuat TiltMotion(TiltAxis, FMath::DegreesToRadians(CurrentTiltDegrees));
+		PanPivot->SetRelativeRotation(PanPivotRotation.Quaternion() * PanMotion);
+		TiltPivot->SetRelativeRotation(TiltPivotRotation.Quaternion() * TiltMotion);
+	}
 
 	const float NarrowAngle = FMath::Clamp(MinimumBeamAngleDegrees, 1.0f, 89.0f);
 	const float WideAngle = FMath::Clamp(FMath::Max(MaximumBeamAngleDegrees, NarrowAngle), 1.0f, 89.0f);
@@ -1203,10 +1247,8 @@ void ATSAVDMXFixture::ApplyMotionAndBeam(float DeltaSeconds, bool bSnap)
 
 void ATSAVDMXFixture::SetTargetsFromNormalized(float Pan, float Tilt, float Dimmer, const FLinearColor& Color, float Zoom)
 {
-	const float SafePan = bInvertPan ? 1.0f - FMath::Clamp(Pan, 0.0f, 1.0f) : FMath::Clamp(Pan, 0.0f, 1.0f);
-	const float SafeTilt = bInvertTilt ? 1.0f - FMath::Clamp(Tilt, 0.0f, 1.0f) : FMath::Clamp(Tilt, 0.0f, 1.0f);
-	TargetPanDegrees = FMath::Lerp(PanMinDegrees, PanMaxDegrees, SafePan) + PanOffsetDegrees;
-	TargetTiltDegrees = FMath::Lerp(TiltMinDegrees, TiltMaxDegrees, SafeTilt) + TiltOffsetDegrees;
+	TargetPanDegrees = AxisDegrees(Pan,false);
+	TargetTiltDegrees = AxisDegrees(Tilt,true);
 	TargetDimmer = FMath::Clamp(Dimmer, 0.0f, 1.0f);
 	TargetColor = Color.GetClamped();
 	TargetZoom = FMath::Clamp(Zoom, 0.0f, 1.0f);

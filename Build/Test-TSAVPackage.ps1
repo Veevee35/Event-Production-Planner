@@ -122,7 +122,7 @@ if ($Suite -in 'All','Production') {
 }
 if ($Suite -in 'All','Events') {
     Invoke-TsavPackageTest 'CabinetGeometry' @('Test Completed. Result={Success} Name={CabinetGeometry}') @('"-ExecCmds=Automation RunTests TSAV.LED.CabinetGeometry;Quit"','"-TestExit=Automation Test Queue Empty"')
-    Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
+    Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
     if ($Render) {
         Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
         Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU
@@ -132,6 +132,7 @@ if ($Suite -in 'All','Events') {
         Invoke-TsavPackageTest 'BackdropRig' @('TSAV_WORKSPACE_SCREEN') ($Backdrop + '-TSAVBackdropFlown') -UseGPU
         Invoke-TsavPackageTest 'UplightMap' @('TSAV_WORKSPACE_SCREEN','TSAV_UPLIGHT_MAP_PASS','TSAV_MAP_POINTER_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=32','-TSAVMapQA') -UseGPU
         Invoke-TsavPackageTest 'QuickMap' @('TSAV_WORKSPACE_SCREEN','TSAV_UPLIGHT_MAP_PASS','TSAV_MAP_POINTER_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVQuickLights','-TSAVUplights=32','-TSAVMapQA') -UseGPU
+        Invoke-TsavPackageTest 'ProjectionSides' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVProjectionSides') -UseGPU
         Invoke-TsavPackageTest 'CameraMap' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVUplights=24','-TSAVCameraMapQA') -UseGPU
         Invoke-TsavPackageTest 'CameraQuick' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVCameraMapQA') -UseGPU
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
@@ -191,7 +192,7 @@ if ($Render) {
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Conference\Saved\Workspace.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Welcome\Saved\Workspace.png') -Destination (Join-Path $Guide 'Welcome.png') -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'FOHStairs\Saved\Workspace.png') -Destination (Join-Path $Guide 'FOH.png') -Force
-        foreach ($View in 'Backdrop','BackdropEditor','BackdropRig','UplightMap','CameraMap') {
+        foreach ($View in 'Backdrop','BackdropEditor','BackdropRig','UplightMap','CameraMap','ProjectionSides') {
             Copy-Item -LiteralPath (Join-Path $TsavReview "$View\Saved\Workspace.png") -Destination (Join-Path $Guide "$View.png") -Force
         }
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Banquet\Saved\Plan.png') -Destination (Join-Path $Guide 'BanquetPlan.png') -Force

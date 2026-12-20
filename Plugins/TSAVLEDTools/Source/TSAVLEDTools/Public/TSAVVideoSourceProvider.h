@@ -24,4 +24,6 @@ public:
 	virtual FGuid GetTSAVVideoSourceId() const = 0;
 	virtual FText GetTSAVVideoSourceName() const = 0;
 	virtual UTexture* GetTSAVVideoTexture() const = 0;
+	/** Sent when a router starts or stops monitoring this source on any of its buses. */
+	virtual void SetTSAVRealtimeCapture(class AActor* Router, bool bActive) {}
 };

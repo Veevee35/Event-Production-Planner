@@ -243,6 +243,7 @@ namespace TSAVSwitch
 							+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[AuxMonitor(2)]
 							+SHorizontalBox::Slot().FillWidth(1).Padding(4,0,0,0)[AuxMonitor(3)]]]
 				+SHorizontalBox::Slot().AutoWidth()[Monitor(1)]];
+			Root->AddSlot().AutoHeight()[SAssignNew(CameraKeys,SHorizontalBox)];
 			Root->AddSlot().AutoHeight().Padding(0,14,0,7)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.52f).VAlign(VAlign_Center)[Label(TEXT("Inputs"), Text, 13)]
@@ -281,6 +282,7 @@ namespace TSAVSwitch
 		TWeakObjectPtr<ATSAVVideoSwitcher> Router;
 		TWeakObjectPtr<UTSAVCommandSubsystem> History;
 		TSharedPtr<SScrollBox> Inputs, Outputs;
+		TSharedPtr<SHorizontalBox> CameraKeys;
 		TSharedPtr<SEditableTextBox> SourceName, Address;
 		FString Message;
 		uint32 ListHash = 0;
@@ -390,6 +392,48 @@ namespace TSAVSwitch
 			Message = Surface->IsCanvasMappingValid() ? FString() : TEXT("This screen is outside its processor canvas. Check the wall settings.");
 			Refresh(false);
 		}
+		void Route(FGuid Input,FName Bus)
+		{
+			Edit(TEXT("Route video input"),[this,Bus,Input](ATSAVVideoSwitcher* R) {
+				if (!R->SetBusInput(Bus,Input)) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
+			});
+		}
+		// Keep all twelve camera choices visible above the scrolling patch list.
+		// Cueing is deliberately Preview-only. Taking the shot live still needs CUT.
+		void BuildCameraKeys()
+		{
+			CameraKeys->ClearChildren();
+			TArray<const FTSAVVideoInput*> Cameras;
+			for (const auto& Source : Router->Inputs)
+			{
+				if (Source.Kind==ETSAVVideoInputKind::CameraFeed) Cameras.Add(&Source);
+				if (Cameras.Num()==FTSAVEventVideo::MaxFeeds) break;
+			}
+			if (Cameras.Num()<=4) return;
+			CameraKeys->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,12,10,0)[Label(TEXT("Cue preview"),Next,11)];
+			for (const auto* Source : Cameras)
+			{
+				const FGuid Id=Source->InputId;
+				const FString Name=Source->Label.ToString();
+				int32 Divider;
+				const FString Caption=Name.FindChar(TEXT('|'),Divider) && Divider>0 ? Name.Left(Divider).TrimEnd() : Name;
+				CameraKeys->AddSlot().FillWidth(1).Padding(2,12,2,0)
+					[SNew(SBox).HeightOverride(34)
+						[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(2))
+							.ToolTipText(FText::FromString(TEXT("Cue on Preview   /   ")+Name))
+							.ButtonColorAndOpacity_Lambda([this,Id] {
+								if (Router.IsValid() && Router->GetBusInputId(Buses[0])==Id) return Next;
+								if (Router.IsValid() && Router->GetBusInputId(Buses[1])==Id) return Live;
+								return Key;
+							})
+							.OnClicked_Lambda([this,Id]{Route(Id,Buses[0]);return FReply::Handled();})
+							[SNew(STextBlock).Text(FText::FromString(Caption)).Font(Font(10,true))
+								.OverflowPolicy(ETextOverflowPolicy::Ellipsis).ColorAndOpacity_Lambda([this,Id]{
+									return Router.IsValid() && Router->GetBusInputId(Buses[0])==Id ? Ink : Text;
+								})]]];
+			}
+		}
 		TSharedRef<SWidget> Row(const FString& Title,FGuid Input,TWeakObjectPtr<ATSAVMediaSurfaceActor> Target={})
 		{
 			auto Line = SNew(SHorizontalBox);
@@ -425,9 +469,7 @@ namespace TSAVSwitch
 							.ButtonColorAndOpacity_Lambda([IsActive,Active] { return IsActive()?Active:Key; })
 							.ToolTipText(FText::FromString(Title+TEXT("   /   ")+Bus.ToString()))
 							.OnClicked_Lambda([this,Input,Target,Bus]{
-								if (Input.IsValid()) Edit(TEXT("Route video input"),[this,Bus,Input](ATSAVVideoSwitcher* R) {
-									if (!R->SetBusInput(Bus,Input)) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
-								});
+								if (Input.IsValid()) Route(Input,Bus);
 								else SetOutput(Target.Get(),Bus);
 								return FReply::Handled();
 							})
@@ -441,6 +483,7 @@ namespace TSAVSwitch
 			ProgramCount = AuxCount = 0;
 			if (!Router.IsValid())
 			{
+				CameraKeys->ClearChildren();
 				Inputs->ClearChildren();
 				Outputs->ClearChildren();
 				return;
@@ -465,6 +508,7 @@ namespace TSAVSwitch
 			}
 			if (!Force && Hash==ListHash) return;
 			ListHash = Hash;
+			BuildCameraKeys();
 			Inputs->ClearChildren();
 			Outputs->ClearChildren();
 			for (const auto& Source : Router->Inputs)

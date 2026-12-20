@@ -9,6 +9,7 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -34,14 +35,17 @@ ATSAVCameraActor::ATSAVCameraActor()
 	SetRootComponent(SceneRoot);
 
 	BaseVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Camera Base"));
+	BaseVisual->SetMobility(EComponentMobility::Movable);
 	BaseVisual->SetupAttachment(SceneRoot);
 	PanPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Pan Pivot"));
 	PanPivot->SetupAttachment(SceneRoot);
 	TiltPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Tilt Pivot"));
 	TiltPivot->SetupAttachment(PanPivot);
 	BodyVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Camera Body"));
+	BodyVisual->SetMobility(EComponentMobility::Movable);
 	BodyVisual->SetupAttachment(TiltPivot);
 	LensVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Camera Lens"));
+	LensVisual->SetMobility(EComponentMobility::Movable);
 	LensVisual->SetupAttachment(TiltPivot);
 	CineCamera = CreateDefaultSubobject<UCineCameraComponent>(TEXT("Cine Camera"));
 	CineCamera->SetupAttachment(TiltPivot);
@@ -57,15 +61,9 @@ ATSAVCameraActor::ATSAVCameraActor()
 		LensVisual->SetStaticMesh(Cylinder.Object);
 		LensVisual->SetRelativeRotation(FRotator(90,0,0));
 	}
-	BaseVisual->SetRelativeScale3D(FVector(0.35f, 0.35f, 0.08f));
-	BaseVisual->SetRelativeLocation(FVector(0.0f, 0.0f, -22.0f));
-	BodyVisual->SetRelativeScale3D(FVector(0.32f, 0.22f, 0.20f));
-	LensVisual->SetRelativeScale3D(FVector(0.15f, 0.15f, 0.31f));
-	LensVisual->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
-	CineCamera->SetRelativeLocation(FVector(50.0f, 0.0f, 0.0f));
-	SceneCapture->SetRelativeLocation(FVector(50.0f, 0.0f, 0.0f));
+	SetBroadcastDimensions();
 	SceneCapture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
-	SceneCapture->bCaptureEveryFrame = true;
+	SceneCapture->bCaptureEveryFrame = false;
 	SceneCapture->bCaptureOnMovement = true;
 }
 
@@ -127,8 +125,16 @@ void ATSAVCameraActor::Destroyed()
 	Super::Destroyed();
 }
 
+void ATSAVCameraActor::SetPTZ(bool bEnabled)
+{
+	if (IsPTZ()!=bEnabled)
+		SetCameraType(bEnabled ? ETSAVCameraType::PTZ : ETSAVCameraType::Broadcast);
+}
+
 void ATSAVCameraActor::SetCameraType(const ETSAVCameraType NewType)
 {
+	if (IsPTZ() && NewType!=ETSAVCameraType::PTZ && LensPreset==ETSAVLensPreset::PTZZoom)
+		LensPreset=ETSAVLensPreset::BroadcastZoom;
 	CameraType = NewType;
 	if (NewType == ETSAVCameraType::PTZ && LensPreset != ETSAVLensPreset::PTZZoom)
 	{
@@ -143,14 +149,19 @@ void ATSAVCameraActor::SetLensPreset(const ETSAVLensPreset NewPreset)
 	if (NewPreset != ETSAVLensPreset::Custom)
 	{
 		FocalLengthMm = GetPresetFocalLength(NewPreset);
+		if (IsPTZ() && NewPreset!=ETSAVLensPreset::PTZZoom)
+			ZoomNormalized = FMath::Clamp((FocalLengthMm-4.f)/76.f, 0.f, 1.f);
 	}
 	ApplyCameraConfiguration();
 }
 
 void ATSAVCameraActor::SetLens(const float NewFocalLengthMm, const float NewAperture, const float NewFocusDistanceCm)
 {
-	LensPreset = ETSAVLensPreset::Custom;
+	// A PTZ has an integral 4–80 mm lens. Initial framing, manual focal length
+	// and subsequent zoom commands must all drive its same normalized encoder.
+	LensPreset = IsPTZ() ? ETSAVLensPreset::PTZZoom : ETSAVLensPreset::Custom;
 	FocalLengthMm = FMath::Clamp(NewFocalLengthMm, 1.0f, 2000.0f);
+	if (IsPTZ()) ZoomNormalized = FMath::Clamp((FocalLengthMm-4.f)/76.f, 0.f, 1.f);
 	Aperture = FMath::Clamp(NewAperture, 0.7f, 64.0f);
 	FocusDistanceCm = FMath::Max(NewFocusDistanceCm, 1.0f);
 	ApplyCameraConfiguration();
@@ -169,12 +180,107 @@ bool ATSAVCameraActor::ApplyImageControls(
 	return !bSendVisca || (bEnableViscaOverIp && SendViscaImageControls());
 }
 
+void ATSAVCameraActor::SetBroadcastDimensions()
+{
+	BaseVisual->SetRelativeScale3D(FVector(.35,.35,.08));
+	BaseVisual->SetRelativeLocation(FVector(0,0,-22));
+	BodyVisual->SetRelativeScale3D(FVector(.32,.22,.20));
+	LensVisual->SetRelativeScale3D(FVector(.15,.15,.31));
+	LensVisual->SetRelativeLocation(FVector(30,0,0));
+	CineCamera->SetRelativeLocation(FVector(50,0,0));
+	SceneCapture->SetRelativeLocation(FVector(50,0,0));
+}
+
+void ATSAVCameraActor::UpdateHousing()
+{
+	// Rebuild only on a type transition. Pan, tilt, zoom and iris changes move
+	// the existing pivots, never the shared pole or the other head.
+	const bool bHasPTZHousing=!PTZDetails.IsEmpty();
+	if (IsPTZ()==bHasPTZHousing) return;
+	if (!IsPTZ())
+	{
+		for (auto& Detail:PTZDetails) if (IsValid(Detail.Get())) Detail->DestroyComponent();
+		PTZDetails.Reset();
+		auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+		BaseVisual->SetStaticMesh(Cube);
+		BodyVisual->SetStaticMesh(Cube);
+		SetBroadcastDimensions();
+		return;
+	}
+	auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cylinder=LensVisual->GetStaticMesh();
+	auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (!Cube || !Cylinder || !Sphere) return;
+	// Dimensions are in cm. The stationary foot sits exactly 20 cm below
+	// the tilt axis. The complete moving envelope fits a 38 cm dual bar.
+	BaseVisual->SetStaticMesh(Cylinder);
+	BaseVisual->SetRelativeScale3D(FVector(.205,.205,.034));
+	BaseVisual->SetRelativeLocation(FVector(0,0,-18.3));
+	BodyVisual->SetStaticMesh(Sphere);
+	BodyVisual->SetRelativeScale3D(FVector(.177,.159,.172));
+	LensVisual->SetRelativeScale3D(FVector(.105,.105,.060));
+	LensVisual->SetRelativeLocation(FVector(9.2,0,0));
+	CineCamera->SetRelativeLocation(FVector(14,0,0));
+	SceneCapture->SetRelativeLocation(FVector(14,0,0));
+
+	auto Part=[this](USceneComponent* Parent,UStaticMesh* Shape,FVector Center,FVector Size,FColor Color,FRotator Rotation=FRotator::ZeroRotator)
+	{
+		auto* Piece=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+		PTZDetails.Add(Piece);
+		Piece->SetupAttachment(Parent);
+		Piece->SetMobility(EComponentMobility::Movable);
+		Piece->SetStaticMesh(Shape);
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetRelativeTransform(FTransform(Rotation,Center,Size*.01));
+		TSAVScenery::Tint(Piece,Color);
+		Piece->RegisterComponent();
+	};
+	const FColor Graphite(37,44,54), Rim(81,91,103), Black(14,18,23);
+	Part(SceneRoot,Cylinder,FVector(0,0,-16.35),FVector(18.4,18.4,.5),Black);
+	Part(PanPivot,Cylinder,FVector(0,0,-14.8),FVector(21.4,21.4,2.6),Graphite);
+	Part(PanPivot,Cylinder,FVector(0,0,-13.45),FVector(18.8,18.8,.45),Rim);
+	const FRotator Axle(0,0,90);
+	for (int32 Side : {-1,1})
+	{
+		Part(PanPivot,Cube,FVector(0,Side*9.3,-7.5),FVector(8.4,2.7,15),Graphite);
+		Part(PanPivot,Cylinder,FVector(0,Side*9.1,0),FVector(8.4,8.4,3.7),Graphite,Axle);
+		Part(PanPivot,Cylinder,FVector(0,Side*11.05,0),FVector(5.8,5.8,.45),Rim,Axle);
+		Part(PanPivot,Cylinder,FVector(0,Side*11.35,0),FVector(5.2,5.2,.3),Black,Axle);
+	}
+	const FRotator Glass(90,0,0);
+	Part(TiltPivot,Cylinder,FVector(11.75,0,0),FVector(10.9,10.9,.6),Rim,Glass);
+	Part(TiltPivot,Cylinder,FVector(12.45,0,0),FVector(9.9,9.9,.8),Black,Glass);
+	Part(TiltPivot,Sphere,FVector(12.6,0,0),FVector(1.1,7.7,7.7),FColor(33,73,93));
+	Part(SceneRoot,Cube,FVector(10.25,0,-18.2),FVector(.2,1.35,.6),FColor(42,191,166));
+}
+
+void ATSAVCameraActor::SetTSAVRealtimeCapture(AActor* Router, bool bActive)
+{
+	if (bActive) RealtimeRouters.Add(Router);
+	else RealtimeRouters.Remove(Router);
+	UpdateCaptureMode();
+}
+
+void ATSAVCameraActor::UpdateCaptureMode()
+{
+	// Keep an idle shot's texture and update it on movement or lens edits.
+	// Only the feeds on a live bus need to render the whole room every frame.
+	// The editor's separate camera panel monitors all cameras simultaneously.
+	const bool bEditorMonitor = GetWorld() && !GetWorld()->IsGameWorld();
+	const bool bLive = bEnableVideoOutput && (bEditorMonitor || !RealtimeRouters.IsEmpty());
+	const bool bStarting = bLive && !SceneCapture->bCaptureEveryFrame;
+	SceneCapture->bCaptureEveryFrame = bLive;
+	SceneCapture->SetComponentTickEnabled(bLive);
+	if (bStarting && SceneCapture->IsRegistered()) SceneCapture->CaptureSceneDeferred();
+}
+
 void ATSAVCameraActor::ApplyCameraConfiguration()
 {
 	if (!CineCamera || !SceneCapture)
 	{
 		return;
 	}
+	UpdateHousing();
 	FCameraFilmbackSettings Filmback;
 	switch (CameraType)
 	{
@@ -235,9 +341,9 @@ void ATSAVCameraActor::ApplyCameraConfiguration()
 	ApplyOpticalPostProcess(SceneCapture->PostProcessSettings);
 	SceneCapture->PostProcessBlendWeight = 1.0f;
 	SceneCapture->SetVisibility(bEnableVideoOutput);
-	SceneCapture->SetComponentTickEnabled(bEnableVideoOutput);
 	UpdateRenderTarget();
 	ApplyPTZPreview();
+	UpdateCaptureMode();
 	if (bEnableVideoOutput && SceneCapture->IsRegistered())
 	{
 		SceneCapture->CaptureSceneDeferred();

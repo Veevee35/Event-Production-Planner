@@ -9,6 +9,7 @@
 #include "Stage/TSAVStage.h"
 #include "Drape/TSAVDrape.h"
 #include "Scene/TSAVBackdrop.h"
+#include "Video/TSAVProjection.h"
 #include "TSAVEventBuilder.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -50,11 +51,40 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 {
 	float SideOffsetCm = 0;
 	ETSAVWallPlacement Placement = ETSAVWallPlacement::Both;
+	// Switching screen technology preserves both sets of dimensions in the draft.
+	bool bProjection = false;
+	float ProjectionBottomCm = 152.4f;
+	FTSAVProjectionSpec Projection = []{
+		FTSAVProjectionSpec Screen;
+		Screen.Height=Screen.Width*9.f/16.f;
+		Screen.bGuide=false;
+		return Screen;
+	}();
 	int32 Cameras = 2;
 	// Overrides are stored in room coordinates so resizing a layout preserves the shot position.
 	TMap<int32,FVector2D> CameraMoves;
 	// A missing entry means floor-mounted. A raised camera keeps its original tripod height.
 	TMap<int32,float> CameraRisers;
+	// Keyed by physical position. Missing entries mean no operator deck and a tripod.
+	TMap<int32,int32> OperatorStairs; // 0 rear, 1 map left, 2 map right
+	TMap<int32,int32> PTZHeads;       // one or two cameras on a common pole
+	static constexpr int32 MaxFeeds=12;
+	static constexpr float PlateSide=45.72f, StairWidth=91.44f, Tread=27.94f;
+	static int32 StairSteps(float Rise) { return FMath::Max(1,FMath::CeilToInt(Rise/20.32f-.001f)); }
+	int32 FeedCount() const
+	{
+		int32 Total=Cameras;
+		for (const auto& P:PTZHeads)
+			if (P.Key>=0 && P.Key<Cameras && P.Value==2) ++Total;
+		return Total;
+	}
+	// Second heads follow all primary shots, preserving the existing camera numbers.
+	int32 SecondaryNumber(int32 Index) const
+	{
+		int32 Number=Cameras;
+		for (int32 I=0;I<=Index;++I) if (PTZHeads.FindRef(I)==2) ++Number;
+		return Number;
+	}
 	static constexpr float RiserSide=121.92f, DefaultRise=60.96f, MaxRise=121.92f;
 	static constexpr float CameraHeight=225.f;
 	int32 Columns = 8;
@@ -197,7 +227,7 @@ UENUM()
 enum class ETSAVEventPiece : uint8
 {
 	Room, Seats, Rounds, SoundStack, Lectern, StageTrim, Backdrop, CameraStand, ScreenStand, ControlDesk, Band, Audience,
-	Outdoor, Classroom, Chevron, Cabaret, Communal, CameraRiser
+	Outdoor, Classroom, Chevron, Cabaret, Communal, CameraRiser, CameraPole, OperatorDeck
 };
 
 struct FTSAVUplightPoint
@@ -267,8 +297,15 @@ struct TSAVPREVISRUNTIME_API FTSAVEventLayout
 	float DeskY = 0;
 	int32 ScreenCount = 0;
 	int32 CameraCount = 0;
+	FString CameraError;
 	TArray<FVector> CameraPositions;
 	TSet<int32> MovedCameras;
+	FVector CameraTarget(int32 Shot) const
+	{
+		const float Offset=Shot<2 ? 0.f : ((Shot%2) ? 1.f : -1.f)*(Shot<4 ? .25f : Shot<8 ? .36f : .15f);
+		return FVector(StageDepthCm*(Shot==0 ? 0.f : Shot>=6 && Shot<=9 ? .14f : -.22f),
+			StageWidthCm*Offset,StageHeightCm+(Shot ? 100.f : 135.f));
+	}
 	int32 AudioCount = 0;
 	FVector ViewLocation = FVector::ZeroVector;
 	FVector ViewTarget = FVector::ZeroVector;

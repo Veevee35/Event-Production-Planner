@@ -109,6 +109,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Configuration")
 	void SetCameraType(ETSAVCameraType NewType);
 
+	void SetPTZ(bool bEnabled);
+	bool IsPTZ() const { return CameraType == ETSAVCameraType::PTZ; }
+
 	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Lens")
 	void SetLensPreset(ETSAVLensPreset NewPreset);
 
@@ -143,6 +146,7 @@ public:
 	virtual FGuid GetTSAVVideoSourceId() const override { return CameraId; }
 	virtual FText GetTSAVVideoSourceName() const override;
 	virtual UTexture* GetTSAVVideoTexture() const override;
+	virtual void SetTSAVRealtimeCapture(AActor* Router, bool bActive) override;
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;
 
@@ -154,6 +158,10 @@ protected:
 
 private:
 	void ApplyCameraConfiguration();
+	void UpdateCaptureMode();
+	TSet<TWeakObjectPtr<AActor>> RealtimeRouters;
+	void UpdateHousing();
+	void SetBroadcastDimensions();
 	void ApplyPTZPreview();
 	void EnsureRenderTarget();
 	void UpdateRenderTarget();
@@ -183,6 +191,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
 	TObjectPtr<UStaticMeshComponent> LensVisual;
+
+	/** Derived solely from CameraType, including when loading or undoing an edit. */
+	UPROPERTY(Transient, DuplicateTransient)
+	TArray<TObjectPtr<UStaticMeshComponent>> PTZDetails;
 
 	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
 	TObjectPtr<UCineCameraComponent> CineCamera;

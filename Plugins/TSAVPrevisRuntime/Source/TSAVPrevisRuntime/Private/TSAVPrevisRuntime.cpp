@@ -12,6 +12,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/StaticMeshComponent.h"
+#include "CineCameraComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
@@ -178,8 +180,10 @@ namespace TSAVPhase2Validation::Private
 		if (!Require(CameraOne && CameraTwo, TEXT("Production camera spawn failed"))) { return; }
 		const FString CameraTwoBefore = CameraTwo->CaptureTSAVState();
 		CameraTwo->CameraLabel = FText::FromString(TEXT("CAM 2"));
-		CameraTwo->SetCameraType(ETSAVCameraType::PTZ);
-		CameraTwo->SetLensPreset(ETSAVLensPreset::PTZZoom);
+		CameraTwo->SetPTZ(true);
+		CameraTwo->SetLens(42.f,2.8f,1200.f);
+		if (!Require(CameraTwo->IsPTZ() && FMath::IsNearlyEqual(CameraTwo->ZoomNormalized,.5f) &&
+			FMath::IsNearlyEqual(CameraTwo->FocalLengthMm,42.f), TEXT("PTZ framing lost the startup focal length"))) return;
 		CameraTwo->ApplyPTZ(25.0f, 10.0f, 0.45f, false);
 		CameraTwo->ApplyImageControls(4.0f, 2500.0f, 6.0f, false);
 		const USceneCaptureComponent2D* CameraTwoCapture = CameraTwo->GetSceneCaptureComponent();
@@ -192,6 +196,25 @@ namespace TSAVPhase2Validation::Private
 			FMath::IsNearlyEqual(CameraTwoCapture->PostProcessSettings.AutoExposureBias, ExpectedCameraExposureBias),
 			TEXT("Camera feed scene capture did not receive iris, focus, and gain settings"))) { return; }
 		Commands->CommitAppliedActorState(CameraTwo, CameraTwoBefore, FText::FromString(TEXT("Configure Validation Camera")));
+		auto CheckPTZ=[](ATSAVCameraActor* Camera)
+		{
+			const auto* Output=Camera->GetSceneCaptureComponent();
+			const auto* Lens=Camera->GetCineCameraComponent();
+			const FVector Aim=FRotator(10,25,0).Vector();
+			if (!Camera->IsPTZ() || !Output || !Lens || !FMath::IsNearlyEqual(Camera->FocalLengthMm,38.2f,.001f)
+				|| !Output->GetForwardVector().Equals(Aim,.0001)
+				|| !Output->GetComponentLocation().Equals(Camera->GetActorLocation()+Aim*14.,.001)
+				|| !Lens->GetComponentLocation().Equals(Output->GetComponentLocation(),.001)
+				|| !Lens->GetForwardVector().Equals(Aim,.0001)) return false;
+			TInlineComponentArray<UStaticMeshComponent*> Parts(Camera);
+			FBox Bounds(ForceInit);
+			for (const auto* Part:Parts) if (Part->IsVisible()) Bounds+=Part->GetBounds().GetBox();
+			return Bounds.IsValid && FMath::Abs(Bounds.Min.Z-Camera->GetActorLocation().Z+20.)<.05 &&
+				Bounds.GetSize().Y<38.;
+		};
+		if (!Require(Commands->Undo() && !CameraTwo->IsPTZ() &&
+			CameraTwo->GetSceneCaptureComponent()->GetRelativeLocation().Equals(FVector(50,0,0)) &&
+			Commands->Redo() && CheckPTZ(CameraTwo) && !CameraOne->IsPTZ(), TEXT("PTZ optics, base clearance or undo/redo failed"))) return;
 		const FGuid CameraOneObjectId = CameraOne->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId;
 		const FGuid CameraTwoObjectId = CameraTwo->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId;
 
@@ -299,7 +322,7 @@ namespace TSAVPhase2Validation::Private
 		Switcher = Cast<ATSAVVideoSwitcher>(FindById(World, SwitcherObjectId));
 		RoutedWall = Cast<ATSAVLEDWall>(FindById(World, LEDWallId));
 		if (!Require(CameraOne && CameraTwo && Switcher && RoutedWall, TEXT("Persistent video tool restoration failed"))) { return; }
-		if (!Require(CameraTwo->CameraType == ETSAVCameraType::PTZ && FMath::IsNearlyEqual(CameraTwo->ZoomNormalized, 0.45f) &&
+		if (!Require(CheckPTZ(CameraTwo) && FMath::IsNearlyEqual(CameraTwo->ZoomNormalized, 0.45f) &&
 			FMath::IsNearlyEqual(CameraTwo->Aperture, 4.0f) && FMath::IsNearlyEqual(CameraTwo->FocusDistanceCm, 2500.0f) &&
 			FMath::IsNearlyEqual(CameraTwo->GainDb, 6.0f), TEXT("Persistent camera configuration failed"))) { return; }
 		if (!Require(RoutedWall->bUseVideoSwitcher && RoutedWall->GetVideoSwitcher() == Switcher, TEXT("Persistent surface route failed"))) { return; }

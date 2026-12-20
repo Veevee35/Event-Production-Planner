@@ -27,6 +27,7 @@
 #include "StreamMediaSource.h"
 #include "TSAVMediaSurfaceActor.h"
 #include "TSAVVideoSourceProvider.h"
+#include "Misc/ComparisonUtility.h"
 #include "UObject/ConstructorHelpers.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVVideoSwitcher)
@@ -234,6 +235,12 @@ void ATSAVVideoSwitcher::BeginPlay()
 	}
 }
 
+void ATSAVVideoSwitcher::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UpdateRealtimeProviders(true);
+	Super::EndPlay(EndPlayReason);
+}
+
 void ATSAVVideoSwitcher::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -292,8 +299,9 @@ void ATSAVVideoSwitcher::RegisterCameraInput(AActor* Actor)
 	Input.ProviderId = ProviderId;
 	Input.ProviderActor = Actor;
 	Input.Label = Provider->GetTSAVVideoSourceName();
+	const FGuid AddedId = Input.InputId;
 	NormalizeBusSelections();
-	if (auto* Preview = FindBus(TEXT("Preview")); bSolo && Preview) Preview->SelectedInputId = Input.InputId;
+	if (auto* Preview = FindBus(TEXT("Preview")); bSolo && Preview) Preview->SelectedInputId = AddedId;
 	OnInputsChanged.Broadcast();
 	if (OldProgram != GetBusInputId(TEXT("Program"))) BroadcastBusChanged(TEXT("Program"));
 	if (OldPreview != GetBusInputId(TEXT("Preview"))) BroadcastBusChanged(TEXT("Preview"));
@@ -651,8 +659,32 @@ UTexture* ATSAVVideoSwitcher::GetOutputTexture(const FName BusName)
 	return Provider ? Provider->GetTSAVVideoTexture() : nullptr;
 }
 
+void ATSAVVideoSwitcher::UpdateRealtimeProviders(bool bReleaseAll)
+{
+	// A single camera can be live on several buses. Take the union before
+	// releasing any feed so a cut between two active shots never drops a frame.
+	TArray<TWeakObjectPtr<AActor>> Next;
+	if (!bReleaseAll)
+	{
+		for (const auto& Bus : Buses)
+		{
+			auto* Input = FindInput(Bus.SelectedInputId);
+			if (!Input || Input->Kind != ETSAVVideoInputKind::CameraFeed) continue;
+			if (AActor* Source = ResolveProvider(*Input)) Next.AddUnique(Source);
+		}
+	}
+	for (const auto& Source : RealtimeProviders)
+		if (!Next.Contains(Source))
+			if (auto* Provider = Cast<ITSAVVideoSourceProvider>(Source.Get())) Provider->SetTSAVRealtimeCapture(this,false);
+	for (const auto& Source : Next)
+		if (!RealtimeProviders.Contains(Source))
+			if (auto* Provider = Cast<ITSAVVideoSourceProvider>(Source.Get())) Provider->SetTSAVRealtimeCapture(this,true);
+	RealtimeProviders = MoveTemp(Next);
+}
+
 void ATSAVVideoSwitcher::BroadcastBusChanged(const FName BusName)
 {
+	UpdateRealtimeProviders();
 	if (UWorld* World = GetWorld())
 	{
 		// Editor construction and level loading do not guarantee actor order. Make
@@ -667,6 +699,14 @@ void ATSAVVideoSwitcher::BroadcastBusChanged(const FName BusName)
 
 void ATSAVVideoSwitcher::NormalizeBusSelections()
 {
+	// Actor discovery order can change on reload. Keep CAM 10 after CAM 9
+	// in both routing panels, without disturbing the order of media and stills.
+	Inputs.StableSort([](const FTSAVVideoInput& A, const FTSAVVideoInput& B)
+	{
+		if (A.Kind != ETSAVVideoInputKind::CameraFeed) return false;
+		if (B.Kind != ETSAVVideoInputKind::CameraFeed) return true;
+		return UE::ComparisonUtility::CompareNaturalOrder(A.Label.ToString(),B.Label.ToString()) < 0;
+	});
 	for (FTSAVVideoBus& Bus : Buses)
 	{
 		if (Bus.SelectedInputId.IsValid() && !FindInput(Bus.SelectedInputId))

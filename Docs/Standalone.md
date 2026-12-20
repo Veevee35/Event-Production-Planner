@@ -67,7 +67,18 @@ Planner CSV headings identify the exported units. Product names, part numbers an
 - With video enabled, drag a blue camera on the preview or open **Video > Camera map & risers**. You can also open the map from **FOH**. The stage is at the top. Select a numbered camera, then drag it to open floor. Its line points to the subject. Scroll to zoom, drag empty space to pan, or use the arrow keys for small moves.
 - Check **Camera riser** for the selected camera to add a 4 × 4 ft platform. Set its height from 6 to 48 inches. The default is 24 inches. Enable **Operator deck** for a matching 4 x 4 ft deck behind the riser. This also enables the riser if needed. Pick **Left**, **Rear** or **Right** stairs as you face the stage. Turning off the riser also removes its operator deck. Drag the blue marker to move the complete setup.
 - Choose **Tripod** or **PTZ pole** per position. The Schedule 40 pole stands on an 18 inch square baseplate. Choose **Second PTZ camera on this pole** to mount two independent heads side by side. The second cameras are numbered after the primary cameras. Each head has its own SDI, control and power runs. Check the displayed lens height and clearance. Right-click resets the position. **Cancel** discards all map edits and **Apply** keeps them for the build.
+- Gold camera pins keep their distance from the stage when the room changes. If a pin turns red, move or reset it before building. A blocked drop keeps the last clear position.
+- After building, select the camera riser or operator deck in 3D. Choose **Configure camera riser**, change the height, operator deck or stairs, then choose **Apply changes**. The camera heads and support follow the platform. Older projects use the original mounting locations to identify linked parts.
 - When a screen or backdrop uses crank-up towers, choose the F34 truss finish in the support settings.
+
+### Put confidence monitors in front of the stage
+
+1. In Quick or Advanced start, open **Video**. Under **Confidence monitors**, choose one or two displays and a diagonal from 32 to 85 inches. You can leave side screens and the LED backdrop off.
+2. Set each feed to **Program**, **Preview**, **Aux 1** or **Aux 2**. If the backdrop already uses an Aux, choosing that Aux mirrors the backdrop.
+3. Open **Monitor map**. Drag the gold rectangles between the stage and first row. Arrows nudge the selected display. Shift multiplies the step by ten. Right-click to reset one display. Choose **Apply**. With pre-run cables enabled, each monitor gets SDI and power.
+4. After building, open **Video switcher / Inputs** and choose the monitor. **Load notes** displays a PNG or JPEG privately. Keep the original file available when reopening a project. Choose **Direct input** to follow a specific source even during cuts, or select a shared output to follow the switcher again.
+
+[See the confidence monitor map](Guide/ConfidenceMap.png) or [compare Program and Preview from the stage](Guide/ConfidenceView.png).
 
 ### Add pipe and drape or raise front of house
 
@@ -77,7 +88,7 @@ New events start without a backdrop. Both **Quick start** and **Advanced start**
 - Choose **Flown** to add a dedicated, auto-fit F34 header. Set the lower edge and scroll down to choose the finish, motor model, pick count, end inset, chain and hardware. Auto spacing keeps the first and last motors within 8 ft of the truss ends and adjacent motors at most 40 ft apart. This is a layout starting point. Check load limits and actual rigging points with your rigger. The header and motors move, save and undo with the drape. Older flown drapes also receive this default header.
 - **Show planner > Truss & motors** assigns the cloth, bars and ties to the center of the drape's own run. Enter their weights in Inventory, then review motor settings, rigging, venue limits and support reactions. Bar ties and motor picks have separate counts. With room surfaces set, the chains extend to the chosen ceiling. The planner counts the full chain mass.
 - To add a run later, choose **Quick tools > Pipe and drape**. Place it **Behind the stage** or **In front of camera**, then position it in the room. Click the drape to edit it. For an older event, select its backdrop and choose **Replace with pipe and drape**. Reversing that replacement takes two undo steps.
-- In **FOH**, choose a desk position as you face the stage. Enable **Raise front of house on a stage** and set width, depth and height. **Skirt all sides** adds the skirt to the parts list. The desk and chairs rise together. Enter the number of 8 ft tables to place side by side. Camera risers are separate from the FOH platform.
+- In **FOH**, choose a desk position as you face the stage. Enable **Raise front of house on a stage** and set width, depth and height. **Skirt all sides** adds the skirt to the parts list. Stage and FOH skirts continue behind stair flights on skirted edges. The desk and chairs rise together. Enter the number of 8 ft tables to place side by side. Camera risers are separate from the FOH platform.
 - Under **FOH stairs**, choose **House left**, **House right**, **Both sides**, **Rear** or **None**. A new riser starts with 3 ft wide stairs on house left and handrails. Keep **Auto steps** on to follow the riser height, or turn it off to enter a step count. Check the stair run, landing and access in **Top** view.
 - Choose **Quick tools > FOH stage** to add a desk or select an existing desk to edit its riser. Clear the stage option to return the desk to floor level. Review decks, legs, custom pieces and skirting in **Inventory**.
 
@@ -139,7 +150,7 @@ Lighting places focused movers on trusses. Fixture previews use the models and d
 
 ## Switch cameras at FOH
 
-Enable **Side screens**, **LED backdrop** or both. The switcher sits in the center bay of the front-of-house desk. **Quick start** gives you two cameras. **Advanced start > Video** lets you choose one to four cameras and the side screen layout.
+Enable **Side screens**, **LED backdrop** or **Confidence monitors**. The switcher sits in the center bay of the front-of-house desk. Quick and Advanced start default to two cameras and support up to 12 feeds in **Video**.
 
 The center wall starts on **AUX 1** with the built-in **Stage background**. To use your own graphic, choose **Quick tools > Video switcher / Inputs > Load still...**. Pick a local PNG or JPEG, then choose **AUX 1** next to the new input. Check that **Stage LED backdrop** also has **AUX 1** selected in Screens. **CUT** changes the Program screens while your center graphic stays up.
 

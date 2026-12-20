@@ -91,7 +91,16 @@ function setPort(d,r,c,side,port){
 function geometry(d,r) {
   const a=endpoint(d,r.from),b=endpoint(d,r.to);
   const h=coord(r.height);
-  const bends=list(r.via).map(p=>pt(p,h));
+  // Match the 3D camera/monitor drops. Only the marked axes follow the
+  // socket, so the floor height and the stage-right wall stay fixed.
+  const bends=list(r.via).map(p=>{
+    const result=pt(p,h);
+    const anchor=p.follow&&(p.follow===r.from?.id?a:p.follow===r.to?.id?b:null);
+    if(anchor)for(const k of ['x','y','z']){
+      if(Number.isFinite(p['d'+k]))result[k]=coord(anchor[k]+p['d'+k]);
+    }
+    return result;
+  });
   const vertices=[a,...bends,b];
   const chain=r.direct? vertices:[a,{...a,z:h},...bends,{...b,z:h},b];
   const points=chain.map(p=>pt(p)).filter((p,i,all)=>!i||distance(all[i-1],p)>1e-7);
@@ -510,7 +519,8 @@ function render(root,ctx){
     return `<details class="cb-bends" data-open="bends">
       <summary>Edit ${r.via.length} bend${r.via.length===1?'':'s'} · ${unit}</summary>
       <p class="cb-info">X points up the plan. Y points right. Blank Z follows the route height.</p>
-      ${r.via.map((p,i)=>`<div class="cb-bend" data-bend="${i}"><b>${i+1}</b>
+      ${r.via.some(p=>p.follow)?'<p class="cb-info">The drop follows the device. Editing a bend fixes that bend in place.</p>':''}
+      ${r.via.map((v,i)=>v.follow?current.g.vertices[i+1]:v).map((p,i)=>`<div class="cb-bend" data-bend="${i}"><b>${i+1}</b>
         ${field('X',number('x',p.x,-100000))}${field('Y',number('y',p.y,-100000))}
         ${field('Z',number('z',p.z,-100000,100000,'distance',String(fmt(num(r.height),unit)),true))}
         ${button('del-bend','×','small',`aria-label="Remove bend ${i+1}"`)}</div>`).join('')}
@@ -808,6 +818,13 @@ function render(root,ctx){
     commit(false,continuous);
     if(!continuous)ctx.toast('Leg added. Choose its connectors and verify link IDs and limits.');
   }
+  function manualBend(index) {
+    const bend=r.via[index];
+    // Editing a tracked bend pins it where the operator sees it. Other
+    // bends remain attached and undo restores the automatic drop.
+    if(bend.follow)r.via[index]=pt(current.g.vertices[Number(index)+1]);
+    return r.via[index];
+  }
   function editRoute(event) {
     const control=event.target;
     const prop=control.dataset.prop;
@@ -815,11 +832,12 @@ function render(root,ctx){
     const end=control.closest('[data-end]')?.dataset.end;
     const bend=control.closest('[data-bend]')?.dataset.bend;
     const cable=control.closest('[data-cable]')?.dataset.cable;
-    const obj=end?r[end]:bend!==undefined?r.via[bend]:cable!==undefined?r.cables[cable]:r;
+    let obj=end?r[end]:bend!==undefined?r.via[bend]:cable!==undefined?r.cables[cable]:r;
     if(!obj)return;
     if(!['x','y','z','dz','name','color','notes','height','slack','loop','signal','media','packed','limit','extra','fromPort','toPort','qty','kgPerM','maxAmps','channel'].includes(prop))return;
     const kind=control.dataset.kind;
     if(undo?.control!==control)remember(control);
+    if(bend!==undefined)obj=manualBend(bend);
     if(kind) {
       const n=Number(control.value);
       if(control.value==='') {
@@ -833,8 +851,11 @@ function render(root,ctx){
     refresh(); updateSummary(); ctx.save();
   }
   function replaceEnd(side,next) {
-    if(next.id!==r[side]?.id)for(const c of r.cables){
-      if(c[side+'PortId']){delete c[side+'PortId'];delete c[side+'Port'];}
+    if(next.id!==r[side]?.id){
+      r.via.forEach((p,i)=>{if(p.follow&&p.follow===r[side]?.id)manualBend(i);});
+      for(const c of r.cables){
+        if(c[side+'PortId']){delete c[side+'PortId'];delete c[side+'Port'];}
+      }
     }
     r[side]=next;
   }
@@ -1024,7 +1045,7 @@ function render(root,ctx){
       }else if(handle===undefined) {
         insert(r,current.g,p);
         drag.handle=String(r.via.indexOf(p));
-      }else Object.assign(r.via[+handle],p);
+      }else Object.assign(manualBend(+handle),p);
       const keep=frame; refresh();frame=keep;
       svg.innerHTML=draw(d,all,current,frame,pick,esc,showDevices);
       single('[data-metrics]').innerHTML=metrics(current.g);

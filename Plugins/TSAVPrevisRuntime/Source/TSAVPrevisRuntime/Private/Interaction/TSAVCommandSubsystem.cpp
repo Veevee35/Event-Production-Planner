@@ -23,6 +23,8 @@
 #include "TSAVStateSerializable.h"
 #include "TSAVVideoSwitcher.h"
 #include "Video/TSAVCameraActor.h"
+#include "Scene/TSAVCameraRiser.h"
+#include "Scene/TSAVEventBuilder.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVCommandSubsystem)
 
@@ -422,7 +424,9 @@ static TSharedPtr<TSAVCommands::Private::FSpawnCommand> MakeTSAVCopy(AActor* Sou
 	// Allocate independent routing identities before capturing the redo command.
 	auto* Fixture = Cast<ATSAVDMXFixture>(SourceActor);
 	const auto* Patch = Fixture ? Fixture->GetFixturePatch() : nullptr;
-	if (Patch || SourceActor->IsA<ATSAVCameraActor>() || SourceActor->IsA<ATSAVVideoSwitcher>())
+	const auto* Scenery=Cast<ATSAVEventScenery>(SourceActor);
+	const bool bRiser=Scenery && Scenery->GetSettings().Kind==ETSAVEventPiece::CameraRiser;
+	if (Patch || SourceActor->IsA<ATSAVCameraActor>() || SourceActor->IsA<ATSAVVideoSwitcher>() || bRiser)
 	{
 		TSharedPtr<FJsonObject> State;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Snapshot.CustomState), State) || !State) return nullptr;
@@ -439,6 +443,7 @@ static TSharedPtr<TSAVCommands::Private::FSpawnCommand> MakeTSAVCopy(AActor* Sou
 			State->SetStringField(TEXT("label"), Snapshot.DisplayName.ToString());
 			State->SetBoolField(TEXT("viscaEnabled"), false);
 		}
+		else if (bRiser) State->RemoveField(TEXT("cameraParts")); // A copy must never move the original cameras.
 		else State->SetStringField(TEXT("switcherId"), FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens));
 		Snapshot.CustomState.Reset();
 		if (!FJsonSerializer::Serialize(State.ToSharedRef(), TJsonWriterFactory<>::Create(&Snapshot.CustomState))) return nullptr;
@@ -636,7 +641,7 @@ bool UTSAVCommandSubsystem::CommitAppliedActorState(AActor* Actor, const FString
 }
 
 bool UTSAVCommandSubsystem::CommitAppliedActorStates(const TArray<AActor*>& Actors, const TArray<FString>& BeforeStates,
-	const FText& Description, const TArray<FTransform>& BeforeTransforms)
+	const FText& Description, const TArray<FTransform>& BeforeTransforms,AActor* AddedPart,AActor* RemovedPart)
 {
 	const bool bIncludeTransforms=!BeforeTransforms.IsEmpty();
 	if (Actors.Num()!=BeforeStates.Num() || (bIncludeTransforms && Actors.Num()!=BeforeTransforms.Num())) return false;
@@ -677,6 +682,15 @@ bool UTSAVCommandSubsystem::CommitAppliedActorStates(const TArray<AActor*>& Acto
 		}
 		if (bIncludeTransforms && !BeforeTransforms[I].Equals(Actor->GetActorTransform(),1.e-7))
 			Batch->Commands.Add(MakeShared<TSAVCommands::Private::FTransformCommand>(Actor,BeforeTransforms[I],Actor->GetActorTransform(),Description));
+	}
+	// Optional accessory changes belong to the same undo step as their owner's state.
+	if (IsValid(AddedPart))
+		Batch->Commands.Add(MakeShared<TSAVCommands::Private::FSpawnCommand>(TSAVCommands::Private::FActorSnapshot::Capture(AddedPart),Description));
+	if (IsValid(RemovedPart))
+	{
+		auto Delete=MakeShared<TSAVCommands::Private::FDeleteCommand>(RemovedPart);
+		Delete->Execute();
+		Batch->Commands.Add(Delete);
 	}
 	if (Batch->Commands.IsEmpty()) return false;
 	StoreApplied(Batch); return true;
@@ -743,6 +757,22 @@ void UTSAVCommandSubsystem::BeginTransform(AActor* Actor,bool bIncludeSelection)
 	TSet<AActor*> ExplicitSelection;
 	ExplicitSelection.Add(Actor);
 	for (const auto& Member:TransactionGroup) ExplicitSelection.Add(Member.Actor.Get());
+	// A deck drag moves both platforms, the support and any heads as a rigid group.
+	// A camera selected directly remains independently aimable.
+	for (AActor* Selected:ExplicitSelection.Array())
+	{
+		auto Rig=FTSAVCameraRiser::Find(Selected);
+		if (!Rig.Riser) continue;
+		Rig.Equipment.Add(Rig.Riser);
+		if (Rig.Deck) Rig.Equipment.Add(Rig.Deck);
+		for (AActor* Part:Rig.Equipment)
+		{
+			if (ExplicitSelection.Contains(Part)) continue;
+			if (!TSAVAllowsGroupEdit(Part)) { CancelTransformTransaction(); return; }
+			ExplicitSelection.Add(Part);
+			TransactionGroup.Add(FCompanion{Part,Part->GetActorTransform()});
+		}
+	}
 	for (AActor* Selected:ExplicitSelection)
 		FTSAVStageSupport::Capture(Selected,ExplicitSelection,TransactionLoads);
 }

@@ -61,6 +61,62 @@ test('Vertical drops, sloping links, bends, loop allowance and live moves',()=>{
   ctx.scene.devices[0].x-=2;
   assert.ok(C.issues(ctx).some(t=>/outside/.test(t.message)));
 });
+test('Moving a dual PTZ riser keeps the crossbar, floor drop and FOH turn attached in both directions',()=>{
+  const {r,ctx,path}=fixture();
+  const camera=ctx.scene.devices[2];
+  r.direct=true;
+  r.from={id:'d',dz:-.2};
+  r.to={id:'f',dz:.76};
+  r.via=[
+    {x:5,y:-1.81,z:3.8,follow:'d',dx:0,dy:.19,dz:0},
+    {x:5,y:-1.81,z:0,follow:'d',dx:0,dy:.19},
+    {x:-12,y:-1.81,z:0,follow:'d',dy:.19},
+    {x:-12,y:0,z:0}
+  ];
+  const before=path().routeM;
+  camera.z+=.61;
+  near(path().routeM,before+.61);
+  camera.x-=1; camera.y+=.4;
+  const moved=path();
+  near(moved.routeM,before+.61-1-.4);
+  const [socket,bar,floor,turn,desk]=moved.points;
+  near(bar.z,socket.z); near(bar.y,camera.y+.19); near(bar.x,camera.x);
+  near(floor.y,bar.y); near(floor.x,bar.x); near(floor.z,0);
+  near(turn.y,bar.y); near(turn.x,desk.x); near(turn.z,0);
+  [r.from,r.to]=[r.to,r.from]; r.via.reverse();
+  assert.deepEqual(path().points,[...moved.points].reverse());
+  assert.equal(r.via.at(-1).z,3.8);
+});
+test('Confidence display feed follows the rear panel while staying along the stage-right wall',()=>{
+  const {r,ctx,path}=fixture();
+  Object.assign(ctx.scene.devices[2],{name:'Confidence 1',x:3,y:2,z:0,yaw:90});
+  r.direct=true;
+  r.from={x:12,y:-9,z:0};
+  r.to={id:'d',dx:-.2,dz:.15};
+  r.via=[{x:5,y:-9,z:0,follow:'d',dx:0},{x:5,y:-2,z:0,follow:'d',dx:0,dy:0}];
+  const [supply,turn,floor,socket]=path().points;
+  near(turn.y,supply.y); near(turn.x,socket.x);
+  near(floor.x,3); near(floor.y,1.8); near(floor.z,0); near(socket.z,.15);
+  near(path().routeM,9+10.8+.15);
+});
+test('Aligned FOH turns separate cleanly when a tripod moves off center',()=>{
+  const {r,ctx,path}=fixture();
+  const camera=ctx.scene.devices[2];
+  camera.y=0;
+  r.direct=true;
+  r.from={id:'d'};
+  r.to={id:'f',dz:.76};
+  r.via=[
+    {x:5,y:0,z:0,follow:'d',dx:0,dy:0},
+    {x:-12,y:0,z:0,follow:'d',dy:0},
+    {x:-12,y:0,z:0}
+  ];
+  const before=path();
+  assert.equal(before.points.length,4);
+  camera.y=2.5;
+  assert.equal(path().points.length,5);
+  near(path().routeM,before.routeM+2.5);
+});
 test('Disconnected actors and zero-length paths do not invent a pull',()=>{
   const {r,ctx}=fixture();
   ctx.scene.devices.shift();

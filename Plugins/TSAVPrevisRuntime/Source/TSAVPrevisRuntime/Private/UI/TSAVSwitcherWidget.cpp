@@ -18,8 +18,10 @@
 #include "TSAVMediaSurfaceActor.h"
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVDialogStyle.h"
+#include "Video/TSAVConfidenceMonitor.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -29,6 +31,11 @@
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SWindow.h"
+#if !UE_BUILD_SHIPPING
+#include "HAL/FileManager.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#endif
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -61,6 +68,12 @@ namespace TSAVSwitch
 	{
 		const auto* Id = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
 		return Id && !Id->bLocked;
+	}
+	static FGuid ConfidenceId(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Target)
+	{
+		if (!Editable(Switcher) || !Editable(Target) || !Target->IsA<ATSAVConfidenceMonitor>() ||
+			Switcher->GetWorld()!=Target->GetWorld()) return {};
+		return Target->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId;
 	}
 	static FTransform Socket(const ATSAVEventScenery* Desk)
 	{
@@ -248,8 +261,8 @@ namespace TSAVSwitch
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.52f).VAlign(VAlign_Center)[Label(TEXT("Inputs"), Text, 13)]
 				+SHorizontalBox::Slot().FillWidth(.48f).Padding(12,0,0,0).VAlign(VAlign_Center)
-					[SNew(STextBlock).Font(Font(13,true)).ColorAndOpacity_Lambda([this]{return ProgramCount+AuxCount ? Text : FLinearColor(1.f,.63f,.27f);})
-						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("Screens   /   %d on Program    %d on Aux"),ProgramCount,AuxCount));})]];
+					[SNew(STextBlock).Font(Font(12,true)).ColorAndOpacity_Lambda([this]{return ProgramCount+PreviewCount+AuxCount+DirectCount ? Text : FLinearColor(1.f,.63f,.27f);})
+						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("Screens    %d PGM    %d PVW    %d Aux    %d Direct"),ProgramCount,PreviewCount,AuxCount,DirectCount));})]];
 			Root->AddSlot().FillHeight(1)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.52f).Padding(0,0,10,0)[SAssignNew(Inputs,SScrollBox)]
@@ -287,7 +300,7 @@ namespace TSAVSwitch
 		FString Message;
 		uint32 ListHash = 0;
 		double NextRefresh = 0.;
-		int32 ProgramCount = 0, AuxCount = 0;
+		int32 ProgramCount = 0, PreviewCount = 0, AuxCount = 0, DirectCount = 0;
 
 		bool CanCut() const
 		{
@@ -341,11 +354,30 @@ namespace TSAVSwitch
 			Fn(Router.Get());
 			History->CommitAppliedActorState(Router.Get(),Before,FText::FromString(Title));
 		}
+		void RouteMonitor(ATSAVMediaSurfaceActor* Target, FGuid Input, const FString& NotesPath=FString())
+		{
+			if (!History.IsValid() || !Router.IsValid() || !IsValid(Target)) return;
+			if (!Editable(Router.Get()) || !Editable(Target)) { Message=TEXT("Unlock the switcher and confidence monitor first."); return; }
+			auto* Device = Router.Get();
+			const TArray<FString> Before = {Device->CaptureTSAVState(),Target->CaptureTSAVState()};
+			const bool bNotes = !NotesPath.IsEmpty();
+			Message.Reset();
+			const bool bRouted = bNotes ? UTSAVSwitcherWidget::LoadConfidenceNotes(Device,Target,NotesPath,Message) :
+				UTSAVSwitcherWidget::RouteConfidenceInput(Device,Target,Input);
+			History->CommitAppliedActorStates({Device,Target},Before,FText::FromString(bNotes?TEXT("Load speaker notes"):TEXT("Route confidence monitor")));
+			if (bRouted)
+				Message=NameOf(Target)+(bNotes?TEXT(" is showing notes. Keep the image in place to reopen this show."):
+					TEXT(" follows this input directly. Select a bus to follow the switcher again."));
+			else if (Message.IsEmpty()) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
+			Refresh(false);
+		}
 #if PLATFORM_WINDOWS
-		void LoadStill()
+		void LoadStill(TWeakObjectPtr<ATSAVMediaSurfaceActor> Target={})
 		{
 			if(FApp::IsUnattended())return;
 			if(!Editable(Router.Get())){Message=TEXT("Unlock the switcher before adding an image.");return;}
+			const bool bNotes=!Target.IsExplicitlyNull();
+			if(bNotes && !Editable(Target.Get())){Message=TEXT("Unlock the confidence monitor before loading notes.");return;}
 			const auto Window=FSlateApplication::Get().FindWidgetWindow(AsShared());
 			if(!Window || !Window->GetNativeWindow())return;
 			WCHAR Filename[4096]={};
@@ -354,10 +386,15 @@ namespace TSAVSwitch
 			File.hwndOwner=static_cast<HWND>(Window->GetNativeWindow()->GetOSWindowHandle());
 			File.lpstrFile=Filename;
 			File.nMaxFile=UE_ARRAY_COUNT(Filename);
-			File.lpstrTitle=L"Load a local still image";
+			File.lpstrTitle=bNotes?L"Show speaker notes on this confidence monitor":L"Load a local still image";
 			File.lpstrFilter=L"PNG or JPEG image\0*.png;*.jpg;*.jpeg\0";
 			File.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST;
 			if(!::GetOpenFileNameW(&File))return;
+			if(bNotes)
+			{
+				RouteMonitor(Target.Get(),FGuid(),FString(Filename));
+				return;
+			}
 			Edit(TEXT("Load still image"),[this,Path=FString(Filename)](ATSAVVideoSwitcher* R){
 				if(!R->AddStillInput(Path,Message).IsValid())return;
 				Refresh(true);
@@ -434,6 +471,33 @@ namespace TSAVSwitch
 								})]]];
 			}
 		}
+		TSharedRef<SWidget> DirectInputs(TWeakObjectPtr<ATSAVMediaSurfaceActor> Target)
+		{
+			auto List = SNew(SScrollBox);
+			bool bAny = false;
+			if (Target.IsValid() && Router.IsValid())
+			{
+				const bool bDirect=Target->GetVideoSwitcher()==Router.Get() && ATSAVVideoSwitcher::IsConfidenceBus(Target->VideoBusName);
+				const auto Selected=bDirect ? Router->GetBusInputId(Target->VideoBusName) : FGuid();
+				for (const auto& Source : Router->Inputs)
+				{
+					const FGuid Id=Source.InputId;
+					if (Source.NotesOwnerId.IsValid() && Source.NotesOwnerId!=ConfidenceId(Router.Get(),Target.Get())) continue;
+					const auto Title=Source.bStillUnavailable ? TEXT("Missing / ")+Source.Label.ToString() : Source.Label.ToString();
+					auto Choice=Button(*Title,[this,Target,Id]{
+						RouteMonitor(Target.Get(),Id);
+						FSlateApplication::Get().DismissAllMenus();
+					},Selected==Id ? Next : Key);
+					Choice->SetEnabled(!Source.bStillUnavailable);
+					if (!Source.StillPath.IsEmpty()) Choice->SetToolTipText(FText::FromString(Source.StillPath));
+					List->AddSlot().Padding(0,2,4,2)[Choice];
+					bAny=true;
+				}
+			}
+			if (!bAny) List->AddSlot()[Label(TEXT("Add an input or load notes first."),Muted,10)];
+			return SNew(SBox).WidthOverride(300).MaxDesiredHeight(280)
+				[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(6)[List]];
+		}
 		TSharedRef<SWidget> Row(const FString& Title,FGuid Input,TWeakObjectPtr<ATSAVMediaSurfaceActor> Target={})
 		{
 			auto Line = SNew(SHorizontalBox);
@@ -448,6 +512,9 @@ namespace TSAVSwitch
 							if (!Target.IsValid() || !Router.IsValid() || Target->GetVideoSwitcher()!=Router.Get())
 								return FText::FromString(TEXT("Choose an output"));
 							const auto Bus=Target->VideoBusName;
+							if (ATSAVVideoSwitcher::IsConfidenceBus(Bus))
+								return FText::FromString(Router->GetBusInputId(Bus).IsValid() ?
+									TEXT("Direct / ")+Router->GetBusInputLabel(Bus).ToString() : FString(TEXT("Choose a new input")));
 							if (!Router->GetBusInputId(Bus).IsValid())
 								return FText::FromString(TEXT("Choose an input for ")+Bus.ToString());
 							return Router->GetBusInputLabel(Bus);
@@ -476,11 +543,27 @@ namespace TSAVSwitch
 							[SNew(STextBlock).Font(Font(10,true)).Text(FText::FromString(Keys[Index]))
 								.ColorAndOpacity_Lambda([IsActive]{return IsActive()?Ink:Text;})]]];
 			}
-			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(4)[Line];
+			auto Body=SNew(SVerticalBox);
+			Body->AddSlot().AutoHeight()[Line];
+			if (Target.IsValid() && Target->IsA<ATSAVConfidenceMonitor>())
+			{
+				auto Controls=SNew(SHorizontalBox);
+#if PLATFORM_WINDOWS
+				Controls->AddSlot().FillWidth(1).Padding(2,0)[Button(TEXT("Load notes..."),[this,Target]{LoadStill(Target);})];
+#endif
+				Controls->AddSlot().FillWidth(1).Padding(2,0)
+					[SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
+						.ContentPadding(FMargin(10,5)).HAlign(HAlign_Center)
+						.ToolTipText(FText::FromString(TEXT("Pin a camera, image or media feed to this screen only.")))
+						.OnGetMenuContent_Lambda([this,Target]{return DirectInputs(Target);})
+						.ButtonContent()[Label(TEXT("Direct input"),Text,10)]];
+				Body->AddSlot().AutoHeight().Padding(0,4,0,0)[Controls];
+			}
+			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(4)[Body];
 		}
 		void Refresh(bool Force)
 		{
-			ProgramCount = AuxCount = 0;
+			ProgramCount = PreviewCount = AuxCount = DirectCount = 0;
 			if (!Router.IsValid())
 			{
 				CameraKeys->ClearChildren();
@@ -501,8 +584,10 @@ namespace TSAVSwitch
 				Screens.Add(*It);
 				if (It->GetVideoSwitcher()==Router.Get())
 				{
+					if (It->VideoBusName==Buses[0]) ++PreviewCount;
 					if (It->VideoBusName==Buses[1]) ++ProgramCount;
 					if (It->VideoBusName==Buses[2] || It->VideoBusName==Buses[3]) ++AuxCount;
+					if (ATSAVVideoSwitcher::IsConfidenceBus(It->VideoBusName)) ++DirectCount;
 				}
 				Hash=HashCombineFast(Hash,HashCombineFast(GetTypeHash(*It),GetTypeHash(NameOf(*It))));
 			}
@@ -511,16 +596,22 @@ namespace TSAVSwitch
 			BuildCameraKeys();
 			Inputs->ClearChildren();
 			Outputs->ClearChildren();
+			bool bHasPublicInput=false;
 			for (const auto& Source : Router->Inputs)
 			{
+				if (Source.NotesOwnerId.IsValid()) continue;
+				bHasPublicInput=true;
 				const FString Title=Source.bStillUnavailable?TEXT("Missing  /  ")+Source.Label.ToString():Source.Label.ToString();
 				auto SourceRow=Row(Title,Source.InputId);
 				if(!Source.StillPath.IsEmpty())SourceRow->SetToolTipText(FText::FromString(Source.StillPath));
 				Inputs->AddSlot().Padding(0,0,3,4)[SourceRow];
 			}
+			Screens.StableSort([](const ATSAVMediaSurfaceActor& A,const ATSAVMediaSurfaceActor& B){
+				return A.IsA<ATSAVConfidenceMonitor>() && !B.IsA<ATSAVConfidenceMonitor>();
+			});
 			for (auto* Screen : Screens)
 				Outputs->AddSlot().Padding(0,0,3,4)[Row(NameOf(Screen),FGuid(),Screen)];
-			if (Router->Inputs.IsEmpty()) Inputs->AddSlot()[Label(TEXT("Add a camera or enter a stream below."),Muted,10)];
+			if (!bHasPublicInput) Inputs->AddSlot()[Label(TEXT("Add a camera or enter a stream below."),Muted,10)];
 			if (Screens.IsEmpty()) Outputs->AddSlot()[Label(TEXT("Add an LED wall or projection screen."),Muted,10)];
 		}
 	};
@@ -530,6 +621,70 @@ TSharedRef<SWidget> UTSAVSwitcherWidget::RebuildWidget()
 {
 	return SNew(TSAVSwitch::SPanel).Owner(this);
 }
+
+bool UTSAVSwitcherWidget::RouteConfidenceInput(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor, FGuid InputId)
+{
+	const auto MonitorId=TSAVSwitch::ConfidenceId(Switcher,Monitor);
+	if (!MonitorId.IsValid()) return false;
+	const auto Bus=Switcher->SetConfidenceInput(MonitorId,InputId);
+	if (Bus.IsNone()) return false;
+	Monitor->SetVideoRoute(Switcher,Bus);
+	return true;
+}
+
+bool UTSAVSwitcherWidget::LoadConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor,
+	const FString& ImagePath, FString& Error)
+{
+	const auto MonitorId=TSAVSwitch::ConfidenceId(Switcher,Monitor);
+	if (!MonitorId.IsValid()) { Error=TEXT("Choose an unlocked confidence monitor and switcher."); return false; }
+	const auto Notes=Switcher->AddStillInput(ImagePath,Error,MonitorId);
+	if (!Notes.IsValid()) return false;
+	if (RouteConfidenceInput(Switcher,Monitor,Notes)) return true;
+	Error=TEXT("Unable to route the image to this monitor.");
+	return false;
+}
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVSwitcherWidget::ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor)
+{
+	if (!TSAVSwitch::ConfidenceId(Switcher,Monitor).IsValid()) return false;
+	const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
+		(TEXT("Notes-")+FGuid::NewGuid().ToString(EGuidFormats::Digits)+TEXT(".png")));
+	TArray<FColor> Pixels;
+	Pixels.Init(FColor(235,240,245,255),64*36);
+	if (!FImageUtils::SaveImageByExtension(*File,FImageView(Pixels.GetData(),64,36))) return false;
+	const auto OriginalSwitcher=Switcher->CaptureTSAVState();
+	const auto OriginalMonitor=Monitor->CaptureTSAVState();
+	const auto Shared=Switcher->Buses;
+	const FName OriginalBus=Monitor->VideoBusName;
+	auto Test=[&]{
+		FString Error;
+		if (!LoadConfidenceNotes(Switcher,Monitor,File,Error)) return false;
+		const FName Bus=Monitor->VideoBusName;
+		const auto Notes=Switcher->GetBusInputId(Bus);
+		auto Check=[&]{
+			auto* Image=Switcher->GetOutputTexture(Bus);
+			if (!Image || !Notes.IsValid() || !ATSAVVideoSwitcher::IsConfidenceBus(Bus) ||
+				Monitor->GetVideoSwitcher()!=Switcher || Monitor->VideoBusName!=Bus ||
+				Switcher->GetBusInputId(Bus)!=Notes || Monitor->GetDisplayedVideoTexture()!=Image) return false;
+			for (const auto& Other:Shared)
+				if (Other.Name!=Bus && Switcher->GetBusInputId(Other.Name)!=Other.SelectedInputId) return false;
+			return true;
+		};
+		if (!Check() || Switcher->SetBusInput(TEXT("Program"),Notes) ||
+			LoadConfidenceNotes(Switcher,Monitor,File+TEXT(".missing"),Error) || !Check()) return false;
+		const auto SavedSwitcher=Switcher->CaptureTSAVState();
+		const auto SavedMonitor=Monitor->CaptureTSAVState();
+		Monitor->SetVideoRoute(Switcher,TEXT("Preview"));
+		return Switcher->RestoreTSAVState(SavedSwitcher) && Monitor->RestoreTSAVState(SavedMonitor) && Check();
+	};
+	const bool bPassed=Test();
+	const bool bSwitcherRestored=Switcher->RestoreTSAVState(OriginalSwitcher);
+	const bool bMonitorRestored=Monitor->RestoreTSAVState(OriginalMonitor);
+	IFileManager::Get().Delete(*File);
+	return bPassed && bSwitcherRestored && bMonitorRestored && Monitor->VideoBusName==OriginalBus;
+}
+#endif
 
 ATSAVVideoSwitcher* UTSAVSwitcherWidget::FindRouter(UWorld* World,AActor* Selected)
 {

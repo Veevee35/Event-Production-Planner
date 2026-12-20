@@ -380,7 +380,9 @@ void UTSAVCableSubsystem::Render(bool Visible)
             if(Budget<=0)break;
             auto Run=AsObj(Value);
             FVector Start=FVector::ZeroVector,End=FVector::ZeroVector;
-            if(!Resolve(Child(Run,TEXT("from")),Start)||!Resolve(Child(Run,TEXT("to")),End))continue;
+            const auto From=Child(Run,TEXT("from")),To=Child(Run,TEXT("to"));
+            if(!Resolve(From,Start)||!Resolve(To,End))continue;
+            const FVector First=Start;
             const auto Hue=Text(Run,TEXT("color"));
             FLinearColor Color=Hue.Len()==7?FLinearColor::FromSRGBColor(FColor::FromHex(Hue)):FLinearColor(.1f,.8f,.9f);
             const bool Direct=Yes(Run,TEXT("direct"));
@@ -390,7 +392,7 @@ void UTSAVCableSubsystem::Render(bool Visible)
             Lines->DrawPoint(End,Color,Focus?11.f:7.f,SDPG_Foreground);
             auto Next=[&](const FVector& Pos){Trace(Start,Pos,FLinearColor(.007f,.016f,.025f),Focus?7.f:5.f);Trace(Start,Pos,Color,Focus?5.f:3.5f);Start=Pos;};
             if(!Direct)Next(FVector(Start.X,Start.Y,H*100));
-            for(auto& V:List(Run,TEXT("via")))if(Budget>0)Next(ReadPt(AsObj(V),H));
+            for(auto& V:List(Run,TEXT("via")))if(Budget>0)Next(ReadBend(AsObj(V),H,From,To,First,End));
             if(!Direct)Next(FVector(End.X,End.Y,H*100));
             Next(End);
         }

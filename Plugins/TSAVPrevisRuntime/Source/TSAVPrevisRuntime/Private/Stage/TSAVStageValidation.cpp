@@ -110,7 +110,7 @@ namespace TSAVStageReview
 		FTSAVStageSpec Spec;
 		FString Reason;
 		if (!Plan.Build(Spec,Reason) || Plan.Decks.Num()!=16 || Plan.Legs!=96 || Plan.Stairs.Num()!=2 ||
-			Plan.CustomDecks!=0 || FMath::Abs(Plan.SkirtCm-1706.88f)>.02f || Plan.Skirts.Num()!=3 ||
+			Plan.CustomDecks!=0 || FMath::Abs(Plan.SkirtCm-(Spec.Width+2*Spec.Depth))>.02f || Plan.Skirts.Num()!=3 ||
 			Plan.Items.Num()!=5 || Plan.Items[0].Qty!=16 || Plan.Items[1].Qty!=96 || Plan.Items.Last().Qty!=2)
 			return Fail(TEXT("Default bill of materials ")+Reason);
 		for (int32 I=0;I<FTSAVStagePlan::DeckTypes;++I)
@@ -137,6 +137,34 @@ namespace TSAVStageReview
 		if (!Plan.Build(Spec,Reason) || !Plan.CustomDecks || Plan.Legs==0 || FTSAVStagePlan::FrontReach(Spec)!=160 ||
 			FTSAVStagePlan::RearReach(Spec)!=160 || FTSAVStagePlan::SideReach(Spec)!=160)
 			return Fail(TEXT("Custom size with flights on all edges ")+Reason);
+		if (Plan.Skirts.Num()!=4 || FMath::Abs(Plan.SkirtCm-2*(Spec.Width+Spec.Depth))>.02f)
+			return Fail(TEXT("Stairs interrupted a skirt run"));
+		const auto Flights=Plan.StairMeshes(Spec,FVector::ZeroVector);
+		if (Flights.Treads.Num()!=Spec.StairCount*Spec.Steps) return Fail(TEXT("Stair tread count"));
+		for (int32 I=0; I<Plan.Stairs.Num(); ++I)
+		{
+			const int32 Edge=Plan.Stairs[I].Edge;
+			const auto& Skirt=Plan.Skirts[Edge];
+			const bool FrontOrBack=Edge==0 || Edge==3;
+			if (Skirt.Edge!=Edge || Skirt.Offset!=0 || Skirt.Length!=(FrontOrBack ? Spec.Width : Spec.Depth))
+				return Fail(TEXT("Skirting must cover the whole edge behind each flight"));
+			const auto& Top=Flights.Treads[I*Spec.Steps];
+			const int32 Axis=FrontOrBack ? 0 : 1;
+			const double Dist=FMath::Abs(Top.GetTranslation()[Axis])-(FrontOrBack ? Spec.Depth : Spec.Width)*.5;
+			const double Half=Top.GetScale3D()[Axis]*50.;
+			if (Dist-Half<2.45 || FMath::Abs(Dist+Half-(FTSAVStagePlan::TreadCm-.15))>.01)
+				return Fail(TEXT("Skirt clearance or stair reach"));
+		}
+		FTSAVFOHStage FOH;
+		FOH.bEnabled=true;
+		FOH.StairPlacement=3;
+		FTSAVStagePlan Platform;
+		if (!FOH.Plan(Platform,Reason) || Platform.Stairs.Num()!=2 || Platform.Skirts.Num()!=4 ||
+			FMath::Abs(Platform.SkirtCm-2*(FOH.Width+FOH.Depth))>.02f) return Fail(TEXT("FOH stair skirting"));
+		FOH.bSkirt=false;
+		if (!FOH.Plan(Platform,Reason) || Platform.Stairs.Num()!=2 || !Platform.Skirts.IsEmpty() || Platform.SkirtCm!=0)
+			return Fail(TEXT("FOH skirt toggle"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_STAGE_SKIRTS_PASS continuous=4 stairClearance=1 foh=1 toggle=1"));
 		double Area=0;
 		for (const auto& D:Plan.Decks) Area+=D.Width*D.Depth;
 		if (FMath::Abs(Area-Spec.Width*Spec.Depth)>.15) return Fail(TEXT("Deck coverage"));

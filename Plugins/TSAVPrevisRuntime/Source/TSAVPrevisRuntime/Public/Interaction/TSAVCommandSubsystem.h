@@ -68,7 +68,7 @@ public:
 	bool CommitAppliedActorState(AActor* Actor, const FString& BeforeState, const FText& Description,FString* PlacementError=nullptr);
 	/** Commit a multi-fixture edit as one runtime Undo/Redo operation. */
 	bool CommitAppliedActorStates(const TArray<AActor*>& Actors, const TArray<FString>& BeforeStates, const FText& Description,
-		const TArray<FTransform>& BeforeTransforms = {});
+		const TArray<FTransform>& BeforeTransforms = {}, AActor* AddedPart = nullptr, AActor* RemovedPart = nullptr);
 	bool CommitSpawnedActor(AActor* Actor, const FText& Description);
 	/** Import one calibrated venue and reposition any existing equipment in the same undo step. */
 	bool CommitRoomPlacement(AActor* Room,const TArray<AActor*>& Moved,const TArray<FTransform>& Before,const FText& Description);

@@ -52,6 +52,19 @@ namespace TSAVWire
         Obj O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("x"),P.X*.01);O->SetNumberField(TEXT("y"),P.Y*.01);O->SetNumberField(TEXT("z"),P.Z*.01);return O;
     }
     inline FVector ReadPt(const Obj& O,double H=0){return FVector(Number(O,TEXT("x")),Number(O,TEXT("y")),Number(O,TEXT("z"),H))*100.;}
+    inline FVector ReadBend(const Obj& Bend,double Height,const Obj& From,const Obj& To,const FVector& Start,const FVector& End)
+    {
+        FVector P=ReadPt(Bend,Height);
+        const FString Device=Text(Bend,TEXT("follow"));
+        if(Device.IsEmpty())return P;
+        const FVector* Anchor=Device==Text(From,TEXT("id"))?&Start:Device==Text(To,TEXT("id"))?&End:nullptr;
+        if(!Anchor)return P;
+        // Each specified axis is relative to the socket, in world axes.
+        if(Bend->HasField(TEXT("dx")))P.X=Anchor->X+Number(Bend,TEXT("dx"))*100.;
+        if(Bend->HasField(TEXT("dy")))P.Y=Anchor->Y+Number(Bend,TEXT("dy"))*100.;
+        if(Bend->HasField(TEXT("dz")))P.Z=Anchor->Z+Number(Bend,TEXT("dz"))*100.;
+        return P;
+    }
     inline FVector Origin(AActor* A)
     {
         FVector P=A->GetActorLocation();

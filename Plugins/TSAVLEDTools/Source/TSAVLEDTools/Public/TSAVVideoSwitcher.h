@@ -54,6 +54,10 @@ struct TSAVLEDTOOLS_API FTSAVVideoInput
 	UPROPERTY()
 	FString StillPath;
 
+	/** Speaker notes are separate from public stills, even for the same file. */
+	UPROPERTY()
+	FGuid NotesOwnerId;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture> StillTexture;
 
@@ -108,7 +112,11 @@ public:
 
 	/** Add the camera-independent background once without taking a live bus. */
 	FGuid EnsureBackdropInput();
-	FGuid AddStillInput(const FString& Path, FString& Error);
+	FGuid AddStillInput(const FString& Path, FString& Error, FGuid NotesOwnerId = FGuid());
+
+	/** Each confidence monitor can follow a source independently of all four shared outputs. */
+	static bool IsConfidenceBus(FName BusName);
+	FName SetConfidenceInput(FGuid MonitorId, FGuid InputId);
 
 	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
 	bool RemoveInput(FGuid InputId);
@@ -157,6 +165,7 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 private:
+	friend class ATSAVMediaSurfaceActor;
 	void NormalizeConfiguration();
 	FTSAVVideoInput* FindInput(FGuid InputId);
 	const FTSAVVideoInput* FindInput(FGuid InputId) const;

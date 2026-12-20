@@ -26,6 +26,7 @@
 #include "UI/TSAVSceneBuilderWidget.h"
 #include "Drape/TSAVDrapeWidget.h"
 #include "UI/TSAVFOHWidget.h"
+#include "UI/TSAVCameraRiserWidget.h"
 #include "UI/TSAVCableWidget.h"
 #include "Cable/TSAVCableSubsystem.h"
 #include "UI/TSAVLightPanel.h"
@@ -101,6 +102,7 @@
 #include "UI/TSAVOutlinerButton.h"
 #include "UI/TSAVSwitcherInputButton.h"
 #include "UI/TSAVSwitcherWidget.h"
+#include "Video/TSAVConfidenceMonitor.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVMainWidget)
 
@@ -1108,6 +1110,13 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 			OpenTool(Tool);
 		}
 		break;
+	case ETSAVMenuAction::EditCameraRiser:
+		if(auto* Tool=CreateWidget<UTSAVCameraRiserWidget>(GetOwningPlayer()))
+		{
+			Tool->Editing=Cast<ATSAVEventScenery>(TSAVMainWidget::Private::GetSelectedActor(*this));
+			OpenTool(Tool);
+		}
+		break;
 	case ETSAVMenuAction::AddFOH:
 	case ETSAVMenuAction::EditFOH:
 		if(auto* Tool=CreateWidget<UTSAVFOHWidget>(GetOwningPlayer()))
@@ -1579,6 +1588,8 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Edit pipe and drape"),ETSAVMenuAction::EditDrape,true));
 	if(auto* Piece=Cast<ATSAVEventScenery>(SelectedActor))
 	{
+		if(Piece->GetSettings().Kind==ETSAVEventPiece::CameraRiser || Piece->GetSettings().Kind==ETSAVEventPiece::OperatorDeck)
+			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Configure camera riser"),ETSAVMenuAction::EditCameraRiser,true));
 		if(Piece->GetSettings().Kind==ETSAVEventPiece::ControlDesk)
 		{
 			ContextToolPanel->AddChildToVerticalBox(ActionButton(TEXT("Video switcher  /  Inputs"),ETSAVMenuAction::SelectSwitcher,true));
@@ -1647,6 +1658,7 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "SwitcherInputs", "VISIBLE INPUTS (CAMERA / MEDIA / NDI)"), 10, MutedTextColor));
 		for (const FTSAVVideoInput& Input : ContextSwitcher->Inputs)
 		{
+			if (Input.NotesOwnerId.IsValid()) continue;
 			if (UVerticalBoxSlot* InputLabelSlot = ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, Input.Label, 10, PrimaryTextColor)))
 			{
 				InputLabelSlot->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 1.0f));
@@ -1793,7 +1805,13 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 			}
 		}
 		ContextSwitcher = Switcher;
-		const FText RouteText = ContextMediaSurface->bUseVideoSwitcher
+		const bool bConfidence = ContextMediaSurface->IsA<ATSAVConfidenceMonitor>();
+		const bool bDirectInput = bConfidence && ContextMediaSurface->bUseVideoSwitcher &&
+			ATSAVVideoSwitcher::IsConfidenceBus(ContextMediaSurface->VideoBusName);
+		const FText RouteText = bDirectInput
+			? FText::Format(NSLOCTEXT("TSAVPreVis", "ConfidenceDirectInput", "Direct input / {0}"),
+				Switcher ? Switcher->GetBusInputLabel(ContextMediaSurface->VideoBusName) : NSLOCTEXT("TSAVPreVis", "MonitorUnlinked", "Disconnected"))
+			: ContextMediaSurface->bUseVideoSwitcher
 			? FText::Format(NSLOCTEXT("TSAVPreVis", "CurrentVideoRoute", "Following {0}"), FText::FromName(ContextMediaSurface->VideoBusName))
 			: NSLOCTEXT("TSAVPreVis", "DirectVideoRoute", "Direct Media Source");
 		ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree, RouteText, 11, PrimaryTextColor));
@@ -1816,6 +1834,12 @@ void UTSAVMainWidget::BuildContextTools(AActor* SelectedActor)
 			{
 				RouteSlot->SetPadding(FMargin(0.0f, 1.0f));
 			}
+		}
+		if (bConfidence)
+		{
+			ContextToolPanel->AddChildToVerticalBox(CreateText(*WidgetTree,
+				NSLOCTEXT("TSAVPreVis", "ConfidenceTools", "In Video switcher, choose Load notes for a PNG or JPEG, or Direct input to keep this monitor on one feed."), 10, MutedTextColor));
+			return;
 		}
 		UButton* DirectButton = CreateModeButton(*WidgetTree, NSLOCTEXT("TSAVPreVis", "DirectMediaButton", "Use Direct Media Source"));
 		DirectButton->OnClicked.AddDynamic(this, &UTSAVMainWidget::SurfaceRouteDirectClicked);

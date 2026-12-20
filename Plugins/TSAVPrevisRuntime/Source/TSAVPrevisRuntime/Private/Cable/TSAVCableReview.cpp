@@ -147,9 +147,21 @@ namespace TSAVCableReview
                     if(!Devices.Contains(Device)||Ports.FindRef(Port)!=Device)return false;
                     Ports.Remove(Port);
                 }
-                TArray<FVector> Points{ReadPt(Child(Run,TEXT("from")))};
-                for(const auto& Via:List(Run,TEXT("via")))Points.Add(ReadPt(AsObj(Via)));
-                Points.Add(ReadPt(Child(Run,TEXT("to"))));
+                const auto From=Child(Run,TEXT("from")),To=Child(Run,TEXT("to"));
+                TArray<FVector> Points{ReadPt(From)};
+                bool PreviousTracked=false;
+                for(const auto& Via:List(Run,TEXT("via")))
+                {
+                    const auto Bend=AsObj(Via);
+                    const FVector Point=ReadBend(Bend,0.,From,To,Points[0],ReadPt(To));
+                    if(!Point.Equals(ReadPt(Bend),.001))return false;
+                    // A tracked camera turn may initially coincide with the
+                    // next bend. The rendered line omits that zero-length leg.
+                    const bool Tracked=!Text(Bend,TEXT("follow")).IsEmpty();
+                    if(!(Tracked||PreviousTracked)||!Point.Equals(Points.Last(),.001))Points.Add(Point);
+                    PreviousTracked=Tracked;
+                }
+                Points.Add(ReadPt(To));
                 for(int32 I=1;I<Points.Num();++I)
                 {
                     const auto Delta=(Points[I]-Points[I-1]).GetAbs();

@@ -2,6 +2,7 @@
 // Packaged, development-only checks. Use an isolated -UserDir when running event validation.
 #if !UE_BUILD_SHIPPING
 #include "Scene/TSAVEventBuilder.h"
+#include "TSAVCameraRiser.h"
 #include "Scene/TSAVBackdropWall.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
@@ -42,6 +43,7 @@
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVSwitcherWidget.h"
 #include "Video/TSAVCameraActor.h"
+#include "Video/TSAVConfidenceMonitor.h"
 
 namespace TSAVEventValidation
 {
@@ -335,6 +337,8 @@ namespace TSAVEventValidation
 				const int32 Id=FCString::Atoi(*Meta->DisplayName.ToString().Mid(4))-1;
 				if (!Layout.CameraPositions.IsValidIndex(Id) || !Camera->GetActorLocation().Equals(Layout.CameraPositions[Id],.02))
 					return Failure(TEXT("Camera did not follow the tripod on the Start map"));
+				if (const auto* Pin=Options.Video.CameraMoves.Find(Id); Pin && !FVector2D(Camera->GetActorLocation()).Equals(*Pin,.02))
+					return Failure(TEXT("Camera no longer matches the original Start pin"));
 				++Cameras;
 			}
 			if (auto* Wall = Cast<ATSAVLEDWall>(*It)) Walls.Add(Wall);
@@ -545,6 +549,7 @@ namespace TSAVEventValidation
 		Obj Plan;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Plan)) return false;
 		auto* Screen=Cast<ATSAVProjection>(Wall);
+		auto* Confidence=Cast<ATSAVConfidenceMonitor>(Wall);
 		const FString Destination=Key(Wall)+(Screen ? TEXT(" / lens") : TEXT(""));
 		int32 Signal=0, Data=0, Power=0;
 		TArray<FVector> Motors;
@@ -566,6 +571,7 @@ namespace TSAVEventValidation
 			}
 			if (IdTo!=Destination) continue;
 			if (Screen && !ReadPt(To).Equals(Screen->LensWorld(),.05)) return false;
+			if (Confidence && !ReadPt(To).Equals(Confidence->CableWorld(),.05)) return false;
 			for (const auto& Cable : List(Run,TEXT("cables")))
 			{
 				const auto Lead=AsObj(Cable);
@@ -577,10 +583,120 @@ namespace TSAVEventValidation
 					++Signal;
 				}
 				if (Profile==TEXT("cat6")) ++Data;
-				if (Profile==(Screen ? TEXT("ac") : TEXT("soc"))) ++Power;
+				if (Profile==((Screen || Confidence) ? TEXT("ac") : TEXT("soc"))) ++Power;
 			}
 		}
-		return Signal==1 && Data==1 && Power==1 && Routed.Num()==Motors.Num();
+		return Signal==1 && (Confidence || Data==1) && Power==1 && Routed.Num()==Motors.Num();
+	}
+
+	static bool ValidateConfidence(UWorld* World,const FString& Directory)
+	{
+		auto* Project=World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+		FTSAVEventLayout L;
+		FString Reason;
+		for (int32 Count : {1,2})
+		{
+			const bool Dual=Count==2;
+			FTSAVEventOptions O;
+			O.bAudio=O.bLighting=false;
+			O.bVideo=O.bAdvanced=Dual;
+			auto& V=O.Video;
+			if (V.ConfidenceCount!=0) return Failure(TEXT("Confidence monitors must be opt-in"));
+			V.ConfidenceCount=3;
+			if (FTSAVEventBuilder::Plan(O,L,Reason)) return Failure(TEXT("Allowed a third confidence display"));
+			V.ConfidenceCount=Count;
+			V.ConfidenceInches=Dual ? 65.f : 55.f;
+			V.ConfidenceOutput[1]=1;
+			if (!FTSAVEventBuilder::Plan(O,L,Reason) || L.ConfidencePositions.Num()!=Count)
+				return Failure(TEXT("Confidence layout ")+Reason);
+			const double Lip=-L.StageDepthCm*.5;
+			const FVector2D Stair(Lip-O.Stage.Steps*FTSAVStagePlan::TreadCm*.5,(L.StageWidthCm-O.Stage.StairWidth)*.5);
+			if (FTSAVEventBuilder::MoveConfidence(O,L,0,FVector2D::ZeroVector) ||
+				FTSAVEventBuilder::MoveConfidence(O,L,0,Stair) ||
+				(Dual && FTSAVEventBuilder::MoveConfidence(O,L,0,FVector2D(L.ConfidencePositions[1]))))
+				return Failure(TEXT("A confidence monitor overlapped the stage, stairs or another monitor"));
+			TArray<FVector> Pins;
+			for (int32 I=0;I<Count;++I)
+			{
+				const FVector Auto=L.ConfidencePositions[I];
+				if (Auto.X+ATSAVConfidenceMonitor::SizeCm(V.ConfidenceInches).X*.5>Lip-L.StageHeightCm || !FMath::IsNearlyEqual(Auto.Z,O.FloorSurfaceCm(),.01))
+					return Failure(TEXT("Confidence display must start on the floor in front of the stage"));
+				const FVector Pin(Lip-155.,Dual ? (I ? 120. : -120.) : -55.,O.FloorSurfaceCm());
+				if (!FTSAVEventBuilder::MoveConfidence(O,L,I,FVector2D(Pin),&Reason) ||
+					!FTSAVEventBuilder::Plan(O,L,Reason) || !L.MovedConfidence.Contains(I) ||
+					!L.ConfidencePositions[I].Equals(Pin,.02))
+					return Failure(TEXT("Confidence pin did not survive replanning ")+Reason);
+				Pins.Add(Pin);
+			}
+			if (FTSAVEventBuilder::MoveCamera(O,L,0,FVector2D(Pins[0])))
+				return Failure(TEXT("Camera allowed through a confidence monitor"));
+
+			const FString Name=Dual ? TEXT("Dual confidence") : TEXT("Solo confidence");
+			const FString File=FPaths::ConvertRelativePathToFull(Directory/(Name+TEXT(".tsav")));
+			Project->NewProject(Name);
+			if (!FTSAVEventBuilder::Build(World,O,L,Reason)) return Failure(Name+TEXT(" build ")+Reason);
+			ATSAVVideoSwitcher* Router=nullptr;
+			TArray<ATSAVConfidenceMonitor*> Monitors;
+			TArray<ATSAVLEDWall*> Sides;
+			auto InspectMonitors=[&]()
+			{
+				Router=UTSAVSwitcherWidget::FindRouter(World);
+				if (!Router) return Failure(TEXT("Confidence display has no router"));
+				Sides.Reset();
+				for (TActorIterator<ATSAVLEDWall> It(World);It;++It) Sides.Add(*It);
+				if (Sides.Num()!=(Dual ? 2 : 0)) return Failure(TEXT("Confidence displays changed side screen count"));
+				Monitors.Init(nullptr,Count);
+				for (TActorIterator<ATSAVConfidenceMonitor> It(World);It;++It)
+				{
+					const int32 I=Pins.IndexOfByPredicate([&](const FVector& Pos){return It->GetActorLocation().Equals(Pos,.02);});
+					if (I==INDEX_NONE || Monitors[I] || It->GetDiagonalInches()!=V.ConfidenceInches ||
+						It->GetVideoSwitcher()!=Router || It->VideoBusName!=V.ConfidenceBus(I) ||
+						It->GetActorForwardVector().X<.99 || !CheckScreenFeeds(Project->PlanJson,*It,Router))
+						return Failure(TEXT("Confidence position, size, orientation, route or SDI and power pre-run"));
+					Monitors[I]=*It;
+				}
+				if (Monitors.Contains(nullptr)) return Failure(TEXT("Lost confidence monitor"));
+				auto* Program=Router->GetOutputTexture(TEXT("Program"));
+				auto* Preview=Router->GetOutputTexture(TEXT("Preview"));
+				const auto PgmId=Router->GetBusInputId(TEXT("Program"));
+				const auto PvwId=Router->GetBusInputId(TEXT("Preview"));
+				auto Matches=[&](UTexture* Live,UTexture* Next)
+				{
+					for (auto* Side:Sides) if (Side->GetDisplayedVideoTexture()!=Live) return false;
+					return Monitors[0]->GetDisplayedVideoTexture()==Live && (!Dual || Monitors[1]->GetDisplayedVideoTexture()==Next);
+				};
+				if (!Program || !Preview || Program==Preview || !Matches(Program,Preview) ||
+					!Router->SetBusInput(TEXT("Preview"),PgmId) || !Matches(Program,Program) ||
+					!Router->SetBusInput(TEXT("Preview"),PvwId) || !Matches(Program,Preview) ||
+					!Router->SetBusInput(TEXT("Program"),PvwId) || !Matches(Preview,Preview) ||
+					!Router->SetBusInput(TEXT("Program"),PgmId) || !Matches(Program,Preview))
+					return Failure(TEXT("Confidence Program and Preview switching affected unrelated outputs"));
+				return true;
+			};
+			if (!InspectMonitors() || !Project->SaveProject(File) || !Project->LoadProject(File) || !InspectMonitors())
+				return Failure(Name+TEXT(" save / reload"));
+			if (!Dual) continue;
+			if (!UTSAVSwitcherWidget::ValidateConfidenceNotes(Router,Monitors[1]))
+				return Failure(TEXT("Speaker notes input or independent display routing"));
+			const auto Input=Router->GetBusInputId(TEXT("Program"));
+			if (!UTSAVSwitcherWidget::RouteConfidenceInput(Router,Monitors[1],Input))
+				return Failure(TEXT("Could not select a direct confidence input"));
+			const FName Direct=Monitors[1]->VideoBusName;
+			if (!Project->SaveProject(File) || !Project->LoadProject(File)) return Failure(TEXT("Direct confidence reload"));
+			Router=UTSAVSwitcherWidget::FindRouter(World);
+			ATSAVConfidenceMonitor* ReturnDisplay=nullptr;
+			for (TActorIterator<ATSAVConfidenceMonitor> It(World);It;++It)
+				if (It->GetActorLocation().Equals(Pins[1],.02)) ReturnDisplay=*It;
+			if (!Router || !ReturnDisplay || ReturnDisplay->VideoBusName!=Direct || ReturnDisplay->GetVideoSwitcher()!=Router ||
+				Router->GetBusInputId(Direct)!=Input || !ReturnDisplay->GetDisplayedVideoTexture())
+				return Failure(TEXT("Direct confidence input or position did not persist"));
+			auto* Picture=ReturnDisplay->GetDisplayedVideoTexture();
+			Router->Cut();
+			if (Router->GetOutputTexture(TEXT("Program"))==Picture || ReturnDisplay->GetDisplayedVideoTexture()!=Picture)
+				return Failure(TEXT("A live cut changed a directly routed confidence monitor"));
+		}
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CONFIDENCE_PASS solo=1 dual=1 pins=1 stairs=1 program=1 preview=1 direct=1 notes=1 cables=1 reload=1"));
+		return true;
 	}
 
 	static bool InspectBackdrop(UWorld* World, const FTSAVEventOptions& O, const FTSAVEventLayout& L, const FString& PlanJson)
@@ -944,9 +1060,24 @@ namespace TSAVEventValidation
 			for (const auto& Value : Runs)
 			{
 				const auto Run=AsObj(Value);
-				const auto From=Text(Child(Run,TEXT("from")),TEXT("id"));
-				const auto To=Text(Child(Run,TEXT("to")),TEXT("id"));
+				const auto A=Child(Run,TEXT("from")),B=Child(Run,TEXT("to"));
+				const auto From=Text(A,TEXT("id")),To=Text(B,TEXT("id"));
 				if (From!=Id && To!=Id) continue;
+				// Exercise the same bends the 3D renderer resolves when the
+				// riser is moved and raised, including both heads of a PTZ pole.
+				const FVector Move(15.,23.,60.96);
+				const FVector Start=ReadPt(A)+(From==Id ? Move : FVector::ZeroVector);
+				const FVector End=ReadPt(B)+(To==Id ? Move : FVector::ZeroVector);
+				FVector Prev=Start;
+				auto Straight=[&Prev](const FVector& Next)
+				{
+					const FVector Delta=(Next-Prev).GetAbs();
+					Prev=Next;
+					return (Delta.X>.01)+(Delta.Y>.01)+(Delta.Z>.01)<=1;
+				};
+				for (const auto& Via:List(Run,TEXT("via")))
+					if (!Straight(ReadBend(AsObj(Via),0.,A,B,Start,End))) return Failure(TEXT("Detached camera drop"));
+				if (!Straight(End)) return Failure(TEXT("Detached camera endpoint"));
 				for (const auto& Cable : List(Run,TEXT("cables")))
 				{
 					const FString Profile=Text(AsObj(Cable),TEXT("profile"));
@@ -1133,6 +1264,49 @@ namespace TSAVEventValidation
 			return Failure(TEXT("Camera setup or undo / redo"));
 		if (!Project->SaveProject(File) || !Project->LoadProject(File) || !Check(true))
 			return Failure(TEXT("Camera support or independent PTZ save / reload"));
+		auto Station=[&](int32 Index)
+		{
+			for (TActorIterator<ATSAVEventScenery> It(World);It;++It)
+				if (It->GetSettings().Kind==ETSAVEventPiece::CameraRiser &&
+					It->GetActorLocation().Equals(FVector(FVector2D(L.CameraPositions[Index]),0.),.02))
+					return FTSAVCameraRiser::Find(*It);
+			return FTSAVCameraRiser();
+		};
+		auto Tripod=Station(0);
+		if (!Tripod.Deck || Tripod.Equipment.Num()!=2 ||
+			FTSAVCameraRiser::Find(Tripod.Deck).Riser!=Tripod.Riser ||
+			!Tripod.Apply(60.96f,2,Reason) || Station(0).StairSide()!=2 ||
+			!FMath::IsNearlyEqual(Tripod.Deck->GetSettings().Height,60.96f))
+			return Failure(TEXT("Edit selected operator deck and tripod riser. ")+Reason);
+		if (!Tripod.Apply(60.96f,INDEX_NONE,Reason) || Station(0).Deck ||
+			!History->Undo() || Station(0).StairSide()!=2 || !History->Undo() || !Check(true))
+			return Failure(TEXT("Undo tripod resize and operator deck removal. ")+Reason);
+		auto Dual=Station(4);
+		if (!Dual.Riser || Dual.Deck || Dual.Equipment.Num()!=3 || !Dual.Apply(91.44f,1,Reason) ||
+			!History->Undo() || !Check(true) || !History->Redo() || Station(4).StairSide()!=1)
+			return Failure(TEXT("Dual PTZ riser resize and add deck undo / redo. ")+Reason);
+		const FVector Travel(15,23,0);
+		Dual=Station(4);
+		auto Pose=Dual.Deck->GetActorTransform();
+		Pose.AddToTranslation(Travel);
+		if (!History->SetActorTransform(Dual.Deck,Pose,FText::FromString(TEXT("Move operator deck"))) ||
+			!Dual.Riser->GetActorLocation().Equals(FVector(FVector2D(L.CameraPositions[4]),0.)+Travel,.02))
+			return Failure(TEXT("Operator deck drag left the riser behind"));
+		for (AActor* Part:Dual.Equipment)
+			if (!FVector2D(Part->GetActorLocation()-Travel).Equals(FVector2D(L.CameraPositions[4])+
+				FVector2D(0,Cast<ATSAVCameraActor>(Part) ? (CastChecked<ATSAVCameraActor>(Part)->CameraId==SavedIds[4] ? -19. : 19.) : 0.),.02))
+				return Failure(TEXT("Operator deck drag detached a camera or pole"));
+		const FString EditedFile=FPaths::ConvertRelativePathToFull(Directory / TEXT("Edited camera riser.tsav"));
+		if (!History->Undo() || !Project->SaveProject(EditedFile) || !Project->LoadProject(EditedFile))
+			return Failure(TEXT("Edited camera support save / reload"));
+		Dual=Station(4);
+		if (Dual.StairSide()!=1 || Dual.Equipment.Num()!=3 || Dual.Riser->GetSettings().CameraParts.Num()!=4 ||
+			!FMath::IsNearlyEqual(Dual.Deck->GetSettings().Height,91.44f))
+			return Failure(TEXT("Edited PTZ support lost a link or deck setting"));
+		for (AActor* Part:Dual.Equipment)
+			if (FMath::Abs(Part->GetActorLocation().Z-(91.44+(Part->IsA<ATSAVCameraActor>() ? V::CameraHeight : 0.)))>.02)
+				return Failure(TEXT("Edited PTZ support lost a camera or pole elevation"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_RISER_EDIT_PASS tripod=1 dualPTZ=1 stairs=1 move=1 history=1 reload=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_SUPPORTS_PASS feeds=12 poles=3 operatorDecks=3 stairs=rear,left,right independent=1 cables=1 history=1 reload=1"));
 		return true;
 	}
@@ -1448,6 +1622,22 @@ namespace TSAVEventValidation
 					!Layout.CameraPositions[0].Equals(FVector(Goal,Original.Z),.01) ||
 					Layout.CameraPositions[1].Z!=FTSAVEventVideo::CameraHeight)
 					return Failure(TEXT("Camera map independence or height failed ")+Message);
+				if (I==0)
+				{
+					// Reflow the room after a drag, then build and round-trip the resized layout.
+					const float PreviousDepth=Layout.RoomDepthCm;
+					Options.ExtraRearCm+=200;
+					if (!FTSAVEventBuilder::Plan(Options,Layout,Message) || Layout.RoomDepthCm<=PreviousDepth ||
+						!Layout.CameraPositions[0].Equals(FVector(Goal,Original.Z),.01))
+						return Failure(TEXT("Resizing the room moved a pinned camera ")+Message);
+					FTSAVEventLayout Blocked;
+					Options.Video.CameraMoves.Add(0,FVector2D::ZeroVector);
+					if (FTSAVEventBuilder::Plan(Options,Blocked,Message) || !Blocked.CameraConflicts.Contains(0) ||
+						!Blocked.CameraPositions.IsValidIndex(0) || !FVector2D(Blocked.CameraPositions[0]).IsNearlyZero() ||
+						!FTSAVEventBuilder::MoveCamera(Options,Blocked,0,Goal,&Message) ||
+						!FTSAVEventBuilder::Plan(Options,Layout,Message) || !Layout.CameraConflicts.IsEmpty())
+						return Failure(TEXT("A blocked pin must stay editable until explicitly moved or reset ")+Message);
+				}
 			}
 			const FString Name = FString::Printf(TEXT("%s %d"), Names[I % 4], Options.Guests);
 			UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("Testing event %s"), *Name);
@@ -1608,7 +1798,7 @@ namespace TSAVEventValidation
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_UPLIGHT_AIM_PASS rear=1 walls=4 drape=1 lens=1 restored=1 manual=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_UPLIGHT_MOVE_PASS snap=1 resize=1 drape=1 blockers=1 reset=1 cables=1 history=1 reload=1"));
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_ADVANCED_PASS tests=5"));
-		if (!ValidateCameraSupports(World,Directory) || !ValidateBackdrop(World,Directory)) return false;
+		if (!ValidateCameraSupports(World,Directory) || !ValidateConfidence(World,Directory) || !ValidateBackdrop(World,Directory)) return false;
 		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_EVENTS_PASS presets=4 tests=5 advanced=5"));
 		return true;
 	}
@@ -1685,6 +1875,13 @@ namespace TSAVEventValidation
 			}
 			FParse::Value(FCommandLine::Get(),TEXT("TSAVSideOffset="),Options.Video.SideOffsetCm);
 			Options.Video.bProjection=FParse::Param(FCommandLine::Get(),TEXT("TSAVProjectionSides"));
+			const bool bConfidenceView=FParse::Param(FCommandLine::Get(),TEXT("TSAVConfidenceView"));
+			if (bConfidenceView)
+			{
+				Options.Video.ConfidenceCount=2;
+				Options.Video.ConfidenceOutput[1]=1;
+				Options.bPreRunCables=false;
+			}
 			if(FParse::Param(FCommandLine::Get(),TEXT("TSAVFlownLED")))
 			{
 				Options.bAdvanced=true;
@@ -1731,6 +1928,11 @@ namespace TSAVEventValidation
 					const auto& P=Layout.Uplights[Closeup-1];
 					const FVector Side=FVector::CrossProduct(FVector::UpVector,P.Outward);
 					Controller->ViewFrom(P.Position-P.Outward*90.+Side*95.+FVector(0,0,54),P.Position+FVector(0,0,21));
+				}
+				else if (bConfidenceView)
+				{
+					const FVector Lip(-Layout.StageDepthCm*.5,0,0);
+					Controller->ViewFrom(Lip+FVector(151,69,Layout.StageHeightCm+172),Lip+FVector(-125,0,44));
 				}
 				else Controller->ViewFrom(Layout.ViewLocation, Layout.ViewTarget);
 				UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_SAMPLE_READY %s %s"), Names[I], *Message);

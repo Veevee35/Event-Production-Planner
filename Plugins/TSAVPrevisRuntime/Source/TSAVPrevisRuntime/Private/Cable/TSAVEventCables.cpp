@@ -10,6 +10,7 @@
 #include "TSAVLEDWall.h"
 #include "TSAVVideoSwitcher.h"
 #include "Video/TSAVCameraActor.h"
+#include "Video/TSAVConfidenceMonitor.h"
 #include "Misc/ComparisonUtility.h"
 #include "Video/TSAVProjection.h"
 #include "Algo/Reverse.h"
@@ -23,6 +24,9 @@ namespace TSAVWire
     {
         FString Device,Name;
         FVector P,Local=FVector::ZeroVector;
+        enum class EDrop { None, Camera, Monitor };
+        EDrop Drop=EDrop::None;
+        double CrossbarY=0.;
 
         static FSocketPoint At(AActor* A,double Height=0)
         {
@@ -30,6 +34,27 @@ namespace TSAVWire
             return {Key(A),UTSAVCableSubsystem::NameOf(A),Origin(A)+Delta,Delta};
         }
         static FSocketPoint Free(const TCHAR* Name,FVector P){return {FString(),Name,P};}
+
+        // Bind the bends on a camera crossbar, its vertical drop and the
+        // first floor turn. The other coordinates remain on the FOH/SR path.
+        void BindDrop(const Values& Via,bool From) const
+        {
+            if(Drop==EDrop::None)return;
+            int32 Index=0;
+            auto Bind=[&](bool X,bool Y,bool Z)
+            {
+                if(!Via.IsValidIndex(Index))return;
+                auto Bend=AsObj(From?Via[Index]:Via.Last(Index));
+                ++Index;
+                Bend->SetStringField(TEXT("follow"),Device);
+                if(X)Bend->SetNumberField(TEXT("dx"),0.);
+                if(Y)Bend->SetNumberField(TEXT("dy"),CrossbarY*.01);
+                if(Z)Bend->SetNumberField(TEXT("dz"),0.);
+            };
+            if(!FMath::IsNearlyZero(CrossbarY,.0001))Bind(true,true,true);
+            Bind(true,true,false);
+            Bind(Drop==EDrop::Monitor,Drop==EDrop::Camera,false);
+        }
     };
 
     // Each leg is drawn along one world axis. Coalesce forward straight
@@ -51,6 +76,16 @@ namespace TSAVWire
         void X(double V){FVector P=Points.Last();P.X=V;Add(P);}
         void Y(double V){FVector P=Points.Last();P.Y=V;Add(P);}
         void Z(double V){FVector P=Points.Last();P.Z=V;Add(P);}
+
+        // Keep the movable and fixed turns distinct when the camera and
+        // desk initially line up. Moving the riser may separate them later.
+        void ToDesk(const FSocketPoint& End)
+        {
+            Z(0);
+            Points.Add(FVector(End.P.X,Points.Last().Y,0));
+            Points.Add(FVector(End.P.X,End.P.Y,0));
+            Z(End.P.Z);
+        }
     };
 
     struct FPreRuns
@@ -133,6 +168,8 @@ namespace TSAVWire
             Run->SetStringField(TEXT("notes"),TEXT("Pre-run. Confirm endpoint locations, connector types, limits and service loops."));
             Values Via;
             for(int32 I=1;I+1<Path.Points.Num();++I)Via.Add(Wrap(Pt(Path.Points[I])));
+            A.BindDrop(Via,true);
+            B.BindDrop(Via,false);
             Run->SetArrayField(TEXT("via"),Via);
             Run->SetArrayField(TEXT("cables"),Values{Wrap(Lead)});
             Runs.Add(Wrap(Run));
@@ -140,11 +177,12 @@ namespace TSAVWire
 
         // FOH leaves behind the workstation, runs along the audience rear
         // wall, then up the stage-right wall. Never cross the seating area.
-        FPath Trunk(FPath Path) const
+        FPath AlongStageRight(FPath Path,double EndX) const
         {
-            Path.Z(0);Path.X(Rear);Path.Y(StageRight);Path.X(Upstage);
+            Path.Z(0);Path.X(Rear);Path.Y(StageRight);Path.X(EndX);
             return Path;
         }
+        FPath Trunk(FPath Path) const { return AlongStageRight(Path,Upstage); }
         FPath Trunk(const FSocketPoint& Source) const { return Trunk(FPath(Source)); }
         void HousePower(const FSocketPoint& End)
         {
@@ -216,7 +254,7 @@ namespace TSAVWire
             for(int32 I=0;I<Cameras.Num();++I)
             {
                 const bool PTZ=Cameras[I]->IsPTZ();
-                const auto Cam=FSocketPoint::At(Cameras[I],PTZ?-20.:0.);
+                auto Cam=FSocketPoint::At(Cameras[I],PTZ?-20.:0.);
                 FPath Drop(Cam);
                 // Dual heads share a pole. Run along its crossbar before dropping
                 // to the floor, but keep every endpoint bound to its own camera.
@@ -227,13 +265,15 @@ namespace TSAVWire
                             Drop.Y(Center.Y);
                             break;
                         }
+                Cam.Drop=FSocketPoint::EDrop::Camera;
+                Cam.CrossbarY=Drop.Points.Last().Y-Cam.P.Y;
                 FPath Patch=Drop;
-                Patch.Z(0);Patch.X(Switch.P.X);Patch.Y(Switch.P.Y);
+                Patch.ToDesk(Switch);
                 Link(TEXT("sdi3"),Cam,Switch,Patch,TEXT("SDI out"),FString::Printf(TEXT("SDI in %d"),I+1));
                 if(PTZ)
                 {
                     FPath Control=Drop;
-                    Control.Z(0);Control.X(Desk.P.X);Control.Y(Desk.P.Y);Control.Z(Desk.P.Z);
+                    Control.ToDesk(Desk);
                     Algo::Reverse(Control.Points);
                     Link(TEXT("cat6"),Desk,Cam,Control,FString::Printf(TEXT("PTZ control %d"),I+1),TEXT("PTZ LAN"));
                 }
@@ -261,6 +301,20 @@ namespace TSAVWire
                 // circuits are separately mapped and checked in the power plan.
                 Link(TEXT("soc"),Supply,Screen,Route(Supply),TEXT("Video feed"),TEXT("Wall distribution"));
             }
+        }
+
+        void Confidence(ATSAVVideoSwitcher* Router,ATSAVConfidenceMonitor* Monitor)
+        {
+            auto Display=FSocketPoint::At(Monitor);
+            Display.P=Monitor->CableWorld();
+            Display.Local=Heading(Monitor).UnrotateVector(Display.P-Origin(Monitor));
+            Display.Drop=FSocketPoint::EDrop::Monitor;
+            const auto Switch=FSocketPoint::At(Router);
+            // Turn in from the SR wall at the monitor's actual floor location.
+            // Keep both feeds in front of the stage up to the rear I/O panel.
+            Link(TEXT("sdi3b"),Switch,Display,AlongStageRight(FPath(Switch),Display.P.X),
+                Monitor->VideoBusName.ToString(),TEXT("Confidence SDI"));
+            Link(TEXT("ac"),Supply,Display,FPath(Supply),TEXT("Video feed"),TEXT("Monitor power"));
         }
 
         void Projector(ATSAVVideoSwitcher* Router,ATSAVProjection* Display)
@@ -413,6 +467,7 @@ namespace TSAVWire
             TArray<ATSAVCameraActor*> Cameras;
             TArray<ATSAVLEDWall*> Walls;
             TArray<ATSAVProjection*> Projectors;
+            TArray<ATSAVConfidenceMonitor*> Monitors;
             ATSAVVideoSwitcher* Router=nullptr;
             if(Options.bAudio||Options.HasVideo()||Options.bLighting)
             {
@@ -433,6 +488,7 @@ namespace TSAVWire
                         Motors(Backdrop,Backdrop->StageRightTipY());
                 }
                 else if(auto* Display=Cast<ATSAVProjection>(Actor))Projectors.Add(Display);
+                else if(auto* Monitor=Cast<ATSAVConfidenceMonitor>(Actor))Monitors.Add(Monitor);
                 else if(auto* Switcher=Cast<ATSAVVideoSwitcher>(Actor))Router=Switcher;
                 else if(auto* Piece=Cast<ATSAVEventScenery>(Actor);Piece&&Options.bAudio)
                 {
@@ -481,8 +537,9 @@ namespace TSAVWire
                     return UE::ComparisonUtility::CompareNaturalOrder(A.CameraLabel.ToString(),B.CameraLabel.ToString())<0;
                 });
                 Video(Router,Cameras,Walls);
+                for(auto* Display:Projectors)Projector(Router,Display);
+                for(auto* Monitor:Monitors)Confidence(Router,Monitor);
             }
-            if(Router)for(auto* Display:Projectors)Projector(Router,Display);
             Lighting(Lights,Trusses,Options,L);
         }
     };

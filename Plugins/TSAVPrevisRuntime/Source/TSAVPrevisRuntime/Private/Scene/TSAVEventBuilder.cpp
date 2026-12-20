@@ -34,6 +34,7 @@
 #include "TSAVVideoSwitcher.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Video/TSAVCameraActor.h"
+#include "Video/TSAVConfidenceMonitor.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVEventBuilder)
 
@@ -280,6 +281,7 @@ bool ATSAVEventScenery::RestoreTSAVState(const FString& State)
 	// Partial migration only. All preexisting scenery fields stay strict on old shows.
 	if (!Object->HasField(TEXT("bWashWalls"))) Object->SetBoolField(TEXT("bWashWalls"),false);
 	if (!Object->HasField(TEXT("bConcertRoom"))) Object->SetBoolField(TEXT("bConcertRoom"),false);
+	if (!Object->HasField(TEXT("cameraParts"))) Object->SetArrayField(TEXT("cameraParts"),TArray<TSharedPtr<FJsonValue>>{});
 	if (!FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(),&Settings,0,0,true)) return false;
 	if (bOldDesk && Settings.Kind==ETSAVEventPiece::ControlDesk)
 		Riser.LegacyTableWidth=Settings.Width>100.f ? Settings.Width : 180.f;
@@ -316,7 +318,8 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	// Version 1 retains the original detail for saved projects. Version 2 marks
 	// reduced-detail audience sections, so all banks use the same detail on reload.
 	if ((Settings.Version != 1 && Settings.Version != 2) || static_cast<uint8>(Settings.Kind) > static_cast<uint8>(ETSAVEventPiece::OperatorDeck)
-		|| Settings.Count < 1 || Settings.Count > 1500 || Settings.Columns < 1 || Settings.Columns > 1000)
+		|| Settings.Count < 1 || Settings.Count > 1500 || Settings.Columns < 1 || Settings.Columns > 1000
+		|| Settings.CameraParts.Num()>(Settings.Kind==ETSAVEventPiece::CameraRiser ? 4 : 0))
 		return false;
 	FTSAVStagePlan RiserPlan;
 	FString RiserError;
@@ -1136,7 +1139,7 @@ namespace TSAVEvent
 		return Parts;
 	}
 
-	enum class EFloorItem { Light, Cursor, Camera };
+	enum class EFloorItem { Light, Cursor, Camera, Confidence };
 	static bool FloorClear(const FTSAVEventOptions& O, const FTSAVEventLayout& L, const FTSAVStagePlan& Deck,
 		FVector2D XY, FString* Reason, EFloorItem Item=EFloorItem::Light, FVector2D Extent=FVector2D::ZeroVector)
 	{
@@ -1154,8 +1157,15 @@ namespace TSAVEvent
 			const double Across=(AlongY ? Y : X)-Flight.Offset;
 			const double Out=(Flight.Edge==0 ? -X : Flight.Edge==3 ? X : Flight.Edge==1 ? -Y : Y)-(AlongY ? D : W);
 			const double Reach=AlongY ? Extent.X : Extent.Y;
-			if (Out>=-Reach && Out<FTSAVStagePlan::TreadCm*O.Stage.Steps+Reach && FMath::Abs(Across)<Flight.Length*.5+(AlongY ? Extent.Y : Extent.X))
+			if (Out>=-Reach && Out<FTSAVStagePlan::TreadCm*O.Stage.Steps+Reach+(Item==EFloorItem::Confidence ? 60. : 0.) && FMath::Abs(Across)<Flight.Length*.5+(AlongY ? Extent.Y : Extent.X))
 				return Reject(TEXT("Keep the stage stairs clear."));
+		}
+		if (Item!=EFloorItem::Confidence && !L.ConfidencePositions.IsEmpty())
+		{
+			const auto HalfMonitor=ATSAVConfidenceMonitor::SizeCm(O.Video.ConfidenceInches)*.5;
+			for (const auto& P:L.ConfidencePositions)
+				if (FMath::Abs(X-P.X)<Extent.X+HalfMonitor.X && FMath::Abs(Y-P.Y)<Extent.Y+HalfMonitor.Y)
+					return Reject(TEXT("Keep the confidence monitors clear."));
 		}
 		const auto& LED=L.BackdropBounds;
 		const double SideGap=FMath::Max(30.,Extent.Y);
@@ -1218,22 +1228,21 @@ namespace TSAVEvent
 		const double Half=FOH.FootprintWidth()*.5+FOH.SideReach(Y<L.DeskY);
 		if (X>Rear-Extent.X && X<Front+Extent.X && FMath::Abs(Y-L.DeskY)<Half+Extent.Y)
 			return Reject(TEXT("Keep the FOH desk and stairs clear."));
-		if (Item==EFloorItem::Camera)
+		if (Item==EFloorItem::Camera || Item==EFloorItem::Confidence)
 		{
 			for (const auto& Light:L.Uplights)
 				if (FMath::Abs(X-Light.Position.X)<Extent.X+UplightPad && FMath::Abs(Y-Light.Position.Y)<Extent.Y+UplightPad)
-					return Reject(TEXT("Keep the camera support and stairs clear of uplights."));
+					return Reject(TEXT("Keep clear of the uplights."));
 		}
-		else for (int32 I=0; I<L.CameraPositions.Num(); ++I)
+		if (Item!=EFloorItem::Camera) for (int32 I=0; I<L.CameraPositions.Num(); ++I)
 			for (const auto& Part:CameraParts(O.Video,I))
-				if (Part.ExpandBy(Pad).IsInsideOrOn(XY-FVector2D(L.CameraPositions[I])))
+				if (Part.ExpandBy(Extent).IsInsideOrOn(XY-FVector2D(L.CameraPositions[I])))
 					return Reject(TEXT("Keep the camera supports and stairs clear."));
 		return true;
 	}
 
 	static FBox2D CameraFloor(const FTSAVEventLayout& L)
 	{
-		// Normalize against the room itself. Changing support must not move a saved pin.
 		const double X=L.StageDepthCm*.5+L.UpstageCm, Y=L.RoomWidthCm*.5;
 		return FBox2D(FVector2D(X-L.RoomDepthCm,-Y),FVector2D(X,Y));
 	}
@@ -1342,10 +1351,9 @@ namespace TSAVEvent
 	static void PlanCameras(const FTSAVEventOptions& O,FTSAVEventLayout& L,const FTSAVStagePlan& Deck)
 	{
 		if (!L.CameraCount) return;
-		const FBox2D Floor=CameraFloor(L);
 		L.CameraPositions.SetNum(L.CameraCount);
 		TArray<FBox2D> Occupied;
-		// Preserve valid manually positioned rigs first. Fit larger decks before tripods.
+		// Show blocked pins in place for correction. Only unpinned cameras may move automatically.
 		TArray<int32> Automatic;
 		auto Place=[&](int32 I,const FCameraParts& Parts,FVector2D XY)
 		{
@@ -1354,16 +1362,19 @@ namespace TSAVEvent
 		};
 		for (int32 I=0;I<L.CameraCount;++I)
 		{
-			if (const auto* UV=O.Video.CameraMoves.Find(I))
+			if (const auto* Pin=O.Video.CameraMoves.Find(I))
 			{
-				const auto XY=Floor.Min+*UV*Floor.GetSize();
 				const auto Parts=CameraParts(O.Video,I);
-				if (!XY.ContainsNaN() && CameraFits(O,L,Deck,Parts,XY,Occupied))
+				FString Why;
+				if (Pin->ContainsNaN() || !CameraFits(O,L,Deck,Parts,*Pin,Occupied,&Why))
 				{
-					Place(I,Parts,XY);
-					L.MovedCameras.Add(I);
-					continue;
+					const FString Warning=FString::Printf(TEXT("Camera %d is blocked. %s Move or reset it in Camera map & risers."),I+1,*Why);
+					L.CameraConflicts.Add(I,Warning);
+					if (L.CameraError.IsEmpty()) L.CameraError=TEXT("Video  |  ")+Warning;
 				}
+				Place(I,Parts,Pin->ContainsNaN() ? FVector2D::ZeroVector : *Pin);
+				L.MovedCameras.Add(I);
+				continue;
 			}
 			Automatic.Add(I);
 		}
@@ -1451,6 +1462,92 @@ namespace TSAVEvent
 				}
 			}
 		} while (bRestored);
+	}
+
+	static FVector2D StageLip(const FTSAVEventLayout& L) { return FVector2D(-L.StageDepthCm*.5,0); }
+
+	static bool ConfidenceFits(const FTSAVEventOptions& O,const FTSAVEventLayout& L,const FTSAVStagePlan& Deck,
+		int32 Index,FVector2D XY,FString* Reason=nullptr)
+	{
+		const FVector2D Half=FVector2D(ATSAVConfidenceMonitor::SizeCm(O.Video.ConfidenceInches))*.5;
+		const double Offset=StageLip(L).X-XY.X;
+		const double Limit=L.ApronCm-(O.Preset==ETSAVEventPreset::Concert ? 100. : 0.);
+		const auto Room=CameraFloor(L);
+		if (XY.ContainsNaN() || Offset<Half.X+2. || Offset>Limit-Half.X ||
+			!Room.IsInsideOrOn(XY-Half) || !Room.IsInsideOrOn(XY+Half))
+		{
+			if (Reason) *Reason=TEXT("Keep the whole display between the stage and the audience.");
+			return false;
+		}
+		for (int32 I=0; I<L.ConfidencePositions.Num(); ++I)
+		{
+			const FVector& Other=L.ConfidencePositions[I];
+			if (I!=Index && Other.X<0 && FMath::Abs(Other.X-XY.X)<Half.X*2.+5. && FMath::Abs(Other.Y-XY.Y)<Half.Y*2.+5.)
+			{
+				if (Reason) *Reason=TEXT("Leave space between the two monitors.");
+				return false;
+			}
+		}
+		return FloorClear(O,L,Deck,XY,Reason,EFloorItem::Confidence,Half);
+	}
+
+	static bool PlanConfidence(const FTSAVEventOptions& O,FTSAVEventLayout& L,const FTSAVStagePlan& Deck,FString& Message)
+	{
+		const auto& V=O.Video;
+		if (!V.ConfidenceCount) return true;
+		if (V.ConfidenceCount<0 || V.ConfidenceCount>2 || !FMath::IsFinite(V.ConfidenceInches) ||
+			V.ConfidenceInches<32 || V.ConfidenceInches>85)
+			return Fail(Message,TEXT("Video  |  Choose one or two confidence monitors, 32 to 85 inches."));
+		const FVector2D Lip=StageLip(L);
+		const auto Size=ATSAVConfidenceMonitor::SizeCm(V.ConfidenceInches);
+		// Reserve manual placements first, retaining blocked pins so the map can fix or reset them.
+		L.ConfidencePositions.Init(FVector::ZeroVector,V.ConfidenceCount);
+		for (int32 I=0; I<V.ConfidenceCount; ++I)
+		{
+			if (V.ConfidenceOutput[I]<0 || V.ConfidenceOutput[I]>3)
+				return Fail(Message,TEXT("Video  |  Choose a valid confidence monitor output."));
+			if (const auto* Pin=V.ConfidenceMoves.Find(I))
+			{
+				if (Pin->ContainsNaN()) return Fail(Message,TEXT("Video  |  Reset the confidence monitor positions."));
+				const auto XY=Lip+*Pin;
+				FString Error;
+				if (!ConfidenceFits(O,L,Deck,I,XY,&Error))
+					L.ConfidenceConflicts.Add(I,FString::Printf(TEXT("Monitor %d. %s Move or reset it in Monitor map."),I+1,*Error));
+				L.ConfidencePositions[I]=FVector(XY,O.FloorSurfaceCm());
+				L.MovedConfidence.Add(I);
+			}
+		}
+		for (int32 I=0; I<V.ConfidenceCount; ++I)
+		{
+			if (L.MovedConfidence.Contains(I)) continue;
+			const double Span=FMath::Max(Size.Y*.5+20.,FMath::Min(155.,L.StageWidthCm*.14));
+			const double Center=V.ConfidenceCount==1 ? 0. : (I ? Span : -Span);
+			const double Range=FMath::Min(L.RoomWidthCm*.5,L.StageWidthCm*.5+Size.Y*.5);
+			auto FindSpace=[&]()
+			{
+				// Leave a clear view of the lower bezel from a standing position behind the lectern.
+				const double Clearance=FMath::Clamp(double(L.StageHeightCm),85.,130.);
+				const double Limit=L.ApronCm-(O.Preset==ETSAVEventPreset::Concert ? 100. : 0.);
+				const double Aim=FMath::Min(Limit-Size.X*.5,Size.X*.5+Clearance);
+				for (int32 Row=0; Row*7.5<=Limit; ++Row)
+				{
+					const double Back=Aim+((Row+1)/2)*(Row%2 ? 15. : -15.);
+					if (Back<Size.X*.5+2. || Back>Limit-Size.X*.5) continue;
+					for (int32 J=0; J*5.<=Range+FMath::Abs(Center); ++J)
+						for (int32 Sign:{-1,1})
+						{
+							const FVector2D XY(Lip.X-Back,Center+Sign*J*5.);
+							if (FMath::Abs(XY.Y)>Range || !ConfidenceFits(O,L,Deck,I,XY)) continue;
+							L.ConfidencePositions[I]=FVector(XY,O.FloorSurfaceCm());
+							return true;
+						}
+				}
+				return false;
+			};
+			if (!FindSpace())
+				return Fail(Message,TEXT("Video  |  No clear space for confidence monitors. Reduce size or count, or change the stage stairs."));
+		}
+		return true;
 	}
 
 	static bool PlanFloorEquipment(const FTSAVEventOptions& O, FTSAVEventLayout& L, const FTSAVStagePlan& Deck, FString& Message)
@@ -1906,6 +2003,24 @@ const TArray<FTSAVEventBuilder::FLightOption>& FTSAVEventBuilder::LightOptions(b
 	return bFloor ? Catalog.Floor : Catalog.Truss;
 }
 
+bool FTSAVEventBuilder::MoveConfidence(FTSAVEventOptions& Options,const FTSAVEventLayout& Layout,int32 Index,
+	FVector2D WorldXY,FString* Reason)
+{
+	using namespace TSAVEvent;
+	if (Reason) Reason->Reset();
+	if (!Layout.ConfidencePositions.IsValidIndex(Index)) return false;
+	FTSAVStagePlan Deck;
+	FString Error;
+	if (Options.StageImport.Empty() && !Deck.Build(StageSpec(Options,Layout),Error,TSAVUnits::Feet()))
+	{
+		if (Reason) *Reason=Error;
+		return false;
+	}
+	if (!ConfidenceFits(Options,Layout,Deck,Index,WorldXY,Reason)) return false;
+	Options.Video.ConfidenceMoves.Add(Index,WorldXY-StageLip(Layout));
+	return true;
+}
+
 bool FTSAVEventBuilder::MoveCamera(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
 	FVector2D WorldXY, FString* Reason)
 {
@@ -1930,7 +2045,7 @@ bool FTSAVEventBuilder::MoveCamera(FTSAVEventOptions& Options, const FTSAVEventL
 		return false;
 	}
 	if (!CameraFits(Options,Layout,Deck,CameraParts(Options.Video,Index),WorldXY,Occupied,Reason)) return false;
-	Options.Video.CameraMoves.Add(Index,(WorldXY-Floor.Min)/Floor.GetSize());
+	Options.Video.CameraMoves.Add(Index,WorldXY);
 	return true;
 }
 
@@ -2287,7 +2402,8 @@ bool FTSAVEventBuilder::Plan(const FTSAVEventOptions& Options, FTSAVEventLayout&
 		if (Options.RoomImport.HasRoomBounds() && FTSAVEventVideo::CameraHeight+Rise+20>Layout.WallHeightCm)
 			return Fail(Message,FString::Printf(TEXT("Video  |  Camera %d is above the ceiling. Lower the riser."),I+1));
 	}
-	if (!PlanFloorEquipment(Options,Layout,Deck,Message)) return false;
+	if (!PlanConfidence(Options,Layout,Deck,Message) || !PlanFloorEquipment(Options,Layout,Deck,Message)) return false;
+	if (!Layout.ConfidenceConflicts.IsEmpty()) return Fail(Message,TEXT("Video  |  ")+Layout.ConfidenceConflicts.CreateConstIterator().Value());
 	if (!Layout.CameraError.IsEmpty()) return Fail(Message,Layout.CameraError);
 	// Look diagonally from the operator side. Pull back enough to keep side desks
 	// clear of the inspector and leave the stage in the upper third of the view.
@@ -2316,6 +2432,7 @@ namespace TSAVEvent
 		UWorld* World;
 		FColor Accent;
 		TArray<AActor*> Added;
+		TMap<AActor*,int32> PinnedCameraParts;
 
 		template<class T>
 		T* Add(FVector Location, FRotator Rotation, const FString& Name, ETSAVObjectType Type)
@@ -2653,6 +2770,7 @@ namespace TSAVEvent
 			const int32 Heads=WallSpec.PTZHeads.FindRef(I);
 			const FString Name=ShotName(I+1,Heads>0);
 			const float Rise=WallSpec.CameraRisers.FindRef(I);
+			const int32 RiserIndex=Assembly.Added.Num();
 			if (Rise>0 && !Assembly.Decor(EPiece::CameraRiser,Name+TEXT(" riser"),FVector(Center.X,Center.Y,0),
 				V::RiserSide,V::RiserSide,Rise)) return false;
 			if (const int32* Side=WallSpec.OperatorStairs.Find(I))
@@ -2681,6 +2799,17 @@ namespace TSAVEvent
 				Camera->SetLens(Distance*(Heads ? 6.4f : 9.6f)/(Shot ? 315.f : W*.93f),2.8f,Distance);
 				Cameras[Shot]=Camera;
 			}
+			if (Rise>0)
+			{
+				auto* Riser=CastChecked<ATSAVEventScenery>(Assembly.Added[RiserIndex]);
+				auto Settings=Riser->GetSettings();
+				for (int32 Part=RiserIndex+1; Part<Assembly.Added.Num(); ++Part)
+					Settings.CameraParts.Add(Assembly.Added[Part]->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId);
+				if (!Riser->Configure(Settings)) return false;
+			}
+			if (Options.RoomImport.HasRoomBounds() && Layout.MovedCameras.Contains(I))
+				for (int32 Part=RiserIndex; Part<Assembly.Added.Num(); ++Part)
+					Assembly.PinnedCameraParts.Add(Assembly.Added[Part],I);
 		}
 		if (Cameras.IsEmpty() || Cameras.Contains(nullptr)) return false;
 		auto* Switcher = Assembly.Add<ATSAVVideoSwitcher>(FVector(Layout.DeskX-12,Layout.DeskY,82+Options.FOH.Top()), FRotator::ZeroRotator,
@@ -2710,6 +2839,16 @@ namespace TSAVEvent
 			Wall->SetVideoRoute(Switcher,B.Output);
 			if (!Wall->IsCanvasMappingValid() || Wall->PanelLinks.IsEmpty() || !Wall->GetDisplayedVideoTexture() ||
 				Wall->GetDisplayedVideoTexture()!=Switcher->GetOutputTexture(B.Output)) return false;
+		}
+		for (int32 I=0; I<Layout.ConfidencePositions.Num(); ++I)
+		{
+			const FName Bus=Options.Video.ConfidenceBus(I);
+			if (!Switcher->GetBusInputId(Bus).IsValid() && !Switcher->SetBusInput(Bus,Switcher->GetBusInputId(TEXT("Program")))) return false;
+			auto* Monitor=Assembly.Add<ATSAVConfidenceMonitor>(Layout.ConfidencePositions[I],FRotator::ZeroRotator,
+				FString::Printf(TEXT("Confidence %d"),I+1),ETSAVObjectType::Video);
+			if (!Monitor || !Monitor->Configure(Options.Video.ConfidenceInches)) return false;
+			Monitor->SetVideoRoute(Switcher,Bus);
+			if (!Monitor->GetDisplayedVideoTexture() || Monitor->GetDisplayedVideoTexture()!=Switcher->GetOutputTexture(Bus)) return false;
 		}
 		if (!Options.bVideo) return true;
 		for (int32 S : {-1, 1})
@@ -2778,7 +2917,7 @@ bool FTSAVEventBuilder::Build(UWorld* World, const FTSAVEventOptions& Options, F
 			return Fail(Message, TEXT("This project already contains objects. Save it and start a new project, or undo the last build."));
 	}
 
-	FAssembly Assembly{World, FColor(18, 123, 152), {}};
+	FAssembly Assembly{World, FColor(18, 123, 152), {}, {}};
 	switch (Options.Preset)
 	{
 	case ETSAVEventPreset::Concert: Assembly.Accent = FColor(189, 37, 109); break;
@@ -2809,6 +2948,13 @@ bool FTSAVEventBuilder::Build(UWorld* World, const FTSAVEventOptions& Options, F
 		TArray<AActor*> Moved;
 		TArray<FTransform> Previous;
 		if(!Venue || !TSAVRoomBounds::FitContents(*Venue,Assembly.Added,Moved,Previous,Message))return false;
+		// Mesh bounds may be wider than the schematic. Never slide a head, stand or deck away from its pin.
+		for (int32 I=0; I<Moved.Num(); ++I)
+			if (Moved[I]->IsA<ATSAVConfidenceMonitor>() && FVector::Dist2D(Moved[I]->GetActorLocation(),Previous[I].GetLocation())>.1)
+				return Fail(Message,TEXT("A confidence monitor touches a wall. Move it farther inside the room in Monitor map."));
+			else if (const int32* Index=Assembly.PinnedCameraParts.Find(Moved[I]); Index &&
+				FVector::Dist2D(Moved[I]->GetActorLocation(),Previous[I].GetLocation())>.1)
+				return Fail(Message,FString::Printf(TEXT("Camera %d touches a selected wall. Move the pin farther inside the room in Camera map & risers."),*Index+1));
 		UTSAVCeilingChains::RefreshWorld(World);
 	}
 	TFunction<void(bool)> ToggleCables;

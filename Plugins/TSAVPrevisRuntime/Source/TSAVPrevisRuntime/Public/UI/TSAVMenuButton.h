@@ -96,6 +96,7 @@ enum class ETSAVMenuAction : uint8
 	ArtNetDark,
 	OpenLightConsole,
 	RoomSurfaces,
+	EditCameraRiser,
 
 };
 

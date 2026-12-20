@@ -15,6 +15,7 @@
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "Video/TSAVProjection.h"
+#include "Video/TSAVConfidenceMonitor.h"
 #include "Video/TSAVCameraActor.h"
 #include "TSAVLEDWall.h"
 #include "TSAVLEDPanel.h"
@@ -355,6 +356,14 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             D->SetArrayField(TEXT("jointAnglesDeg"),Joints);
             FVector Size=FTSAVAudioCatalog::SizeCm(*M,A->GetCount(),A->GetSplayDeg(),A->IsFlown(),A->GetTiltDeg(),A->GetJointAnglesDeg(),A->IsSideways());
             Dims(D,Size.Y,Size.X,Size.Z);
+        }
+        else if(auto* Monitor=Cast<ATSAVConfidenceMonitor>(Actor))
+        {
+            const float Diagonal=Monitor->GetDiagonalInches();
+            const FVector Size=ATSAVConfidenceMonitor::SizeCm(Diagonal);
+            auto D=Device(TEXT("Video"),FString::Printf(TEXT("confidence:%.1f"),Diagonal),
+                FString::Printf(TEXT("%.1f in confidence monitor"),Diagonal));
+            Dims(D,Size.Y*Scale.Y,Size.X*Scale.X,Size.Z*Scale.Z);
         }
         else if(auto* Screen=Cast<ATSAVProjection>(Actor))
         {

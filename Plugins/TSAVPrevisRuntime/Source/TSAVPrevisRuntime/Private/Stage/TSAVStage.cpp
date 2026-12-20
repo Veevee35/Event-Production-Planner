@@ -94,23 +94,29 @@ namespace TSAVStageMesh
 			}
 			const double RunCm=FTSAVStagePlan::TreadCm;
 			const double Rise=H/(Spec.Steps+1);
+			// Allow for the 2.45 cm skirt heading and pleats at the platform.
+			// Trim only the inside of the top step so all nosings and stair reach stay fixed.
+			const double Clearance=Spec.HasSkirt(Side) ? 2.6 : 0.;
 			for (int32 N=0; N<Spec.Steps; ++N)
 			{
 				const double Level=H-Rise*(N+1);
-				const double Dist=RunCm*(N+.5);
+				const double Depth=RunCm-(N==0 ? Clearance : 0.);
+				const double Outer=RunCm*(N+1);
+				const double Dist=Outer-Depth*.5;
 				const double Thick=FMath::Min(4.,Rise*.6);
-				Box(Treads,P(Dist,0,Level-Thick*.5),RunCm-.3,W,Thick);
-				Box(Nosing,P(Dist+RunCm*.5-2,0,Level+.05),3,W-2,.1);
+				Box(Treads,P(Dist,0,Level-Thick*.5),Depth-.3,W,Thick);
+				Box(Nosing,P(Outer-2,0,Level+.05),3,W-2,.1);
 				for (const double Sign : {-1.,1.})
-					Box(Recess,P(Dist,Sign*(W*.5-5.),(Level-Thick)*.5),RunCm,4,Level-Thick);
+					Box(Recess,P(Dist,Sign*(W*.5-5.),(Level-Thick)*.5),Depth,4,Level-Thick);
 			}
 			if (!Spec.bRails) return;
 			for (const double Sign : {-1.,1.})
 			{
 				const double Offset=Sign*(W*.5-4);
-				const FVector A=P(3,Offset,H+85);
+				const double Post=FMath::Max(3.,Clearance+1.8);
+				const FVector A=P(Post,Offset,H+85);
 				const FVector B=P(Spec.Steps*RunCm-4,Offset,Rise+85);
-				Rail(A,P(3,Offset,H-Rise));
+				Rail(A,P(Post,Offset,H-Rise));
 				Rail(B,P(Spec.Steps*RunCm-4,Offset,Rise));
 				Rail(A,B);
 				Rail(A-FVector(0,0,37),B-FVector(0,0,37));

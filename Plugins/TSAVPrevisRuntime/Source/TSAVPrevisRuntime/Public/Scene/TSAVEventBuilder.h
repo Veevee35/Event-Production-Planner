@@ -60,8 +60,18 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 		Screen.bGuide=false;
 		return Screen;
 	}();
+	int32 ConfidenceCount = 0;
+	float ConfidenceInches = 55.f;
+	int32 ConfidenceOutput[2] = {0,0};
+	// Offsets from the front center of the deck in cm.
+	TMap<int32,FVector2D> ConfidenceMoves;
+	FName ConfidenceBus(int32 Index) const
+	{
+		static const FName Outputs[] = {TEXT("Program"), TEXT("Preview"), TEXT("Aux 1"), TEXT("Aux 2")};
+		return Outputs[FMath::Clamp(ConfidenceOutput[Index],0,3)];
+	}
 	int32 Cameras = 2;
-	// Overrides are stored in room coordinates so resizing a layout preserves the shot position.
+	// Pins use stage-relative floor coordinates (cm), independent of automatic room sizing.
 	TMap<int32,FVector2D> CameraMoves;
 	// A missing entry means floor-mounted. A raised camera keeps its original tripod height.
 	TMap<int32,float> CameraRisers;
@@ -214,7 +224,7 @@ struct TSAVPREVISRUNTIME_API FTSAVEventOptions
 	FTSAVEventAudio Audio;
 	FTSAVEventVideo Video;
 	FTSAVBackdropSpec Backdrop;
-	bool HasVideo() const { return bVideo || Backdrop.bEnabled; }
+	bool HasVideo() const { return bVideo || Backdrop.bEnabled || Video.ConfidenceCount>0; }
 	FTSAVEventRig Rig;
 	ETSAVDeskPosition Desk = ETSAVDeskPosition::Center;
 	float ExtraRearCm = 0;
@@ -300,6 +310,10 @@ struct TSAVPREVISRUNTIME_API FTSAVEventLayout
 	FString CameraError;
 	TArray<FVector> CameraPositions;
 	TSet<int32> MovedCameras;
+	TArray<FVector> ConfidencePositions;
+	TSet<int32> MovedConfidence;
+	TMap<int32,FString> ConfidenceConflicts;
+	TMap<int32,FString> CameraConflicts;
 	FVector CameraTarget(int32 Shot) const
 	{
 		const float Offset=Shot<2 ? 0.f : ((Shot%2) ? 1.f : -1.f)*(Shot<4 ? .25f : Shot<8 ? .36f : .15f);
@@ -315,6 +329,8 @@ struct TSAVPREVISRUNTIME_API FTSAVEventLayout
 struct TSAVPREVISRUNTIME_API FTSAVEventBuilder
 {
 	static bool Plan(const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
+	static bool MoveConfidence(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
+		FVector2D WorldXY, FString* Reason=nullptr);
 	static bool MoveCamera(FTSAVEventOptions& Options, const FTSAVEventLayout& Layout, int32 Index,
 		FVector2D WorldXY, FString* Reason=nullptr);
 	/** Commit one floor position. The caller replans to preview it and can remove its map entry to reset. */
@@ -349,6 +365,8 @@ struct FTSAVEventPieceSettings
 	UPROPERTY() int32 Count = 1;
 	UPROPERTY() int32 Columns = 1;
 	UPROPERTY() FColor Accent = FColor(23, 136, 164);
+	/** Stable scene IDs of this camera riser's support, heads and optional operator deck. */
+	UPROPERTY() TArray<FGuid> CameraParts;
 };
 
 /** One editable object per coherent section, with GPU instances for repeated geometry. */

@@ -157,26 +157,12 @@ bool FTSAVStagePlan::Build(const FTSAVStageSpec& S, FString& Error, bool /*bDisp
 	for(int32 Edge=0; Edge<4; ++Edge)
 	{
 		if (!S.HasSkirt(Edge)) continue;
-		const float Half=(Edge==0 || Edge==3 ? S.Width : S.Depth)*.5f;
-		float Start=-Half;
-		auto AddRun = [&](float End)
-		{
-			const float Length=End-Start;
-			if (Length<=Tolerance) return;
-			SkirtCm+=Length;
-			Skirts.Add(FRun{Edge,(Start+End)*.5f,Length});
-			Item(FString::Printf(TEXT("stage-skirt-%.2fx%.2fcm"),Length,S.Height),
-				FString::Printf(TEXT("Skirt   %.2f %s run / %.2f %s stage"),Length/Unit,Suffix,S.Height/Unit,Suffix),1);
-		};
-		TArray<float> Centers;
-		for (const FRun& Stair : Stairs) if (Stair.Edge==Edge) Centers.Add(Stair.Offset);
-		Centers.Sort();
-		for (const float Center : Centers)
-		{
-			AddRun(Center-S.StairWidth*.5f);
-			Start=Center+S.StairWidth*.5f;
-		}
-		AddRun(Half);
+		// Skirting continues behind the stairs. Moving a flight keeps the same fabric run.
+		const float Length=Edge==0 || Edge==3 ? S.Width : S.Depth;
+		SkirtCm+=Length;
+		Skirts.Add(FRun{Edge,0.f,Length});
+		Item(FString::Printf(TEXT("stage-skirt-%.2fx%.2fcm"),Length,S.Height),
+			FString::Printf(TEXT("Skirt   %.2f %s run / %.2f %s stage"),Length/Unit,Suffix,S.Height/Unit,Suffix),1);
 	}
 	if (S.StairCount)
 	{

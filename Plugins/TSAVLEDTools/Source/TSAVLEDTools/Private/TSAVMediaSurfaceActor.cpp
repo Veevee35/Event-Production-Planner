@@ -68,6 +68,12 @@ void ATSAVMediaSurfaceActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (VideoSwitcher)
 	{
 		VideoSwitcher->OnBusChanged.RemoveDynamic(this, &ATSAVMediaSurfaceActor::HandleSwitcherBusChanged);
+		if (EndPlayReason==EEndPlayReason::Destroyed && IsValid(VideoSwitcher) && ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName))
+		{
+			auto* Previous = VideoSwitcher.Get();
+			VideoSwitcher = nullptr;
+			Previous->UpdateRealtimeProviders();
+		}
 	}
 	if (UMediaPlayer* Player = GetMediaPlayer())
 	{
@@ -147,6 +153,7 @@ UMediaTexture* ATSAVMediaSurfaceActor::GetMediaTexture() const
 
 void ATSAVMediaSurfaceActor::SetVideoRoute(ATSAVVideoSwitcher* Switcher, const FName BusName)
 {
+	auto* Previous = ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName) ? VideoSwitcher.Get() : nullptr;
 	if (VideoSwitcher && VideoSwitcher != Switcher)
 	{
 		VideoSwitcher->OnBusChanged.RemoveDynamic(this, &ATSAVMediaSurfaceActor::HandleSwitcherBusChanged);
@@ -158,20 +165,16 @@ void ATSAVMediaSurfaceActor::SetVideoRoute(ATSAVVideoSwitcher* Switcher, const F
 	if (VideoSwitcher)
 	{
 		VideoSwitcher->OnBusChanged.AddUniqueDynamic(this, &ATSAVMediaSurfaceActor::HandleSwitcherBusChanged);
+		if (ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName)) VideoSwitcher->UpdateRealtimeProviders();
 	}
+	if (IsValid(Previous) && (Previous!=Switcher || !ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName)))
+		Previous->UpdateRealtimeProviders();
 	RefreshMedia();
 }
 
 void ATSAVMediaSurfaceActor::ClearVideoRoute()
 {
-	if (VideoSwitcher)
-	{
-		VideoSwitcher->OnBusChanged.RemoveDynamic(this, &ATSAVMediaSurfaceActor::HandleSwitcherBusChanged);
-	}
-	VideoSwitcher = nullptr;
-	VideoSwitcherId.Invalidate();
-	bUseVideoSwitcher = false;
-	RefreshMedia();
+	SetVideoRoute(nullptr,VideoBusName);
 }
 
 bool ATSAVMediaSurfaceActor::EnsureVideoRouteBinding(ATSAVVideoSwitcher* Switcher, const FName BusName)
@@ -452,6 +455,9 @@ bool ATSAVMediaSurfaceActor::RestoreTSAVState(const FString& State)
 	{
 		return false;
 	}
+	auto* Previous = ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName) ? VideoSwitcher.Get() : nullptr;
+	if (IsValid(VideoSwitcher))
+		VideoSwitcher->OnBusChanged.RemoveDynamic(this, &ATSAVMediaSurfaceActor::HandleSwitcherBusChanged);
 	const FString SourcePath = Root->GetStringField(TEXT("mediaSource"));
 	MediaSource = SourcePath.IsEmpty() ? nullptr : LoadObject<UMediaSource>(nullptr, *SourcePath);
 	bUseVideoSwitcher = Root->GetBoolField(TEXT("useSwitcher"));
@@ -478,6 +484,9 @@ bool ATSAVMediaSurfaceActor::RestoreTSAVState(const FString& State)
 	bUseCanvasMapping = Root->GetBoolField(TEXT("canvasMapping"));
 	VideoSwitcher = nullptr;
 	ResolveVideoSwitcher();
+	if (IsValid(Previous)) Previous->UpdateRealtimeProviders();
+	if (VideoSwitcher && VideoSwitcher!=Previous && ATSAVVideoSwitcher::IsConfidenceBus(VideoBusName))
+		VideoSwitcher->UpdateRealtimeProviders();
 	RefreshMedia();
 	return true;
 }

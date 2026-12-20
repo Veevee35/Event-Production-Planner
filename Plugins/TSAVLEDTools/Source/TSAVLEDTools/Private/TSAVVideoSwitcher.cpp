@@ -292,7 +292,8 @@ void ATSAVVideoSwitcher::RegisterCameraInput(AActor* Actor)
 	}
 	const FGuid OldProgram = GetBusInputId(TEXT("Program"));
 	const FGuid OldPreview = GetBusInputId(TEXT("Preview"));
-	const bool bSolo = Inputs.Num()==1 && OldPreview==OldProgram;
+	const bool bSolo = OldProgram.IsValid() && OldPreview==OldProgram &&
+		!Inputs.ContainsByPredicate([&](const auto& I){return !I.NotesOwnerId.IsValid() && I.InputId!=OldProgram;});
 	FTSAVVideoInput& Input = Inputs.AddDefaulted_GetRef();
 	Input.InputId = FGuid::NewGuid();
 	Input.Kind = ETSAVVideoInputKind::CameraFeed;
@@ -474,7 +475,7 @@ FGuid ATSAVVideoSwitcher::EnsureBackdropInput()
 	return Id;
 }
 
-FGuid ATSAVVideoSwitcher::AddStillInput(const FString& Path,FString& Error)
+FGuid ATSAVVideoSwitcher::AddStillInput(const FString& Path,FString& Error,FGuid NotesOwnerId)
 {
 	FString LocalPath=Path;
 	FPaths::NormalizeFilename(LocalPath);
@@ -482,7 +483,7 @@ FGuid ATSAVVideoSwitcher::AddStillInput(const FString& Path,FString& Error)
 	if(!Texture)return FGuid();
 	auto* Input=Inputs.FindByPredicate([&](const FTSAVVideoInput& I)
 	{
-		return I.Kind==ETSAVVideoInputKind::StillImage && FPaths::IsSamePath(I.StillPath,LocalPath);
+		return I.Kind==ETSAVVideoInputKind::StillImage && I.NotesOwnerId==NotesOwnerId && FPaths::IsSamePath(I.StillPath,LocalPath);
 	});
 	if(!Input)
 	{
@@ -490,7 +491,9 @@ FGuid ATSAVVideoSwitcher::AddStillInput(const FString& Path,FString& Error)
 		Input->InputId=FGuid::NewGuid();
 		Input->Kind=ETSAVVideoInputKind::StillImage;
 		Input->StillPath=LocalPath;
-		Input->Label=FText::FromString(FPaths::GetCleanFilename(LocalPath));
+		Input->NotesOwnerId=NotesOwnerId;
+		const auto Filename=FPaths::GetCleanFilename(LocalPath);
+		Input->Label=FText::FromString(NotesOwnerId.IsValid()?TEXT("Notes / ")+Filename:Filename);
 	}
 	const FGuid Id=Input->InputId;
 	Input->StillTexture=Texture;
@@ -557,11 +560,32 @@ int32 ATSAVVideoSwitcher::RemoveProviderInputs(const FGuid ProviderId)
 	return Removed;
 }
 
+bool ATSAVVideoSwitcher::IsConfidenceBus(FName BusName)
+{
+	return BusName.ToString().StartsWith(TEXT("Confidence_"));
+}
+
+static FName ConfidenceBusFor(FGuid MonitorId)
+{
+	return FName(*(TEXT("Confidence_")+MonitorId.ToString(EGuidFormats::Digits)));
+}
+
+FName ATSAVVideoSwitcher::SetConfidenceInput(FGuid MonitorId, FGuid InputId)
+{
+	if (!MonitorId.IsValid() || !FindInput(InputId)) return NAME_None;
+	const FName Name=ConfidenceBusFor(MonitorId);
+	const bool bNew = !FindBus(Name);
+	if (bNew) Buses.Add({ Name, FGuid() });
+	if (SetBusInput(Name,InputId)) return Name;
+	if (bNew) Buses.RemoveAll([Name](const FTSAVVideoBus& Bus){return Bus.Name==Name;});
+	return NAME_None;
+}
+
 bool ATSAVVideoSwitcher::SetBusInput(const FName BusName, const FGuid InputId)
 {
 	FTSAVVideoBus* Bus = FindBus(BusName);
 	FTSAVVideoInput* Input = FindInput(InputId);
-	if (!Bus || !Input)
+	if (!Bus || !Input || (Input->NotesOwnerId.IsValid() && BusName!=ConfidenceBusFor(Input->NotesOwnerId)))
 	{
 		return false;
 	}
@@ -670,6 +694,21 @@ void ATSAVVideoSwitcher::UpdateRealtimeProviders(bool bReleaseAll)
 		{
 			auto* Input = FindInput(Bus.SelectedInputId);
 			if (!Input || Input->Kind != ETSAVVideoInputKind::CameraFeed) continue;
+			// Keep a saved monitor route for undo, but stop rendering the feed
+			// when the last display leaves it for a shared bus or is deleted.
+			if (IsConfidenceBus(Bus.Name))
+			{
+				bool bWatching = false;
+				if (GetWorld()) for (TActorIterator<ATSAVMediaSurfaceActor> It(GetWorld()); It; ++It)
+				{
+					if (It->GetVideoSwitcher()==this && It->bUseVideoSwitcher && It->VideoBusName==Bus.Name)
+					{
+						bWatching = true;
+						break;
+					}
+				}
+				if (!bWatching) continue;
+			}
 			if (AActor* Source = ResolveProvider(*Input)) Next.AddUnique(Source);
 		}
 	}
@@ -684,7 +723,6 @@ void ATSAVVideoSwitcher::UpdateRealtimeProviders(bool bReleaseAll)
 
 void ATSAVVideoSwitcher::BroadcastBusChanged(const FName BusName)
 {
-	UpdateRealtimeProviders();
 	if (UWorld* World = GetWorld())
 	{
 		// Editor construction and level loading do not guarantee actor order. Make
@@ -694,6 +732,7 @@ void ATSAVVideoSwitcher::BroadcastBusChanged(const FName BusName)
 			It->EnsureVideoRouteBinding(this, BusName);
 		}
 	}
+	UpdateRealtimeProviders();
 	OnBusChanged.Broadcast(BusName);
 }
 
@@ -709,23 +748,23 @@ void ATSAVVideoSwitcher::NormalizeBusSelections()
 	});
 	for (FTSAVVideoBus& Bus : Buses)
 	{
-		if (Bus.SelectedInputId.IsValid() && !FindInput(Bus.SelectedInputId))
+		const auto* Input = FindInput(Bus.SelectedInputId);
+		if (!Input || (Input->NotesOwnerId.IsValid() && Bus.Name!=ConfidenceBusFor(Input->NotesOwnerId)))
 		{
 			Bus.SelectedInputId.Invalidate();
 		}
 	}
 	FTSAVVideoBus* Program = FindBus(TEXT("Program"));
 	FTSAVVideoBus* Preview = FindBus(TEXT("Preview"));
-	if (Program && !Program->SelectedInputId.IsValid() && !Inputs.IsEmpty())
-	{
-		Program->SelectedInputId = Inputs.Num() > 1 && Preview && Preview->SelectedInputId == Inputs[0].InputId ?
-			Inputs[1].InputId : Inputs[0].InputId;
-	}
-	if (Preview && !Preview->SelectedInputId.IsValid() && Inputs.Num() > 1)
-	{
-		Preview->SelectedInputId = Program && Program->SelectedInputId == Inputs[0].InputId ?
-			Inputs[1].InputId : Inputs[0].InputId;
-	}
+	// Speaker notes must never become a fallback Program or Preview shot,
+	// including on save/reopen and when the last camera is removed.
+	const auto* First = Inputs.FindByPredicate([](const auto& I){return !I.NotesOwnerId.IsValid();});
+	if (!First) return;
+	const auto* Second = Inputs.FindByPredicate([First](const auto& I){return &I!=First && !I.NotesOwnerId.IsValid();});
+	if (Program && !Program->SelectedInputId.IsValid())
+		Program->SelectedInputId = Second && Preview && Preview->SelectedInputId==First->InputId ? Second->InputId : First->InputId;
+	if (Preview && !Preview->SelectedInputId.IsValid() && Second)
+		Preview->SelectedInputId = Program && Program->SelectedInputId==First->InputId ? Second->InputId : First->InputId;
 }
 
 int32 ATSAVVideoSwitcher::PruneUnavailableProviderInputs()
@@ -847,6 +886,7 @@ FString ATSAVVideoSwitcher::CaptureTSAVState() const
 		Json->SetStringField(TEXT("mediaSource"), Input.MediaSource ? Input.MediaSource->GetPathName() : FString());
 		Json->SetStringField(TEXT("streamUrl"), Input.StreamUrl);
 		if(Input.Kind==ETSAVVideoInputKind::StillImage)Json->SetStringField(TEXT("stillPath"),Input.StillPath);
+		if(Input.NotesOwnerId.IsValid())Json->SetStringField(TEXT("notesOwner"),Input.NotesOwnerId.ToString(EGuidFormats::DigitsWithHyphens));
 		Json->SetStringField(TEXT("providerId"), Input.ProviderId.ToString(EGuidFormats::DigitsWithHyphens));
 		InputValues.Add(MakeShared<FJsonValueObject>(Json));
 	}
@@ -890,6 +930,8 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 			if(Input.Kind==ETSAVVideoInputKind::StillImage)
 			{
 				Json->TryGetStringField(TEXT("stillPath"),Input.StillPath);
+				FString NotesOwner;
+				if(Json->TryGetStringField(TEXT("notesOwner"),NotesOwner))FGuid::Parse(NotesOwner,Input.NotesOwnerId);
 				Input.bStillUnavailable=!Input.StillPath.IsEmpty() && (!TSAVVideoSwitcher::Private::IsStillPath(Input.StillPath)
 					|| !IFileManager::Get().FileExists(*Input.StillPath));
 			}

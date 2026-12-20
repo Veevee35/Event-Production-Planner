@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "TSAV PreVis standalone A/V production previsualization application.",
 	"DisableEnginePluginsByDefault": true,
@@ -15,9 +15,12 @@
 		{
 			"Name": "SuperStage",
 			"Enabled": false,
-			"Optional": true,
-			"TargetAllowList": [ "Editor" ],
-			"PlatformAllowList": [ "Win64" ]
+			"TargetAllowList": [
+				"Editor"
+			],
+			"PlatformAllowList": [
+				"Win64"
+			]
 		},
 		{
 			"Name": "TSAVPrevisRuntime",

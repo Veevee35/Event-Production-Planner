@@ -1,0 +1,172 @@
+// Build with node Docs/Tutorial/build.mjs. Only explicitly referenced files are published.
+import {readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync} from "node:fs";
+import {dirname, resolve, join, basename} from "node:path";
+import {fileURLToPath} from "node:url";
+import assert from "node:assert/strict";
+const src=dirname(fileURLToPath(import.meta.url)), root=resolve(src,"../..");
+const read=f=>readFileSync(join(src,f),"utf8").replace(/^\uFEFF/,"");
+const out=resolve(root,"Saved/TutorialSite");
+mkdirSync(join(out,"media"),{recursive:true});
+const published=new Set();
+function emit(name,data){
+  assert(!published.has(name),"Duplicate file "+name);
+  published.add(name);
+  writeFileSync(join(out,name),data);
+}
+const repo="https://github.com/Veevee35/Event-Production-Planner";
+const version="5.9.7";
+const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageBuild.png","stage"],["Lighting","LightGobo.png","lighting"],["Video & cameras","LEDRig.png","video"],["Audio & cabling","AudioGallery.png","production"],["Show planning","truck.png","review"]];
+const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
+data.review.unshift(...data.production.splice(3));
+const lessons=[];
+const pad=n=>String(n).padStart(2,"0");
+const groups=courses.map(([name,cover,key],i)=>{
+  const section={name,cover,key,n:pad(i+1),items:data[key]};
+  for(const l of section.items){
+    assert(/^[a-z]+$/.test(l.id)&&!lessons.some(m=>m.id===l.id));
+    assert(l.steps.length>=4&&l.caption&&l.check&&l.image&&l.title&&l.intro,l.id);
+    l.group=section;l.index=lessons.length;l.num=pad(l.index+1);l.url=l.id+".html";lessons.push(l);
+  }
+  return section;
+});
+const paths={
+  right:"M5 12h14m-6-6 6 6-6 6",left:"M19 12H5m6-6-6 6 6 6",next:"m9 6 6 6-6 6",down:"m6 9 6 6 6-6",
+  search:"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5",
+  download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",close:"M5 5l14 14M5 19 19 5",
+  zoom:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",check:"m5 12 5 5 9-10",
+  book:"M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  list:"M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11", menu:"M3 6h18M3 12h18M3 18h18",
+  external:"M14 4h6v6m0-6L10 14m-1-9H4v15h15v-5",
+  file:"M6 3h8l5 5v13H6zM14 3v6h5m-10 4h7m-7 4h5",
+  print:"M7 8V3h10v5M6 18H3V8h18v10h-3m-11-4h10v7H7zM17 11h1",
+  plus:"M5 12h14M12 5v14",minus:"M5 12h14"
+};
+function icon(name){return `<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
+const gh='<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1a11.2 11.2 0 0 0-3.55 21.83c.56.1.77-.24.77-.54v-2.13c-3.12.67-3.78-1.33-3.78-1.33-.51-1.3-1.25-1.64-1.25-1.64-1-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.5-.28-5.12-1.25-5.12-5.55 0-1.22.44-2.23 1.16-3.02-.12-.28-.5-1.42.1-2.98 0 0 .94-.3 3.08 1.15a10.85 10.85 0 0 1 5.62 0c2.14-1.45 3.08-1.15 3.08-1.15.6 1.56.22 2.7.1 2.98a4.35 4.35 0 0 1 1.16 3.02c0 4.31-2.63 5.26-5.13 5.54.4.36.76 1.05.76 2.11v3.1c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 1Z"/></svg>';
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,(_,v)=>"<strong>"+v.replaceAll(" &gt; "," → ")+"</strong>").replace(/\x60(.+?)\x60/g,"<kbd>$1</kbd>");
+const imgs=new Set();
+function media(name){
+  assert(name===basename(name)&&/^[A-Za-z0-9.-]+\.(svg|png)$/.test(name),name);
+  imgs.add(name);return "media/"+name;
+}
+const baseURL="https://veevee35.github.io/Event-Production-Planner/";
+const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar"><a class="brand" href="./"><img src="${media("AppIcon.png")}" width="38" height="38" alt="">Event Production Planner</a>
+<nav id="topnav" aria-label="Site">${[["Tutorial","./"],["Practice files","practice.html"],["Shortcuts","shortcuts.html"]].map(([name,path])=>`<a href="${path}" ${active===name?'aria-current="page"':''}>${name}</a>`).join("")}</nav>
+<div class="tools"><button data-search class="find js" aria-label="Search the tutorial">${icon("search")}<span>Search lessons</span><kbd>/</kbd></button><a class="github" href="${repo}" aria-label="GitHub repository" title="GitHub repository">${gh}</a><button id="mobile" aria-label="Navigation" aria-controls="topnav" aria-expanded="false">${icon("menu")}</button></div></div></header>`;
+const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search lessons, commands or equipment" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
+const zoom=`<dialog id="zoom"><div class="zoomhead"><span></span><button class="size" aria-label="Toggle actual size">${icon("zoom")} Actual size</button><button aria-label="Close image" data-dismiss>${icon("close")}</button></div><div class="zoomframe"><img alt=""></div></dialog>`;
+const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span><a href="${repo}/releases/latest">Windows download ${icon('external')}</a><a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
+function page(file,name,desc,html,active="Tutorial",id=""){
+  const title=name+" · Event Production Planner";
+  emit(file,`<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0a0c12">
+<link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}media/UplightsRoom.png">
+<link rel="stylesheet" href="guide.css"><script>document.documentElement.classList.add('enabled')</script>
+<script defer src="catalog.js"></script><script defer src="guide.js"></script></head>
+<body data-lesson="${id}">${header(active)}<main id="main">${html}</main>${footer}${search}${zoom}</body></html>\n`);
+}
+const row=(l,current)=>`<a class="row" href="${l.url}" data-id="${l.id}" ${l===current?'aria-current="step"':''}><span>${l.num}</span><b>${esc(l.title)}</b>${icon("next")}</a>`;
+const progress=`<div class="progress js"><span id="counter" aria-live="polite"></span><progress aria-label="Completed lessons" value="0" max="${lessons.length}"></progress></div>`;
+const slideList=[["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
+const slides=slideList.map(([file,title],i)=>`<img class="heroimg" src="${media(file)}" alt="${title} in a 3D show" ${i?'hidden loading="lazy"':'fetchpriority="high"'}>`).join("");
+const chapters=groups.map(g=>`<section id="${g.key}" class="chapter"><a class="cover ${g.key}" href="${g.items[0].url}"><img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">Chapter ${g.n}</span><h3>${esc(g.name)}</h3></a><div>${g.items.map(l=>row(l)).join("")}</div></section>`).join("");
+const intro="Build a 120-seat conference in 3D. Lay out the room, focus the lights, switch cameras and prepare the crew’s equipment list.";
+page("index.html","The complete Windows tutorial",intro,`
+<section class="hero"><div class="visual">${slides}</div>
+<div class="wrap"><div class="headline">
+<div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>${lessons.length} lessons</div>
+<h1>Build your <br>first show<span>.</span></h1>
+<p>${intro}</p>
+<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a><a class="download" href="${repo}/releases/latest">${icon("download")} Windows download</a></div></div>
+<div class="slides js"><span aria-live="polite" id="viewName">Audience view</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
+<section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2>${progress}</div>
+<div class="chapters">${chapters}</div>
+<div class="info">Written for **Windows 5.9.7**. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`.replace("**Windows 5.9.7**","<strong>Windows 5.9.7</strong>"));
+
+function photo(image,caption,prime=false){
+  return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
+}
+const notices={
+ workspace:"Multiple workspace windows and moving tabs between them require 5.9.7. In 5.9.6 a detached tool has its own window.",
+ fixtures:"Ctrl-click selects a single fixture in 5.9.7. On older builds, use Clear before selecting one light.",
+ aim:"In 5.9.7, fixtures with the standard 30 m range reach 75 m when projecting gobos or prisms. Custom ranges remain unchanged.",
+ scenes:"Copy scene and Capture house lights require 5.9.7. On earlier builds, capture another look and set house levels separately."
+};
+const demos={
+  house:`<h3>Balance the room</h3><p>Set the master to 50%. A zone at 80% now receives a 40% level. Click a zone to change it. These are control levels, not measured light output.</p>
+  <div class="fader"><label for="master">House master</label><input id="master" type="range" value="100"><output for="master">100%</output></div><div class="zones">${["Front left","Front right","Middle left","Middle right","Rear left","Rear right"].map((n,i)=>`<button aria-pressed="${i===0}" data-zone="${[15,15,100,100,65,65][i]}">${n} <b></b></button>`).join("")}</div>
+  <div class="fader"><label for="level">Front left</label><input id="level" type="range" value="15"><output for="level">15%</output></div>`,
+  switcher:`<h3>Rehearse a cut</h3><p>Change the green Preview source, then take it to Program. Notice what happens to the previous live shot.</p><div class="monitors">${["Preview","Program"].map(t=>`<div><div class="feed"></div><b>${t} · <span></span></b></div>`).join("")}</div><div class="sources"><button data-source="0">CAM 1 · Wide</button><button data-source="1">CAM 2 · Detail</button><button class="cut">CUT</button></div><p role="status"></p>`,
+  backdrop:`<h3>Calculate a flat LED canvas</h3><p>Try 12 columns of 500 mm cabinets, each 192 pixels wide. Change the row count to see how it affects resolution and physical size.</p>
+  <div class="numbers">${["Columns","Rows","Cabinet width (mm)","Cabinet height (mm)","Pixels wide","Pixels high"].map((label,i)=>`<label>${label}<input type="number" min="1" max="${i<2?100:10000}" value="${[12,6,500,500,192,192][i]}"></label>`).join("")}</div><div id="matrix" aria-hidden="true"></div><output role="status"></output><p>Assumes a full rectangular grid. A curve changes the footprint. Leaving an opening changes the installed count.</p>`
+};
+function lesson(l){
+ const prev=lessons[l.index-1],next=lessons[l.index+1];
+ const nav=groups.map(g=>`<details ${g===l.group?"open":""}><summary><span>${g.n}</span>${esc(g.name)}${icon("down")}</summary>${g.items.map(m=>row(m,l)).join("")}</details>`).join("");
+ const content=`<div class="wrap reader">
+ <aside><div class="side"><a href="./#chapters">${icon("left")} All chapters</a>${progress}<nav aria-label="Lessons">${nav}</nav></div></aside>
+ <article><div class="breadcrumbs"><a href="./#${l.group.key}">${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num} of ${lessons.length}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
+ <h1>${esc(l.title)}</h1><p class="intro">${fmt(l.intro)}</p>
+ ${notices[l.id]?`<p class="version"><strong>Version note</strong> ${notices[l.id]}</p>`:""}
+ <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
+ <div class="ref">${photo(l.image,l.caption,true)}
+ ${l.gallery.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
+ ${["cables","scenes"].includes(l.id)?`<a class="sample" href="practice.html#${l.id}">${icon('file')} Open the practice files ${icon('right')}</a>`:""}</div></div>
+ ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
+ <div class="check"><h2>${icon("check")} Check your work</h2><p>${fmt(l.check)}</p><button class="complete js" aria-pressed="false">${icon("check")} <span>Mark complete</span></button></div>
+ <nav class="end" aria-label="Continue tutorial">
+ <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous</small>${esc(prev?.title||"All chapters")}</span></a>
+ <a href="${next?.url||"practice.html"}"><span><small>Next</small>${esc(next?.title||"Practice files")}</span>${icon("right")}</a></nav></article></div>`;
+ page(l.url,l.title,l.intro,content,"Tutorial",l.id);
+}
+lessons.forEach(lesson);
+const download=(path,label)=>`<a class="primary" href="${path}" download>${icon("download")} ${label}</a>`;
+page("practice.html","Practice files","Two example projects for lighting playback and FOH cable routes.",`<article class="wrap resource"><div class="eyebrow">Practice files</div><h1>Rehearse with a sample show</h1>
+<p class="intro">Download a project, then choose <strong>Open → Show folder</strong> in Event Production Planner. Copy the .tsav file into that folder, choose <strong>Refresh</strong> and open the example. Use <strong>Save as</strong> before editing. Use 5.9.7 for the full tutorial.</p>
+<section id="scenes"><div><h2>Lighting playback</h2><p>In <strong>Quick tools → Light show and scenes</strong>, start <strong>Perimeter → Chase 120 BPM</strong>. Then trigger <strong>Stage → Walk on</strong>. Watch the eight stage lights fade up over half a second and hold for eight seconds. The next look should follow automatically while the perimeter chase continues.</p>
+${download("Scene-Stack-Practice.tsav","Lighting show · .tsav")}<a href="scenes.html">Follow the scene lesson ${icon("right")}</a></div>${photo("SceneStack.png","Open a stack to see its saved scenes, timing and playback controls.")}</section>
+<section id="cables"><div><h2>Stage-right cable pull</h2><p>Open <strong>Quick tools → Top-down cable map</strong> in this 96-seat example. Trace a DMX cable from FOH along the stage-right wall. Follow a truss pickup to its drop. Compare the route, allowances and selected stock length with the sample schedule before changing one bend.</p>
+${download("FOH-Cable-Practice.tsav","Cable show · .tsav")}${download("FOH-Cable-Practice.csv","Schedule · CSV")}<a href="cables.html">Follow the cable lesson ${icon("right")}</a></div>${photo("cable.png","The selected run shows the path to follow and its length allowances.")}</section>
+<h2>Try it in the browser</h2><div class="resources">${Object.keys(demos).map(id=>`<a href="${id}.html#try">${({house:"Balance house zones",switcher:"Practice a live cut",backdrop:"Calculate an LED canvas"})[id]} ${icon('right')}</a>`).join("")}</div></article>`,"Practice files");
+const keys=[
+ ["Move around the room",["Home","Fit the room"],["F","Focus on the selection"],["Wheel","Zoom"],["Middle drag","Pan"],["Alt + left drag","Orbit"],["Right mouse + W A S D","Move through the room"],["Right mouse + Q / E","Move down or up"],["Esc","Leave presentation view"]],
+ ["Edit objects",["W","Move the selection"],["E","Rotate"],["R","Scale"],["Shift after grabbing","Bypass snapping"],["Ctrl or Shift + click","Toggle an object in the room selection"],["Ctrl + D","Duplicate the selection"],["Del","Delete the selection"],["Ctrl + Z / Ctrl + Y","Undo or redo"]],
+ ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console (5.9.7)"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
+ ["Cable routes",["Shift + click","Add a bend"],["Backspace","Go back one point"],["Enter","Finish the route"],["Esc","Stop routing and keep completed links"]],
+ ["Projects",["Ctrl + S","Save"],["Ctrl + Shift + S","Save as"],["Ctrl + O","Open a project"]]];
+page("shortcuts.html","Keyboard shortcuts","Room, object, aiming, cable and project controls for Windows.",`<article class="wrap resource"><div class="eyebrow">Windows reference</div><h1>Keyboard shortcuts</h1><p class="intro">Controls depend on the active view. Click the room before moving the camera. Finish typing in fields first.</p><div class="keys">${keys.map(([name,...rows])=>`<section><h2>${name}</h2><dl>${rows.map(([k,v])=>`<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>`).join("")}</div></article>`,"Shortcuts");
+const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
+emit("catalog.js","const lessons="+JSON.stringify(entries)+";\n");
+emit(".nojekyll","");
+for(const file of ["guide.js","guide.css"])emit(file,read(file));
+for(const file of imgs){
+ const folder=file==="AppIcon.png"?resolve(root,"Build/ShowPlanner"):existsSync(join(src,file))?src:resolve(src,"../Guide");
+ assert(readdirSync(folder).includes(file),"Missing or incorrect image case "+file);
+ emit("media/"+file,readFileSync(join(folder,file)));
+}
+for(const name of ["Scene-Stack-Practice","FOH-Cable-Practice"]){
+ const text=read("practice/"+name+".json"), state=JSON.parse(text);
+ assert(state.formatVersion===1&&state.objects.length===50&&JSON.parse(state.showPlan).state.cable.runs.length);
+ assert(!/ndi:\/\/|[a-z]:\\\\|\\Users\\|\.local\b|192\.168/i.test(text),"Check practice media");
+ emit(name+".tsav",text);
+}
+emit("FOH-Cable-Practice.csv",readFileSync(resolve(src,"../Guide/FOH-Cable-Practice.csv")));
+let links=0;
+for(const file of published)if(file.endsWith(".html")){
+ const html=readFileSync(join(out,file),"utf8");
+ assert(!html.includes("undefined")&&!html.includes("\uFFFD"),file);
+ for(const [,url] of html.matchAll(/(?:href|src)="([^"]+)"/g)){
+   if(url.startsWith("https://"))continue;
+   let [target,anchor]=url.split("#");
+   target=target==="./"?"index.html":target||file;
+   assert(published.has(target),file+" → "+target);
+   if(anchor)assert(readFileSync(join(out,target),"utf8").includes('id="'+anchor+'"'),url);
+   links++;
+ }
+}
+console.log(lessons.length+" lessons, "+lessons.reduce((n,l)=>n+l.steps.length,0)+" steps, "+imgs.size+" images, "+links+" relative links checked");
+writeFileSync(resolve(out,"../TutorialFiles.json"),JSON.stringify([...published].sort()));

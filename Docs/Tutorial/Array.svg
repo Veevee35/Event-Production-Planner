@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="660" viewBox="0 0 1200 660" role="img" aria-labelledby="title description">
+  <title id="title">Fixture array with four columns and two rows</title>
+  <desc id="description">The upper-left fixture is the array origin. Arrows run left to right from fixture 1 to 4, then continue on the second row from 5 to 8. Centers are 6 feet apart horizontally and 8 feet apart vertically. Numbers indicate placement order. DMX addresses depend on the mode of each fixture.</desc>
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse" x="24" y="12">
+      <path d="M0 36V0H36" fill="none" stroke="#a9a4ff" stroke-opacity=".11" stroke-width="1"/>
+      <circle r="1.4" fill="#a9a4ff" opacity=".28"/>
+    </pattern>
+    <radialGradient id="wash">
+      <stop stop-color="#303a65" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#0d1120" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lens" x2="0" y2="1">
+      <stop stop-color="#29314b"/>
+      <stop offset="1" stop-color="#151a2f"/>
+    </linearGradient>
+    <g id="fixture">
+      <rect x="-49" y="-18" width="98" height="36" rx="7" fill="#1c233d" stroke="#7882ab" stroke-width="2"/>
+      <path d="M-42-9V9M42-9V9" stroke="#a9a4ff" stroke-width="3" stroke-linecap="round"/>
+      <circle r="41" fill="url(#lens)" stroke="#a9a4ff" stroke-width="2.5"/>
+      <circle r="33" fill="none" stroke="#a9a4ff" stroke-opacity=".35" stroke-width="1.5"/>
+      <path d="M-9-36Q0-39 9-36" stroke="#6ad8ff" fill="none" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="advance" fill="#5ae4c2">
+      <path d="M60-1.5H142V-8L158 0 142 8V1.5H60Z"/>
+    </g>
+    <g id="row">
+      <use xlink:href="#fixture"/>
+      <use xlink:href="#advance"/>
+      <use xlink:href="#fixture" x="216"/>
+      <use xlink:href="#advance" x="216"/>
+      <use xlink:href="#fixture" x="432"/>
+      <use xlink:href="#advance" x="432"/>
+      <use xlink:href="#fixture" x="648"/>
+    </g>
+  </defs>
+  <rect width="1200" height="660" fill="#0d1120"/>
+  <rect width="1200" height="660" fill="url(#grid)"/>
+  <rect width="1200" height="660" fill="url(#wash)"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#f5f6ff">
+    <text x="60" y="73" font-size="40" font-weight="700">Fixture placement order</text>
+    <text x="1140" y="70" text-anchor="end" fill="#a9a4ff" font-size="22" font-weight="600" letter-spacing="1.5">4 COLUMNS × 2 ROWS</text>
+    <path d="M60 100H1140M60 590H1140" stroke="#36405c" stroke-width="1.5"/>
+
+    <!-- Dimension lines measure the distance between fixture centers. -->
+    <g fill="none" stroke="#75d9ff" stroke-width="2">
+      <path d="M492 126V181M708 126V181M100 228H209M100 516H209" opacity=".56"/>
+      <path d="M492 144H563M637 144H708M114 228V332M114 412V516"/>
+    </g>
+    <path fill="#75d9ff" d="M492 144l15-6v12zM708 144l-15-6v12zM114 228l6 15h-12zM114 516l-6-15h12z"/>
+    <g fill="#75d9ff" text-anchor="middle" font-size="25" font-weight="600">
+      <text x="600" y="152">6 ft</text>
+      <text x="114" y="381">8 ft</text>
+    </g>
+
+    <use xlink:href="#row" x="276" y="228"/>
+    <use xlink:href="#row" x="276" y="516"/>
+    <g fill="#f5f6ff" text-anchor="middle" font-size="27" font-weight="700">
+      <text x="276" y="237" fill="#5ae4c2">01</text>
+      <text x="492" y="237">02</text>
+      <text x="708" y="237">03</text>
+      <text x="924" y="237">04</text>
+      <text x="276" y="525">05</text>
+      <text x="492" y="525">06</text>
+      <text x="708" y="525">07</text>
+      <text x="924" y="525">08</text>
+    </g>
+    <circle cx="276" cy="228" r="56" fill="none" stroke="#5ae4c2" stroke-width="2.5"/>
+    <text x="276" y="152" font-size="24" fill="#5ae4c2" text-anchor="middle" font-weight="600">Origin</text>
+
+    <!-- Continue in the same direction across the next row. -->
+    <path d="M984 228H1028Q1060 228 1060 260V340Q1060 372 1028 372H224Q192 372 192 404V489Q192 516 207 516"
+          stroke="#5ae4c2" stroke-width="3" stroke-dasharray="9 9" stroke-linecap="round" fill="none"/>
+    <path fill="#5ae4c2" d="M222 516l-17-8v16zM588 372l17-8v16z"/>
+    <text x="600" y="348" font-size="23" fill="#5ae4c2" text-anchor="middle" font-weight="600">Continue at the start of row 2</text>
+    <circle cx="73" cy="623" r="6" fill="#f59acb"/>
+    <text x="95" y="631" font-size="23" fill="#d1d7ee">Numbers show placement order. Each fixture’s mode determines how many DMX channels it uses.</text>
+  </g>
+</svg>

@@ -1,0 +1,271 @@
+[
+  {
+    "id": "audio",
+    "title": "Build the PA around the audience",
+    "intro": "Start with a pair of flown arrays for the conference. Add front fills to cover the seats closest to the presenter.",
+    "image": "Audio.png",
+    "caption": "The Audio page separates quantities per side from totals for the whole stage. The plan at right updates as you change them.",
+    "steps": [
+      {
+        "title": "Choose the system",
+        "body": "In **Advanced start > Audio**, enable **Loudspeakers and racks**. Try **Meyer Sound set** or **L-Acoustics set**, then choose your **Main array** model. If the room is already built, use **Quick tools > Speakers and amplifiers** to add equipment."
+      },
+      {
+        "title": "Count both sides",
+        "body": "Try three mains and one subwoofer **Per side**. Set **Front fill** to two total. Stage monitors and amplifier or processor units also use totals. Size amplification separately."
+      },
+      {
+        "title": "Position the hangs",
+        "body": "Switch the mains to flown and set **Array top**. Positive **Toe-in / Z** turns both hangs inward. Choose **1 motor** and a **Fly bracket pick** to preview the resulting tilt, or choose **2 motors** to enter the tilt directly."
+      },
+      {
+        "title": "Shape the array",
+        "body": "Enable **Set each cabinet angle**. The first box establishes the down tilt. Each splay adds to the angle above it. A 3° starting tilt with 2° and 4° gaps produces 3°, 5° and 9° down."
+      },
+      {
+        "title": "Check the stage edge",
+        "body": "Try **Rotate front fills 90 degrees on the deck**. After **Build event**, check the view from the first row and look for cabinets obstructing the lectern or stairs."
+      },
+      {
+        "title": "Refine one side",
+        "body": "Select a hang and choose **Edit audio equipment**. Adjust an individual joint and watch the **Down** column recalculate. Choose **Apply changes** to update that hang or **Place as new** to add a separate stack."
+      }
+    ],
+    "check": "Find six main cabinets, two subs and two front fills in Inventory. If you see four fills, check whether you doubled a whole-stage quantity.",
+    "gallery": [
+      {
+        "image": "AudioGallery.png",
+        "caption": "Compare the outlines of the curved arrays, subwoofers, wedges and rack equipment before placing them."
+      },
+      {
+        "image": "FrontFills.png",
+        "caption": "From the center aisle, check how far the front fills rise above the edge of the stage."
+      }
+    ]
+  },
+  {
+    "id": "coverage",
+    "title": "Aim the arrays at the seats",
+    "intro": "Use the last row as a target, then trace each cabinet’s axis down to listener height. This preview shows geometric reach on a flat plane. It does not predict sound pressure, phase or reflections.",
+    "image": "PACoverage.png",
+    "caption": "Read the listener map above the side view. Each gold line traces a cabinet axis to the teal ear-height line.",
+    "steps": [
+      {
+        "title": "Mark the seating area",
+        "body": "Open **Show planner > PA coverage**. Choose **Draw audience** and click opposite corners of the seating block. Pick **Seated** or **Standing**, or enter a measured **Ear height**."
+      },
+      {
+        "title": "Isolate a hang",
+        "body": "Choose the left main under **Check a stack** and enable **Solo stack**. Check the horizontal and vertical angles against the cabinet and horn orientation. Use **Include in map** to bring other sources into the comparison."
+      },
+      {
+        "title": "Set the far and near targets",
+        "body": "Choose **Probe** and click the last row on that side of the room. Set **Near row range** to the distance of the closest listener this array should cover. Choose **Aim at target** to spread the axes across that range."
+      },
+      {
+        "title": "Read the side view",
+        "body": "Check **Axis to ear** for each box. Adjust individual splays or try **Snap to nearest preset** where available, then recheck the front row. Editing tilt or splay switches a bracket-pick preview to direct tilt."
+      },
+      {
+        "title": "Commit the aim",
+        "body": "Choose **Apply to room** before switching hangs. Repeat for the right main, clear **Solo stack** and use **Probe** to inspect both outer corners and the center aisle. **Aim CSV** exports the cabinet angles and intersections."
+      }
+    ],
+    "check": "If a listener sits in a gap, compare the unassisted main with the front fills included. Confirm the acoustic design and available hardware angles in the manufacturer’s software.",
+    "gallery": []
+  },
+  {
+    "id": "cables",
+    "title": "Route and measure cable runs",
+    "intro": "Trace the route from front of house to the stage, then practice linking two lights. The same tools handle XLR, DMX, SDI, Cat6, power and custom assemblies.",
+    "image": "cable.png",
+    "caption": "Follow the highlighted route around the room. Measured path, length with slack and total stock pull answer three different questions.",
+    "steps": [
+      {
+        "title": "Inspect the pre-runs",
+        "body": "Quick and Advanced start enable **Pre-run cables via stage right** by default. Check that the FOH trunk follows the rear wall and house-left wall. Truss runs go to stage right, across to the upstage wall and down. Verify the assumed distribution points. Inspect the XLR, DMX, SDI, Cat6 and power runs for the equipment in your build. Use **View → 3D cable visibility** to compare the room with and without route lines."
+      },
+      {
+        "title": "Choose a practice route",
+        "body": "For a manual exercise, use a spare controller and two unpatched lights, or clear pre-runs in a practice build. Select the controller and choose **Connect power, signal or data in 3D**. Choose a DMX profile and enable **Daisy chain**."
+      },
+      {
+        "title": "Specify the actual leads",
+        "body": "Check **Send port** and **Receive port**. Use **Add port** for a missing socket. Enter slack, loop length per end, cable weight and the applicable length limit. Choose **Drop to floor** for a floor route with vertical drops."
+      },
+      {
+        "title": "Draw the chain",
+        "body": "Choose **From selection** or use **Start in 3D** and click the source. Hold `Shift` and click to set bends. Click each light in order. Use `Backspace` to step back, `Enter` to finish or `Esc` to stop and keep completed links."
+      },
+      {
+        "title": "Check the two-dimensional plan",
+        "body": "Open **Show planner > Cable paths**. Move bends, inspect the A and B sockets under **Object connectors** and use **Chain on plan** to continue. If the trunk is missing, start it with **+ FOH to stage**. Toggle **View > 3D cable visibility** to check the room."
+      },
+      {
+        "title": "Check the full signal path",
+        "body": "Give passive segments the same **Passive link ID** until the signal is regenerated. DMX chains share an ID automatically. Draw power separately from its own source and enter the verified **Max amps** for each lead."
+      },
+      {
+        "title": "Prepare the pull",
+        "body": "Resolve missing endpoints and limit warnings. **View inventory** groups pulls by cable type and stock length. Choose **Export cable schedule** for a CSV of ports, lengths, quantities, waypoints and checks."
+      }
+    ],
+    "check": "The controller and two lights should give you two leads. Move the last light, refresh the plan and inspect the last bend. Endpoints follow equipment, but the old path can still cross an obstacle.",
+    "gallery": [
+      {
+        "image": "CableTool.png",
+        "caption": "The routing window keeps port choices, cable allowances and the 3D drawing controls together."
+      }
+    ]
+  },
+  {
+    "id": "inventory",
+    "title": "Turn the room into a pull list",
+    "intro": "Compare what the design calls for with the gear available on the show date. Work through one shortage before exporting the warehouse list.",
+    "image": "inventory.png",
+    "caption": "Compare Required, Available and Booked in. The Still needed column identifies unresolved shortages.",
+    "steps": [
+      {
+        "title": "Read the production check",
+        "body": "Open **Show planner > Show overview**. Choose **Refresh room** after changing the design. Review the equipment count and follow a warning into its department."
+      },
+      {
+        "title": "Match a warehouse product",
+        "body": "In **Inventory**, search for your main speaker model and choose **Edit**. Keep a consistent **Product key** across shows. Add the stock code, bin, unit mass, costs, asset tags and test date, then choose **Save product**."
+      },
+      {
+        "title": "Account for other bookings",
+        "body": "Enter **Owned**, **Reserved elsewhere** and **Out for repair**. Add spares under **Extra required** and confirmed incoming rentals under **Cross-rent booked**. Update reservations manually for each event."
+      },
+      {
+        "title": "Include equipment outside the room",
+        "body": "Use **+ Product** for adapters, packaging or hardware missing from the model. **Audio catalog** adds stock entries without placing another speaker in 3D. Check the required quantity for each addition."
+      },
+      {
+        "title": "Reuse stock data",
+        "body": "Choose **Export stock** or **Blank CSV template**. Keep one product per row and preserve the mass header, `massLb` or `massKg`. Use **Import stock** in the next show and review the matches."
+      },
+      {
+        "title": "Save two useful files",
+        "body": "Choose **Pull list CSV** for the crew and **Export plan** for a JSON backup. Use **Import plan** in the matching room to retain object links. Wait for **Synced**, then use **Save** in the 3D room."
+      }
+    ],
+    "check": "For six required mains, enter six owned, one reserved and one in repair. Four are available. Booking one cross-rental should leave one still needed. Restore the real counts before sending the list.",
+    "gallery": [
+      {
+        "image": "overview.png",
+        "caption": "Show overview groups the checks by department so you can follow an issue back to its source."
+      }
+    ]
+  },
+  {
+    "id": "rigging",
+    "title": "Trace weight to each support",
+    "intro": "Start with a single PA hang, then account for everything carried by a truss. Keep the hang’s estimated mass separate from the reaction at each venue point.",
+    "image": "pa.png",
+    "caption": "Each PA group has its own hardware, comparison limit, jumper and cable-tail entries. Missing values are flagged above the totals.",
+    "steps": [
+      {
+        "title": "Check one hang",
+        "body": "In **Show planner > PA loads**, verify the cabinet count and unit mass. Enter only additional bumper and hardware weight. Use a comparison limit supplied for that specific assembly."
+      },
+      {
+        "title": "Replace the cable allowances",
+        "body": "Enter actual jumper and tail lengths and cable mass per foot or meter. For a linked route, enter the fraction carried by this group. The calculation uses required length with slack before rounding up to stock lengths."
+      },
+      {
+        "title": "Review the subtotal",
+        "body": "Choose **Update load** and compare the boxes, hardware and cables. Record any separate transport items in **Inventory**. Use **Load schedule CSV** for a breakdown by PA group."
+      },
+      {
+        "title": "Assign the flown equipment",
+        "body": "In **Truss & motors**, select the supporting run. Pick unassigned equipment and choose **Add to this run**. Check each center-of-mass station and enter only the additional cable share carried here. Look for any load counted twice."
+      },
+      {
+        "title": "Check the pickups",
+        "body": "Verify the section weights, hoist bodies, full chains, fittings and venue point limits. For flown drape, include fabric, bars and ties on its header. For LED, check the hardware for each occupied column."
+      },
+      {
+        "title": "Send the estimate for review",
+        "body": "Automatic reactions apply to a straight, static two-point run. Enter rigger-provided reactions for curves or multiple points. Choose **Export rigging CSV** and flag missing weights and limits for the qualified rigger."
+      }
+    ],
+    "check": "Trace one fixture from its inventory mass to its assigned run and support totals. Have the rigger verify actual attachments, structure, load sharing and dynamic or wind effects before installation.",
+    "gallery": [
+      {
+        "image": "F34Render.png",
+        "caption": "Compare the pickup locations on a straight span and a ring. The two layouts need different reaction calculations."
+      },
+      {
+        "image": "LEDRig.png",
+        "caption": "Follow each occupied column from the fly bar through the suspension hardware to the header."
+      }
+    ]
+  },
+  {
+    "id": "power",
+    "title": "Patch loads and check circuits",
+    "intro": "Follow the electrical path from the service to the last fixture in a chain. Drawing a power cable leaves its breaker assignment open.",
+    "image": "power.png",
+    "caption": "The summary counts missing data and unassigned loads beside known demand. Resolve those counts before interpreting capacity.",
+    "steps": [
+      {
+        "title": "Model the actual supply",
+        "body": "Open **Show planner > Power > Service & distros**. Choose **+ Service** and **+ Distro** as needed. Enter the system voltage, available current per leg, existing demand and feeder limits. Compare the breaker map to the actual distribution hardware."
+      },
+      {
+        "title": "Enter equipment ratings",
+        "body": "Open **Loads & patch**. For each powered product, enter its input voltage and a verified rating in VA, amps or watts with true power factor. Include processors, rack supplies, FOH and other auxiliary loads."
+      },
+      {
+        "title": "Build the LED circuits",
+        "body": "In **LED panels**, select a wall. Check cabinet input watts, power factor, voltage and panels per circuit. Override any unusual cabinet, choose **Balance this wall** and review each group. **Export all panels CSV** lists installed cabinet positions."
+      },
+      {
+        "title": "Inspect each power chain",
+        "body": "Open **Cable chains**. Each lead carries the receiving device and all downstream loads. Check the lowest verified limit along each link and resolve missing ratings, loops, duplicate feeds and voltage conflicts."
+      },
+      {
+        "title": "Patch the remaining loads",
+        "body": "Return to **Loads & patch**. Assign known circuits, then try **Balance unassigned** for the rest. Review the proposed breaker and leg for each item. The planning target controls warnings."
+      },
+      {
+        "title": "Review the schedule",
+        "body": "Check **Circuit schedule** for overloaded breakers, feeders and service legs. Choose **Export schedule CSV** for the electrical review. Ask the electrician to confirm the patch, inrush, voltage drop and through-current limits."
+      }
+    ],
+    "check": "Pick the last light on a power chain. Trace its demand through the upstream leads and confirm it also has a breaker assignment. Resolve any unknown or provisional value before relying on totals.",
+    "gallery": []
+  },
+  {
+    "id": "truck",
+    "title": "Pack the truck and hand off the show",
+    "intro": "Turn the equipment list into tagged cases. Compare the requested pack with what actually fits through the door and onto the truck.",
+    "image": "truck.png",
+    "caption": "The numbered cases in the truck view correspond to the load order. Compare loaded mass and payload reserve above the drawing.",
+    "steps": [
+      {
+        "title": "Enter the truck dimensions",
+        "body": "In **Show planner > Truck pack**, choose **Set vehicle** or **Edit vehicle**. Enter the usable interior, door opening, payload and warning reserve. Allow for obstructions inside the box."
+      },
+      {
+        "title": "Pack a case",
+        "body": "Choose **+ New case**. Name the case and measure its outside dimensions including handles and wheels. Set **Allow a 90° turn** and **Floor only** as needed. Choose **+ Tag equipment**, select the product and enter units per case."
+      },
+      {
+        "title": "Record the weight and stacking rules",
+        "body": "Enter **Weighed full case** or combine **Empty case** with verified contents. Specify which case groups can sit above it and set **Max load above** for the entire stack. Choose **Add & pack**."
+      },
+      {
+        "title": "Read the proposed order",
+        "body": "Inspect the tiers and compare **Load order** with the crew’s unloading sequence. Use **Find cases** to locate an item. Check loose gear, door clearance, rejected cases and missing weights. After editing a case, choose **Save & repack**."
+      },
+      {
+        "title": "Prepare the handoff",
+        "body": "Choose **Export load CSV** and **Save print view**. Open **Exports folder** to collect the load plan, pull list and department schedules. Return to **Show overview** for remaining warnings, wait for **Synced** and save the event."
+      }
+    ],
+    "check": "Reconcile every required item with a case or a documented loose load. Treat incomplete weight as a minimum. Verify actual payload, axle loading, access and securement with the transport crew.",
+    "gallery": []
+  }
+]

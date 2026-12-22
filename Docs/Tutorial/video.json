@@ -1,0 +1,206 @@
+[
+  {
+    "id": "screens",
+    "title": "Size the side screens",
+    "intro": "Give the back row a clear view of the presenter. Try a pair of projection screens, then compare the same sightlines with LED walls.",
+    "image": "ProjectionSides.png",
+    "caption": "The blue triangles on the room plan show the throw from each lens to its screen. The panel below the dimensions reports the throw ratio.",
+    "steps": [
+      {
+        "title": "Place the pair",
+        "body": "In **Advanced start** open **Video**, enable **Side screens** and set **Screen placement** to **Both sides**. For a single screen choose **House left** or **House right** as seen from the audience."
+      },
+      {
+        "title": "Set the projection image",
+        "body": "Choose **Projection screens**. For a 16:9 test in feet, enter 12 for **Image width**, 6.75 for **Image height** and 18 for **Lens to screen**. The displayed throw ratio should be 1.50:1."
+      },
+      {
+        "title": "Trace the light path",
+        "body": "Set **Image bottom**, compare **Front** and **Rear**, then enable **3D throw guides**. Increase **Extra gap per side** to clear the PA and stairs without moving the center backdrop. After building, use **Screen and projector** in **Quick tools** to adjust the projector model and lens shift."
+      },
+      {
+        "title": "Try LED instead",
+        "body": "Select **LED walls**. Under **One LED cabinet**, enter the physical size and pixel count of one cabinet. Set **Columns** and **Rows** for each wall and enable **Show seams** to inspect the grid."
+      },
+      {
+        "title": "Choose the support",
+        "body": "In **Wall support**, compare **Fantek crank-up towers + truss** with **Flown truss**. Set **Bottom above floor** and **Truss color** for either option. **Ground support preview** starts at floor level and omits the support frame and ballast."
+      },
+      {
+        "title": "Check the build assumptions",
+        "body": "Enter maximum watts per panel, power factor, voltage and panels per circuit from your equipment data. Review **Power** and **Truss & motors** after building. Have a qualified rigger verify actual loads, supports and attachments."
+      },
+      {
+        "title": "Add a destination later",
+        "body": "Use **Video → Add Video Surface** for a separate surface or **LED → Add LED Panel** for an individual panel. Use the LED wall configurator for a cabinet grid. Select the finished screen and verify the assigned source in the switcher."
+      }
+    ],
+    "check": "Choose the screen type you want to keep. After building, use the audience view to check the lower corners from both sides of the room. With projection, look for anything crossing either throw.",
+    "gallery": [
+      {
+        "image": "Projection.png",
+        "caption": "The projector editor pairs lens shift and throw settings with the image dimensions."
+      },
+      {
+        "image": "LEDTowers.png",
+        "caption": "Each crank-up tower needs space for its base and outriggers."
+      },
+      {
+        "image": "LEDRig.png",
+        "caption": "The F34 header carries a fly bar, shackle and sling for each occupied LED column."
+      }
+    ]
+  },
+  {
+    "id": "backdrop",
+    "title": "Shape the center LED backdrop",
+    "intro": "Build a curved wall for the conference graphic. Keep it on its own output so the side screens can cut between cameras while the graphic stays up.",
+    "image": "BackdropEditor.png",
+    "caption": "The selected cabinets are teal. The grid preserves the blank opening, and the curve preview at right shows the overall bend.",
+    "steps": [
+      {
+        "title": "Start with whole cabinets",
+        "body": "Open **LED backdrop** and enable **Stage LED backdrop**. Set **Support** to **On stage** and **Switcher output** to **Aux 1**. Enter cabinet dimensions and native pixels, then try **12 x 6** or **Fit stage width**."
+      },
+      {
+        "title": "Wrap the ends toward the room",
+        "body": "Compare **Flat**, **Faceted** for angles at seams and **Smooth curve** for flexible panels. Try −4 under **Degrees per cabinet** and inspect the amber trace. Run **Fit stage width** again if the ends overhang."
+      },
+      {
+        "title": "Place the rear edge",
+        "body": "Choose **Flush to back** to center the wall along the rear edge of the deck. Increase **Back edge inset** to move it toward the audience. Check the full depth of the curve and clearance at rear stairs."
+      },
+      {
+        "title": "Cut a scenic opening",
+        "body": "Open **Full LED editor** and drag a rectangle across the cabinets you want to remove. Hold `Shift` to extend the selection or `Ctrl` to toggle a rectangle. **BLANK** skips those positions in the signal chain and preserves their canvas locations until you choose **RESTORE**."
+      },
+      {
+        "title": "Tune only the selected panels",
+        "body": "Select the outer columns and enter **Turn / yaw**, **Tilt / pitch** or **Total curve** in half-degree steps. Choose **Apply to selection** and inspect adjacent cabinet edges. **Edit halves A / B** gives separate bends, and **Use wall angles** clears local overrides."
+      },
+      {
+        "title": "Check the pixel map",
+        "body": "For a full-frame graphic, leave processor mapping off. For a shared output, enable **Map part of the processor canvas** and enter the canvas size and top-left **Screen X** and **Screen Y** in pixels. Review **Cabinet signal linking**, then choose **USE BACKDROP**."
+      },
+      {
+        "title": "Explore flown support",
+        "body": "For a suspended version choose **Flown truss** and open **Truss & motors** to set F34 sections, finish, motors, picks and chain. Choose **Back to wall** to set **Lift above deck** and **Extra setback**. For this exercise return to **On stage**."
+      }
+    ],
+    "check": "With 12 columns and 6 rows of 128 × 128 pixel cabinets, expect a 1536 × 768 canvas. Blank two cabinets and confirm the other panels keep their pixel positions. Restore them before building if you want a continuous graphic.",
+    "gallery": [
+      {
+        "image": "Backdrop.png",
+        "caption": "The startup preview shows the cabinet grid and the wall footprint alongside the stage."
+      },
+      {
+        "image": "BackdropOpening.png",
+        "caption": "The center opening reveals the stage behind the LED surface while both side screens stay active."
+      },
+      {
+        "image": "BackdropRig.png",
+        "caption": "The flown alternative exposes header finish, motor settings, chain and pick spacing."
+      }
+    ]
+  },
+  {
+    "id": "cameras",
+    "title": "Place a wide shot and a close-up",
+    "intro": "Set a wide camera near front of house (FOH) and a second angle off to one side. Place the presenter’s floor displays before you build the room.",
+    "image": "CameraMap.png",
+    "caption": "The stage is at the top. The selected camera shows its support, deck and stair options on the right, with a sightline to the stage on the left.",
+    "steps": [
+      {
+        "title": "Set two positions",
+        "body": "In **Video**, set **Camera positions** to 2 and open **Camera map & risers**. Drag the first blue pin near FOH and the second toward a side aisle. Use the wheel to zoom and the arrow keys to nudge."
+      },
+      {
+        "title": "Make space for the operator",
+        "body": "Choose **Tripod** for the first position and enable **Camera riser**. Set the 4 × 4 ft riser height between 6 and 48 inches. Add **Operator deck** for a matching platform behind it and choose the stair side as you face the stage."
+      },
+      {
+        "title": "Try a robotic second angle",
+        "body": "Choose **PTZ pole** at position two for a pan, tilt and zoom camera on a Schedule 40 pole with an 18-inch square baseplate. **Second PTZ camera on this pole** adds another independently routed head. Each head counts toward the 12-camera limit."
+      },
+      {
+        "title": "Save clear positions",
+        "body": "Drag each pin to move its whole assembly. Gold pins keep their distance from the stage when room dimensions change. Move red pins to open floor or right-click to reset one, then select **Apply**."
+      },
+      {
+        "title": "Add confidence monitors",
+        "body": "Under **Confidence monitors** choose **2 displays** and a diagonal from 32 to 85 inches. Set **Monitor 1 feed** to **Program** and **Monitor 2 feed** to **Preview**. In **Monitor map**, drag the gold screens between the stage and first row, clear the stairs and choose **Apply**."
+      },
+      {
+        "title": "Frame the presenter",
+        "body": "After **Build event**, select a camera and choose **View Through Camera**. Adjust the lens preset, focal length, focus distance and aperture. On the PTZ, set pan, tilt and zoom and choose **Apply PTZ to preview** with VISCA output disabled."
+      },
+      {
+        "title": "Revise the camera platform",
+        "body": "Choose **Return to Editor Camera**, select the riser or operator deck, then **Configure camera riser**. Change the height or stair side and choose **Apply changes**. The linked heads and support move with the deck."
+      },
+      {
+        "title": "Frame the presenter",
+        "body": "After building, select the camera and check the focal length in the displayed units. Use a longer focal length for tighter framing. Set **Aperture** and **Focus distance** for the subject. Recheck the feed under **Video switcher / Inputs**. Keep VISCA disabled while practicing on simulated PTZ cameras."
+      }
+    ],
+    "check": "Compare both shots from the camera views. The wide shot should show the full stage, and the closer angle should frame the presenter above seated heads. Keep VISCA output disabled during rehearsal to avoid sending moves to a physical camera.",
+    "gallery": [
+      {
+        "image": "Video.png",
+        "caption": "The Video tab puts the camera count beside the side screen spacing controls."
+      },
+      {
+        "image": "ConfidenceMap.png",
+        "caption": "Two numbered floor monitors sit between the first row and the downstage edge, clear of both stair flights."
+      }
+    ]
+  },
+  {
+    "id": "switcher",
+    "title": "Cut cameras and hold a graphic",
+    "intro": "Use the FOH switcher to send live camera cuts to both side screens. Give the backdrop a fixed graphic and one confidence monitor a private slide.",
+    "image": "Switcher.png",
+    "caption": "Green Preview shows the next shot. Red Program shows the live shot. The input buttons choose sources and the screen buttons choose destinations.",
+    "steps": [
+      {
+        "title": "Open the FOH switcher",
+        "body": "Choose **Quick tools** and **Video switcher / Inputs**. Drag its tab to another window so you can watch the room while you switch. Under **Screens**, select **PGM** on both side screens."
+      },
+      {
+        "title": "Line up the next shot",
+        "body": "Under **Inputs** select **PGM** beside **CAM 1** and **PVW** beside **CAM 2**. Selecting **PGM** takes that input live immediately. Use **PVW** to check framing before a cut."
+      },
+      {
+        "title": "Hold the center graphic",
+        "body": "The backdrop starts on **AUX 1** with the built-in **Stage background**. For a custom logo choose **Load still...**, pick a PNG or JPEG and select **AUX 1** beside the new input. Confirm **AUX 1** beside **Stage LED backdrop** as well."
+      },
+      {
+        "title": "Take the close-up",
+        "body": "Press **CUT**. CAM 2 goes to Program, CAM 1 returns to Preview and the center graphic stays up. If the button is disabled, check that the switcher is unlocked and the two sources differ."
+      },
+      {
+        "title": "Give the speaker a private slide",
+        "body": "Choose **Load notes...** on the second confidence monitor to show a PNG or JPEG there. **Direct input** can pin a specific source through every cut. Select **PVW** on that monitor to follow Preview again."
+      },
+      {
+        "title": "Bring in a remote source",
+        "body": "Use **Refresh inputs** to discover available sources. For a manual input enter a name and a stream URL or NDI sender name, choose **Add input** and check it on **PVW** before taking it live."
+      },
+      {
+        "title": "Save the routes",
+        "body": "Choose **Save** and keep stills and notes at their original file paths. If a screen misses a cut, check its bus, lock and canvas mapping. The switcher determines the simulated picture while the cable map records the physical runs."
+      }
+    ],
+    "check": "Cut twice while watching the room. Both side screens and the Program floor display should follow each cut, while the center graphic and any monitor pinned to private notes remain unchanged.",
+    "gallery": [
+      {
+        "image": "ConfidenceView.png",
+        "caption": "From the stage, the two floor displays show different camera feeds for a presenter to compare."
+      },
+      {
+        "image": "BackdropAudience.png",
+        "caption": "From the audience, the center graphic is independent of the camera feed on both side screens."
+      }
+    ]
+  }
+]

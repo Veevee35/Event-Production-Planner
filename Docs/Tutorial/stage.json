@@ -1,0 +1,150 @@
+[
+  {
+    "id": "stage",
+    "title": "Assemble the stage and stairs",
+    "intro": "Build a platform from real deck sizes. Leave room around the presenter for the lectern, front fills and any onstage display.",
+    "image": "StageEditor.png",
+    "caption": "The deck plan shows panel seams, edge positions and stairs. Check the footprint and component totals together.",
+    "steps": [
+      {
+        "title": "Lay out the decks",
+        "body": "Open **Advanced start → Stage**. Try a 24 × 12 ft platform using 4 × 8 ft decks. Set the long dimension across the room so three decks span the width and three rows fill the depth."
+      },
+      {
+        "title": "Allow access",
+        "body": "Choose up to four stair assemblies. Put one at each end for this exercise. Set the width, number of steps and rails. Labels follow the audience’s viewpoint. Check how far each flight extends past the deck."
+      },
+      {
+        "title": "Finish the edges",
+        "body": "Choose the skirted edges. The skirt continues behind stairs on those edges. Leave a clear path for presenters and check the positions of floor monitors from above."
+      },
+      {
+        "title": "Review the parts",
+        "body": "After building, select the stage and open **Configure stage decks** or **Stage decks and stairs**. Choose **Check inventory**. Each full 4 × 8 ft deck uses six legs in the model. Smaller decks use four."
+      },
+      {
+        "title": "Test a height change",
+        "body": "Select the stage, change **Height** or drag the blue handle. Items resting on the deck should follow it. Check stacked objects and uneven imported platforms. Flown equipment and tower-supported walls stay independent. Press `Ctrl+Z` to undo the move."
+      }
+    ],
+    "check": "Nine full 4 × 8 ft decks cover the 24 × 12 ft example. Look for 54 deck legs before counting stairs or additional platforms. If the totals differ, check deck orientation and custom pieces.",
+    "gallery": [
+      {
+        "image": "Stage.png",
+        "caption": "Set platform sizes and stair positions before the first build."
+      },
+      {
+        "image": "StageBuild.png",
+        "caption": "Look for access on both sides before adding the first row of seats."
+      }
+    ]
+  },
+  {
+    "id": "truss",
+    "title": "Choose truss and motor positions",
+    "intro": "Use one run for front light and another upstage. Fit each run to your room and document what hangs from it.",
+    "image": "Truss.png",
+    "caption": "Set the truss family and layout in Advanced start. Review the resulting span against the room preview.",
+    "steps": [
+      {
+        "title": "Choose a run",
+        "body": "In **Advanced start → Truss**, use an automatic straight run for a first layout. Choose **Global Truss F34** for a specific combination of sections. In an existing show, use **Quick tools → F34 truss**."
+      },
+      {
+        "title": "Match the shape",
+        "body": "Select straight sections, arcs or corner pieces and adjust their count and orientation. Compare the span with the stage width and inspect the assembly from above before placing anything on it."
+      },
+      {
+        "title": "Set the trim",
+        "body": "Choose the finish and height, then the motor model, pick locations, chain and hardware. Check the available headroom against the ceiling you set in **Room surface bounds**. Leave space for the actual hook and hardware."
+      },
+      {
+        "title": "Account for the load",
+        "body": "Open **Show planner → Truss & motors**. Assign carried items to the right run. Check the weight of the truss, hardware, fixtures and cabling. Add missing parts or unit weights in **Inventory**."
+      }
+    ],
+    "check": "Trace one fixture to its run and supports. Compare the planning estimate with actual part data and venue limits. Ask a qualified rigger to verify all loads, pick points, hardware and installation details.",
+    "gallery": [
+      {
+        "image": "F34Panel.png",
+        "caption": "Select an assembly to review its finish, section count and support options."
+      },
+      {
+        "image": "F34Render.png",
+        "caption": "Straight and circular assemblies have different section geometry."
+      }
+    ]
+  },
+  {
+    "id": "drape",
+    "title": "Dress the room with drape",
+    "intro": "Compare ground-supported pipe and drape with a flown backdrop. Keep the cloth behind the stage wash and clear of the screen.",
+    "image": "Drape.png",
+    "caption": "The pipe and drape tool shows position, support, dimensions, fabric color and a preview of the run.",
+    "steps": [
+      {
+        "title": "Add a run",
+        "body": "In **Drape**, turn on **Include in event**. Start with **Fit to stage** or set a width. Choose height, maximum bay width and fabric color. Verify the final bay at each end."
+      },
+      {
+        "title": "Compare support types",
+        "body": "Choose ground support for uprights and floor plates. Switch to **Flown** to add a dedicated F34 header. Set the lower edge of the fabric and select **Truss color** independently."
+      },
+      {
+        "title": "Review the picks",
+        "body": "Inspect motor model, count, end inset, chain and hardware. Default spacing keeps end motors within 8 ft of the truss ends and adjacent motors at most 40 ft apart. These are layout defaults. Actual support positions need a rigger’s review."
+      },
+      {
+        "title": "Make a second run",
+        "body": "In the built room choose **Quick tools → Pipe and drape**. Place it **Behind the stage** or **In front of camera**, then move the assembly. For an older curtain select **Replace with pipe and drape**."
+      },
+      {
+        "title": "Check placement",
+        "body": "Inspect perimeter lights in front of the cloth. Use **Build → Scenery and props** to adjust legacy scenery. For a simple placeholder use **Build → Add Scenic Cube** and name it in the inspector."
+      }
+    ],
+    "check": "Look along the drape line for hidden fixtures or floor plates in walkways. For flown drape, check the header, picks and chains in 3D and confirm the fabric and hardware weights in Inventory.",
+    "gallery": [
+      {
+        "image": "DrapeRoom.png",
+        "caption": "Compare the two runs from the room in front of the drape."
+      }
+    ]
+  },
+  {
+    "id": "foh",
+    "title": "Place front of house",
+    "intro": "Give the operators enough working space without blocking audience sightlines, camera positions or cable paths.",
+    "image": "FOH.png",
+    "caption": "The FOH setup controls include the desk location, platform footprint and stair placement.",
+    "steps": [
+      {
+        "title": "Position the desk",
+        "body": "Open **FOH** in either start mode. Choose the position as you face the stage. Enter the number of 8 ft tables. For two tables side by side, allow at least 16 ft of desk width before adding working space."
+      },
+      {
+        "title": "Raise the operators",
+        "body": "Turn on **Raise front of house on a stage**. Set width, depth and height. The desk and chairs rise with the platform. Use **Skirt all sides** to include the skirt in the parts list."
+      },
+      {
+        "title": "Place the stairs",
+        "body": "Under **FOH stairs** choose House left, House right, Both sides, Rear or None. Use **Auto steps** to follow the riser height. Check width and handrails. Review the landing and the route around it."
+      },
+      {
+        "title": "Coordinate the camera",
+        "body": "Open **Camera map & risers** and place the wide camera where the operators will not interrupt its view. Camera platforms are separate. Check the paths around both in **Top** view."
+      },
+      {
+        "title": "Revisit the desk",
+        "body": "Select the desk or open **Quick tools → FOH stage**. Adjust the riser or clear the stage option to return the desk to floor level. Look for the video switcher at FOH in a video-enabled build."
+      }
+    ],
+    "check": "Use a side view to check that screens are visible above guests’ heads. Trace the signal and power routes around the room to the desk and keep the stairs clear.",
+    "gallery": [
+      {
+        "image": "FrontFills.png",
+        "caption": "Compare the stage sightline from farther back in the audience."
+      }
+    ]
+  }
+]

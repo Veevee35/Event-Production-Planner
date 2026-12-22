@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="660" viewBox="0 0 1200 660" role="img" aria-labelledby="title description">
+  <title id="title">Fan, circle and Lissajous laser preview patterns</title>
+  <desc id="description">Three illustrations show the built-in laser patterns on ILDA projector 0. The fan projects a horizontal line that sweeps up and down. The circle expands and contracts. The Lissajous curve traces three horizontal cycles for every two vertical cycles.</desc>
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse" x="24" y="12">
+      <path d="M0 36V0H36" fill="none" stroke="#a9a4ff" stroke-opacity=".11" stroke-width="1"/>
+      <circle r="1.4" fill="#a9a4ff" opacity=".28"/>
+    </pattern>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="-135" x2="135" y1="0" y2="0">
+      <stop stop-color="#5ae4c2"/>
+      <stop offset=".33" stop-color="#72dcff"/>
+      <stop offset=".7" stop-color="#a9a4ff"/>
+      <stop offset="1" stop-color="#ff97cb"/>
+    </linearGradient>
+    <radialGradient id="wash">
+      <stop stop-color="#354481" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#0d1120" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cone" x2="0" y2="1">
+      <stop stop-color="#5ae4c2" stop-opacity=".2"/>
+      <stop offset=".56" stop-color="#75d9ff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#a9a4ff" stop-opacity=".45"/>
+    </linearGradient>
+    <path id="fan" d="M-134-94H134"/>
+    <circle id="circle" r="116"/>
+    <path id="curve" d="M0 0C34.3 -22.2 68.4 -44.3 92.6 -63.5C116.9 -82.7 131 -98.9 131 -110C131 -121.1 116.9 -127 92.6 -127C68.4 -127 34.3 -121.1 0 -110C-34.3 -98.9 -68.4 -82.7 -92.6 -63.5C-116.9 -44.3 -131 -22.2 -131 0C-131 22.2 -116.9 44.3 -92.6 63.5C-68.4 82.7 -34.3 98.9 0 110C34.3 121.1 68.4 127 92.6 127C116.9 127 131 121.1 131 110C131 98.9 116.9 82.7 92.6 63.5C68.4 44.3 34.3 22.2 0 0C-34.3 -22.2 -68.4 -44.3 -92.6 -63.5C-116.9 -82.7 -131 -98.9 -131 -110C-131 -121.1 -116.9 -127 -92.6 -127C-68.4 -127 -34.3 -121.1 0 -110C34.3 -98.9 68.4 -82.7 92.6 -63.5C116.9 -44.3 131 -22.2 131 0C131 22.2 116.9 44.3 92.6 63.5C68.4 82.7 34.3 98.9 0 110C-34.3 121.1 -68.4 127 -92.6 127C-116.9 127 -131 121.1 -131 110C-131 98.9 -116.9 82.7 -92.6 63.5C-68.4 44.3 -34.3 22.2 0 0Z"/>
+    <g id="axes" fill="none" stroke="#607095">
+      <circle r="180" fill="url(#wash)" stroke="none"/>
+      <path d="M-153 0H153M0-148V148" stroke-width="1.3" stroke-dasharray="3 6" opacity=".75"/>
+    </g>
+  </defs>
+  <rect width="1200" height="660" fill="#0d1120"/>
+  <rect width="1200" height="660" fill="url(#grid)"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#f5f6ff">
+    <text x="60" y="73" font-size="40" font-weight="700">Laser preview patterns</text>
+    <text x="1140" y="70" text-anchor="end" fill="#a9a4ff" font-size="22" font-weight="600" letter-spacing="1.5">ILDA PROJECTOR 0</text>
+    <path d="M60 100H1140M60 590H1140M410 144V552M790 144V552" stroke="#36405c" stroke-width="1.5"/>
+
+    <g transform="translate(220 307)">
+      <use xlink:href="#axes"/>
+      <path d="M-134-94H134L0 119Z" fill="url(#cone)"/>
+      <g fill="none" stroke-width="1.8" stroke-linecap="round">
+        <path d="M-134-94L0 119-112-94M-89-94L0 119-67-94" stroke="#5ae4c2" opacity=".77"/>
+        <path d="M-45-94L0 119-22-94M0 119V-94" stroke="#75d9ff" opacity=".86"/>
+        <path d="M22-94L0 119 45-94M67-94L0 119 89-94" stroke="#a9a4ff" opacity=".85"/>
+        <path d="M112-94L0 119 134-94" stroke="#ff97cb" opacity=".76"/>
+        <path d="M-134-132H134M-134-56H134" stroke="url(#spectrum)" stroke-dasharray="5 7" opacity=".6"/>
+        <path d="M150-128V-60M144-120L150-130 156-120M144-68L150-58 156-68" stroke="#d5d8ff" stroke-width="2.5"/>
+      </g>
+      <g fill="none" stroke="url(#spectrum)" stroke-linecap="round">
+        <use xlink:href="#fan" stroke-width="22" opacity=".07"/>
+        <use xlink:href="#fan" stroke-width="12" opacity=".17"/>
+        <use xlink:href="#fan" stroke-width="5"/>
+      </g>
+      <rect x="-22" y="116" width="44" height="21" rx="5" fill="#202947" stroke="#a9a4ff" stroke-width="2"/>
+      <circle cy="117" r="12" fill="#75d9ff" opacity=".25"/>
+      <circle cy="117" r="5" fill="#f5f6ff"/>
+    </g>
+
+    <g transform="translate(600 307)" fill="none">
+      <use xlink:href="#axes"/>
+      <g stroke="url(#spectrum)" stroke-dasharray="6 7" stroke-width="2" opacity=".52">
+        <circle r="85"/>
+        <circle r="147"/>
+      </g>
+      <g stroke="url(#spectrum)">
+        <use xlink:href="#circle" stroke-width="23" opacity=".06"/>
+        <use xlink:href="#circle" stroke-width="12" opacity=".18"/>
+        <use xlink:href="#circle" stroke-width="5"/>
+      </g>
+      <path d="M0-7V7M-7 0H7" stroke="#a9a4ff" stroke-width="2.5"/>
+      <path d="M88 0H144M96-6L87 0 96 6M136-6L145 0 136 6" stroke="#f5f6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <g transform="translate(980 307)" fill="none">
+      <use xlink:href="#axes"/>
+      <g stroke="url(#spectrum)" stroke-linejoin="round">
+        <use xlink:href="#curve" stroke-width="22" opacity=".055"/>
+        <use xlink:href="#curve" stroke-width="11" opacity=".16"/>
+        <use xlink:href="#curve" stroke-width="4.5"/>
+      </g>
+    </g>
+
+    <g text-anchor="middle" font-size="32" font-weight="700">
+      <text x="220" y="510">Fan</text>
+      <text x="600" y="510">Circle</text>
+      <text x="980" y="510">Lissajous</text>
+    </g>
+    <g text-anchor="middle" font-size="23" fill="#d1d7ee">
+      <text x="220" y="548">Sweeps up and down</text>
+      <text x="600" y="548">Expands and contracts</text>
+      <text x="980" y="548">Traces intersecting loops</text>
+    </g>
+    <circle cx="73" cy="623" r="6" fill="#5ae4c2"/>
+    <text x="95" y="631" font-size="23" fill="#d1d7ee">Turn on Show beam rays to see the paths from the preview projector to the pattern.</text>
+  </g>
+</svg>

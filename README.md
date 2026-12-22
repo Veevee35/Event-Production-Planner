@@ -1,6 +1,10 @@
 # Event Production Planner
 
-Unreal Engine tools for A/V production previsualization.
+Plan and preview live events in 3D on Windows.
+
+**[Start the interactive tutorial](https://veevee35.github.io/Event-Production-Planner/)** · [Practice shows](https://veevee35.github.io/Event-Production-Planner/practice.html) · [Keyboard shortcuts](https://veevee35.github.io/Event-Production-Planner/shortcuts.html)
+
+Build a 120-seat conference in 27 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power and truck packing. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
 
 ## Install or upgrade on Windows
 

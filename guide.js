@@ -1,5 +1,45 @@
 "use strict";
 const $=(s,p=document)=>p.querySelector(s), all=(s,p=document)=>[...p.querySelectorAll(s)];
+// A draft has no public URL. Keep /latest as the no-script or offline fallback.
+// Link to a version only once its installer and checksum are both published.
+async function publicDownloads(){
+  const links=all("a[data-release]");
+  if(!links.length)return;
+  const {release}=links[0].dataset;
+  const remote="Veevee35/Event-Production-Planner";
+  const base="https://github.com/"+remote+"/releases";
+  const box=$("[data-downloads]");
+  const key="planner-release-"+release;
+  let entry;
+  try{
+    const previous=JSON.parse(sessionStorage.getItem(key));
+    if(previous && Date.now()-previous.checked<60000)entry=previous;
+  }catch{}
+  if(!entry){
+    const response=await fetch("https://api.github.com/repos/"+remote+"/releases/latest",{credentials:"omit"});
+    if(!response.ok)return;
+    const data=await response.json();
+    if(data.draft || data.prerelease || !/^v\d+\.\d+\.\d+$/.test(data.tag_name))return;
+    entry={version:data.tag_name.slice(1),assets:data.assets.filter(a=>a.state==="uploaded"&&a.size>0).map(a=>a.name),checked:Date.now()};
+    try{sessionStorage.setItem(key,JSON.stringify(entry))}catch{}
+  }
+  const version=entry.version;
+  if(!/^\d+\.\d+\.\d+$/.test(version))return;
+  const msi="Event-Production-Planner-"+version+"-Win64.msi";
+  if(![msi,msi+".sha256"].every(f=>entry.assets.includes(f)))return;
+  const current=version.localeCompare(release,"en",{numeric:true})>=0;
+  if(current)for(const a of links)a.href=base+"/tag/v"+version;
+  if(!box)return;
+  box.hidden=false;
+  box.textContent=current?"Windows "+version+"   ·   ":"Windows "+version+" is available. Features marked "+release+" will be available when that release is published. ";
+  for(const [label,file] of [["Download MSI",msi],["SHA-256",msi+".sha256"]]){
+    const a=document.createElement("a");
+    a.textContent=label;
+    a.href=base+"/download/v"+version+"/"+file;
+    box.append(a," ");
+  }
+}
+publicDownloads().catch(()=>{});
 const id=document.body.dataset.lesson;
 const storageKey="event-planner-tutorial.v1";
 let progress={done:[],last:null};

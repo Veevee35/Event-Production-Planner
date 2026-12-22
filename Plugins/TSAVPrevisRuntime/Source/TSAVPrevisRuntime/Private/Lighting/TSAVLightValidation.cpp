@@ -95,7 +95,7 @@ namespace TSAVLightValidation
 		Fixture->GetComponents(Lights);
 		if (Fixture->GetActivePrismBeamCount()!=3) return Fail(TEXT("Gobo prism beams"));
 		for (auto* Light:Lights)
-			if (Light->AttenuationRadius!=Range || !Light->LightFunctionMaterial) return Fail(TEXT("Prism lost gobo reach"));
+			if (Light->AttenuationRadius!=Range || !Light->LightFunctionMaterial || Light->LightFunctionFadeDistance*.8f < 15240.f) return Fail(TEXT("Prism lost gobo reach or observer range"));
 		Set(.1f);
 		if (Beam->AttenuationRadius!=Stock || Fixture->GetActivePrismBeamCount()) return Fail(TEXT("Empty gobo slot"));
 		Set(.75f);
@@ -311,7 +311,8 @@ namespace TSAVLightValidation
 		{
 			auto* World=Ready();
 			if (!World || FScreenshotRequest::IsScreenshotRequested()) return true;
-			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("GoboThrow.png"));
+			const bool bDistant=FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboObserver"));
+			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/(bDistant ? TEXT("GoboObserver.png") : TEXT("GoboThrow.png")));
 			if (++Frames==1)
 			{
 				auto* Fixture=World->SpawnActor<ATSAVDMXFixture>(FVector(0,0,1500),FRotator::ZeroRotator);
@@ -335,7 +336,9 @@ namespace TSAVLightValidation
 				Wall->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 				Wall->GetStaticMeshComponent()->SetStaticMesh(Plane);
 				Wall->SetActorTransform(FTransform(FQuat::FindBetweenNormals(FVector::UpVector,-FVector::ForwardVector),Target,FVector(32)));
-				CastChecked<ATSAVPlayerController>(World->GetFirstPlayerController())->ViewFrom(Target-FVector(1360,0,0),Target);
+				// Offset the far camera slightly to keep the fixture out of the sightline.
+				const FVector Offset=bDistant ? FVector(15240,1200,0) : FVector(1360,0,0);
+				CastChecked<ATSAVPlayerController>(World->GetFirstPlayerController())->ViewFrom(Target-Offset,Target);
 			}
 			if (Frames==40) FScreenshotRequest::RequestScreenshot(Path,false,false);
 			if (Frames<44) return true;
@@ -360,7 +363,7 @@ namespace TSAVLightValidation
 				return Count;
 			};
 			const int32 Count=FMath::Max(Edges(true),Edges(false));
-			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_THROW_%s meters=45 edges=%d"),Count>=6 ? TEXT("PASS") : TEXT("FAIL"),Count);
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_%s_%s meters=45 cameraFeet=%.1f edges=%d"),bDistant?TEXT("OBSERVER"):TEXT("THROW"),Count>=6 ? TEXT("PASS") : TEXT("FAIL"),bDistant?FVector(15240,1200,0).Size()/30.48:1360/30.48,Count);
 			FPlatformMisc::RequestExit(false);
 			return false;
 		}));

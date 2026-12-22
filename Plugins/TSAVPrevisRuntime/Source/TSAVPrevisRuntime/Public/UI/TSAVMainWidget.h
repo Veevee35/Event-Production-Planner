@@ -51,6 +51,7 @@ public:
 #if !UE_BUILD_SHIPPING
 	bool ValidateWorkspace();
 	void CaptureFixturePicker() { OpenFixtureBrowser(); }
+	bool ReviewLightPatch();
 	void CaptureVideoSwitcher() { ExecuteMenuAction(ETSAVMenuAction::SelectSwitcher); }
 	void CaptureShowLook(bool bSave) { ExecuteMenuAction(bSave ? ETSAVMenuAction::ExportImage : ETSAVMenuAction::HouseDim); }
 #endif
@@ -58,6 +59,7 @@ public:
 	bool IsExportingImage() const { return !PendingImage.IsEmpty(); }
 	void ShowEventSetup();
 	void SetPresentation(bool bEnabled);
+	void LightingAction(ETSAVMenuAction Action) { HideMenu(); ExecuteMenuAction(Action); }
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -66,6 +68,11 @@ protected:
 	virtual void NativeDestruct() override;
 
 private:
+	friend class UTSAVLightPatchWidget;
+	TWeakObjectPtr<class UTSAVLightConsoleWidget> LightDesk;
+	TWeakObjectPtr<class UTSAVLightPatchWidget> LightPatch;
+	class ATSAVDMXFixture* PlaceFixture(const struct FTSAVDMXFixtureDefinition& Definition, FString& Error,
+		int32 Universe=0, int32 Address=0);
 	TSharedPtr<class FTSAVWorkbench> Workbench;
     void UnitsChanged();
     UPROPERTY(Transient) TObjectPtr<class UTextBlock> UnitCaption;

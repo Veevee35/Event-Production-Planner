@@ -187,6 +187,14 @@
         "body": "Use **Refresh inputs** to discover available sources. For a manual input enter a name and a stream URL or NDI sender name, choose **Add input** and check it on **PVW** before taking it live."
       },
       {
+        "title": "Send Program over NDI",
+        "body": "On a trusted production network, enter a unique source name under **NDI / Program**, then choose **Start NDI**. Select that source on a receiver. Check the receiver count, cue a second camera and take it with **CUT**. The receiver should see Program change while a private notes monitor stays put."
+      },
+      {
+        "title": "End the transmission",
+        "body": "The sender carries 1080p30 video only. Closing the switcher tab leaves it running. Reopen **Video switcher / Inputs** and choose **Stop NDI** before leaving the network. Opening a saved show does not start an output."
+      },
+      {
         "title": "Save the routes",
         "body": "Choose **Save** and keep stills and notes at their original file paths. If a screen misses a cut, check its bus, lock and canvas mapping. The switcher determines the simulated picture while the cable map records the physical runs."
       }

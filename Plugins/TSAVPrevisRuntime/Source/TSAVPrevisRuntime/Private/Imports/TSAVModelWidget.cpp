@@ -381,7 +381,11 @@ namespace TSAVModelUI
             else if (!Value->Empty()) Details(Col);
             else
             {
+#if PLATFORM_WINDOWS
                 Col->AddSlot().AutoHeight()[Label(TEXT("OBJ, STL, GLB and glTF. SKP uses installed SketchUp. FBX, PLY, USD, ABC and BLEND use installed Blender. Up to 500,000 triangles and base colors."))];
+#else
+                Col->AddSlot().AutoHeight()[Label(TEXT("OBJ, STL, GLB and glTF. Export SketchUp models to GLB or OBJ first. FBX, PLY, USD, ABC and BLEND use installed Blender. Up to 500,000 triangles and base colors."))];
+#endif
             }
             Col->AddSlot().AutoHeight().Padding(0,5,0,0)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",10))
                 .AutoWrapText(true).ColorAndOpacity(Warning).Text_Lambda([this]{return FText::FromString(Notice());})];

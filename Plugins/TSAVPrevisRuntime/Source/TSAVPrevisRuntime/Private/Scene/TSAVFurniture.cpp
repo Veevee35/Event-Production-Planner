@@ -270,6 +270,54 @@ namespace TSAVFurniture
 		}
 	};
 
+	// Keep one shared, full-detail mesh for the standard stage podium.
+	// Only the visible geometry and paint are needed from the SketchUp document.
+	#include "TSAVPodium.inl"
+	static bool BuildPodium(UStaticMesh* Mesh)
+	{
+		FBuilder Builder(0);
+		auto& Desc=Builder.Mesh;
+		auto& Attr=Builder.Attributes;
+		TArray<FVertexID> Points;
+		Points.Reserve(UE_ARRAY_COUNT(PodiumPoints));
+		for (const auto& P:PodiumPoints)
+		{
+			const auto Id=Desc.CreateVertex();
+			Attr.GetVertexPositions()[Id]=FVector3f(P[0],P[1],P[2])*.001f;
+			Points.Add(Id);
+		}
+		const FPolygonGroupID Groups[]={Builder.Surface(TEXT("Foot")),Builder.Surface(TEXT("Frame")),
+			Builder.Surface(TEXT("Fastener")),Builder.Surface(TEXT("Top"))};
+		for (const auto& Face:PodiumTriangles)
+		{
+			const auto Positions=Attr.GetVertexPositions();
+			const auto A=Positions[Points[Face[0]]];
+			const auto U=Positions[Points[Face[1]]]-A;
+			const auto V=Positions[Points[Face[2]]]-A;
+			const auto N=FVector3f::CrossProduct(V,U).GetSafeNormal();
+			if (N.IsNearlyZero()) continue;
+			FVertexInstanceID Corners[3];
+			for (int32 I=0;I<3;++I)
+			{
+				const auto Id=Points[Face[I]];
+				const auto Corner=Desc.CreateVertexInstance(Id);
+				Corners[I]=Corner;
+				Attr.GetVertexInstanceNormals()[Corner]=N;
+				Attr.GetVertexInstanceTangents()[Corner]=U.GetSafeNormal();
+				Attr.GetVertexInstanceBinormalSigns()[Corner]=1;
+				const auto P=Positions[Id];
+				Attr.GetVertexInstanceUVs().Set(Corner,0,FVector2f(P.X*.01f,P.Y*.01f));
+			}
+			Desc.CreateTriangle(Groups[Face[3]],Corners);
+		}
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bFastBuild=true;
+		Params.bCommitMeshDescription=false;
+		Params.bMarkPackageDirty=false;
+		Params.bBuildSimpleCollision=true;
+		return Mesh->BuildFromMeshDescriptions({&Desc},Params);
+	}
+
 	UStaticMesh* Model(EModel Kind)
 	{
 		static TWeakObjectPtr<UStaticMesh> Cache[int32(EModel::Count)];
@@ -293,6 +341,16 @@ namespace TSAVFurniture
 			Surface.UVChannelData.LocalUVDensities[0]=100;
 			Mesh->GetStaticMaterials().Add(Surface);
 		};
+		if (Kind==EModel::Podium)
+		{
+			Finish(TEXT("Foot"),FColor(30,30,30),.62f,.2f);
+			Finish(TEXT("Frame"),FColor(198,198,198),.32f,.22f);
+			Finish(TEXT("Fastener"),FColor(169,175,182),.34f,.2f);
+			Finish(TEXT("Top"),FColor(128,128,128),.48f,.2f);
+			if (!BuildPodium(Mesh)) return nullptr;
+			Slot=Mesh;
+			return Mesh;
+		}
 		Finish(TEXT("Surface"),bChair ? FColor(64,86,108) : bSetting ? FColor(248,245,233) :
 			bRound ? FColor(206,202,192) : FColor(172,148,117),bSetting ? .24f : .78f,bChair ? .42f : .2f);
 		Finish(TEXT("Frame"),bSetting ? FColor(171,185,188) : FColor(126,135,146),.32f,.26f);

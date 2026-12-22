@@ -60,6 +60,8 @@ function Invoke-TsavPackageTest {
         $Image = switch ($Name) {
             'SceneStack' {'SceneStack.png'}
             'GoboThrow' {'GoboThrow.png'}
+            'GoboObserver' {'GoboObserver.png'}
+            'ProgramFeed' { $null }
             'ArtPanel' {'ArtNet.png'}
             'LightBox' {'BoxSelect.png'}
             'Fixtures' {'Fixtures.html'}
@@ -70,7 +72,7 @@ function Invoke-TsavPackageTest {
             'Picker' {'Picker.png'}
             default {'Workspace.png'}
         }
-        if (-not (Get-ChildItem -LiteralPath $TestRoot -Recurse -File -Filter $Image)) { throw "Missing $Image. See $TestLog" }
+        if ($Image -and -not (Get-ChildItem -LiteralPath $TestRoot -Recurse -File -Filter $Image)) { throw "Missing $Image. See $TestLog" }
         if ($Name -eq 'HouseGrid') {
             $Split = Get-TsavHouseBrightness "$TestRoot\Saved\Audience.png"
             $Dim = Get-TsavHouseBrightness "$TestRoot\Saved\Master.png"
@@ -99,11 +101,12 @@ if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Selection' @('TSAV_SELECTION_PASS') @('-ExecCmds=tsav.ValidateSelectionAndQuit')
     Invoke-TsavPackageTest 'Cable' @('TSAV_CABLE_PASS','TSAV_PRERUN_PASS advanced=0','TSAV_PRERUN_PASS advanced=1','TSAV_CABLE_VISIBILITY_PASS') @('-TSAVCableQA')
     if ($Render) {
-        Invoke-TsavPackageTest 'Workbench' @('TSAV_WORKBENCH_PASS','TSAV_TEAR_OFF_PASS','TSAV_MULTIWINDOW_PASS','TSAV_CONSOLE_AIM_WINDOW_PASS') @('-TSAVWorkbenchQA') -UseGPU
+        Invoke-TsavPackageTest 'Workbench' @('TSAV_WORKBENCH_PASS','TSAV_TEAR_OFF_PASS','TSAV_MULTIWINDOW_PASS','TSAV_CONSOLE_AIM_WINDOW_PASS','TSAV_TAB_GROUPS_PASS','TSAV_LIGHT_PATCH_PASS') @('-TSAVWorkbenchQA') -UseGPU
         Invoke-TsavPackageTest 'HousePanel' @('TSAV_WORKBENCH_PASS','TSAV_HOUSE_PANEL_PASS','TSAV_HOUSE_SHORTCUTS_PASS','TSAV_HOUSE_FADERS_PASS') @('-TSAVWorkbenchQA','-TSAVHousePanel') -UseGPU
         Invoke-TsavPackageTest 'HouseGrid' @('TSAV_HOUSE_READY','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Conference','-TSAVScreens','-TSAVHouseGrid','-TSAVHouseSplit','-TSAVHouseFaders') -UseGPU
         Invoke-TsavPackageTest 'WireMap' @('TSAV_MAP_PASS','TSAV_UNIT_WINDOW_PASS') @('-TSAVFeet','-TSAVPlannerQA','-TSAVPlannerWindowQA','-TSAVWireMapQA','-TSAVUnitWindowQA') -UseGPU
         Invoke-TsavPackageTest 'GoboThrow' @('TSAV_GOBO_THROW_PASS') @('-TSAVGoboThrow') -UseGPU
+        Invoke-TsavPackageTest 'GoboObserver' @('TSAV_GOBO_OBSERVER_PASS') @('-TSAVGoboThrow','-TSAVGoboObserver') -UseGPU
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
         Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS') @('-TSAVStackPanelQA') -UseGPU
         Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
@@ -126,6 +129,7 @@ if ($Suite -in 'All','Events') {
     Invoke-TsavPackageTest 'CabinetGeometry' @('Test Completed. Result={Success} Name={CabinetGeometry}') @('"-ExecCmds=Automation RunTests TSAV.LED.CabinetGeometry;Quit"','"-TestExit=Automation Test Queue Empty"')
     Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_CAMERA_RISER_EDIT_PASS','TSAV_CONFIDENCE_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
     if ($Render) {
+        Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_CONFIDENCE_PASS','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
         Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
         Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU
         $Backdrop = @('-TSAVWelcome','-TSAVScreens','"-TSAVAdvancedPanel=LED backdrop"','-TSAVBackdropCurve','-TSAVDrape','-TSAVDrapeWidth=1370','-TSAVUplights=32','-TSAVSideOffset=91.44')
@@ -140,7 +144,10 @@ if ($Suite -in 'All','Events') {
         Invoke-TsavPackageTest 'CameraMap' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVUplights=24','-TSAVCameraMapQA') -UseGPU
         Invoke-TsavPackageTest 'CameraQuick' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVCameraMapQA') -UseGPU
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
-            Invoke-TsavPackageTest $Example @("TSAV_SAMPLE_READY $Example",'TSAV_WORKSPACE_SCREEN','TSAV_IMAGE_SAVED') @("-TSAVSample=$Example",'-TSAVScreens') -UseGPU
+            $Flags=@("-TSAVSample=$Example",'-TSAVScreens')
+            if ($Example -eq 'Conference') { $Flags+='-TSAVPodium' }
+            Invoke-TsavPackageTest $Example @("TSAV_SAMPLE_READY $Example",'TSAV_WORKSPACE_SCREEN','TSAV_IMAGE_SAVED') $Flags -UseGPU
+            if ($Example -eq 'Conference' -and !(Test-Path "$TsavReview\Conference\Saved\Podium.png")) { throw 'Missing podium close-up' }
         }
     }
 }
@@ -183,7 +190,9 @@ if ($Render) {
     Copy-Item -LiteralPath (Join-Path $TsavRoot 'Docs\Standalone.md') -Destination $Windows -Force
     if ($Suite -in 'Production','All') {
         Copy-Item -LiteralPath (Join-Path $TsavReview 'HousePanel\Saved\LightConsole.png') -Destination (Join-Path $Guide 'HouseLights.png') -Force
-        Copy-Item -LiteralPath (Join-Path $TsavReview 'Workbench\Saved\LightConsole.png') -Destination $Guide -Force
+        foreach ($Shot in 'LightConsole','LightPatch') {
+            Copy-Item -LiteralPath (Join-Path $TsavReview "Workbench\Saved\$Shot.png") -Destination $Guide -Force
+        }
         Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\SceneStack.png') -Destination $Guide -Force
     }
     if ($Suite -in 'Events','All') {

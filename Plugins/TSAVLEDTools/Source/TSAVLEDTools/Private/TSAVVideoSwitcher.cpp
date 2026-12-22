@@ -3,6 +3,7 @@
 #include "TSAVVideoSwitcher.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Misc/App.h"
 #include "Components/SceneComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -201,7 +202,9 @@ namespace TSAVVideoSwitcher::Private
 
 ATSAVVideoSwitcher::ATSAVVideoSwitcher()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(SceneRoot);
 	ConsoleBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Switcher Console"));
@@ -237,6 +240,7 @@ void ATSAVVideoSwitcher::BeginPlay()
 
 void ATSAVVideoSwitcher::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopNDIProgram();
 	UpdateRealtimeProviders(true);
 	Super::EndPlay(EndPlayReason);
 }
@@ -395,7 +399,8 @@ int32 ATSAVVideoSwitcher::DiscoverSources()
 	// NDI names are durable endpoints, so storing ndi://<name> lets saved .tsav
 	// projects reconnect automatically when a sender returns.
 	FModuleManager::LoadModulePtr<IModuleInterface>(TEXT("NDIMedia"));
-	if (IMediaIOCoreModule::IsAvailable())
+	// Unattended samples and tutorial captures must not contain LAN sender names.
+	if (!FApp::IsUnattended() && IMediaIOCoreModule::IsAvailable())
 	{
 		if (IMediaIOCoreDeviceProvider* NDIProvider = IMediaIOCoreModule::Get().GetDeviceProvider(TSAVVideoSwitcher::Private::NDIProviderName))
 		{

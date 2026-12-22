@@ -37,7 +37,7 @@ si=db.GetSummaryInformation(10)
 si.SetProperty(m.PID_PAGECOUNT,500)
 si.SetProperty(m.PID_TEMPLATE,'x64;1033')
 si.SetProperty(m.PID_WORDCOUNT,10)
-si.SetProperty(m.PID_APPNAME,'Tenth Son Windows Installer')
+si.SetProperty(m.PID_APPNAME,'Event Production Planner Setup')
 si.Persist()
 add('Property',('UpgradeCode',guid(family)),('INSTALLLEVEL','1'),
     ('ARPPRODUCTICON','Planner.exe'),('ARPNOMODIFY','1'),
@@ -142,13 +142,13 @@ def dialog(key,title,first,ok,cancel,flags=3):
     # 48 installer units give a 64 px box at 100% and 128 px at 200%.
     # The stage artwork already has whitespace above its truss.
     d.control('Logo','Icon',12,1,48,48,1,None,'Logo',None,None)
-    d.text('Brand',70,12,278,12,3,r'{\Caption}TENTH SON  /  A/V PREVIS     [ProductVersion]')
+    d.text('Brand',70,12,278,12,3,r'{\Caption}[ProductName]     [ProductVersion]')
     d.text('Heading',70,26,280,24,3,r'{\Heading}'+title)
     d.line('Top',0,57,358,1)
     d.line('Bottom',0,163,358,1)
     return d
 for key,action,title,intro,need in [
-    ('Welcome','Install',name,
+    ('Welcome','Install','Install [ProductName]',
      'Install the Windows app for your account. Setup adds the planner and its guide to the Start menu.',
      'Allow 2 GB of free space. Use a DirectX 12 graphics card with Shader Model 6 support. First launch may offer Microsoft prerequisites.'),
     ('Upgrade','Upgrade','Upgrade to [ProductVersion]',

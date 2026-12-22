@@ -7,6 +7,8 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Scene/TSAVEventBuilder.h"
 #include "Interaction/TSAVPlayerController.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "Misc/App.h"
@@ -89,6 +91,21 @@ namespace TSAVWorkspaceCapture
 					if (Widgets.Num()) CastChecked<UTSAVMainWidget>(Widgets[0])->CaptureShowLook(Step==4);
 				}
 				else if(Step==5) Player->ViewTop();
+				else if(Step==7 && FParse::Param(FCommandLine::Get(),TEXT("TSAVPodium")))
+				{
+					for (TActorIterator<ATSAVEventScenery> It(World);It;++It)
+					{
+						if (It->GetSettings().Kind!=ETSAVEventPiece::Lectern) continue;
+						const auto Frame=It->GetActorTransform();
+						Player->ViewFrom(Frame.TransformPosition(FVector(-160,-91,118)),Frame.TransformPosition(FVector(0,0,70)));
+						UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PODIUM_VIEW"));
+						break;
+					}
+				}
+				else if(Step==8 && FParse::Param(FCommandLine::Get(),TEXT("TSAVPodium")))
+				{
+					FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Podium.png")),false,false);
+				}
 				else if (Step==0 || Step==2 || Step==6)
 				{
 					const TCHAR* Name=Step==0?TEXT("Workspace.png"):bSwitcher?TEXT("Switcher.png"):Step==2?(FParse::Param(FCommandLine::Get(),TEXT("TSAVPicker"))?TEXT("Picker.png"):TEXT("Audience.png")):TEXT("Plan.png");

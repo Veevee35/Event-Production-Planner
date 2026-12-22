@@ -22,4 +22,6 @@ Open http://127.0.0.1:8732/ and check the lesson navigation, search, progress, i
 
 ## Publish
 
+The site takes its guide version from `Build/Installer/version.txt`. Windows links fall back to the latest public GitHub release. When GitHub reports a public release with both the versioned MSI and its SHA-256 file, the home page shows direct links to that pair. Draft releases stay private. After publishing, verify both links in a fresh browser session.
+
 Keep the editable source on `main`. Publish only the files in the generated manifest, preserving their paths relative to `Saved/TutorialSite`, at the root of the dedicated `gh-pages` branch. Include the empty `.nojekyll` file. Check for independent changes on the remote first and fast-forward without forcing. In **Settings → Pages**, use **Deploy from a branch** with **gh-pages** and **/ (root)**. Check the deployment and open the public site after it completes.

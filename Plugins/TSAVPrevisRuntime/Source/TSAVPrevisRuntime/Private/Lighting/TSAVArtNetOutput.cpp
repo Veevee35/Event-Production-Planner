@@ -12,6 +12,10 @@
 #include "Interfaces/IPv4/IPv4Address.h"
 #include "Misc/ConfigCacheIni.h"
 
+#if !UE_BUILD_SHIPPING
+namespace TSAVArtQA { extern int32 ReviewPort; }
+#endif
+
 namespace TSAVDirect
 {
 	static constexpr int32 UDPPort=6454;
@@ -39,7 +43,11 @@ namespace TSAVDirect
 		auto Address=Sockets.CreateInternetAddr(FNetworkProtocolTypes::IPv4);
 		bool bValid=false;
 		Address->SetIp(*HostIP,bValid);
-		Address->SetPort(UDPPort);
+		int32 Port=UDPPort;
+#if !UE_BUILD_SHIPPING
+		if (HostIP.StartsWith(TEXT("127."))) Port=TSAVArtQA::ReviewPort;
+#endif
+		Address->SetPort(Port);
 		if(!bValid)return nullptr;
 		return Address;
 	}

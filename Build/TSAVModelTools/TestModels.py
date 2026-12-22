@@ -1,17 +1,21 @@
-"""Exercise the Windows model converter. Run after Build.ps1 with Python 3.9+."""
+"""Exercise the Windows converter or pass a portable apphost path to test the shared formats."""
 import base64
 import json
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-tool = Path(__file__).resolve().with_name('TSAVSketchUp.exe')
-programs = Path(os.environ['ProgramFiles'])
-start = subprocess.STARTUPINFO()
-start.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-start.wShowWindow = 0
+portable = len(sys.argv) == 2
+tool = Path(sys.argv[1]).resolve() if portable else Path(__file__).resolve().with_name('TSAVSketchUp.exe')
+start = None
+if os.name == 'nt':
+    programs = Path(os.environ['ProgramFiles'])
+    start = subprocess.STARTUPINFO()
+    start.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    start.wShowWindow = 0
 
 def run(file, success=True):
     output = root / (file.name + '.tsm')
@@ -106,6 +110,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='TSAV models ') as folder:
         root = Path(folder)
         native_tests()
-        installed_tests()
+        if not portable and os.name == 'nt':
+            installed_tests()
         print('TSAV_MODELS_PASS')
 

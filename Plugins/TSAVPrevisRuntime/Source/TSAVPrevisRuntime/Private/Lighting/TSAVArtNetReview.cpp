@@ -25,6 +25,21 @@
 
 namespace TSAVArtQA
 {
+	// Reserve the same port on both loopback IPs. If another console owns
+	// 6454, use a dynamic port for this unattended test process only.
+	int32 ReviewPort=6454;
+	static bool BindReview(FSocket* Listener,FInternetAddr& Local)
+	{
+		Local.SetPort(6454);
+		if (!Listener->Bind(Local))
+		{
+			Local.SetPort(0);
+			if (!Listener->Bind(Local)) return false;
+		}
+		ReviewPort=Listener->GetPortNo();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("Art-Net test loopback UDP port %d"),ReviewPort);
+		return ReviewPort>0 && Listener->SetNonBlocking(true);
+	}
 	static bool Fail(const FString& Reason)
 	{
 		UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_ARTNET_FAIL %s"),*Reason);return false;
@@ -62,8 +77,8 @@ namespace TSAVArtQA
 		ON_SCOPE_EXIT {Output->Stop();Receiver->Close();S->DestroySocket(Receiver);};
 		bool bValid=false;
 		auto Target=S->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
-		Target->SetIp(TEXT("127.0.0.2"),bValid);Target->SetPort(6454);
-		if(!bValid||!Receiver->Bind(*Target)||!Receiver->SetNonBlocking(true))return Fail(TEXT("Local receiver bind"));
+		Target->SetIp(TEXT("127.0.0.2"),bValid);
+		if(!bValid||!BindReview(Receiver,*Target))return Fail(TEXT("Local receiver bind"));
 		auto Read=[&](uint8 Sequence,int32 Dim)
 		{
 			int32 Mask=0;
@@ -72,7 +87,7 @@ namespace TSAVArtQA
 				uint8 Bytes[600]={};int32 Length=0;
 				auto Source=S->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
 				if(!Receiver->Wait(ESocketWaitConditions::WaitForRead,FTimespan::FromMilliseconds(300))||
-					!Receiver->RecvFrom(Bytes,600,Length,*Source)||Length!=530||Source->GetPort()!=6454||Source->ToString(false)!=Config.Adapter)return false;
+					!Receiver->RecvFrom(Bytes,600,Length,*Source)||Length!=530||Source->GetPort()!=ReviewPort||Source->ToString(false)!=Config.Adapter)return false;
 				static const uint8 Header[]={'A','r','t','-','N','e','t',0,0,0x50,0,14};
 				if(FMemory::Memcmp(Bytes,Header,sizeof(Header))||Bytes[12]!=Sequence||Bytes[13]!=0||Bytes[16]!=2||Bytes[17]!=0)return false;
 				const int32 Address=Bytes[14]+256*Bytes[15];
@@ -111,7 +126,7 @@ namespace TSAVArtQA
 		if(!Head->SetIndividualPatchAddress(8,1))return Fail(TEXT("Repatch"));
 		Output->Tick(.03f);
 		if(Output->Sending()||Receiver->HasPendingData(Count)||Output->Review(Config,Preview)||!Preview.Error.Contains(TEXT("collision")))return Fail(TEXT("Collision guard ")+Preview.Error);
-		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ARTNET_PASS loopback=1 port=6454 packets=14 chase=1 universes=2 blackout=1 dimmer16=1 shutter=1 collision=1 stop=1"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ARTNET_PASS loopback=1 port=%d packets=14 chase=1 universes=2 blackout=1 dimmer16=1 shutter=1 collision=1 stop=1"),ReviewPort);
 		return true;
 	}
 	// Run the shipped show on the normal world clock. The only destination in
@@ -142,8 +157,8 @@ namespace TSAVArtQA
 				Listener=S->CreateSocket(NAME_DGram,TEXT("Practice receiver"),FNetworkProtocolTypes::IPv4);
 				bool AddressOK=false;
 				auto Local=S->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
-				Local->SetIp(TEXT("127.0.0.2"),AddressOK);Local->SetPort(6454);
-				if(!Listener||!AddressOK||!Listener->Bind(*Local)||!Listener->SetNonBlocking(true))return Fail(TEXT("Practice listener"));
+				Local->SetIp(TEXT("127.0.0.2"),AddressOK);
+				if(!Listener||!AddressOK||!BindReview(Listener,*Local))return Fail(TEXT("Practice listener"));
 				FTSAVArtRoute Route;
 				Route.Adapter=TEXT("127.0.0.3");Route.Nodes=TEXT("127.0.0.2");
 				FTSAVArtReview Review;

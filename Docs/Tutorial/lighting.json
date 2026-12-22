@@ -4,7 +4,7 @@
     "title": "Group and patch the stage lights",
     "intro": "Build a front wash for the presenter and a separate row for color behind the stage. Work offline while you program the show.",
     "image": "LightConsole.png",
-    "caption": "Spot Light #2 is highlighted. The count above the controls confirms that only one light will change.",
+    "caption": "Use Downstage for the front row, Upstage for the back row and Uplights for the perimeter. Check the selection count before moving any fader.",
     "steps": [
       {
         "title": "Choose the rig",
@@ -16,15 +16,23 @@
       },
       {
         "title": "Check the patch",
-        "body": "Set the starting universe and address in the builder. After building, **Add light** assigns a free patch to a new DMX fixture. To repatch a row, check the fixtures under **Light show > Advanced console**, set **Universe** and **Start address**, then choose **Patch selected consecutively**."
+        "body": "Set a starting universe and address in the builder. After the build, open **Quick tools > Light console > Patch**. Each universe has 512 channels. Read across 32 addresses per row. A fixture can span several rows. Use **Lighting** at the top of either tab to reach other lighting tools."
       },
       {
-        "title": "Pick the front row",
-        "body": "Open **Quick tools > Light console** and choose **Front**. To make a smaller selection, hold `Ctrl` and click the first fixture to isolate it, then hold `Shift` and click the last one. A plain click toggles a single fixture."
+        "title": "Move two fixtures",
+        "body": "Stop Art-Net output before editing. Choose **In room**, select one fixture and Shift-click another. Click an empty starting slot or drag to preview. Read the proposed universe and end channel. Choose **Move patch** and confirm that the two blocks have moved. Try **Undo** and **Redo**."
+      },
+      {
+        "title": "Add a spare",
+        "body": "Choose **+ New light** and search for the fixture and mode. Select a start address or choose **Next free**, then **Add & patch**. Use **Select in room** to place the new light. Save the project and export the revised patch from **Lighting**."
+      },
+      {
+        "title": "Pick the downstage row",
+        "body": "Open **Quick tools > Light console** and choose **Downstage** for the front truss. To make a smaller selection, hold `Ctrl` and click the first fixture to isolate it, then hold `Shift` and click the last one. A plain click toggles a single fixture."
       },
       {
         "title": "Save a reusable group",
-        "body": "Name the group Presenter and choose **Save new**. Repeat with **Back** for a group called Accents. Click a group name to recall it, use **+** to combine groups or hold `Shift` and click another group to include the groups in between."
+        "body": "Name the group Presenter and choose **Save new**. Repeat with **Upstage** for a group called Accents. Click a group name to recall it, use **+** to combine groups or hold `Shift` and click another group to include the groups in between."
       },
       {
         "title": "Set the base look",
@@ -37,6 +45,10 @@
     ],
     "check": "Search by fixture name or patch. Use **Select shown** to replace the selection and **+ Add shown** to expand it. Recall Presenter and confirm that dimming the front row leaves Accents blue.",
     "gallery": [
+      {
+        "image": "LightPatch.png",
+        "caption": "The eight fixtures occupy 239 channels in universe 1. The teal outline previews a move to 401 through 421. Choose Move patch to commit it."
+      },
       {
         "image": "Picker.png",
         "caption": "The picker lists the mode, channel footprint and proposed start address beside each fixture."
@@ -73,6 +85,10 @@
       {
         "title": "Project a pattern",
         "body": "Isolate one compatible spot and aim at a clear surface. Raise **Zoom** to narrow the beam and **Focus** to sharpen it. Pick a gobo, adjust rotation or spin, then try **Prism**, **Iris** and **Frost**."
+      },
+      {
+        "title": "Check the view from the back",
+        "body": "Keep the fixture and target fixed. Back the camera away from the lit wall and watch the edges of the pattern. The gobo keeps full contrast through 500 ft (152.4 m) of viewing distance. A small pattern may still occupy only a few pixels. Zoom in to check the detail."
       },
       {
         "title": "Add a beat of color",

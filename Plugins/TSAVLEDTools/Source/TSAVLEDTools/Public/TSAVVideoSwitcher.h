@@ -13,6 +13,8 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UStreamMediaSource;
 class UTexture;
+class FTSAVNDIProgram;
+class FTSAVBusFeed;
 
 UENUM(BlueprintType)
 enum class ETSAVVideoInputKind : uint8
@@ -150,6 +152,20 @@ public:
 	UMediaSource* GetOutputMediaSource(FName BusName);
 	UTexture* GetOutputTexture(FName BusName);
 
+	/** The monitor and the network sender share one decoder per bus, even across windows. */
+	TSharedPtr<FTSAVBusFeed> AcquireBusFeed(FName BusName);
+	UTexture* SampleBusFeed(const TSharedPtr<FTSAVBusFeed>& Feed, FString& Status);
+
+	/** Network output is opt-in for this session and is never serialized into a show. */
+	void StartNDIProgram(const FString& Name);
+	void StopNDIProgram();
+	bool IsNDIProgramActive() const { return NDIProgram.IsValid(); }
+	FString GetNDIProgramStatus() const;
+	const FString& GetNDIProgramName() const { return NDIProgramName; }
+#if !UE_BUILD_SHIPPING
+	bool ValidateNDIProgramOffline();
+#endif
+
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;
 
@@ -161,6 +177,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
@@ -176,6 +193,10 @@ private:
 	UTexture* ResolveStill(FTSAVVideoInput& Input);
 	void BroadcastBusChanged(FName BusName);
 	void UpdateRealtimeProviders(bool bReleaseAll = false);
+	TMap<FName,TWeakPtr<FTSAVBusFeed>> BusFeeds;
+	TSharedPtr<FTSAVNDIProgram> NDIProgram;
+	FString NDIProgramName = TEXT("Event Production Planner PGM");
+	FString NDIError;
 	TArray<TWeakObjectPtr<AActor>> RealtimeProviders;
 	void NormalizeBusSelections();
 	int32 PruneUnavailableProviderInputs();

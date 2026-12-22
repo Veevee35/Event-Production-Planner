@@ -6,6 +6,13 @@ using System.Reflection;
 using System.Text;
 static partial class Converter {
     static string BlenderPath() {
+#if PORTABLE_MODEL_TOOL
+        string[] choices=OperatingSystem.IsMacOS()?
+            new[]{"/Applications/Blender.app/Contents/MacOS/Blender",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Applications/Blender.app/Contents/MacOS/Blender")}:
+            new[]{"/usr/bin/blender","/usr/local/bin/blender","/snap/bin/blender","/opt/blender/blender"};
+        foreach(string path in choices)if(File.Exists(path))return path;
+#else
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Blender Foundation");
         if(!Directory.Exists(root))return null;
         string[] folders=Directory.GetDirectories(root,"Blender *");
@@ -14,11 +21,16 @@ static partial class Converter {
             var path=Path.Combine(folder,"blender.exe");
             if(File.Exists(path))return path;
         }
+#endif
         return null;
     }
     static int Blender(string file,string target) {
         var exe=BlenderPath();
+#if PORTABLE_MODEL_TOOL
+        Require(exe!=null,"FBX, PLY, USD, ABC and BLEND require Blender in its default location. You can export GLB or OBJ instead.");
+#else
         Require(exe!=null,"FBX, PLY, USD, ABC and BLEND require Blender under Program Files. You can export GLB or OBJ instead.");
+#endif
         string script=Path.Combine(Path.GetTempPath(),"TSAV-Bridge-"+Guid.NewGuid().ToString("N")+".py");
         try {
             using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("BlenderBridge.py"))
@@ -27,7 +39,9 @@ static partial class Converter {
             target=Path.GetFullPath(target);
             var start=new ProcessStartInfo {
                 FileName=exe,
+#if !PORTABLE_MODEL_TOOL
                 Arguments="--background --factory-startup --disable-autoexec --python-exit-code 1 --python \""+script+"\" -- \""+file+"\" \""+target+"\"",
+#endif
                 WorkingDirectory=Path.GetDirectoryName(exe),
                 UseShellExecute=false,
                 CreateNoWindow=true,
@@ -35,6 +49,10 @@ static partial class Converter {
                 RedirectStandardOutput=true,
                 RedirectStandardError=true
             };
+#if PORTABLE_MODEL_TOOL
+            foreach(string arg in new[]{"--background","--factory-startup","--disable-autoexec","--python-exit-code","1","--python",script,"--",file,target})
+                start.ArgumentList.Add(arg);
+#endif
             using(var process=new Process {StartInfo=start}){
                 StringBuilder errors=new StringBuilder();
                 DataReceivedEventHandler log=delegate(object source,DataReceivedEventArgs e){

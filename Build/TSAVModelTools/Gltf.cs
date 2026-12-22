@@ -4,10 +4,38 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+#if PORTABLE_MODEL_TOOL
+using System.Text.Json;
+#else
 using System.Web.Script.Serialization;
+#endif
 using Json=System.Collections.Generic.Dictionary<string,object>;
 static partial class Converter {
     static Json doc;
+#if PORTABLE_MODEL_TOOL
+    static int visited;
+    // Preserve the integer node indices and object arrays expected by the common reader.
+    static object Value(JsonElement element) {
+        switch(element.ValueKind){
+            case JsonValueKind.Object:
+                Json result=new Json();
+                foreach(var property in element.EnumerateObject())result.Add(property.Name,Value(property.Value));
+                return result;
+            case JsonValueKind.Array:
+                object[] list=new object[element.GetArrayLength()];
+                int i=0;
+                foreach(var item in element.EnumerateArray())list[i++]=Value(item);
+                return list;
+            case JsonValueKind.Number:
+                if(element.TryGetInt32(out int n))return n;
+                return element.GetDouble();
+            case JsonValueKind.String:return element.GetString();
+            case JsonValueKind.True:return true;
+            case JsonValueKind.False:return false;
+            default:return null;
+        }
+    }
+#endif
     static byte[][] data;
     static int Integer(Json node,string key,int fallback=-1) {
         return node.ContainsKey(key)?Convert.ToInt32(node[key],CultureInfo.InvariantCulture):fallback;
@@ -116,7 +144,12 @@ static partial class Converter {
                 }
             }
         } else json=File.ReadAllText(path);
+#if PORTABLE_MODEL_TOOL
+        using(var document=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=128}))
+            doc=(Json)Value(document.RootElement);
+#else
         doc=(Json)new JavaScriptSerializer {MaxJsonLength=MaxBytes,RecursionLimit=128}.DeserializeObject(json);
+#endif
         foreach(string extension in ListOf(doc,"extensionsRequired")){
             Require(extension!="KHR_draco_mesh_compression" && extension!="EXT_meshopt_compression" && extension!="EXT_mesh_gpu_instancing",
                 "Bake instances and turn off Draco or meshopt compression before exporting glTF.");

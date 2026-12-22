@@ -479,7 +479,7 @@ void UTSAVPlanningSubsystem::Deinitialize()
 FString UTSAVPlanningSubsystem::OpenPlanner(bool Launch,FString Department)
 {
     if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa"))?Department:FString();
-    if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Keep it beside the Windows launcher.");
+    if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Restore the complete app package.");
     if(!Listener)
     {
         Listener=FTcpSocketBuilder(TEXT("Event Production Planner"))

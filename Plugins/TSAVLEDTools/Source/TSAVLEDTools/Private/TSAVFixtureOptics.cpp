@@ -75,6 +75,10 @@ void ATSAVDMXFixture::ApplyOptics(float DeltaSeconds, float OuterAngle)
 		OpticalMaterial->SetScalarParameterValue(TEXT("GoboAngle"),OpticsAttribute(TEXT("GoboRotation"),0)*2*PI + (OpticsAttribute(TEXT("GoboSpin"),0.5f)-0.5f)*2*PI*OpticsTime);
 		for (FName Name : {TEXT("BladeTop"),TEXT("BladeBottom"),TEXT("BladeLeft"),TEXT("BladeRight")}) OpticalMaterial->SetScalarParameterValue(Name,OpticsAttribute(Name,0));
 	}
+	// UE fades the mask in the last 20% of the camera-to-pixel distance.
+	// Keep full contrast at 500 ft without changing the fixture's throw.
+	constexpr float ProjectionFadeEndCm = 500.f * 30.48f / .8f;
+	if (bProjected) BeamLight->SetLightFunctionFadeDistance(ProjectionFadeEndCm);
 	BeamLight->SetLightFunctionMaterial(bProjected ? OpticalMaterial.Get() : nullptr);
 	// Unreal's radial attenuation window already cuts off about 73% of the
 	// light at 25 m with the standard 30 m radius. Give a real pattern room
@@ -106,6 +110,7 @@ void ATSAVDMXFixture::ApplyOptics(float DeltaSeconds, float OuterAngle)
 		Light->SetIntensity(BeamLight->Intensity/Count); Light->SetLightColor(Color.GetClamped()); Light->SetAttenuationRadius(BeamLight->AttenuationRadius);
 		Light->SetOuterConeAngle(OuterAngle); Light->SetInnerConeAngle(BeamLight->InnerConeAngle); Light->SetUseInverseSquaredFalloff(true);
 		Light->SetCastShadows(Optics.bCastShadows); Light->SetVolumetricScatteringIntensity(BeamLight->VolumetricScatteringIntensity);
+		if (bProjected) Light->SetLightFunctionFadeDistance(ProjectionFadeEndCm);
 		Light->SetLightFunctionMaterial(bProjected ? OpticalMaterial.Get() : nullptr);
 	}
 	BeamLight->SetIntensity(0);

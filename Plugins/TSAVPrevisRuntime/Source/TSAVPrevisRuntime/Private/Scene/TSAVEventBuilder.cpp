@@ -734,18 +734,17 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		}
 		break;
 	case ETSAVEventPiece::Lectern:
-		Part(Black,FVector(0,0,3),FVector(52,72,6));
-		Part(Trim,FVector(0,0,7),FVector(46,66,2));
-		Part(Dark, FVector(0, 0, 55), FVector(28, 57, 100));
-		Part(Fabric, FVector(-15, 0, 60), FVector(3, 47, 77));
-		for (int S : {-1,1}) Rod(FVector(-13,S*27,8),FVector(-13,S*27,104),4);
-		Part(Trim, FVector(-17, 0, 91), FVector(2, 38, 3));
-		Part(Dark, FVector(0, 0, 106), FVector(51, 75, 6), FRotator(-9, 0, 0));
-		Part(Black,FVector(0,0,109.3),FVector(46,68,1),FRotator(-9,0,0));
-		Part(Trim,FVector(19,0,108),FVector(2,64,4),FRotator(-9,0,0));
-		Rod(FVector(-15, 24, 110), FVector(-15, 24, 128), 1.8f);
-		Rod(FVector(-15, 24, 128), FVector(12, 14, 135), 1.8f);
-		Part(Hair,FVector(13,13,135),FVector(10,5,5),FRotator(14,-20,0));
+		if (FApp::CanEverRender())
+		{
+			auto* Lectern=FurnitureBatch(EModel::Podium);
+			if (!Lectern) return false;
+			Batches.FindOrAdd(Lectern).Add(FTransform::Identity);
+		}
+		else Part(Dark,FVector(0,0,58.81),FVector(48.13,59.1,117.62));
+		// Clamp at the high edge of the sloped writing surface.
+		Rod(FVector(-19,24,117.3),FVector(-19,24,131),1.8f);
+		Rod(FVector(-19,24,131),FVector(12,14,138),1.8f);
+		Part(Hair,FVector(13,13,138),FVector(10,5,5),FRotator(14,-20,0));
 		break;
 	case ETSAVEventPiece::StageTrim:
 		Part(Black, FVector(0, 0, H * .5 - 1), FVector(D + 1, W + 1, H - 2));

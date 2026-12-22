@@ -16,6 +16,8 @@ class TSAVPREVISRUNTIME_API UTSAVLightConsoleWidget final : public UUserWidget
 {
 	GENERATED_BODY()
 public:
+	TWeakObjectPtr<class UTSAVMainWidget> LightingHost;
+	const TArray<TWeakObjectPtr<AActor>>& SelectionForPatch() const { return Picked; }
 	void CancelAim();
 #if !UE_BUILD_SHIPPING
 	bool CheckConsole();

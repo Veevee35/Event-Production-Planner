@@ -6,7 +6,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>crypto.randomUUID();
 async function pick(ext){
  if(ctx.embedded){
-  const {text}=await call('pick',{name:ext,tab:windowKey});
+  const {text,issue}=await call('pick',{name:ext,tab:windowKey});
+  if(issue)throw Error(issue);
   return text==null?null:new Blob([text]);
  }
  return new Promise(resolve=>{

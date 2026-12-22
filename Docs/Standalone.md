@@ -3,7 +3,9 @@
 ## Try the lighting and audio tools
 
 - In **Advanced start > Lighting**, search by fixture name, manufacturer or mode in the front, upstage and perimeter selectors. All three have 1,706 light profiles.
-- Open **Quick tools > Light console**. Click a fixture to toggle it. **Ctrl-click** a fixture to select only that light, even if it was already selected. **Shift-click** another row to select the range from your last pick. Click and Shift-click also select a range in the group list. Fixture ranges follow the filtered list in the direction you clicked. Overlapping groups include each light once. Search by name or patch and use **Select shown** to replace the selection or **+ Add shown** to expand it. **Front**, **Back** and **Uplights** select fixtures with the corresponding builder names. Hidden and locked fixtures are skipped.
+- Open **Quick tools > Light console**. Click a fixture to toggle it. **Ctrl-click** a fixture to select only that light, even if it was already selected. **Shift-click** another row to select the range from your last pick. Click and Shift-click also select a range in the group list. Fixture ranges follow the filtered list in the direction you clicked. Overlapping groups include each light once. Search by name or patch and use **Select shown** to replace the selection or **+ Add shown** to expand it. **Downstage**, **Upstage** and **Uplights** select fixtures with the corresponding builder names. Hidden and locked fixtures are skipped.
+- **Patch** opens the 512-channel universe map. Select an existing DMX fixture to move its address, or pick a new profile and choose a free range. Use **Lighting** on the patch or console tab to open the lighting tools.
+- Gobo contrast holds through 500 ft (152.4 m) from camera to lit surface. Moving the fixture changes the throw independently.
 - Enter a group name and choose **Save new**. Recall a group by name, combine groups with **+**, then use the sliders, percentage fields or color swatches. **Mixed** means the lights have different values for that attribute. **Update** replaces the active group's membership and name. Save the event to keep groups.
 - Choose **Aim in 3D** in the console to aim the fixtures or groups you picked there. Click one target, or choose **Even spread** or **Cross-shoot** and Shift-drag a line. Ctrl-click the aim button to step through the highlighted lights from stage right to stage left. This works in a detached console too.
 - Select several fixtures and open **Effects**. Choose an attribute and wave, tap at least twice or type 1 to 2,500 BPM. Choose row, selection or DMX order and a chase direction. **Sync wave** ends the chase. Each step is a beat. High rates can skip steps on the display and on the rig.
@@ -167,6 +169,7 @@ Keep the original file in place. Shows store its path. If a still goes missing, 
 **If a shot or screen is missing**
 
 - **CUT is disabled.** Choose a Preview source different from Program and check that the switcher is unlocked. For a second angle, move the room view, then choose **Quick tools > Camera**. The new virtual camera takes the current viewpoint.
+- **NDI / Program** sends 1080p30 Program video without audio. Enter a unique sender name, choose **Start NDI** and monitor the receiver count. The sender stays live if you close the tab. Choose **Stop NDI** to stop it.
 - **A source is missing.** Choose **Refresh inputs**. To enter a stream manually, type a name and a stream URL or NDI sender name, then choose **Add input**. A listed sender still needs to supply a playable feed.
 - **Program changes but a screen stays put.** Check the Program screen count and the highlighted bus on that screen. Unlock the screen if needed. If the image is blank, check the wall's canvas mapping. The cable map documents the planned SDI runs. The switcher controls what appears on the simulated screens.
 
@@ -233,6 +236,8 @@ Use **Overview** to see the whole layout, **Audience** to review sightlines and 
 Click an editable object in the room to open a workspace. Every workspace has its own tab bar, **Quick tools**, **New window** and **Planner**. Drag a tab along the bar to reorder it or onto another window’s bar to move it. Drop on another workspace’s content to append the tab, even if its bar is covered. Drop away from your own bar and outside the other workspaces to open a new window. Press **Esc** to cancel a drag. To move without dragging, open **Tabs** and choose a numbered window or **Move to new window**.
 
 Closing a workspace returns its tabs to a remaining workspace. The × on a tab closes that tab and leaves the object in the show.
+
+Right-click a tab and choose **Create** under **Tab groups**. Drop more tabs onto its label. Click the label to collapse or expand the group. Right-click the group to rename or ungroup it.
 
 Keep **Light console** and **Video switcher** on a second monitor while working in the room. A detached object inspector shows its object's position when another object is selected. Choose **Select in room to edit** to make it active again.
 

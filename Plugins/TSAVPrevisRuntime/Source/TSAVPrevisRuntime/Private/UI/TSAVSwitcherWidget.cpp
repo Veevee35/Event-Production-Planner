@@ -6,11 +6,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Imports/TSAVFilePicker.h"
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
-#include "MediaPlayer.h"
-#include "MediaSource.h"
-#include "MediaTexture.h"
 #include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 #include "Scene/TSAVEventBuilder.h"
@@ -83,8 +81,6 @@ namespace TSAVSwitch
 		return Pose;
 	}
 
-	// Sample the existing camera render target, avoiding a second scene capture.
-	// A media input needs its own decoder if it isn't already playing on a wall.
 	class SFeed final : public SLeafWidget
 	{
 	public:
@@ -97,75 +93,17 @@ namespace TSAVSwitch
 		{
 			Router = Args._Router;
 			Bus = Args._Bus;
+			if (Router.IsValid()) Feed = Router->AcquireBusFeed(Bus);
 			Brush.DrawAs = ESlateBrushDrawType::Image;
 			SetCanTick(true);
 		}
-		virtual ~SFeed() override { if (Player.IsValid()) Player->Close(); }
 
 		virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override
 		{
 			SLeafWidget::Tick(Geometry,Time,Delta);
 			auto* Device = Router.Get();
-			UTexture* Texture = Device ? Device->GetOutputTexture(Bus) : nullptr;
-			UMediaSource* Source = Device && !Texture ? Device->GetOutputMediaSource(Bus) : nullptr;
-			UMediaPlayer* Decoder = nullptr;
-			if (Source)
-			{
-				// Prefer the actual output decoder so a file monitor stays in sync.
-				if (Time >= NextScan || Source != ActiveSource.Get())
-				{
-					NextScan = Time + .4;
-					Screen.Reset();
-					for (TActorIterator<ATSAVMediaSurfaceActor> It(Device->GetWorld()); It; ++It)
-					{
-						if (It->GetVideoSwitcher() == Device && It->VideoBusName == Bus && It->GetMediaPlayer())
-						{
-							Screen = *It;
-							break;
-						}
-					}
-				}
-				if (Screen.IsValid() && Screen->GetVideoSwitcher() == Device && Screen->VideoBusName == Bus)
-				{
-					Decoder = Screen->GetMediaPlayer();
-					Texture = Screen->GetDisplayedVideoTexture();
-				}
-			}
-			if (Source && !Decoder)
-			{
-				if (!Player.IsValid())
-				{
-					Player.Reset(NewObject<UMediaPlayer>());
-					Player->PlayOnOpen = true;
-					LocalTexture.Reset(NewObject<UMediaTexture>());
-					LocalTexture->NewStyleOutput = true;
-					LocalTexture->SetMediaPlayer(Player.Get());
-					LocalTexture->UpdateResource();
-				}
-				if (Source != ActiveSource.Get() || !bUsingLocal)
-				{
-					Player->Close();
-					Player->SetLooping(true);
-					bOpenFailed = !Source->Validate() || !Player->OpenSource(Source);
-				}
-				Texture = LocalTexture.Get();
-				Decoder = Player.Get();
-				bUsingLocal = true;
-			}
-			else if (bUsingLocal)
-			{
-				Player->Close();
-				bUsingLocal = false;
-				bOpenFailed = false;
-			}
-			ActiveSource = Source;
-			const TCHAR* Caption = Texture ? TEXT("") : TEXT("No signal");
-			if (Decoder && !Decoder->IsPlaying())
-			{
-				if (bOpenFailed || Decoder->HasError()) Caption = TEXT("Input unavailable");
-				else if (Decoder->IsPreparing() || Decoder->IsConnecting()) Caption = TEXT("Connecting");
-				else Caption = Decoder->IsPaused() ? TEXT("Paused") : TEXT("No signal");
-			}
+			FString Caption = TEXT("No signal");
+			UTexture* Texture = Device ? Device->SampleBusFeed(Feed, Caption) : nullptr;
 			if (Texture != HeldTexture.Get() || Status != Caption)
 			{
 				HeldTexture.Reset(Texture);
@@ -197,13 +135,8 @@ namespace TSAVSwitch
 		FString Status = TEXT("No signal");
 		FName Bus;
 		TWeakObjectPtr<ATSAVVideoSwitcher> Router;
-		TWeakObjectPtr<ATSAVMediaSurfaceActor> Screen;
-		TWeakObjectPtr<UMediaSource> ActiveSource;
-		TStrongObjectPtr<UMediaPlayer> Player;
-		TStrongObjectPtr<UMediaTexture> LocalTexture;
+		TSharedPtr<FTSAVBusFeed> Feed;
 		TStrongObjectPtr<UTexture> HeldTexture;
-		double NextScan = 0.;
-		bool bUsingLocal = false, bOpenFailed = false;
 	};
 
 	class SPanel final : public SCompoundWidget
@@ -226,16 +159,15 @@ namespace TSAVSwitch
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
 					[Label(NameOf(Router.Get()), Text, 18)]
-#if PLATFORM_WINDOWS
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
 					[Button(TEXT("Load still..."),[this]{LoadStill();})]
-#endif
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Button(TEXT("Refresh inputs"),[this]
 				{
 					Edit(TEXT("Refresh video inputs"),[](ATSAVVideoSwitcher* R) { R->DiscoverSources(); });
 					Refresh(true);
 				})]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this] { if (Owner.IsValid()) Owner->RemoveFromParent(); })]];
+			Root->AddSlot().AutoHeight().Padding(0,0,0,10)[NDIControls()];
 			Root->AddSlot().AutoHeight()
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth()[Monitor(0)]
@@ -280,7 +212,7 @@ namespace TSAVSwitch
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Add input"),[this]{AddStream();},Next)]];
 			ChildSlot[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(0)
 				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-					[SNew(SBox).WidthOverride(990).HeightOverride(672)
+					[SNew(SBox).WidthOverride(990).HeightOverride(722)
 						[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(18)[Root]]]]];
 			Refresh(true);
 		}
@@ -301,6 +233,43 @@ namespace TSAVSwitch
 		uint32 ListHash = 0;
 		double NextRefresh = 0.;
 		int32 ProgramCount = 0, PreviewCount = 0, AuxCount = 0, DirectCount = 0;
+		FString SenderName;
+
+		TSharedRef<SWidget> NDIControls()
+		{
+			SenderName = Router.IsValid() ? Router->GetNDIProgramName() : FString();
+			const auto Running = [this] { return Router.IsValid() && Router->IsNDIProgramActive(); };
+			const auto Status = [this] {
+				return Router.IsValid() ? FText::FromString(Router->GetNDIProgramStatus()) : FText::GetEmpty();
+			};
+			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(FMargin(10,5))
+				[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)
+						[Label(TEXT("NDI   /   Program"), Aux)]
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[SNew(SBox).WidthOverride(250)
+							[SNew(SEditableTextBox).Padding(FMargin(8,6)).HintText(FText::FromString(TEXT("NDI sender name")))
+								.ToolTipText(FText::FromString(TEXT("Choose this name in your NDI receiver.")))
+								.IsEnabled_Lambda([this,Running]{return !Running() && Editable(Router.Get());})
+								.Text_Lambda([this,Running]{return FText::FromString(Running()?Router->GetNDIProgramName():SenderName);})
+								.OnTextChanged_Lambda([this](const FText& Value){SenderName=Value.ToString();})]]
+					+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
+						[SNew(STextBlock).Font(Font(10,true)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+							.ColorAndOpacity_Lambda([Running]{return Running()?Next:Text;})
+							.Text_Lambda(Status).ToolTipText_Lambda(Status)]
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(16,7))
+							.ToolTipText(FText::FromString(TEXT("Share Program video on the network at 1080p30. Closing this panel leaves the sender running. Stop NDI here to end the feed.")))
+							.IsEnabled_Lambda([this,Running]{return Running() || Editable(Router.Get());})
+							.ButtonColorAndOpacity_Lambda([Running]{return Running()?Live:Next;})
+							.OnClicked_Lambda([this,Running]{
+								if (Running()) Router->StopNDIProgram();
+								else if (Editable(Router.Get())) Router->StartNDIProgram(SenderName);
+								return FReply::Handled();
+							})
+							[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Ink)
+								.Text_Lambda([Running]{return FText::FromString(Running()?TEXT("Stop NDI"):TEXT("Start NDI"));})]]];
+		}
 
 		bool CanCut() const
 		{
@@ -371,13 +340,14 @@ namespace TSAVSwitch
 			else if (Message.IsEmpty()) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
 			Refresh(false);
 		}
-#if PLATFORM_WINDOWS
 		void LoadStill(TWeakObjectPtr<ATSAVMediaSurfaceActor> Target={})
 		{
 			if(FApp::IsUnattended())return;
 			if(!Editable(Router.Get())){Message=TEXT("Unlock the switcher before adding an image.");return;}
 			const bool bNotes=!Target.IsExplicitlyNull();
 			if(bNotes && !Editable(Target.Get())){Message=TEXT("Unlock the confidence monitor before loading notes.");return;}
+			FString Selected;
+#if PLATFORM_WINDOWS
 			const auto Window=FSlateApplication::Get().FindWidgetWindow(AsShared());
 			if(!Window || !Window->GetNativeWindow())return;
 			WCHAR Filename[4096]={};
@@ -390,19 +360,24 @@ namespace TSAVSwitch
 			File.lpstrFilter=L"PNG or JPEG image\0*.png;*.jpg;*.jpeg\0";
 			File.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST;
 			if(!::GetOpenFileNameW(&File))return;
+			Selected=Filename;
+#elif PLATFORM_MAC || PLATFORM_LINUX
+			if(!TSAVFiles::Choose(Selected,Message))return;
+#else
+			return;
+#endif
 			if(bNotes)
 			{
-				RouteMonitor(Target.Get(),FGuid(),FString(Filename));
+				RouteMonitor(Target.Get(),FGuid(),Selected);
 				return;
 			}
-			Edit(TEXT("Load still image"),[this,Path=FString(Filename)](ATSAVVideoSwitcher* R){
-				if(!R->AddStillInput(Path,Message).IsValid())return;
+			Edit(TEXT("Load still image"),[this,Selected](ATSAVVideoSwitcher* R){
+				if(!R->AddStillInput(Selected,Message).IsValid())return;
 				Refresh(true);
 				Inputs->ScrollToEnd();
 				Message=TEXT("Still loaded. Press its AUX 1 key for the default backdrop. Keep the image in place when reopening the show.");
 			});
 		}
-#endif
 		void AddStream()
 		{
 			const FString Url = Address->GetText().ToString().TrimStartAndEnd();
@@ -548,9 +523,7 @@ namespace TSAVSwitch
 			if (Target.IsValid() && Target->IsA<ATSAVConfidenceMonitor>())
 			{
 				auto Controls=SNew(SHorizontalBox);
-#if PLATFORM_WINDOWS
 				Controls->AddSlot().FillWidth(1).Padding(2,0)[Button(TEXT("Load notes..."),[this,Target]{LoadStill(Target);})];
-#endif
 				Controls->AddSlot().FillWidth(1).Padding(2,0)
 					[SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
 						.ContentPadding(FMargin(10,5)).HAlign(HAlign_Center)
@@ -648,6 +621,7 @@ bool UTSAVSwitcherWidget::LoadConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSA
 bool UTSAVSwitcherWidget::ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor)
 {
 	if (!TSAVSwitch::ConfidenceId(Switcher,Monitor).IsValid()) return false;
+	if (!Switcher->ValidateNDIProgramOffline()) return false;
 	const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
 		(TEXT("Notes-")+FGuid::NewGuid().ToString(EGuidFormats::Digits)+TEXT(".png")));
 	TArray<FColor> Pixels;

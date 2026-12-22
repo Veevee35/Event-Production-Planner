@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+#if !PORTABLE_MODEL_TOOL
 using System.Windows.Forms;
+#endif
 
 static partial class Converter {
     const int Limit = 500000;
@@ -25,7 +27,13 @@ static partial class Converter {
         Require(!Path.IsPathRooted(name) && !name.Contains(":") && name.EndsWith(extension,StringComparison.OrdinalIgnoreCase),
             "Use local "+extension+" files next to the model or export a self-contained GLB.");
         var p=Path.GetFullPath(Path.Combine(root,name));
+#if PORTABLE_MODEL_TOOL
+        Require(p.StartsWith(root,StringComparison.Ordinal),"Keep referenced files in the model folder.");
+        for(string part=p;part!=null && part.Length>=root.Length;part=Path.GetDirectoryName(part))
+            Require((File.GetAttributes(part)&FileAttributes.ReparsePoint)==0,"Choose local sidecar files without symbolic links.");
+#else
         Require(p.StartsWith(root,StringComparison.OrdinalIgnoreCase),"Keep referenced files in the model folder.");
+#endif
         CheckFile(p);
         return p;
     }
@@ -122,6 +130,7 @@ static partial class Converter {
         if(args.Length!=2)return 2;
         try {
             string file=args[0];
+#if !PORTABLE_MODEL_TOOL
             if(file=="pick"){
                 using(var choose=new OpenFileDialog()){
                     choose.Filter="3D models|*.skp;*.obj;*.stl;*.gltf;*.glb;*.fbx;*.ply;*.abc;*.blend;*.usd;*.usda;*.usdc;*.usdz|SketchUp|*.skp|Wavefront|*.obj|Stereolithography|*.stl|glTF|*.glb;*.gltf|Via Blender|*.fbx;*.ply;*.abc;*.blend;*.usd;*.usda;*.usdc;*.usdz";
@@ -133,6 +142,7 @@ static partial class Converter {
                 }
                 File.WriteAllText(args[1]+".name",Path.GetFileNameWithoutExtension(file),Encoding.UTF8);
             }
+#endif
             CheckFile(file);
             string ext=Path.GetExtension(file).ToLowerInvariant();
             switch(ext){
@@ -146,9 +156,13 @@ static partial class Converter {
                 switch(ext){
                     case ".obj":Obj(file);break;
                     case ".stl":Stl(file);break;
-                    case ".skp":SketchUp(file);break;
                     case ".glb":case ".gltf":Gltf(file,ext==".glb");break;
+#if PORTABLE_MODEL_TOOL
+                    default:Require(false,"Choose OBJ, STL, GLB or glTF. Export SketchUp files to GLB or OBJ first.");break;
+#else
+                    case ".skp":SketchUp(file);break;
                     default:Require(false,"Choose an SKP, OBJ, STL, GLB or glTF.");break;
+#endif
                 }
                 Require(count>0,"No visible triangles found. Export the model as a mesh with faces.");
                 writer.BaseStream.Position=4;writer.Write(count);

@@ -18,6 +18,8 @@
 #include "Misc/ComparisonUtility.h"
 #include "UI/TSAVLightingShowWidget.h"
 #include "UI/TSAVLightConsoleWidget.h"
+#include "UI/TSAVLightPatchWidget.h"
+#include "UI/TSAVLightingMenu.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "UI/TSAVRigWidget.h"
 #include "UI/TSAVDMXNetworkWidget.h"
@@ -273,7 +275,7 @@ void UTSAVMainWidget::NativeConstruct()
 			Window->SetTitle(FText::FromString(TEXT("Event Production Planner")));
 	TSAVUnits::OnChanged().RemoveAll(this);
 	TSAVUnits::OnChanged().AddUObject(this,&UTSAVMainWidget::UnitsChanged);
-	if(!FApp::IsUnattended()||FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")))
+	if(!FApp::IsUnattended()||FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPatchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")))
 	{
 		Workbench=MakeShared<FTSAVWorkbench>();
 		Workbench->Init(GetOwningPlayer(),[Weak=TWeakObjectPtr<UTSAVMainWidget>(this)](ETSAVMenuAction A)
@@ -756,17 +758,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDPanel", "Add LED Panel"), ETSAVMenuAction::AddLEDPanel);
 		break;
 	case ETSAVTopMenu::Lighting:
-		AddMenuEntry(FText::FromString(TEXT("Light console   /   fixtures and groups")), ETSAVMenuAction::OpenLightConsole);
-        AddMenuEntry(FText::FromString(TEXT("Art-Net output")),ETSAVMenuAction::ArtNetOutput);
-		AddMenuEntry(FText::FromString(TEXT("Export full lighting patch (CSV)")),ETSAVMenuAction::ExportLightPatch);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLaserPreview", "Laser Preview and ILDA"), ETSAVMenuAction::OpenLaserPreview);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRigTools", "Fixture Arrays and MVR / GDTF"), ETSAVMenuAction::OpenRigTools);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDMXConnections", "DMX Connections and Monitor"), ETSAVMenuAction::OpenDMXConnections);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLightingShow", "Light show   /   scenes and playback"), ETSAVMenuAction::OpenLightingShow);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDMXFixture", "Add DMX Fixture"), ETSAVMenuAction::AddDMXFixture);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuPointLight", "Add Point Light"), ETSAVMenuAction::AddPointLight);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSpotLight", "Add Spot Light"), ETSAVMenuAction::AddSpotLight);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRectLight", "Add Rect Light"), ETSAVMenuAction::AddRectLight);
+		TSAVLightingMenu::Entries([this](const FText& Label,ETSAVMenuAction Item){ AddMenuEntry(Label,Item); });
 		break;
 	case ETSAVTopMenu::Video:
 		AddMenuEntry(FText::FromString(TEXT("Video switcher  /  Inputs and outputs")),ETSAVMenuAction::SelectSwitcher);
@@ -987,20 +979,41 @@ void UTSAVMainWidget::HandleFixtureOptionClicked(const FName DefinitionId)
 		return;
 	}
 
+	FString Error;
+	auto* Fixture=PlaceFixture(*Definition,Error);
+	if(!Fixture)
+	{
+		FixtureBrowserCountText->SetText(FText::FromString(Error));
+		return;
+	}
+	CloseFixtureBrowserClicked();
+	GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->SelectActor(Fixture);
+	RefreshOutliner();
+}
+
+ATSAVDMXFixture* UTSAVMainWidget::PlaceFixture(const FTSAVDMXFixtureDefinition& Profile,
+	FString& Error,int32 Universe,int32 Address)
+{
+	// Patch commits the exact slot chosen by the operator. The ordinary
+	// catalog auto-assigns the next gap using the loaded mode's actual span.
+	const auto* Definition=&Profile;
+	const bool bExact=Universe!=0;
+	if(!bExact){Universe=Profile.Universe;Address=Profile.Address;}
+	int32 FreeUniverse=Universe,FreeAddress=Address;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	auto* Fixture=GetWorld()->SpawnActor<ATSAVDMXFixture>(ATSAVDMXFixture::StaticClass(),MakePlacementTransform(FVector::OneVector,350.f),Params);
 	auto* Patch=Fixture && Fixture->ApplyFixtureDefinition(*Definition,true) ? Fixture->GetFixturePatch() : nullptr;
-	int32 Universe=Definition->Universe,Address=Definition->Address;
 	auto* History=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
 	const bool Accessory=Definition->ShowKind==TEXT("Other");
 	const bool Unpatched=Accessory && Definition->bReviewPatch;
-	if(!Patch || !History || (!Unpatched && (!History->FindFreePatch(GetWorld(),Patch->GetChannelSpan(),Universe,Address,Fixture) ||
-		!Fixture->SetIndividualPatchAddress(Universe,Address))))
+	if(!Patch || !History || (!Unpatched && (!History->FindFreePatch(GetWorld(),Patch->GetChannelSpan(),FreeUniverse,FreeAddress,Fixture) ||
+		(bExact && (FreeUniverse!=Universe || FreeAddress!=Address)) ||
+		!Fixture->SetIndividualPatchAddress(FreeUniverse,FreeAddress))))
 	{
 		if(Fixture) Fixture->Destroy();
-		FixtureBrowserCountText->SetText(FText::FromString(TEXT("Could not create this model or find a free patch. Try another profile.")));
-		return;
+		Error=TEXT("Could not create this model or find a free patch. Try another profile.");
+		return nullptr;
 	}
 	auto* Object=UTSAVSceneObjectComponent::EnsureForActor(Fixture);
 	if(Unpatched)Fixture->SetFixturePatch(nullptr);
@@ -1009,17 +1022,21 @@ void UTSAVMainWidget::HandleFixtureOptionClicked(const FName DefinitionId)
 	if (!History->CommitSpawnedActor(Fixture,FText::FromString(Accessory?TEXT("Add accessory"):TEXT("Add light"))))
 	{
 		Fixture->Destroy();
-		FixtureBrowserCountText->SetText(FText::FromString(TEXT("This fixture is too large for the selected room bounds.")));
-		return;
+		Error=TEXT("This fixture is too large for the selected room bounds.");
+		return nullptr;
 	}
-	CloseFixtureBrowserClicked();
-	GetOwningLocalPlayer()->GetSubsystem<UTSAVSelectionSubsystem>()->SelectActor(Fixture);
 #if WITH_EDITOR
 	Fixture->SetActorLabel(Definition->DisplayName.ToString());
 #endif
-	FixtureBrowserLayer->SetVisibility(ESlateVisibility::Collapsed);
-	RefreshOutliner();
+	return Fixture;
 }
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVMainWidget::ReviewLightPatch()
+{
+	return LightPatch.IsValid() && LightPatch->Review();
+}
+#endif
 
 void UTSAVMainWidget::CloseFixtureBrowserClicked()
 {
@@ -1321,9 +1338,30 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		OpenFixtureBrowser();
 		break;
 	case ETSAVMenuAction::OpenLightConsole:
+	{
 		SetAppMode(ETSAVAppMode::Lighting);
-		OpenTool(CreateWidget<UTSAVLightConsoleWidget>(GetOwningPlayer()));
+		if(!LightDesk.IsValid() || !(LightDesk->IsInViewport() || (Workbench && Workbench->HasTool(LightDesk.Get()))))
+			LightDesk=CreateWidget<UTSAVLightConsoleWidget>(GetOwningPlayer());
+		if(auto* Desk=LightDesk.Get())
+		{
+			Desk->LightingHost=this;
+			if(!Desk->IsInViewport())OpenTool(Desk);
+		}
 		break;
+	}
+	case ETSAVMenuAction::OpenLightPatch:
+	{
+		SetAppMode(ETSAVAppMode::Lighting);
+		if(!LightPatch.IsValid() || !(LightPatch->IsInViewport() || (Workbench && Workbench->HasTool(LightPatch.Get()))))
+			LightPatch=CreateWidget<UTSAVLightPatchWidget>(GetOwningPlayer());
+		if(auto* Patch=LightPatch.Get())
+		{
+			Patch->Host=this;
+			if(!Patch->IsInViewport())OpenTool(Patch);
+			Patch->UseConsoleSelection();
+		}
+		break;
+	}
 	case ETSAVMenuAction::OpenLightingShow:
 		SetAppMode(ETSAVAppMode::Lighting);
 		if (UTSAVLightingShowWidget* Console = CreateWidget<UTSAVLightingShowWidget>(GetOwningPlayer())) OpenTool(Console);

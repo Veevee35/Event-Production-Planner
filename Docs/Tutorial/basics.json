@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "Follow **Windows download** to the latest public release. Expand **Assets** and download the Win64 MSI and its SHA-256 file. Verify the checksum before running setup. Close any older copy and choose **Upgrade** if prompted. Open **Event Production Planner** from Start."
+        "body": "Choose **Windows download** for the current release. Under **Assets**, download the Win64 MSI and matching SHA-256 file. Compare the checksum before installing. Close the app, choose **Upgrade** if offered, then open **Event Production Planner** from Start."
       },
       {
         "title": "Give the show a name",
@@ -24,7 +24,7 @@
       },
       {
         "title": "Check three views",
-        "body": "Use **Top** for aisles, **Audience** for the sightline to the lectern and **Overview** for the whole rig. Press `Home` to recover the room. Try **House up** for editing and **House dim** for the stage look."
+        "body": "Use **Top** for aisles, **Audience** for the sightline to the lectern and **Overview** for the whole rig. Press `Home` to recover the room. Try **House up** for editing and **House dim** for the stage look. For a conference, zoom in on the podium. The base belongs on the deck and the low edge of the writing surface faces the presenter."
       },
       {
         "title": "Keep a baseline",
@@ -40,6 +40,10 @@
       {
         "image": "Conference.png",
         "caption": "From a seated guest’s eye level, check the lectern and both side screens."
+      },
+      {
+        "image": "Podium.png",
+        "caption": "The standard conference podium. Check the low edge of the sloped top from the presenter’s side and confirm that the base sits on the deck."
       }
     ]
   },
@@ -64,11 +68,15 @@
       },
       {
         "title": "Arrange tabs",
-        "body": "Open **+ Quick tools → Light console**. Drag its tab along the top bar to reorder it or into open space beyond the other windows to create a window. Press `Esc` to cancel. Choose **New window** to start with an empty workspace."
+        "body": "Open **+ Quick tools → Light console**. Drag the tab along the bar. Watch the gap between neighbors, then release to place it. Drag beyond the windows to create another workspace. Press `Esc` to cancel. Choose **New window** to start with an empty workspace."
       },
       {
         "title": "Combine departments",
         "body": "Choose **Planner** and use **Open as tab** on a department. Drop a tab between two tabs or on the exposed body of another window to append it. **Tabs** also lists destinations by window number. Keep one department in the main planner."
+      },
+      {
+        "title": "Collapse a lighting group",
+        "body": "Right-click **Light console**, enter Lighting under **Tab groups** and choose **Create**. Open **Patch** and drag it onto the group label. Click the label to hide both tabs and click again to reopen them. Right-click to rename the group, remove a tab or ungroup the whole set."
       },
       {
         "title": "Return to the room",

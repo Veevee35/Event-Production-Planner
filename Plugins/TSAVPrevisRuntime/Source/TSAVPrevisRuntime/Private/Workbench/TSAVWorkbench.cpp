@@ -18,6 +18,7 @@
 #include "Styling/CoreStyle.h"
 #include "UI/TSAVLightPanel.h"
 #include "UI/TSAVLightConsoleWidget.h"
+#include "UI/TSAVLightPatchWidget.h"
 #include "UI/TSAVLightingShowWidget.h"
 #include "UI/TSAVSwitcherWidget.h"
 #include "UI/TSAVDialogStyle.h"
@@ -60,7 +61,7 @@ namespace TSAVDesk
             if(WasDragging && ClearPreview)ClearPreview();
         }
     public:
-        TFunction<void(FVector2D,bool)> Drag;
+        TFunction<void(FVector2D,FVector2D,bool)> Drag;
         TFunction<void()> ClearPreview,Select;
         virtual FReply OnMouseButtonDown(const FGeometry& Geometry,const FPointerEvent& E) override
         {
@@ -83,7 +84,7 @@ namespace TSAVDesk
                 Dragging=true;
                 SetCursor(EMouseCursor::GrabHandClosed);
             }
-            if(Dragging && Drag)Drag(Point,false);
+            if(Dragging && Drag)Drag(Point,Start,false);
             return FReply::Handled();
         }
         virtual FReply OnKeyDown(const FGeometry& G,const FKeyEvent& Event) override
@@ -108,12 +109,21 @@ namespace TSAVDesk
             const bool Moved=Dragging || (Point-Start).SizeSquared()>=FSlateApplication::Get().GetDragTriggerDistanceSquared();
             const bool Captured=HasMouseCapture();
             Cancel();
-            if(Captured && Moved && Drag)Drag(Point,true);
+            if(Captured && Moved && Drag)Drag(Point,Start,true);
             else if(Captured && G.IsUnderLocation(Point) && Select)Select();
             return FReply::Handled().ReleaseMouseCapture();
         }
     };
 
+    // Groups are owned by their tabs. The last member leaving deletes the
+    // group, while rejoining a window retains the whole group and its state.
+    struct FTabGroup
+    {
+        FString Name;
+        FLinearColor Color;
+        bool Collapsed=false;
+    };
+    using FGroup=TSharedPtr<FTabGroup>;
     struct FToolTab
     {
         EKind Kind=EKind::Tool;
@@ -125,6 +135,7 @@ namespace TSAVDesk
         TStrongObjectPtr<USizeBox> Host;
         TSharedPtr<SWidget> Content;
         FString Title;
+        FGroup Group;
         bool Reuse(UWidget* Other) const
         {
             if(!Tool.IsValid() || !Other)return false;
@@ -132,7 +143,8 @@ namespace TSAVDesk
             if(Other->GetClass()!=Tool->GetClass())return false;
             if(auto* Switch=Cast<UTSAVSwitcherWidget>(Other))
                 return Switch->Router==CastChecked<UTSAVSwitcherWidget>(Tool.Get())->Router;
-            return Other->IsA<UTSAVLightConsoleWidget>() || Other->IsA<UTSAVLightingShowWidget>() || Other->IsA<UTSAVCableWidget>();
+            return Other->IsA<UTSAVLightConsoleWidget>() || Other->IsA<UTSAVLightPatchWidget>() ||
+                Other->IsA<UTSAVLightingShowWidget>() || Other->IsA<UTSAVCableWidget>();
         }
         bool Open() const
         {
@@ -152,7 +164,7 @@ namespace TSAVDesk
         TSharedRef<SWidget> Frame() const
         {
             if(Kind==EKind::Page)return Content.ToSharedRef();
-            const bool Large=Title.Contains(TEXT("LED")) || Title.Contains(TEXT("console"));
+            const bool Large=Title.Contains(TEXT("LED")) || Title.Contains(TEXT("console")) || Title==TEXT("DMX patch");
             const bool Projected=Tool.IsValid() && Tool->IsA<UTSAVCableWidget>();
             if(Projected||Large||!Host.IsValid())
             {
@@ -166,6 +178,12 @@ namespace TSAVDesk
         }
     };
     using FTab=TSharedPtr<FToolTab>;
+    struct FStripItem
+    {
+        int32 Index; // Index in Tabs, including members of collapsed groups.
+        FGroup Chip; // Only set for a group's collapse button.
+        TWeakPtr<SWidget> Slot,Face;
+    };
     struct FWorkspace
     {
         int32 Id=0;
@@ -175,9 +193,14 @@ namespace TSAVDesk
         TSharedPtr<SBox> Body;
         TSharedPtr<STextBlock> Hint;
         TArray<FTab> Tabs;
-        TArray<TWeakPtr<SWidget>> Slots;
+        TArray<FStripItem> Slots;
         FTab Active;
-        int32 Insert=INDEX_NONE;
+        int32 GroupEnd(int32 First) const
+        {
+            int32 End=First+1;
+            while(Tabs.IsValidIndex(End) && Tabs[End]->Group==Tabs[First]->Group)++End;
+            return End;
+        }
         bool Hidden=false;
 #if !UE_BUILD_SHIPPING
         TWeakPtr<STearTab> SelectedHandle;
@@ -236,7 +259,7 @@ namespace TSAVDesk
     static bool Allowed()
     {
         return FSlateApplication::IsInitialized() && FApp::CanEverRender() &&
-            (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")));
+            (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPatchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")));
     }
     static FString ToolName(UUserWidget* Widget)
     {
@@ -250,6 +273,7 @@ namespace TSAVDesk
         if(Class.Contains(TEXT("Equipment")))return TEXT("Equipment setup");
         if(Class.Contains(TEXT("LightPanel")))return TEXT("Light options");
         if(Class.Contains(TEXT("LightConsole")))return TEXT("Light console");
+        if(Class.Contains(TEXT("LightPatch")))return TEXT("DMX patch");
         if(Class.Contains(TEXT("LightingShow")))return TEXT("Show console");
         if(Class.Contains(TEXT("Cable")))return TEXT("Cable paths");
         if(Class.Contains(TEXT("Model")))return TEXT("Import model");
@@ -264,6 +288,7 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
 {
     using FTarget=TSAVDesk::FTarget;
     using FTab=TSAVDesk::FTab;
+    using FGroup=TSAVDesk::FGroup;
     using FDesk=TSharedPtr<TSAVDesk::FWorkspace>;
     using FWeakDesk=TWeakPtr<TSAVDesk::FWorkspace>;
     using EKind=TSAVDesk::EKind;
@@ -275,6 +300,9 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
     FWeakDesk Routing,LastDesk;
     FTarget Current;
     int32 NextId=1;
+    int32 NextGroup=0;
+    TSharedPtr<SWindow> DragWindow;
+    FVector2D GrabOffset=FVector2D::ZeroVector;
     FString Feedback;
     FGuid Session;
     FTSTicker::FDelegateHandle Ticker;
@@ -282,6 +310,7 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
 
     ~FTSAVWorkbenchImpl()
     {
+        ClearPreview();
         if(Ticker.IsValid())FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
         for(auto& Desk:Desks)
         {
@@ -368,6 +397,7 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
     void SetActive(const FDesk& D,FTab Tab)
     {
         if(D->Active!=Tab)StopPicking(D->Active);
+        if(Tab && Tab->Group)Tab->Group->Collapsed=false;
         D->Active=Tab;
         Rebuild(D);
     }
@@ -395,12 +425,17 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
     bool Show(UWidget* Widget,const FString& Caption,bool Wrap);
     bool OpenPage(FName Key,const FString& Title,TSharedRef<SWidget> Content,TFunction<void()> OnClose,
         bool NewWindow,TOptional<FVector2D> DropPoint);
-    FDesk DropTarget(FVector2D Point,int32& Slot,const FDesk& From) const;
-    void Preview(const FTab& Tab,FVector2D Position,bool CommitDrop);
+    FDesk DropTarget(FVector2D Point,int32& Slot,const FDesk& From,FGroup& Join) const;
+    void Preview(const FTab& Tab,FVector2D Position,FVector2D Start,bool CommitDrop);
     void ClearPreview();
-    void Transfer(FTab Tab,FDesk Destination,int32 Slot);
+    void Transfer(FTab Tab,FDesk Destination,int32 Slot,FGroup Join={});
+    void AssignGroup(FTab Tab,FGroup Group);
+    void NewGroup(FTab Tab,FString Name);
+    void Ungroup(FDesk D,FGroup Group);
+    void ToggleGroup(FDesk D,FGroup Group);
+    TSharedRef<SWidget> TabFace(FTab T,bool Highlight,TSharedPtr<TSAVDesk::STearTab>& Handle);
     void RebuildStrip(const FDesk& D);
-    TSharedRef<SWidget> TabMenu(FDesk D);
+    TSharedRef<SWidget> TabMenu(FDesk D,FTab Context={});
     void Rebuild(const FDesk& D);
     TSharedRef<SWidget> ObjectFrame(FTarget Target,FDesk D);
     TSharedRef<SWidget> Home(FDesk D);
@@ -611,6 +646,7 @@ void FTSAVWorkbenchImpl::Inspect(AActor* Actor)
     {
         if(D->Active && D->Active->Kind!=EKind::Object)StopPicking(D->Active);
         D->Active=Object(Actor);
+        if(D->Active && D->Active->Group)D->Active->Group->Collapsed=false;
     }
     Raise(D,false);
     for(const auto& Item:Desks)
@@ -662,7 +698,8 @@ bool FTSAVWorkbenchImpl::OpenPage(FName Key,const FString& Title,TSharedRef<SWid
     if(auto Existing=Page(Key)){Select(Existing);return true;}
     int32 Slot=INDEX_NONE;
     FDesk D;
-    if(DropPoint.IsSet())D=DropTarget(DropPoint.GetValue(),Slot,Owner(Page(TEXT("ShowPlanner."))));
+    FGroup Join;
+    if(DropPoint.IsSet())D=DropTarget(DropPoint.GetValue(),Slot,Owner(Page(TEXT("ShowPlanner."))),Join);
     if(!D)D=NewWindow?Create(DropPoint):Ensure();
     if(!D)return false;
     auto T=MakeShared<TSAVDesk::FToolTab>();
@@ -671,25 +708,105 @@ bool FTSAVWorkbenchImpl::OpenPage(FName Key,const FString& Title,TSharedRef<SWid
     T->Title=Title;
     T->Content=Content;
     T->OnClose=MoveTemp(OnClose);
+    T->Group=Join;
     D->Tabs.Insert(T,Slot==INDEX_NONE?D->Tabs.Num():Slot);
     Select(T);
     return true;
 }
 
-TSharedRef<SWidget> FTSAVWorkbenchImpl::TabMenu(FDesk D)
+void FTSAVWorkbenchImpl::AssignGroup(FTab Tab,FGroup Group)
+{
+    auto D=Owner(Tab);
+    if(!D || Tab->Group==Group)return;
+    const int32 Index=D->Tabs.IndexOfByKey(Tab);
+    const int32 First=Group ? D->Tabs.IndexOfByPredicate([&](const FTab& T){return T->Group==Group;}) : INDEX_NONE;
+    // Keep each group contiguous, including when extracting a middle tab.
+    int32 Slot=Index;
+    if(First!=INDEX_NONE)Slot=D->GroupEnd(First);
+    else if(Tab->Group && Index>0 && D->Tabs[Index-1]->Group==Tab->Group)Slot=D->GroupEnd(Index);
+    D->Tabs.RemoveAt(Index);
+    D->Tabs.Insert(Tab,Slot>Index?Slot-1:Slot);
+    Tab->Group=Group;
+    if(Group)Group->Collapsed=false;
+    RebuildStrip(D);
+}
+
+void FTSAVWorkbenchImpl::NewGroup(FTab Tab,FString Name)
+{
+    static const FLinearColor Colors[]={
+        {.30f,.66f,1.f},{1.f,.64f,.23f},{.74f,.49f,1.f},{.31f,.85f,.50f},{1.f,.46f,.63f}};
+    auto Group=MakeShared<TSAVDesk::FTabGroup>();
+    Group->Color=Colors[NextGroup%UE_ARRAY_COUNT(Colors)];
+    ++NextGroup;
+    Name.TrimStartAndEndInline();
+    Group->Name=Name.IsEmpty()?FString::Printf(TEXT("Group %d"),NextGroup):Name.Left(32);
+    AssignGroup(Tab,Group);
+}
+
+void FTSAVWorkbenchImpl::Ungroup(FDesk D,FGroup Group)
+{
+    if(!D || !Group)return;
+    for(const auto& T:D->Tabs)if(T->Group==Group)T->Group.Reset();
+    RebuildStrip(D);
+}
+
+void FTSAVWorkbenchImpl::ToggleGroup(FDesk D,FGroup Group)
+{
+    if(!D || !Group)return;
+    // Only change the tab strip. The selected editor and its live body stay
+    // intact even if every tab in the window is in the collapsed group.
+    Group->Collapsed=!Group->Collapsed;
+    RebuildStrip(D);
+}
+
+TSharedRef<SWidget> FTSAVWorkbenchImpl::TabMenu(FDesk D,FTab Context)
 {
     using namespace TSAVDesk;
     auto List=SNew(SVerticalBox);
     const auto Weak=AsWeak();
+    const FWeakDesk Desk=D;
     auto Option=[List](const FString& Caption,TFunction<void()> Click,bool Selected=false){
         List->AddSlot().AutoHeight().Padding(0,2)[Button(Caption,[Click]{
             FSlateApplication::Get().DismissAllMenus();
             Click();
         },Selected)];
     };
-    if(auto Active=D->Active)
+    auto NameEntry=[List](const FString& CurrentName,const FString& Command,TFunction<void(FString)> Apply){
+        auto Submit=[Apply](const FText& Value){
+            const FString Name=Value.ToString();
+            FSlateApplication::Get().DismissAllMenus();
+            Apply(Name);
+        };
+        auto Field=SNew(SEditableTextBox).Font(Font(10)).HintText(FText::FromString(TEXT("New group name")))
+            .Text(FText::FromString(CurrentName)).SelectAllTextWhenFocused(true)
+            .OnTextCommitted_Lambda([Submit](const FText& Name,ETextCommit::Type How){
+                if(How==ETextCommit::OnEnter)Submit(Name);
+            });
+        List->AddSlot().AutoHeight().Padding(0,3)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,5,0)[Field]
+            +SHorizontalBox::Slot().AutoWidth()[Button(Command,[Submit,Field]{Submit(Field->GetText());},true)]];
+    };
+    if(auto Active=Context?Context:D->Active)
     {
-        List->AddSlot().AutoHeight().Padding(4,5)[Label(TEXT("MOVE ACTIVE TAB"),10,Muted,true)];
+        List->AddSlot().AutoHeight().Padding(4,5)[Label(Active->Caption().Left(30),11,Text,true)];
+        List->AddSlot().AutoHeight().Padding(4,5)[Label(TEXT("TAB GROUPS"),10,Muted,true)];
+        if(auto Group=Active->Group)
+        {
+            NameEntry(Group->Name,TEXT("Rename"),[Weak,Desk,Group](FString Name){
+                Name.TrimStartAndEndInline();
+                if(!Name.IsEmpty())if(auto Self=Weak.Pin())if(auto Panel=Desk.Pin())
+                {
+                    Group->Name=Name.Left(32);
+                    Self->RebuildStrip(Panel);
+                }
+            });
+            Option(TEXT("Remove tab from group"),[Weak,Active]{if(auto Self=Weak.Pin())Self->AssignGroup(Active,nullptr);});
+            Option(TEXT("Ungroup all members"),[Weak,Desk,Group]{if(auto Self=Weak.Pin())Self->Ungroup(Desk.Pin(),Group);});
+        }
+        NameEntry(FString(),TEXT("Create"),[Weak,Active](FString Name){if(auto Self=Weak.Pin())Self->NewGroup(Active,Name);});
+        for(const auto& Item:D->Slots)if(auto Group=Item.Chip;Group && Group!=Active->Group)
+            Option(TEXT("Add to  /  ")+Group->Name.Left(22),[Weak,Active,Group]{if(auto Self=Weak.Pin())Self->AssignGroup(Active,Group);});
+        List->AddSlot().AutoHeight().Padding(4,9,4,5)[Label(TEXT("MOVE TAB"),10,Muted,true)];
         Option(TEXT("Move to new window"),[Weak,Active]{if(auto Self=Weak.Pin())Self->Transfer(Active,Self->Create(),INDEX_NONE);});
         for(auto Other:Desks)if(Other!=D)
         {
@@ -698,20 +815,25 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::TabMenu(FDesk D)
             Option(Caption,[Weak,Active,Target=FWeakDesk(Other)]{if(auto Self=Weak.Pin())Self->Transfer(Active,Target.Pin(),INDEX_NONE);});
         }
     }
-    if(!D->Tabs.IsEmpty())
+    if(!Context && !D->Tabs.IsEmpty())
     {
         List->AddSlot().AutoHeight().Padding(4,10,4,5)[Label(TEXT("THIS WINDOW"),10,Muted,true)];
         for(const auto& T:D->Tabs)
-            Option(T->Caption().Left(40),[Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);},T==D->Active);
+            Option(((T->Group?T->Group->Name+TEXT("  /  "):FString())+T->Caption()).Left(40),
+                [Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);},T==D->Active);
     }
-    else List->AddSlot().AutoHeight()[Label(TEXT("Drag tabs here or open Quick tools."),10,Muted)];
-    return SNew(SBox).MinDesiredWidth(245).MaxDesiredHeight(390)[SNew(SScrollBox)+SScrollBox::Slot()[List]];
+    else if(D->Tabs.IsEmpty())List->AddSlot().AutoHeight()[Label(TEXT("Drag tabs here or open Quick tools."),10,Muted)];
+    return SNew(SBox).WidthOverride(306).MaxDesiredHeight(390)
+        [SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(8)
+            [SNew(SScrollBox)+SScrollBox::Slot()[List]]];
 }
 
-FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::DropTarget(FVector2D Point,int32& Slot,const FDesk& From) const
+FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::DropTarget(FVector2D Point,int32& Slot,const FDesk& From,FGroup& Join) const
 {
     auto& Slate=FSlateApplication::Get();
-    const auto Path=Slate.LocateWindowUnderMouse(Point,Slate.GetInteractiveTopLevelWindows());
+    auto Windows=Slate.GetInteractiveTopLevelWindows();
+    if(DragWindow)Windows.RemoveSingle(DragWindow.ToSharedRef());
+    const auto Path=Slate.LocateWindowUnderMouse(Point,Windows);
     if(!Path.IsValid())return {};
     for(const auto& D:Desks)
     {
@@ -732,14 +854,28 @@ FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::DropTarget(FVector2D Point,int32& 
             return {};
         }
         Slot=D->Tabs.Num();
-        for(int32 I=0;I<D->Slots.Num();++I)if(auto Item=D->Slots[I].Pin())
+        for(const auto& Item:D->Slots)if(auto Frame=Item.Slot.Pin())
         {
-            const auto& Bounds=Item->GetCachedGeometry();
-            if(Bounds.AbsoluteToLocal(Point).X<Bounds.GetLocalSize().X*.5f)
+            const auto& Bounds=Frame->GetCachedGeometry();
+            const float X=Bounds.AbsoluteToLocal(Point).X;
+            const float Width=Bounds.GetLocalSize().X;
+            if(X>=Width)continue;
+            if(Item.Chip)
             {
-                Slot=I;
-                break;
+                // Drop on the group name to add a tab, even when collapsed.
+                if(X>=0)
+                {
+                    Join=Item.Chip;
+                    Slot=D->GroupEnd(Item.Index);
+                }
+                else Slot=Item.Index;
             }
+            else
+            {
+                Slot=Item.Index+(X>=Width*.5f?1:0);
+                Join=D->Tabs[Item.Index]->Group;
+            }
+            break;
         }
         return D;
     }
@@ -748,32 +884,76 @@ FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::DropTarget(FVector2D Point,int32& 
 
 void FTSAVWorkbenchImpl::ClearPreview()
 {
+    if(!DragWindow)return;
+    auto W=MoveTemp(DragWindow);
+    if(FSlateApplication::IsInitialized())W->RequestDestroyWindow();
     for(const auto& D:Desks)
     {
-        D->Insert=INDEX_NONE;
+        for(const auto& Item:D->Slots)if(auto Face=Item.Face.Pin())
+        {
+            Face->SetRenderOpacity(1.f);
+            Face->SetRenderTransform(TOptional<FSlateRenderTransform>());
+        }
         D->Hint->SetText(FText::GetEmpty());
         D->Bar->SetBorderBackgroundColor(TSAVDesk::Card);
     }
 }
 
-void FTSAVWorkbenchImpl::Preview(const FTab& Tab,FVector2D Position,bool CommitDrop)
+void FTSAVWorkbenchImpl::Preview(const FTab& Tab,FVector2D Position,FVector2D Start,bool CommitDrop)
 {
+    using namespace TSAVDesk;
     auto From=Owner(Tab);
-    if(!From || !Tab->Open())return;
+    if(!From || !Tab->Open()){ClearPreview();return;}
     int32 Slot=INDEX_NONE;
-    auto To=DropTarget(Position,Slot,From);
+    FGroup Join;
+    auto To=DropTarget(Position,Slot,From,Join);
     if(CommitDrop)
     {
         ClearPreview();
-        Transfer(Tab,To ? To : Create(Position),Slot);
+        Transfer(Tab,To ? To : Create(Position),Slot,Join);
         return;
     }
+    const int32 Index=From->Tabs.IndexOfByKey(Tab);
+    const auto* Source=From->Slots.FindByPredicate([Index](const FStripItem& Item){return !Item.Chip && Item.Index==Index;});
+    auto Frame=Source?Source->Slot.Pin():nullptr;
+    auto Original=Source?Source->Face.Pin():nullptr;
+    if(!Frame || !Original){ClearPreview();return;}
+    if(!DragWindow)
+    {
+        // Leave the source widget in place to keep Slate's pointer capture.
+        // Draw the same tab in a non-activating, click-through window so it can
+        // travel beyond the scroll box, between workspaces and across monitors.
+        GrabOffset=Start-Original->GetCachedGeometry().LocalToAbsolute(FVector2D::ZeroVector);
+        TSharedPtr<STearTab> Handle;
+        // UE's offscreen platform activates even a Never-activate cursor
+        // decorator, which releases pointer capture during the first move.
+        // Its tooltip window has the same popup behavior and skips activation.
+        auto& Slate=FSlateApplication::Get();
+        DragWindow=Slate.IsRenderingOffScreen()?SWindow::MakeToolTipWindow():SWindow::MakeCursorDecorator();
+        DragWindow->SetAcceptsInput(false);
+        DragWindow->SetContent(TabFace(Tab,From->Active==Tab,Handle));
+        Slate.AddWindow(DragWindow.ToSharedRef(),true);
+        if(!DragWindow)return;
+        DragWindow->SetOpacity(1.f);
+        Original->SetRenderOpacity(0.f);
+    }
+    DragWindow->MoveWindowTo(Position-GrabOffset);
+    const float Width=Frame->GetCachedGeometry().GetLocalSize().X;
     for(const auto& D:Desks)
     {
-        D->Insert=D==To ? Slot : INDEX_NONE;
+        // Move the faces, not their layout slots. Testing the stable slots above
+        // prevents a neighbor oscillating when the cursor crosses its midpoint.
+        for(const auto& Item:D->Slots)if(auto Face=Item.Face.Pin())
+        {
+            float Shift=0;
+            if(D==From && Item.Index>Index)Shift-=Width;
+            if(D==To && (Item.Index>Slot || (Item.Index==Slot && (!Item.Chip || Item.Chip!=Join))))Shift+=Width;
+            Face->SetRenderTransform(TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f(Shift,0))));
+        }
         D->Bar->SetBorderBackgroundColor(D==To ? FLinearColor(.04f,.27f,.27f) : TSAVDesk::Card);
         FString Tip;
-        if(D==To)Tip=FString::Printf(TEXT("%s   /   %s"),*Tab->Caption().Left(40),
+        if(D==To && Join)Tip=TEXT("Move to group   /   ")+Join->Name;
+        else if(D==To)Tip=FString::Printf(TEXT("%s   /   %s"),*Tab->Caption().Left(40),
             To==From?TEXT("Reorder tab"):TEXT("Move to this window"));
         else if(D==From && To)Tip=FString::Printf(TEXT("Move to Window %d   /   Esc to cancel"),To->Id);
         else if(D==From && !To)Tip=TEXT("Release for a new window   /   Esc to cancel");
@@ -781,7 +961,7 @@ void FTSAVWorkbenchImpl::Preview(const FTab& Tab,FVector2D Position,bool CommitD
     }
 }
 
-void FTSAVWorkbenchImpl::Transfer(FTab Tab,FDesk To,int32 Slot)
+void FTSAVWorkbenchImpl::Transfer(FTab Tab,FDesk To,int32 Slot,FGroup Join)
 {
     const auto From=Owner(Tab);
     if(!From || !Tab->Open() || !To || !Desks.Contains(To))return;
@@ -794,6 +974,7 @@ void FTSAVWorkbenchImpl::Transfer(FTab Tab,FDesk To,int32 Slot)
         From->ClearBody();
         From->Active=From->Tabs.IsEmpty()?FTab{}:From->Tabs[FMath::Min(Index,From->Tabs.Num()-1)];
     }
+    Tab->Group=Join;
     To->Tabs.Insert(Tab,FMath::Clamp(Slot,0,To->Tabs.Num()));
     if(From!=To)Rebuild(From);
     if(Tab->Kind==EKind::Object && Tab->Target!=Current && !FSlateApplication::Get().GetModifierKeys().IsShiftDown()
@@ -805,54 +986,92 @@ void FTSAVWorkbenchImpl::Transfer(FTab Tab,FDesk To,int32 Slot)
     }
 }
 
+TSharedRef<SWidget> FTSAVWorkbenchImpl::TabFace(FTab T,bool Highlight,TSharedPtr<TSAVDesk::STearTab>& Handle)
+{
+    using namespace TSAVDesk;
+    const auto Weak=AsWeak();
+    const auto* Sel=Selection();
+    const bool Selected=Sel && T->Target.IsValid() && Sel->IsSelected(T->Target.Get());
+    const FLinearColor Outline=Highlight?Mint:Selected?FLinearColor(.10f,.44f,.42f):Ink;
+    auto SelectTab=[Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);};
+    auto Header=SNew(SBorder).Padding(1).BorderImage(Solid()).BorderBackgroundColor(Outline)
+        [SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().AutoWidth()
+        [SAssignNew(Handle,STearTab).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
+            .Cursor(EMouseCursor::GrabHand).ContentPadding(FMargin(10,7)).ToolTipText_Lambda([T]{return FText::FromString(
+                T->Caption()+TEXT("\nDrag to reorder, switch windows or move onto a group.\nRight-click for tab groups and window options."));})
+            .OnClicked_Lambda([SelectTab]{SelectTab();return FReply::Handled();})
+            [SNew(SBox).MaxDesiredWidth(172)
+                [SNew(STextBlock).Text_Lambda([T]{return FText::FromString(T->Caption());}).ColorAndOpacity(Highlight||Selected?Mint:Text)
+                    .OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(Font(10,true))]]]
+        +SHorizontalBox::Slot().AutoWidth()
+        [SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
+            .ContentPadding(FMargin(7,5)).VAlign(VAlign_Center).ToolTipText(FText::FromString(TEXT("Close tab")))
+            .OnClicked_Lambda([Weak,T]{if(auto Self=Weak.Pin())Self->Remove(T,true);return FReply::Handled();})
+            [Label(TEXT("\u00d7"),11,Muted)]]];
+    Handle->Select=SelectTab;
+    Handle->Drag=[Weak,T](FVector2D Point,FVector2D Start,bool Commit){if(auto Self=Weak.Pin())Self->Preview(T,Point,Start,Commit);};
+    Handle->ClearPreview=[Weak]{if(auto Self=Weak.Pin())Self->ClearPreview();};
+    if(!T->Group)return Header;
+    return SNew(SBorder).Padding(0,0,0,3).BorderImage(Solid()).BorderBackgroundColor(T->Group->Color)[Header];
+}
+
 void FTSAVWorkbenchImpl::RebuildStrip(const FDesk& D)
 {
     using namespace TSAVDesk;
     const auto Weak=AsWeak();
     const FWeakDesk Desk=D;
+    ClearPreview();
     D->Strip->ClearChildren();
     D->Slots.Reset();
 #if !UE_BUILD_SHIPPING
     D->SelectedHandle.Reset();
 #endif
     TSharedPtr<SWidget> Destination;
-    const auto* Sel=Selection();
-    auto Marker=[Desk](int32 Index){
-        return SNew(SBox).WidthOverride(4.f)
-            [SNew(SBorder).Padding(0).BorderImage(Solid()).BorderBackgroundColor_Lambda([Desk,Index]{
-                auto View=Desk.Pin();
-                return View && View->Insert==Index ? Mint : FLinearColor::Transparent;
-            })];
+    auto Add=[&](int32 Index,FGroup Chip,TSharedRef<SWidget> Face){
+        const auto Tab=D->Tabs[Index];
+        auto Slot=SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(FLinearColor::Transparent).Padding(2,0)
+            .OnMouseButtonDown_Lambda([Weak,Desk,Tab](const FGeometry&,const FPointerEvent& E){
+                if(E.GetEffectingButton()!=EKeys::RightMouseButton)return FReply::Unhandled();
+                if(auto Self=Weak.Pin())if(auto Panel=Desk.Pin())
+                {
+                    FSlateApplication::Get().PushMenu(Panel->Bar.ToSharedRef(),FWidgetPath(),Self->TabMenu(Panel,Tab),
+                        E.GetScreenSpacePosition(),FPopupTransitionEffect(FPopupTransitionEffect::ContextMenu),
+                        true,FVector2f::ZeroVector,EPopupMethod::UseCurrentWindow);
+                    return FReply::Handled();
+                }
+                return FReply::Unhandled();
+            })[Face];
+        D->Slots.Add(FStripItem{Index,Chip,Slot,Face});
+        D->Strip->AddSlot().VAlign(VAlign_Center)[Slot];
     };
     for(int32 I=0;I<D->Tabs.Num();++I)
     {
-        auto T=D->Tabs[I];
-        const bool Highlight=D->Active==T;
-        const bool InGroup=Sel && T->Target.IsValid() && Sel->IsSelected(T->Target.Get());
-        auto SelectTab=[Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);};
+        const auto T=D->Tabs[I];
+        if(auto Group=T->Group)
+        {
+            if(I==0 || D->Tabs[I-1]->Group!=Group)
+            {
+                const int32 Count=D->GroupEnd(I)-I;
+                const bool CurrentHidden=Group->Collapsed && D->Active && D->Active->Group==Group;
+                const FString Caption=FString::Printf(TEXT("%s  %s  (%d)"),Group->Collapsed?TEXT("+"):TEXT("\u2212"),
+                    *Group->Name.Left(20),Count);
+                auto Chip=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Group->Color)
+                    .ContentPadding(FMargin(9,6)).Cursor(EMouseCursor::Hand)
+                    .ToolTipText(FText::FromString(Group->Name+TEXT("\nClick to expand or collapse. Drop a tab here to add it.\nRight-click for group options.")))
+                    .OnClicked_Lambda([Weak,Desk,Group]{
+                        if(auto Self=Weak.Pin())Self->ToggleGroup(Desk.Pin(),Group);
+                        return FReply::Handled();
+                    })[Label(Caption,10,Ink,true)];
+                Add(I,Group,Chip);
+                if(CurrentHidden)Destination=Chip;
+            }
+            if(Group->Collapsed)continue;
+        }
         TSharedPtr<STearTab> Handle;
-        auto Header=SNew(SBorder).Padding(1).BorderImage(Solid()).BorderBackgroundColor(Highlight?Mint:InGroup?FLinearColor(.10f,.44f,.42f):Ink)
-            [SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().AutoWidth()
-            [SAssignNew(Handle,STearTab).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
-                .Cursor(EMouseCursor::GrabHand).ContentPadding(FMargin(10,7)).ToolTipText_Lambda([T]{return FText::FromString(
-                    T->Caption()+TEXT("\nDrag to reorder, to another tab bar, or away for a new window."));})
-                .OnClicked_Lambda([SelectTab]{SelectTab();return FReply::Handled();})
-                [SNew(SBox).MaxDesiredWidth(172)
-                    [SNew(STextBlock).Text_Lambda([T]{return FText::FromString(T->Caption());}).ColorAndOpacity(Highlight||InGroup?Mint:Text)
-                        .OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(Font(10,true))]]]
-            +SHorizontalBox::Slot().AutoWidth()
-            [SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
-                .ContentPadding(FMargin(7,5)).VAlign(VAlign_Center).ToolTipText(FText::FromString(TEXT("Close tab")))
-                .OnClicked_Lambda([Weak,T]{if(auto Self=Weak.Pin())Self->Remove(T,true);return FReply::Handled();})
-                [Label(TEXT("\u00d7"),11,Muted)]]];
-        Handle->Select=SelectTab;
-        Handle->Drag=[Weak,T](FVector2D Point,bool Commit){if(auto Self=Weak.Pin())Self->Preview(T,Point,Commit);};
-        Handle->ClearPreview=[Weak]{if(auto Self=Weak.Pin())Self->ClearPreview();};
-        D->Slots.Add(Header);
-        D->Strip->AddSlot()[Marker(I)];
-        D->Strip->AddSlot()[Header];
-        if(Highlight)
+        auto Header=TabFace(T,D->Active==T,Handle);
+        Add(I,nullptr,Header);
+        if(D->Active==T)
         {
             Destination=Header;
 #if !UE_BUILD_SHIPPING
@@ -860,7 +1079,6 @@ void FTSAVWorkbenchImpl::RebuildStrip(const FDesk& D)
 #endif
         }
     }
-    D->Strip->AddSlot()[Marker(D->Tabs.Num())];
     if(D->Tabs.IsEmpty())
         D->Strip->AddSlot().VAlign(VAlign_Center).Padding(FMargin(8,0))[Label(TEXT("Drop tabs here"),10,Muted)];
     if(Destination)D->Strip->ScrollDescendantIntoView(Destination,false);
@@ -1135,7 +1353,7 @@ int32 FTSAVWorkbench::TabCount() const
 bool FTSAVWorkbench::SelectTab(AActor* Actor){return Impl&&Impl->Activate(Actor);}
 void FTSAVWorkbench::RemoveTab(AActor* Actor){if(Impl)Impl->Remove(Impl->Object(Actor),true);}
 
-static bool DragWorkbenchTab(TSharedPtr<TSAVDesk::STearTab> Handle,TOptional<FVector2D> Goal={})
+static bool DragWorkbenchTab(const FTSAVWorkbenchImpl& Bench,TSharedPtr<TSAVDesk::STearTab> Handle,FVector2D End)
 {
     auto& Slate=FSlateApplication::Get();
     FWidgetPath LayoutPath;
@@ -1145,15 +1363,25 @@ static bool DragWorkbenchTab(TSharedPtr<TSAVDesk::STearTab> Handle,TOptional<FVe
     const FWidgetPath Path{MakeArrayView(Hits)};
     const auto& Geometry=Handle->GetCachedGeometry();
     const FVector2D Start=Geometry.LocalToAbsolute(Geometry.GetLocalSize()*.5f);
-    const FVector2D End=Goal.Get(Start+FVector2D(35,145));
     TSet<FKey> Keys{EKeys::LeftMouseButton};
     const FModifierKeysState Mods;
     Slate.RoutePointerDownEvent(Path,FPointerEvent(0,Start,Start,Keys,EKeys::LeftMouseButton,0,Mods));
     if(!Handle->HasMouseCapture())return false;
-    Slate.RoutePointerMoveEvent(FWidgetPath{},FPointerEvent(0,End,Start,Keys,EKeys::Invalid,0,Mods),false);
+    auto Follows=[&Bench](FVector2D Point){
+        return Bench.DragWindow && !Bench.DragWindow->AcceptsInput() && Bench.DragWindow->GetOpacity()==1.f &&
+            (FVector2D(Bench.DragWindow->GetPositionInScreen())+Bench.GrabOffset).Equals(Point,2.);
+    };
+    const FVector2D Mid=(Start+End)*.5;
+    Slate.RoutePointerMoveEvent(FWidgetPath{},FPointerEvent(0,Mid,Start,Keys,EKeys::Invalid,0,Mods),false);
+    const bool Lifted=Follows(Mid);
+    Slate.RoutePointerMoveEvent(FWidgetPath{},FPointerEvent(0,End,Mid,Keys,EKeys::Invalid,0,Mods),false);
+    const bool Moved=Follows(End);
     Keys.Reset();
     Slate.RoutePointerUpEvent(FWidgetPath{},FPointerEvent(0,End,End,Keys,EKeys::LeftMouseButton,0,Mods));
-    return !Handle->HasMouseCapture();
+    const bool Released=!Bench.DragWindow && !Handle->HasMouseCapture();
+    UE_LOG(LogTemp,Display,TEXT("TSAV_TAB_DRAG lift=%d moved=%d released=%d windows=%d"),
+        Lifted,Moved,Released,Bench.Desks.Num());
+    return Lifted && Moved && Released;
 }
 bool FTSAVWorkbench::TestTear()
 {
@@ -1165,7 +1393,7 @@ bool FTSAVWorkbench::TestTear()
     FVector2D End=Impl->Desks[0]->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(-40,145));
     for(const auto& Desk:Impl->Desks)
         End.X=FMath::Min<double>(End.X,Desk->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(-40,0)).X);
-    return DragWorkbenchTab(Impl->Desks[0]->SelectedHandle.Pin(),End) && Impl->Desks.Num()==Before+1 &&
+    return DragWorkbenchTab(*Impl,Impl->Desks[0]->SelectedHandle.Pin(),End) && Impl->Desks.Num()==Before+1 &&
         Impl->Desks.Last()->Active==Tab && Impl->Desks.Last()->Window.IsValid();
 }
 bool FTSAVWorkbench::TestReturn()
@@ -1194,7 +1422,7 @@ bool FTSAVWorkbench::TestWindows(int32 Step)
         const auto Item=B->Active;
         const auto& G=A->Bar->GetCachedGeometry();
         const FVector2D End=G.LocalToAbsolute(FVector2D(G.GetLocalSize().X-22,20));
-        return DragWorkbenchTab(B->SelectedHandle.Pin(),End) && B->Tabs.IsEmpty() && A->Tabs.Num()==2 &&
+        return DragWorkbenchTab(*Impl,B->SelectedHandle.Pin(),End) && B->Tabs.IsEmpty() && A->Tabs.Num()==2 &&
             A->Tabs.Last()==Item && A->Active==Item && Item->Open();
     }
     if(Step==2)
@@ -1202,7 +1430,7 @@ bool FTSAVWorkbench::TestWindows(int32 Step)
         if(A->Tabs.Num()!=2 || !A->Active)return false;
         const auto Item=A->Active;
         const FVector2D End=A->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(16,18));
-        return DragWorkbenchTab(A->SelectedHandle.Pin(),End) && A->Tabs[0]==Item && Item->Open();
+        return DragWorkbenchTab(*Impl,A->SelectedHandle.Pin(),End) && A->Tabs[0]==Item && Item->Open();
     }
     if(Step==4)
     {
@@ -1210,12 +1438,53 @@ bool FTSAVWorkbench::TestWindows(int32 Step)
         const auto Item=A->Active;
         const auto& G=B->Body->GetCachedGeometry();
         const FVector2D End=G.LocalToAbsolute(FVector2D(G.GetLocalSize())-FVector2D(20,30));
-        return DragWorkbenchTab(A->SelectedHandle.Pin(),End) && A->Tabs.Num()==1 &&
+        return DragWorkbenchTab(*Impl,A->SelectedHandle.Pin(),End) && A->Tabs.Num()==1 &&
             B->Tabs.Num()==2 && B->Tabs.Last()==Item && B->Active==Item && Item->Open();
     }
     if(A->Tabs.Num()!=2 || !B->Tabs.IsEmpty())return false;
     Impl->Run(ETSAVMenuAction::AddFOH,B);
     return B->Tabs.Num()==1 && B->Active && B->Active->Open() && A->Tabs.Num()==2;
+}
+bool FTSAVWorkbench::TestGroups(int32 Step)
+{
+    if(!Impl || Impl->Desks.Num()!=3)return false;
+    auto D=Impl->Desks[1];
+    if(D->Tabs.Num()!=2 || D->Active!=D->Tabs[0])return false;
+    const auto Active=D->Active,Other=D->Tabs[1];
+    auto Toggle=[D](){
+        for(const auto& Item:D->Slots)if(Item.Chip)
+        {
+            auto Chip=StaticCastSharedPtr<SButton>(Item.Face.Pin());
+            if(Chip)Chip->SimulateClick();
+            return;
+        }
+    };
+    if(!Step)
+    {
+        Impl->NewGroup(Other,TEXT("Lighting and video"));
+        if(!Other->Group || D->Slots.Num()!=3)return false;
+        Toggle();
+        return Other->Group->Collapsed && D->Slots.Num()==2 && Other->Open();
+    }
+    const auto Group=Other->Group;
+    if(!Group || D->Slots.Num()!=2 || D->Slots.Last().Chip!=Group)return false;
+    const auto Chip=D->Slots.Last().Face.Pin();
+    if(!Chip)return false;
+    const auto& G=Chip->GetCachedGeometry();
+    if(!DragWorkbenchTab(*Impl,D->SelectedHandle.Pin(),G.LocalToAbsolute(G.GetLocalSize()*.5f)) ||
+        Active->Group!=Group || Group->Collapsed || D->Slots.Num()!=3)return false;
+    const auto Body=Active->Content;
+    Toggle();
+    if(!Group->Collapsed || D->Slots.Num()!=1 || D->Active!=Active || !Active->Open() ||
+        !Other->Open() || Active->Content!=Body || D->SelectedHandle.IsValid())return false;
+    Impl->Select(Active);
+    if(Group->Collapsed || !D->SelectedHandle.IsValid())return false;
+    Impl->AssignGroup(Active,nullptr);
+    if(Active->Group || Other->Group!=Group)return false;
+    Impl->AssignGroup(Active,Group);
+    if(Active->Group!=Group)return false;
+    Impl->Ungroup(D,Group);
+    return !Active->Group && !Other->Group && D->Slots.Num()==2 && Active->Open() && Other->Open();
 }
 bool FTSAVWorkbench::Capture(const FString& File,bool Floating) const
 {

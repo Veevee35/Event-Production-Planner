@@ -14,7 +14,8 @@ function emit(name,data){
   writeFileSync(join(out,name),data);
 }
 const repo="https://github.com/Veevee35/Event-Production-Planner";
-const version="5.9.7";
+const version=readFileSync(join(root,"Build/Installer/version.txt"),"utf8").trim();
+assert(/^\d+\.\d+\.\d+$/.test(version));
 const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageBuild.png","stage"],["Lighting","LightGobo.png","lighting"],["Video & cameras","LEDRig.png","video"],["Audio & cabling","AudioGallery.png","production"],["Show planning","truck.png","review"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
@@ -57,7 +58,7 @@ const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
 <div class="tools"><button data-search class="find js" aria-label="Search the tutorial">${icon("search")}<span>Search lessons</span><kbd>/</kbd></button><a class="github" href="${repo}" aria-label="GitHub repository" title="GitHub repository">${gh}</a><button id="mobile" aria-label="Navigation" aria-controls="topnav" aria-expanded="false">${icon("menu")}</button></div></div></header>`;
 const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search lessons, commands or equipment" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
 const zoom=`<dialog id="zoom"><div class="zoomhead"><span></span><button class="size" aria-label="Toggle actual size">${icon("zoom")} Actual size</button><button aria-label="Close image" data-dismiss>${icon("close")}</button></div><div class="zoomframe"><img alt=""></div></dialog>`;
-const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span><a href="${repo}/releases/latest">Windows download ${icon('external')}</a><a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
+const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span><a data-release="${version}" href="${repo}/releases/latest">Windows download ${icon('external')}</a><a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
 function page(file,name,desc,html,active="Tutorial",id=""){
   const title=name+" · Event Production Planner";
   emit(file,`<!doctype html>
@@ -81,19 +82,21 @@ page("index.html","The complete Windows tutorial",intro,`
 <div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>${lessons.length} lessons</div>
 <h1>Build your <br>first show<span>.</span></h1>
 <p>${intro}</p>
-<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a><a class="download" href="${repo}/releases/latest">${icon("download")} Windows download</a></div></div>
+<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a><a class="download" data-release="${version}" href="${repo}/releases/latest">${icon("download")} Windows download</a></div></div>
 <div class="slides js"><span aria-live="polite" id="viewName">Audience view</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
 <section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2>${progress}</div>
 <div class="chapters">${chapters}</div>
-<div class="info">Written for **Windows 5.9.7**. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`.replace("**Windows 5.9.7**","<strong>Windows 5.9.7</strong>"));
+<div class="info" data-downloads hidden></div>
+<div class="info">Written for <strong>Windows ${version}</strong>. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`.replace("**Windows ${version}**","<strong>Windows 5.9.7</strong>"));
 
 function photo(image,caption,prime=false){
   return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
 }
 const notices={
- workspace:"Multiple workspace windows and moving tabs between them require 5.9.7. In 5.9.6 a detached tool has its own window.",
- fixtures:"Ctrl-click selects a single fixture in 5.9.7. On older builds, use Clear before selecting one light.",
- aim:"In 5.9.7, fixtures with the standard 30 m range reach 75 m when projecting gobos or prisms. Custom ranges remain unchanged.",
+ workspace:"Tab groups and live reordering require 5.9.8. Multiple windows are available from 5.9.7.",
+ fixtures:"Patch and the Downstage and Upstage buttons require 5.9.8. On 5.9.7, use Front and Back, and repatch from Light show → Advanced console.",
+ aim:"In 5.9.8 the camera can be 500 ft from the projection before the pattern starts to fade. The fixture’s own throw is a separate limit.",
+ switcher:"Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",
  scenes:"Copy scene and Capture house lights require 5.9.7. On earlier builds, capture another look and set house levels separately."
 };
 const demos={

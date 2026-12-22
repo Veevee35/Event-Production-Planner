@@ -12,6 +12,15 @@ Download the Win64 MSI from [the latest published release](https://github.com/Ve
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
+## Workspace, lighting and video in 5.9.8
+
+- Right-click a tab to create a group. Drag a tab onto the group name to add it, then click the name to collapse or restore the group. Reordering shows the tab under the pointer and opens a gap where it will land.
+- The Light console has **Downstage**, **Upstage**, **Uplights** and **Patch**. Use the 512-channel map to add a fixture or move a selection. Both the console and patch editor include the **Lighting** menu.
+- Gobo patterns retain full contrast up to 500 ft from the camera to the lit surface. The standard conference podium uses the supplied SketchUp geometry.
+- In **Video switcher / Inputs**, choose **Start NDI** to send Program at 1080p30 without audio. Closing the tab leaves the sender active. Choose **Stop NDI** when finished.
+
+For future native builds, see [macOS and Linux packaging](Docs/DesktopBuilds.md). Those targets still need native validation.
+
 ## Windows standalone for Unreal Engine 5.9
 
 Run **Start-Event-Production-Planner.cmd** from the project folder after building. Choose Conference, Concert, Worship or Banquet, enter the guest count and click **Build event**. Leave the room and stage dimensions blank for an automatic layout. Try **Audience**, **Top** and **Present**, then save a named `.tsav` project. See the [standalone guide](Docs/Standalone.md) for a first show, editing, recovery and checks.

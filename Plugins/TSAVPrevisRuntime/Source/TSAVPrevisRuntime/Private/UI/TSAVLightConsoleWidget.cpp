@@ -1,5 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLightConsoleWidget.h"
+#include "UI/TSAVLightingMenu.h"
+#include "UI/TSAVMainWidget.h"
 
 #include "TSAVPrevisRuntime.h"
 #include "UI/TSAVLightPanel.h"
@@ -477,8 +479,8 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::FixtureColumn()
 			+SHorizontalBox::Slot().FillWidth(.72f)[Action(TEXT("Clear"),[this]{ForgetGroup();SetLights({});})]]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)
 		[SNew(SHorizontalBox)
-			+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("Front"),[this]{PickMatches(TEXT("Front "));})]
-			+SHorizontalBox::Slot().FillWidth(1).Padding(4,0)[Action(TEXT("Back"),[this]{PickMatches(TEXT("Back "));})]
+			+SHorizontalBox::Slot().FillWidth(1.23f)[Action(TEXT("Downstage"),[this]{PickMatches(TEXT("Front "));})]
+			+SHorizontalBox::Slot().FillWidth(1).Padding(4,0)[Action(TEXT("Upstage"),[this]{PickMatches(TEXT("Back "));})]
 			+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("Uplights"),[this]{PickMatches(TEXT("Uplight "));})]]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)
 		[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).ContentPadding(FMargin(6,8))
@@ -573,6 +575,9 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 				[SNew(STextBlock).Text(FText::FromString(TEXT("Light console"))).Font(Font(17,true)).ColorAndOpacity(White)]
 				+SHorizontalBox::Slot().AutoWidth()[Tab(TEXT("Fixtures & groups"),false)]
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[Tab(TEXT("House lights"),true)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,5,0)
+				[Action(TEXT("Patch"),[this]{CancelAim();if(LightingHost.IsValid())LightingHost->LightingAction(ETSAVMenuAction::OpenLightPatch);},true)]
+				+SHorizontalBox::Slot().AutoWidth()[TSAVLightingMenu::Button(LightingHost)]
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).HAlign(HAlign_Right).Padding(0,0,10,0)
 				[SNew(STextBlock).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(Font(11,true)).ColorAndOpacity(FLinearColor(1,.66f,.29f)).Text_Lambda([this]
 				{

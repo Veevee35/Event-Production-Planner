@@ -224,6 +224,7 @@ bool ATSAVDMXFixture::ApplyMatrixOptics()
 			Light->bAllowMegaLights=BeamLight->bAllowMegaLights;
 			Light->MarkRenderStateDirty();
 		}
+		Light->SetLightFunctionFadeDistance(BeamLight->LightFunctionFadeDistance);
 		Light->SetLightFunctionMaterial(BeamLight->LightFunctionMaterial);
 	}
 	BeamLight->SetIntensity(0); return true;

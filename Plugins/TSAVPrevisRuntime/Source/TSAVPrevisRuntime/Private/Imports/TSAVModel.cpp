@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Imports/TSAVModel.h"
+#include "Imports/TSAVFilePicker.h"
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Components/StaticMeshComponent.h"
@@ -84,7 +85,11 @@ namespace TSAVImports
 
     static FString Tool()
     {
+#if PLATFORM_WINDOWS
         const FString Relative=TEXT("TSAVModelTools/TSAVSketchUp.exe");
+#else
+        const FString Relative=TEXT("TSAVModelTools/TSAVSketchUp");
+#endif
         FString Path=FPaths::ConvertRelativePathToFull(FPaths::RootDir()/Relative);
         if (!FPaths::FileExists(Path))
             Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()/TEXT("Build")/Relative);
@@ -104,8 +109,12 @@ namespace TSAVImports
         Files.MakeDirectory(*Dir,true);
         const FString Temp=Dir/(FGuid::NewGuid().ToString(EGuidFormats::Digits)+TEXT(".tsm"));
         const FString NameFile=Temp+TEXT(".name");
-        const FString Source=Path.IsEmpty()?TEXT("pick"):FPaths::ConvertRelativePathToFull(Path);
-        if (Source.Contains(TEXT("\"")) || (!Path.IsEmpty() && !FPaths::FileExists(Source)))
+        FString Selected=Path;
+#if PLATFORM_MAC || PLATFORM_LINUX
+        if (Selected.IsEmpty() && !TSAVFiles::Choose(Selected,Error)) return false;
+#endif
+        const FString Source=Selected.IsEmpty()?TEXT("pick"):FPaths::ConvertRelativePathToFull(Selected);
+        if (Source.Contains(TEXT("\"")) || (!Selected.IsEmpty() && !FPaths::FileExists(Source)))
         {
             Error=TEXT("Select an existing 3D file.");
             return false;
@@ -118,8 +127,8 @@ namespace TSAVImports
             FFileHelper::LoadFileToArray(Bytes,*Temp);
         if (bOK)
         {
-            if (Path.IsEmpty()) bOK=FFileHelper::LoadFileToString(Name,*NameFile);
-            else Name=FPaths::GetBaseFilename(Path);
+            if (Selected.IsEmpty()) bOK=FFileHelper::LoadFileToString(Name,*NameFile);
+            else Name=FPaths::GetBaseFilename(Selected);
         }
         Files.Delete(*Temp);
         Files.Delete(*NameFile);

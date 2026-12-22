@@ -97,6 +97,7 @@ enum class ETSAVMenuAction : uint8
 	OpenLightConsole,
 	RoomSurfaces,
 	EditCameraRiser,
+	OpenLightPatch,
 
 };
 

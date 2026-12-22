@@ -28,7 +28,7 @@
 
 namespace TSAVWorkbenchReview
 {
-    static bool PressAim(const TSharedRef<SWidget>& Node)
+    static bool PressButton(const TSharedRef<SWidget>& Node,const TCHAR* Prefix)
     {
         if(!Node->GetVisibility().IsVisible())return false;
         if(Node->GetType()==TEXT("SButton"))
@@ -36,14 +36,14 @@ namespace TSAVWorkbenchReview
             auto Button=StaticCastSharedRef<SButton>(Node);
             const auto Content=Button->GetContent();
             if(Content->GetType()==TEXT("STextBlock") &&
-                StaticCastSharedRef<STextBlock>(Content)->GetText().ToString().StartsWith(TEXT("Aim ")))
+                StaticCastSharedRef<STextBlock>(Content)->GetText().ToString().StartsWith(Prefix))
             {
                 Button->SimulateClick();
                 return true;
             }
         }
         if(auto* Children=Node->GetChildren())
-            for(int32 I=0;I<Children->Num();++I)if(PressAim(Children->GetChildAt(I)))return true;
+            for(int32 I=0;I<Children->Num();++I)if(PressButton(Children->GetChildAt(I),Prefix))return true;
         return false;
     }
     static bool Fail(const TCHAR* Failure)
@@ -52,9 +52,10 @@ namespace TSAVWorkbenchReview
         FPlatformMisc::RequestExit(false);return false;
     }
     static FDelayedAutoRegisterHelper Run(EDelayedRegisterRunPhase::EndOfEngineInit, []{
-        if(GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA")))return;
+        const bool bPatchOnly=FParse::Param(FCommandLine::Get(),TEXT("TSAVPatchQA"));
+        if(GIsEditor || !FApp::IsUnattended() || (!bPatchOnly && !FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))))return;
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-            [Step=0,Waiting=0,First=TWeakObjectPtr<ATSAVStage>(),Second=TWeakObjectPtr<ATSAVStage>(),Tool=TWeakObjectPtr<UTSAVStageWidget>()](float)mutable
+            [bPatchOnly,Step=0,Waiting=0,First=TWeakObjectPtr<ATSAVStage>(),Second=TWeakObjectPtr<ATSAVStage>(),Tool=TWeakObjectPtr<UTSAVStageWidget>()](float)mutable
         {
             auto* World=GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
             if(!World || !World->HasBegunPlay())return true;
@@ -68,6 +69,31 @@ namespace TSAVWorkbenchReview
             auto* Cmds=World->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
             if(!Sel||!Cmds)return Fail(TEXT("No selection subsystem"));
             auto File=[](const TCHAR* Name){return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Name);};
+            if(bPatchOnly)
+            {
+                if(Step==0)Bench->TestAction(ETSAVMenuAction::OpenLightConsole);
+                if(Step==8)
+                {
+                    TArray<UUserWidget*> Desks;
+                    UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Desks,UTSAVLightConsoleWidget::StaticClass(),false);
+                    if(Desks.Num()!=1 || !PressButton(Desks[0]->TakeWidget(),TEXT("Patch")))return Fail(TEXT("Console Patch button"));
+                }
+                if(Step==12 && !CastChecked<UTSAVMainWidget>(Widgets[0])->ReviewLightPatch())return Fail(TEXT("Patch editor"));
+                if(Step==20)
+                {
+                    if(!Bench->Capture(File(TEXT("LightPatch.png"))))return Fail(TEXT("Patch capture"));
+                    Bench->TestAction(ETSAVMenuAction::OpenLightConsole);
+                }
+                if(Step==36)
+                {
+                    if(!Bench->Capture(File(TEXT("LightConsole.png"))))return Fail(TEXT("Console capture"));
+                    UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PATCH_WINDOW_PASS button=1 map=1 console=1"));
+                    FPlatformMisc::RequestExit(false);
+                    return false;
+                }
+                ++Step;
+                return true;
+            }
             if(Step==0)
             {
                 First=World->SpawnActor<ATSAVStage>(FVector::ZeroVector,FRotator::ZeroRotator);
@@ -188,11 +214,23 @@ namespace TSAVWorkbenchReview
                 Bench->TestAction(ETSAVMenuAction::AddSpotLight);
                 Bench->TestAction(ETSAVMenuAction::OpenLightConsole);
             }
+            // The house fader test needs a continuously painted console while it drags.
+            const bool bCheckAim=!FParse::Param(FCommandLine::Get(),TEXT("TSAVHousePanel"));
+            if(bCheckAim && Step==183)
+            {
+                Bench->TestAction(ETSAVMenuAction::OpenLightPatch);
+                if(!CastChecked<UTSAVMainWidget>(Widgets[0])->ReviewLightPatch())return Fail(TEXT("Patch editor"));
+            }
+            if(bCheckAim && Step==188)
+            {
+                if(!Bench->Capture(File(TEXT("LightPatch.png"))))return Fail(TEXT("Patch capture"));
+                Bench->CloseTool();
+                Bench->TestAction(ETSAVMenuAction::OpenLightConsole);
+            }
             if(Step==196)
             {
                 if(!Bench->Capture(File(TEXT("LightConsole.png"))) || !Bench->TestTear())return Fail(TEXT("Float light console"));
             }
-            const bool bCheckAim=!FParse::Param(FCommandLine::Get(),TEXT("TSAVHousePanel"));
             if(!bCheckAim && Step==191)
             {
                 auto* Grid=World->GetSubsystem<UTSAVHouseLights>();
@@ -206,7 +244,7 @@ namespace TSAVWorkbenchReview
             if(bCheckAim && (Step==192 || Step==202))
             {
                 UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVLightConsoleWidget::StaticClass(),false);
-                if(Widgets.Num()!=1 || !PressAim(Widgets[0]->TakeWidget()))return Fail(TEXT("Console Aim in 3D button"));
+                if(Widgets.Num()!=1 || !PressButton(Widgets[0]->TakeWidget(),TEXT("Aim ")))return Fail(TEXT("Console Aim in 3D button"));
                 auto* Panel=PC->GetAimPanel();
                 if(!Panel || Panel==PC->GetLightPanel() || Panel->AimTargets()!=Sel->GetSelectedActors())
                     return Fail(TEXT("Console viewport input handoff"));
@@ -233,6 +271,12 @@ namespace TSAVWorkbenchReview
             }
             if(Step==239 && !Bench->TestWindows(1))return Fail(TEXT("Drag between tool windows"));
             if(Step==249 && !Bench->TestWindows(2))return Fail(TEXT("Reorder by dragging in a secondary window"));
+            if(Step==250 && !Bench->TestGroups(0))return Fail(TEXT("Create and collapse a tab group"));
+            if(Step==255)
+            {
+                if(!Bench->TestGroups(1))return Fail(TEXT("Drag onto a collapsed group, reopen and ungroup"));
+                UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_TAB_GROUPS_PASS cursor=1 drag=1 collapse=1 reopen=1 ungroup=1"));
+            }
             if(Step==260 && !Bench->TestWindows(3))return Fail(TEXT("Open another tool in the empty window"));
             if(Step==270)
             {

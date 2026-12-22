@@ -92,6 +92,8 @@ for row in dialogs:
     assert all(key in valid for key in row[7:] if key)
     assert all(r[10] in valid for r in controls if r[10])
     fields={r[1]:r for r in controls}
+    assert fields['Brand'][9]==r'{\Caption}[ProductName]     [ProductVersion]',dialog
+    assert not any('PREVIS' in (r[9] or '').upper() for r in controls),dialog
     if dialog in ('Welcome','Upgrade'):
         assert fields['Desktop'][8]=='DESKTOPSHORTCUT'
         assert any(e[:4]==[dialog,row[8],'EndDialog','Return'] for e in table('ControlEvent'))

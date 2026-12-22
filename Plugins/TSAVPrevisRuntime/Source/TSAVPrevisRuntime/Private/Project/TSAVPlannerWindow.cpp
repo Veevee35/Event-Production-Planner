@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
+#include "Imports/TSAVFilePicker.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "UI/TSAVMainWidget.h"
 #include "Workbench/TSAVWorkbench.h"
@@ -296,8 +297,9 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
        !Input->TryGetStringField(TEXT("name"),Name) || Name.IsEmpty() || Name.Len()>120)return false;
     if(Path==TEXT("/api/pick"))
     {
-#if PLATFORM_WINDOWS
         if((Name!=TEXT("json") && Name!=TEXT("csv")) || FApp::IsUnattended())return false;
+        FString Selected;
+#if PLATFORM_WINDOWS
         FString Department;
         Input->TryGetStringField(TEXT("tab"),Department);
         const auto* Entry=Detached.Find(Department);
@@ -312,16 +314,22 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         Pick.lpstrFilter=Name==TEXT("csv")?L"Stock CSV\0*.csv\0":L"Show plan\0*.json\0";
         Pick.lpstrInitialDir=*Directory;
         Pick.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST;
-        if(::GetOpenFileNameW(&Pick))
+        if(!::GetOpenFileNameW(&Pick))return true;
+        Selected=Filename;
+#elif PLATFORM_MAC || PLATFORM_LINUX
+        FString Error;
+        if(!TSAVFiles::Choose(Selected,Error))
         {
-            if(!FPaths::GetExtension(Filename).Equals(Name,ESearchCase::IgnoreCase) ||
-                Files.FileSize(Filename)>8000000 || !FFileHelper::LoadFileToString(Content,Filename)){Code=422;return false;}
-            Out->SetStringField(TEXT("text"),Content);
+            if(!Error.IsEmpty())Out->SetStringField(TEXT("issue"),Error);
+            return true;
         }
-        return true;
 #else
         return false;
 #endif
+        if(!FPaths::GetExtension(Selected).Equals(Name,ESearchCase::IgnoreCase) ||
+            Files.FileSize(*Selected)>8000000 || !FFileHelper::LoadFileToString(Content,*Selected)){Code=422;return false;}
+        Out->SetStringField(TEXT("text"),Content);
+        return true;
     }
     if(!Input->TryGetStringField(TEXT("text"),Content))return false;
     FString Ext=FPaths::GetExtension(Name);

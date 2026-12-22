@@ -37,6 +37,7 @@ public:
     bool TestTear();
     bool TestReturn();
     bool TestWindows(int32 Step);
+    bool TestGroups(int32 Step);
     bool Capture(const FString& File,bool Floating=false) const;
 #endif
 private:

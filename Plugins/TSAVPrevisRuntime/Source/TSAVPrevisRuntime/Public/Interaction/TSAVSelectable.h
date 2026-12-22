@@ -13,15 +13,15 @@ class TSAVPREVISRUNTIME_API UTSAVSelectable : public UInterface
 	GENERATED_BODY()
 };
 
-/** Runtime selection contract for editable TSAV scene actors. */
+/** Runtime selection contract for editable scene actors. */
 class TSAVPREVISRUNTIME_API ITSAVSelectable
 {
 	GENERATED_BODY()
 
 public:
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Event Production Planner|Selection")
 	bool CanSelect() const;
 
-	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Event Production Planner|Selection")
 	void OnSelectionChanged(bool bSelected);
 };

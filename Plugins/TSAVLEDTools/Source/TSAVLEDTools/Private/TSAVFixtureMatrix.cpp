@@ -217,8 +217,13 @@ bool ATSAVDMXFixture::ApplyMatrixOptics()
 		Light->SetRelativeRotation(FRotator::ZeroRotator);
 		Light->SetIntensity(BeamLight->Intensity*CellValue(Cell,TEXT("Dimmer"),1)/Count);
 		Light->SetLightColor(BeamLight->GetLightColor()*FLinearColor(CellValue(Cell,TEXT("Red"),1),CellValue(Cell,TEXT("Green"),1),CellValue(Cell,TEXT("Blue"),1)));
-		Light->SetAttenuationRadius(AttenuationRadiusCm); Light->SetOuterConeAngle(BeamLight->OuterConeAngle); Light->SetInnerConeAngle(BeamLight->InnerConeAngle);
+		Light->SetAttenuationRadius(BeamLight->AttenuationRadius); Light->SetOuterConeAngle(BeamLight->OuterConeAngle); Light->SetInnerConeAngle(BeamLight->InnerConeAngle);
 		Light->SetCastShadows(Optics.bCastShadows); Light->SetUseInverseSquaredFalloff(true); Light->SetVolumetricScatteringIntensity(BeamLight->VolumetricScatteringIntensity);
+		if (Light->bAllowMegaLights!=BeamLight->bAllowMegaLights)
+		{
+			Light->bAllowMegaLights=BeamLight->bAllowMegaLights;
+			Light->MarkRenderStateDirty();
+		}
 		Light->SetLightFunctionMaterial(BeamLight->LightFunctionMaterial);
 	}
 	BeamLight->SetIntensity(0); return true;

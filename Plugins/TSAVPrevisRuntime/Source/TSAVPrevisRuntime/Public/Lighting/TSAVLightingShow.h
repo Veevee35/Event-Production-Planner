@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "TSAVStateSerializable.h"
 #include "TSAVDMXFixture.h"
+#include "Lighting/TSAVHouseLights.h"
 #include "TSAVLightingShow.generated.h"
 
 class ATSAVDMXFixture;
@@ -81,6 +82,8 @@ struct TSAVPREVISRUNTIME_API FTSAVLightingCue
 	UPROPERTY() bool bScene = false;
 	UPROPERTY() TArray<FTSAVSceneFixture> Placements;
 	UPROPERTY() TArray<FTSAVLightingEffect> SceneEffects;
+	/** Unset on older scenes and fixture-only captures. A disabled grid is an explicit stored state. */
+	UPROPERTY() TOptional<FTSAVHouseSettings> HouseLights;
 };
 
 USTRUCT(BlueprintType)
@@ -186,7 +189,8 @@ public:
 	void StopAllStacks();
 	int32 NextSceneNumber() const;
 	float GetFollowRemaining() const;
-	bool CaptureScene(int32 Number, const FString& Name, float Fade=1, float Follow=-1, float Delay=0);
+	bool CaptureScene(int32 Number, const FString& Name, float Fade=1, float Follow=-1, float Delay=0, bool bCaptureHouseLights=false);
+	int32 CopyScene(int32 Number);
 	bool EditScene(int32 Number, const FString& Name, float Fade, float Follow, float Delay=0);
 	bool MoveScene(int32 Number, int32 Direction);
 	bool StoreEffect(const FTSAVLightingEffect& Effect);
@@ -240,8 +244,8 @@ public:
 	float GetMaster() const { return Master; }
 	bool IsBlackout() const { return bBlackout; }
 	int32 GetRevision() const { return Revision; }
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="TSAV Lighting") bool bNetworkOutput = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="TSAV Lighting") bool bLoop = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Event Production Planner|Lighting") bool bNetworkOutput = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Event Production Planner|Lighting") bool bLoop = false;
 protected:
 	virtual void PostLoad() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -255,6 +259,15 @@ private:
 	void EvaluateCue();
 	bool DispatchCue(int32 Number);
 	bool StartScene(const FTSAVLightingCue& Cue);
+	// The house is shared by all stacks. Only the most recent explicit recall owns the fade.
+	struct FHouseTransition
+	{
+		int32 StackIndex=INDEX_NONE, Executor=INDEX_NONE;
+		FTSAVHouseSettings From, Last;
+	};
+	TOptional<FHouseTransition> HouseTransition;
+	void StartHouseTransition(const FTSAVLightingCue& Cue, int32 Executor=INDEX_NONE);
+	void EvaluateHouse(const FTSAVLightingCue& Cue, float Alpha, int32 Executor=INDEX_NONE);
 	void RecallPlacements(const FTSAVLightingCue& Cue);
 	void KeepLiveEdits();
 	TMap<FName,float> LiveValues(AActor* Actor, FGuid Id) const;

@@ -61,7 +61,7 @@ function render(el,ctx){
    '<small>When no route is attached, the initial tail uses reference height plus '+lengthOf(1)+'. Jumpers start at '+lengthOf(1)+' per gap. The editable example of '+u.fmt(.16,'density',4)+' is based on <a target="_blank" rel="noopener" href="https://www.canare.com/speakercable">Canare 4S11</a>. Replace it with the actual cable data. Routed runs use required length with slack, before stock rounding. <a href="https://docs.meyersound.com/pdf/900-lfc_oi_c.pdf" target="_blank" rel="noopener">Meyer</a> · <a href="https://www.l-acoustics.com/documentation/LOUDSPEAKERS/KS28/EN/Owner%27s%20Manual/KS28_OM_EN.pdf" target="_blank" rel="noopener">L-Acoustics</a></small></div>'+
    '<div class="grid2 space" id="paRows"></div>';
   const body=el.querySelector('#paRows');
-  if(!rows.length)body.innerHTML='<p>Use Audio in PreVis to place a speaker or choose a PA in Advanced Start. Generic stacks have no cabinet schedule.</p>';
+  if(!rows.length)body.innerHTML='<p>Use Audio in Event Production Planner to place a speaker or choose a PA in Advanced Start. Generic stacks have no cabinet schedule.</p>';
   for(const r of rows){
    const {d,c}=r;
    const x=document.createElement('div');x.className='card';

@@ -1,15 +1,21 @@
 # Refresh an existing GitHub Desktop checkout without discarding local work.
 [CmdletBinding()]
 param(
-    [string]$Checkout = (Join-Path $env:USERPROFILE 'Documents\GitHub\TSAVPreVisTool'),
+    [string]$Checkout,
     [ValidatePattern('^[0-9a-fA-F]{7,40}$')][string]$ExpectedCommit
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GIT_DIR -or $env:GIT_WORK_TREE -or $env:GIT_INDEX_FILE) {
     throw 'Run this script from a shell without Git directory, worktree or index overrides.'
 }
+if (!$Checkout) {
+    $Checkout = Join-Path $env:USERPROFILE 'Documents\GitHub\Event-Production-Planner'
+    if (!(Test-Path -LiteralPath (Join-Path $Checkout '.git'))) {
+        $Checkout = Join-Path $env:USERPROFILE 'Documents\GitHub\TSAVPreVisTool'
+    }
+}
 if (!(Test-Path -LiteralPath (Join-Path $Checkout '.git'))) {
-    throw "No Git checkout at $Checkout. Select the existing TSAVPreVisTool folder with -Checkout."
+    throw "No Git checkout at $Checkout. Select your Event Production Planner checkout with -Checkout."
 }
 $Checkout = (Resolve-Path -LiteralPath $Checkout).ProviderPath
 
@@ -28,8 +34,9 @@ function Assert-CleanCheckout {
 
 if ((Invoke-CheckoutGit branch --show-current) -cne 'main') { throw "Switch $Checkout to the main branch before syncing." }
 $Remote = Invoke-CheckoutGit remote get-url origin
-if ($Remote -notmatch '^https://github\.com/Veevee35/TSAVPreVisTool(?:\.git)?/?$') {
-    throw 'Expected origin to point to https://github.com/Veevee35/TSAVPreVisTool.git.'
+$CurrentRemote = 'https://github.com/Veevee35/Event-Production-Planner.git'
+if ($Remote -notmatch '^https://github\.com/Veevee35/(?:Event-Production-Planner|TSAVPreVisTool)(?:\.git)?/?$') {
+    throw "Expected origin to point to $CurrentRemote."
 }
 Invoke-CheckoutGit lfs version
 $Before = Invoke-CheckoutGit rev-parse HEAD
@@ -41,6 +48,9 @@ if ($Empty) {
     Assert-CleanCheckout
 }
 
+if ($Remote -match '/TSAVPreVisTool(?:\.git)?/?$') {
+    Invoke-CheckoutGit remote set-url origin $CurrentRemote
+}
 Invoke-CheckoutGit fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 $Target = Invoke-CheckoutGit rev-parse refs/remotes/origin/main
 if ($ExpectedCommit -and $Target -notlike "$ExpectedCommit*") {

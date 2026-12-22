@@ -1,5 +1,8 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVArtNetPanel.h"
+#include "UI/TSAVMainWidget.h"
+#include "Workbench/TSAVWorkbench.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "UI/TSAVDialogStyle.h"
@@ -193,6 +196,15 @@ namespace TSAVArtNet
 	void OpenPanel(UWorld* World)
 	{
 		if(!World||!FSlateApplication::IsInitialized())return;
+		TArray<UUserWidget*> Screens;
+		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Screens,UTSAVMainWidget::StaticClass(),true);
+		for(auto* Screen:Screens)
+		{
+			auto* Desk=CastChecked<UTSAVMainWidget>(Screen)->GetWorkbench();
+			if(!Desk)continue;
+			const FName Key=TEXT("ArtNetOutput");
+			if(Desk->FocusPage(Key) || Desk->OpenPage(Key,TEXT("Art-Net output"),PanelContent(World),{}))return;
+		}
 		static TWeakPtr<SWindow> Panel;
 		if(auto Existing=Panel.Pin())
 		{

@@ -237,7 +237,7 @@ bool ATSAVDMXFixture::SetIndividualPatchAddress(const int32 Universe, const int3
 		Params.ActiveMode = Patch->GetActiveModeIndex();
 		Params.UniverseID = Universe;
 		Params.StartingAddress = Address;
-		IndividualPatch = UDMXEntityFixturePatch::CreateFixturePatchInLibrary(Params, TEXT("TSAV Scene Fixture"));
+		IndividualPatch = UDMXEntityFixturePatch::CreateFixturePatchInLibrary(Params, TEXT("Scene Fixture"));
 		if (!IndividualPatch) return false;
 		SetFixturePatch(IndividualPatch);
 	}
@@ -786,12 +786,12 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 		FDMXEntityFixtureTypeConstructionParams TypeParams;
 		TypeParams.ParentDMXLibrary = RestoredPatchLibrary;
 		TypeParams.Modes.Add(Mode);
-		UDMXEntityFixtureType* Type = UDMXEntityFixtureType::CreateFixtureTypeInLibrary(TypeParams, TEXT("TSAV Saved Mode"), false);
+		UDMXEntityFixtureType* Type = UDMXEntityFixtureType::CreateFixtureTypeInLibrary(TypeParams, TEXT("Saved Mode"), false);
 		FDMXEntityFixturePatchConstructionParams PatchParams;
 		PatchParams.FixtureTypeRef = FDMXEntityFixtureTypeRef(Type);
 		PatchParams.UniverseID = Universe;
 		PatchParams.StartingAddress = Address;
-		IndividualPatch = UDMXEntityFixturePatch::CreateFixturePatchInLibrary(PatchParams, TEXT("TSAV Saved Fixture"), false);
+		IndividualPatch = UDMXEntityFixturePatch::CreateFixturePatchInLibrary(PatchParams, TEXT("Saved Fixture"), false);
 		SetFixturePatch(IndividualPatch);
 		if (!IndividualPatch) return false;
 	}

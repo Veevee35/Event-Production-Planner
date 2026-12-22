@@ -104,9 +104,9 @@ $TsavUatArguments = @(
 
 & $TsavRunUat @TsavUatArguments
 if ($LASTEXITCODE -ne 0) {
-    throw "TSAV PreVis packaging failed with exit code $LASTEXITCODE."
+    throw "Event Production Planner packaging failed with exit code $LASTEXITCODE."
 }
 
 & (Join-Path $PSScriptRoot 'Publish-TSAVPlanning.ps1') -Windows (Join-Path $ArchiveDirectory 'Windows')
 
-Write-Host "TSAV PreVis package created at: $ArchiveDirectory"
+Write-Host "Event Production Planner package created at: $ArchiveDirectory"

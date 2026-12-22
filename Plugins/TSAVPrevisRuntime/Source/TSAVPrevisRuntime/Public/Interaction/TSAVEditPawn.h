@@ -23,21 +23,21 @@ public:
 	void AddFlyMovement(const FVector& WorldDirection, float ScaleValue);
 	void StopFlying();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Navigation")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Navigation")
 	void SetMoveSpeed(float NewMoveSpeed);
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Navigation")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Navigation")
 	float GetMoveSpeed() const;
 
 	UCameraComponent* GetCameraComponent() const { return CameraComponent; }
 
 private:
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Components")
 	TObjectPtr<USceneComponent> SceneRoot;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Components")
 	TObjectPtr<UCameraComponent> CameraComponent;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Components")
 	TObjectPtr<UFloatingPawnMovement> MovementComponent;
 };

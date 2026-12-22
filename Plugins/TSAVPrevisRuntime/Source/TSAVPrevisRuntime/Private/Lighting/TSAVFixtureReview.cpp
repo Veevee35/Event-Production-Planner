@@ -86,7 +86,7 @@ struct FReview
 			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Catalog missing, empty or output directory unavailable: %s"), *Directory);
 			return false;
 		}
-		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV fixture review: %d profiles, sheets=%d, folder=%s"), Catalog->Fixtures.Num(), bSheets, *Directory);
+		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("Fixture review: %d profiles, sheets=%d, folder=%s"), Catalog->Fixtures.Num(), bSheets, *Directory);
 		FARFilter Filter;
 		Filter.PackagePaths.Add(TEXT("/Game/DMX/GDTF_Fixtures"));
 		Filter.bRecursivePaths = true;
@@ -94,7 +94,7 @@ struct FReview
 		TArray<FAssetData> Profiles;
 		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Profiles);
 		for (const FAssetData& Profile : Profiles) Sources.Add(Profile.PackageName);
-		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV fixture source registry: %d"), Sources.Num());
+		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("Fixture source registry: %d"), Sources.Num());
 		if (!bSheets) return true;
 		if (!FApp::CanEverRender() || FParse::Param(FCommandLine::Get(), TEXT("NullRHI"))) return false;
 		AActor* Rig = GameWorld->SpawnActor<AActor>();
@@ -490,7 +490,7 @@ article{background:#1d2835;border-radius:8px;overflow:hidden;overflow-wrap:anywh
 article div{padding:14px}h2{font-size:17px;margin:3px 0 8px}p{margin:3px 0;color:#bfccdc}strong,em{display:block;font-style:normal}
 strong{margin-top:10px;color:#71e3bd}.fail strong{color:#ff9687}em{color:#f2c482}details{margin-top:10px;color:#9fb4c8;font-size:13px}summary{cursor:pointer}
 </style></head><body>
-<header><small>Tenth Son A/V &nbsp; / &nbsp; Event Production Planner</small><h1>Fixture review</h1>
+<header><small>Event Production Planner</small><h1>Fixture review</h1>
 <p>Each model is centered and viewed from the lens side at 15% dimmer. Sizes are the visible bounds along X, Y and Z. Select an image to open the full sheet.</p>
 <p>Checks cover the loaded model, patch, virtual controls and saved state. Primitive parts and generic modes are approximations. Compare the model and channel layout with the physical fixture before a show.</p></header>
 <nav><input type="search" id="search" aria-label="Find a fixture" placeholder="Search make, model, ID or mode">
@@ -537,7 +537,7 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 		if (Errors.Num())
 		{
 			++Failures;
-			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("TSAV fixture %d %s: %s"), Index + 1, *Def.DefinitionId.ToString(), *FString::Join(Errors, TEXT(" | ")));
+			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Fixture %d %s: %s"), Index + 1, *Def.DefinitionId.ToString(), *FString::Join(Errors, TEXT(" | ")));
 		}
 		CSV += FString::Printf(TEXT("%d,%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%s,%s\r\n"),
 			Index + 1, *Quote(Def.DefinitionId.ToString()), *Quote(Def.Manufacturer.ToString()), *Quote(Def.DisplayName.ToString()),
@@ -560,7 +560,7 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 		}
 		if (!FFileHelper::SaveStringToFile(CSV, *(Directory / TEXT("Fixtures.csv")), FFileHelper::EEncodingOptions::ForceUTF8)) bOutputOK = false;
 		if (!FFileHelper::SaveStringToFile(PartCSV, *(Directory / TEXT("Parts.csv")), FFileHelper::EEncodingOptions::ForceUTF8)) bOutputOK = false;
-		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV fixtures checked %d/%d, failed=%d"), Index, Catalog->Fixtures.Num(), Failures);
+		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("Fixtures checked %d/%d, failed=%d"), Index, Catalog->Fixtures.Num(), Failures);
 	}
 
 	bool Tick()
@@ -604,7 +604,7 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 		for(const auto& Item:Catalog->Fixtures)if(Item.IsLightOption())++Options;
 		if(DMXReady<1 || DMXReady+DMXSkipped!=Options)bOutputOK=false;
 		for (const FName& Source : Sources)
-			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Missing TSAV fixture definition for %s"), *Source.ToString());
+			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Missing fixture definition for %s"), *Source.ToString());
 		if (!RepeatedFixtures)
 			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("No repeated lens layouts found. Verify that FixtureLayouts/Emitters.json was staged."));
 		return Finish(Sources.IsEmpty() && Ids.Num() == Index && Index >= 1771 && RepeatedFixtures > 0 && !Failures && bOutputOK);
@@ -622,7 +622,7 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 
 static FAutoConsoleCommand ReviewCommand(
 	TEXT("tsav.ValidateFixturesAndQuit"),
-	TEXT("Test the cooked TSAV catalog in an unattended game. Add -TSAVFixtureSheets for GPU contact sheets."),
+	TEXT("Test the cooked fixture catalog in an unattended game. Add -TSAVFixtureSheets for GPU contact sheets."),
 	FConsoleCommandDelegate::CreateLambda([]()
 	{
 		if (GIsEditor || !FApp::IsUnattended()) return;

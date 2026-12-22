@@ -45,7 +45,11 @@ private:
         TWeakPtr<SWebBrowser> Browser;
     };
     TMap<FString,FDepartmentWindow> Detached;
-    FString ShowWindowFor(const FString& URL,const FString& Department=FString());
+    FString ShowWindowFor(const FString& URL,const FString& Department=FString(),
+                          bool NewWindow=true,TOptional<FVector2D> DropPoint={});
+    bool HasPlannerViews() const;
+    void ClosePlannerTab(const FString& Department);
+    void RemovePlannerTab();
     bool ControlWindow(const TSharedPtr<FJsonObject>& Request);
     void DockDepartment(const FString& Department);
     void NotifyViews(const FString& Script);

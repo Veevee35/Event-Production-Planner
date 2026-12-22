@@ -1,4 +1,4 @@
-/* TSAV truck pack. Storage uses cm and kg. X starts at the truck nose,
+/* Event Production Planner truck pack. Storage uses cm and kg. X starts at the truck nose,
    Y at the left wall in the plan, and Z at the floor. Cases stay upright. */
 (function (root) {
   'use strict';

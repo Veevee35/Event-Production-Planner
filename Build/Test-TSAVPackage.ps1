@@ -59,6 +59,7 @@ function Invoke-TsavPackageTest {
     if ($UseGPU) {
         $Image = switch ($Name) {
             'SceneStack' {'SceneStack.png'}
+            'GoboThrow' {'GoboThrow.png'}
             'ArtPanel' {'ArtNet.png'}
             'LightBox' {'BoxSelect.png'}
             'Fixtures' {'Fixtures.html'}
@@ -98,26 +99,27 @@ if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Selection' @('TSAV_SELECTION_PASS') @('-ExecCmds=tsav.ValidateSelectionAndQuit')
     Invoke-TsavPackageTest 'Cable' @('TSAV_CABLE_PASS','TSAV_PRERUN_PASS advanced=0','TSAV_PRERUN_PASS advanced=1','TSAV_CABLE_VISIBILITY_PASS') @('-TSAVCableQA')
     if ($Render) {
-        Invoke-TsavPackageTest 'Workbench' @('TSAV_WORKBENCH_PASS','TSAV_TEAR_OFF_PASS','TSAV_CONSOLE_AIM_WINDOW_PASS') @('-TSAVWorkbenchQA') -UseGPU
+        Invoke-TsavPackageTest 'Workbench' @('TSAV_WORKBENCH_PASS','TSAV_TEAR_OFF_PASS','TSAV_MULTIWINDOW_PASS','TSAV_CONSOLE_AIM_WINDOW_PASS') @('-TSAVWorkbenchQA') -UseGPU
         Invoke-TsavPackageTest 'HousePanel' @('TSAV_WORKBENCH_PASS','TSAV_HOUSE_PANEL_PASS','TSAV_HOUSE_SHORTCUTS_PASS','TSAV_HOUSE_FADERS_PASS') @('-TSAVWorkbenchQA','-TSAVHousePanel') -UseGPU
         Invoke-TsavPackageTest 'HouseGrid' @('TSAV_HOUSE_READY','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Conference','-TSAVScreens','-TSAVHouseGrid','-TSAVHouseSplit','-TSAVHouseFaders') -UseGPU
         Invoke-TsavPackageTest 'WireMap' @('TSAV_MAP_PASS','TSAV_UNIT_WINDOW_PASS') @('-TSAVFeet','-TSAVPlannerQA','-TSAVPlannerWindowQA','-TSAVWireMapQA','-TSAVUnitWindowQA') -UseGPU
+        Invoke-TsavPackageTest 'GoboThrow' @('TSAV_GOBO_THROW_PASS') @('-TSAVGoboThrow') -UseGPU
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
-        Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS') @('-TSAVStackPanelQA') -UseGPU
+        Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS') @('-TSAVStackPanelQA') -UseGPU
         Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
         Invoke-TsavPackageTest 'LightBox' @('TSAV_BOX_PASS') @('-TSAVBoxQA') -UseGPU
         Invoke-TsavPackageTest 'WizardUnits' @('TSAV_WIZARD_UNITS_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Audio','-TSAVWizardUnitsQA') -UseGPU
     }
     Invoke-TsavPackageTest 'ArtNet' @('TSAV_ARTNET_PASS') @('-TSAVArtNetQA')
     Invoke-TsavPackageTest 'ArtSession' @('TSAV_ART_SESSION_PASS') @('-TSAVArtSessionQA')
-    Invoke-TsavPackageTest 'Scenes' @('TSAV_SCENES_PASS','independent=1','stackundo=1') @('-ExecCmds=tsav.ValidateScenesAndQuit')
+    Invoke-TsavPackageTest 'Scenes' @('TSAV_SCENES_PASS','TSAV_SCENE_HOUSE_PASS','independent=1','stackundo=1') @('-ExecCmds=tsav.ValidateScenesAndQuit')
     Invoke-TsavPackageTest 'Practice' @('TSAV_PRACTICE_PASS','scenes=8 stacks=2 chase=1') @('-ExecCmds=tsav.PracticeScenesAndQuit')
     Invoke-TsavPackageTest 'Stage' @('TSAV_STAGE_PASS','TSAV_STAGE_CARRY_PASS','TSAV_STAGE_SKIRTS_PASS') @('-ExecCmds=tsav.ValidateStageAndQuit')
     Invoke-TsavPackageTest 'F34' @('TSAV_F34_PASS','TSAV_F34_UNITS_PASS') @('-ExecCmds=tsav.ValidateF34AndQuit')
     Invoke-TsavPackageTest 'Imports' @('TSAV_IMPORT_PASS','TSAV_ROOM_SURFACES_PASS','cardinalWalls=4 customYaw=1','TSAV_CEILING_CHAINS_PASS','TSAV_ROOM_PLACEMENT_PASS') @('-ExecCmds=tsav.ValidateImportsAndQuit')
     Invoke-TsavPackageTest 'Audio' @('TSAV_AUDIO_PASS','TSAV_PA_ANGLES_PASS','TSAV_PA_HOISTS_PASS') @('-ExecCmds=tsav.ValidateAudioAndQuit')
-    Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
-    if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
+    Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_CTRL_PASS','TSAV_GOBO_RANGE_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
+    if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS','TSAV_PLANNER_TAB_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
     Invoke-TsavPackageTest 'Production' @('TSAV_PLANNER_PASS') @('-TSAVPlannerQA')
 }
 if ($Suite -in 'All','Events') {

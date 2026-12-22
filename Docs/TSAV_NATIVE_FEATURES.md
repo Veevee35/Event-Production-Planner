@@ -1,19 +1,19 @@
-# Native TSAV lighting and show tools
+# Event Production Planner lighting and show tools
 
-TSAV owns these implementations. They run with SuperStage disabled and do not require SuperStage activation. The optional vendor integration is a separate editor workflow. This is the supported TSAV feature set and operator guide, **not a claim of complete SuperStage feature parity**.
+The built-in tools in Event Production Planner run with SuperStage disabled. They require no vendor activation. The optional [SuperStage integration](SUPERSTAGE_INTEGRATION.md) is available separately in Unreal Editor.
 
 ## Start and find the tools
 
-Launch `Start-TSAVPreVis.cmd` to open the native application map in Unreal Editor. It accepts `-Map` for another native level and `-Build` to compile first. It does not convert SuperStage actors in an existing level.
+Launch `Start-Event-Production-Planner-Editor.cmd` to open the native application map in Unreal Editor. It accepts `-Map` for another native level and `-Build` to compile first. It does not convert SuperStage actors in an existing level.
 
 | Workflow | Unreal Editor Tools menu | Standalone application |
 |---|---|---|
-| Place and patch | TSAV Lighting Console | Lighting > Add DMX Fixture, then Lighting Show Console |
-| Programmer and playback | TSAV Lighting Show; also linked from Lighting Console | Lighting > Lighting Show Console |
-| Arrays and interchange | TSAV Fixture Arrays and Rig Exchange | Lighting > Fixture Arrays and MVR / GDTF |
-| Protocol setup | TSAV DMX Connections and Monitor | Lighting > DMX Connections and Monitor |
-| Scenery and machinery | TSAV Stage and Scenic Builder | Build > Stage and Scenic Builder |
-| Laser preview | TSAV Laser Preview and ILDA | Lighting > Laser Preview and ILDA |
+| Place and patch | Lighting Console | Lighting > Add DMX Fixture, then Lighting Show Console |
+| Programmer and playback | Lighting Show (also available in Lighting Console) | Lighting > Lighting Show Console |
+| Arrays and interchange | Fixture Arrays and Rig Exchange | Lighting > Fixture Arrays and MVR / GDTF |
+| Protocol setup | DMX Connections and Monitor | Lighting > DMX Connections and Monitor |
+| Scenery and machinery | Stage and Scenic Builder | Build > Stage and Scenic Builder |
+| Laser preview | Laser Preview and ILDA | Lighting > Laser Preview and ILDA |
 
 The new editor and standalone panels share runtime implementations. Existing archived executables must be rebuilt. `Build/Package-TSAVPreVis.ps1` defaults to Shipping; `-Configuration Development` creates a diagnostic build.
 
@@ -25,7 +25,7 @@ The new editor and standalone panels share runtime implementations. Existing arc
 4. Move dimmer, RGB, pan, tilt and zoom controls. Native light components respond without a network output port. Further faders expose the primary mode, optics and matrix cells.
 5. Save the level in the editor or the `.tsav` project in the app. Configuration, mode definitions, per-instance addresses and fixture IDs survive reload.
 
-Individual patches preserve catalog templates. Fixtures deliberately sharing addresses can respond together; repatching separates them. The older editor console still exposes library-template rows, while **Select Placed** selects scene instances only. In an optional licensed SuperStage session, the existing patch adapter remains available. Native playback controls TSAV actors; it does not activate vendor actors.
+Individual patches preserve catalog templates. Fixtures deliberately sharing addresses can respond together; repatching separates them. The older editor console still exposes library-template rows, while **Select Placed** selects scene instances only. In an optional licensed SuperStage session, the existing patch adapter remains available. Built-in playback controls only native Event Production Planner actors.
 
 ### Arrays
 
@@ -53,7 +53,7 @@ Effects accept an attribute, waveform (0 sine, 1 triangle, 2 square, 3 saw), per
 
 Choose a cue and time in seconds, then **Schedule selected cue number at time**. Play, stop and seek the timeline. Seeking reconstructs tracking and fades, including backward seeks.
 
-For external synchronization, configure an Unreal timecode provider, enable **Follow Unreal's synchronized timecode provider**, set the offset, and play the timeline. An offset of `-3600` maps incoming `01:00:00` to show time zero. The panel reports synchronization and holds playback if the provider is unavailable. TSAV consumes Unreal's provider; it does not decode raw LTC audio. Physical timecode acceptance remains unverified.
+For external synchronization, configure an Unreal timecode provider, enable **Follow Unreal's synchronized timecode provider**, set the offset, and play the timeline. An offset of `-3600` maps incoming `01:00:00` to show time zero. The panel reports synchronization and holds playback if the provider is unavailable. Event Production Planner uses Unreal's timecode provider and cannot decode raw LTC audio. Physical timecode acceptance remains unverified.
 
 ### Output recording
 
@@ -69,7 +69,7 @@ Matrix modes create separate RGB/dimmer lights. `cell[x,y].attribute` values par
 
 **Image pixel mapping:** select fixtures in row order, enter an image path and column count, then Map. Pixel centers are sampled as linear RGB; alpha controls dimmer. A single matrix receives the image across its cells. Store the resulting programmer look as a preset or cue. Limits are 64 MB and 16 million pixels. Live video-to-DMX mapping is not implemented.
 
-These are generic TSAV optics, not every manufacturer's physical channel-capability model, photometry or wheel artwork. Supported GDTF pan, tilt and zoom physical ranges are applied on import.
+The preview uses generic optics. Manufacturer photometry, wheel artwork and channel capabilities can differ. Supported GDTF pan, tilt and zoom physical ranges are applied on import.
 
 ## DMX connections and monitor
 
@@ -81,7 +81,7 @@ Local preview always works independently of output ports. Enable **Network DMX o
 
 ## GDTF and MVR fixture-rig interchange
 
-Runtime GDTF import uses Unreal's public format types with TSAV validation. Supported modes use one DMX break and contiguous ascending/descending channel bytes, 8-32 bit. Defaults and supported physical ranges are applied. Geometry-reference, multi-break and split-channel modes are reported as unsupported. Runtime import uses generic TSAV fixture geometry; use the existing editor fixture builder for authored models.
+Event Production Planner validates GDTF imports using Unreal's public format types. Supported modes use one DMX break and contiguous ascending/descending channel bytes, 8-32 bit. Defaults and supported physical ranges are applied. Geometry-reference, multi-break and split-channel modes are reported as unsupported. Runtime import uses generic fixture geometry. Use the editor fixture builder for authored models.
 
 **Inspect MVR** reads embedded profiles and the fixture rig. **Import inspected rig** stages fixtures with IDs, hierarchy-composed transforms, modes and patches. Duplicate IDs, including IDs already in the scene, are rejected before creating a duplicate rig. This is add-only import, not merge/update. Original addresses, including shared addresses, are retained; array/repatch tools provide occupancy checking when unique addresses are wanted.
 
@@ -106,7 +106,7 @@ The independent ILDA reader supports indexed 2D/3D frames (0/1), palettes (2), t
 - `.tsav` project files include identities, transforms, fixture configuration/mode/patch, show data, generated scenery and laser data. Loading stages and validates replacements before removing current actors. Rejected files preserve the current project. Saves use a temporary file followed by replacement.
 - `.tsavshow` contains show data tied to fixture IDs; it neither creates missing fixtures nor includes geometry. Load it into the corresponding rig.
 - Existing LED walls/panels, curved surfaces, video switching, cameras, media and NDI remain available. This work does not establish new input-liveness or physical-device acceptance.
-- Atlas/VAT authoring, live video pixel mapping, complete complex-GDTF visualization, arbitrary scenic MVR round trips, proprietary MA formats, and specialized scenery/effects listed above remain future independent work. No vendor feature is unlocked by installing TSAV.
+- Atlas/VAT authoring, live video pixel mapping, complete complex-GDTF visualization, arbitrary scenic MVR round trips, proprietary MA formats, and specialized scenery/effects listed above remain future independent work. Vendor features require separate activation.
 
 ## Validation
 
@@ -121,7 +121,7 @@ Reports use unique `Saved/NativeLightingReview/Run-.../index.json` paths. GPU ca
 - UE 5.8.1: Editor and Win64 Development game compiled successfully.
 - Native regression report: `Saved/NativeLightingReview/Run-363a0a27f5944e57be45b3a3474177a4/index.json` — ten successes, no failed tests or test warnings. Render assertions verify distinct projected gobo bands and independently colored laser segments.
 - Development build/cook/stage/archive succeeded: `Saved/native-suite-package.log`. The native gobo and laser materials are included; the packaged asset manifest has zero SuperStage entries.
-- Launch the new package at `Saved/Packages/NativeSuiteDevelopment/Windows/LiveEventTest.exe`.
+- This historical build used `Saved/Packages/NativeSuiteDevelopment/Windows/LiveEventTest.exe`.
 - Packaged runtime smoke report: `Saved/NativePackageReview/Run-d2d9809a3127487e90d29ce196e08df1/packaged-smoke.log`. Project replacement, undo, camera/switcher routing and LED configuration/binding passed. Repeat with `Build/Test-TSAVPackage.ps1` against a Development archive. This smoke check uses NullRHI; rendered optical checks are in the native GPU suite above.
 - Project replacement now retains switcher routes when an old camera is retired in favor of a staged camera with the same provider identity. A regression check covers reloading over an existing camera/switcher scene.
 - The standalone process omits the editor-only GameFeatures asset scan when that optional plugin is disabled, without rewriting the user's configuration.

@@ -27,9 +27,9 @@ public:
 	UTSAVSceneObjectComponent* GetSceneObjectComponent() const { return SceneObjectComponent; }
 
 private:
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Components")
 	TObjectPtr<UStaticMeshComponent> MeshComponent;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Components")
 	TObjectPtr<UTSAVSceneObjectComponent> SceneObjectComponent;
 };

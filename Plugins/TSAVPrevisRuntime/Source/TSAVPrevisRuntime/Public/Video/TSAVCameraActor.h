@@ -43,7 +43,7 @@ enum class ETSAVLensPreset : uint8
 };
 
 /** Configurable render-capable camera with optional Sony VISCA-over-IP PTZ output. */
-UCLASS(Blueprintable, meta = (DisplayName = "TSAV Production Camera"))
+UCLASS(Blueprintable, meta = (DisplayName = "Production Camera"))
 class TSAVPREVISRUNTIME_API ATSAVCameraActor final : public AActor, public ITSAVStateSerializable, public ITSAVVideoSourceProvider
 {
 	GENERATED_BODY()
@@ -51,96 +51,96 @@ class TSAVPREVISRUNTIME_API ATSAVCameraActor final : public AActor, public ITSAV
 public:
 	ATSAVCameraActor();
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV Camera|Identity")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Camera|Identity")
 	FGuid CameraId;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Identity")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Identity")
 	FText CameraLabel = NSLOCTEXT("TSAVCamera", "DefaultCameraLabel", "CAM 1");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Configuration")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Configuration")
 	ETSAVCameraType CameraType = ETSAVCameraType::Broadcast;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Lens")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Lens")
 	ETSAVLensPreset LensPreset = ETSAVLensPreset::BroadcastZoom;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Lens", meta = (ClampMin = "1.0", ClampMax = "2000.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Lens", meta = (ClampMin = "1.0", ClampMax = "2000.0"))
 	float FocalLengthMm = 35.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Lens", meta = (ClampMin = "0.7", ClampMax = "64.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Lens", meta = (ClampMin = "0.7", ClampMax = "64.0"))
 	float Aperture = 2.8f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Lens", meta = (ClampMin = "1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Lens", meta = (ClampMin = "1.0"))
 	float FocusDistanceCm = 1000.0f;
 
 	/** Electronic gain in decibels. The previs feed represents this as exposure compensation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Image", meta = (ClampMin = "-12.0", ClampMax = "36.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Image", meta = (ClampMin = "-12.0", ClampMax = "36.0"))
 	float GainDb = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Video Output")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Video Output")
 	FIntPoint OutputResolution = FIntPoint(1280, 720);
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|Video Output")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|Video Output")
 	bool bEnableVideoOutput = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|PTZ")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|PTZ")
 	float PanDegrees = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|PTZ")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|PTZ")
 	float TiltDegrees = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|PTZ", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|PTZ", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float ZoomNormalized = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|VISCA over IP")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|VISCA over IP")
 	bool bEnableViscaOverIp = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|VISCA over IP")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|VISCA over IP")
 	FString ViscaIpAddress = TEXT("192.168.1.100");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "65535"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "65535"))
 	int32 ViscaPort = 52381;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "24"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "24"))
 	int32 ViscaPanSpeed = 12;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "20"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Camera|VISCA over IP", meta = (ClampMin = "1", ClampMax = "20"))
 	int32 ViscaTiltSpeed = 10;
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Configuration")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|Configuration")
 	void SetCameraType(ETSAVCameraType NewType);
 
 	void SetPTZ(bool bEnabled);
 	bool IsPTZ() const { return CameraType == ETSAVCameraType::PTZ; }
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Lens")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|Lens")
 	void SetLensPreset(ETSAVLensPreset NewPreset);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Lens")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|Lens")
 	void SetLens(float NewFocalLengthMm, float NewAperture, float NewFocusDistanceCm);
 
 	/** Apply iris, manual focus, and gain to the previs feed and optionally send their VISCA direct commands. */
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|Image")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|Image")
 	bool ApplyImageControls(float NewAperture, float NewFocusDistanceCm, float NewGainDb, bool bSendVisca = true);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|PTZ")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|PTZ")
 	void ApplyPTZ(float NewPanDegrees, float NewTiltDegrees, float NewZoomNormalized, bool bSendVisca = true);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|PTZ")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|PTZ")
 	bool SendViscaHome();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|PTZ")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|PTZ")
 	bool SendViscaStop();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|PTZ")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|PTZ")
 	bool SendViscaPtzControls();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Camera|PTZ")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|PTZ")
 	bool SendViscaImageControls();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV Camera|Components")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Camera|Components")
 	UCineCameraComponent* GetCineCameraComponent() const { return CineCamera; }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV Camera|Components")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Camera|Components")
 	USceneCaptureComponent2D* GetSceneCaptureComponent() const { return SceneCapture; }
 
 	virtual FGuid GetTSAVVideoSourceId() const override { return CameraId; }
@@ -174,36 +174,36 @@ private:
 	void CloseViscaSocket();
 	static float GetPresetFocalLength(ETSAVLensPreset Preset);
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<USceneComponent> SceneRoot;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UStaticMeshComponent> BaseVisual;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<USceneComponent> PanPivot;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<USceneComponent> TiltPivot;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UStaticMeshComponent> BodyVisual;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UStaticMeshComponent> LensVisual;
 
 	/** Derived solely from CameraType, including when loading or undoing an edit. */
 	UPROPERTY(Transient, DuplicateTransient)
 	TArray<TObjectPtr<UStaticMeshComponent>> PTZDetails;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UCineCameraComponent> CineCamera;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<USceneCaptureComponent2D> SceneCapture;
 
 	/** Per-camera scene-capture target. Transient so runtime texture internals are never serialized into a level. */
-	UPROPERTY(Transient, DuplicateTransient, VisibleAnywhere, Category = "TSAV Camera|Components")
+	UPROPERTY(Transient, DuplicateTransient, VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UTextureRenderTarget2D> VideoRenderTarget;
 
 	FSocket* ViscaSocket = nullptr;

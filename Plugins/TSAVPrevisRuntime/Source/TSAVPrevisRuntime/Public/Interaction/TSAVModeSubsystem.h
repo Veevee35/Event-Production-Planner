@@ -17,19 +17,19 @@ class TSAVPREVISRUNTIME_API UTSAVModeSubsystem final : public UGameInstanceSubsy
 	GENERATED_BODY()
 
 public:
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Mode")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Mode")
 	void SetMode(ETSAVAppMode NewMode);
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Mode")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Mode")
 	ETSAVAppMode GetMode() const { return CurrentMode; }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Mode")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Mode")
 	bool IsInMode(ETSAVAppMode Mode) const { return CurrentMode == Mode; }
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV PreVis|Mode")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Mode")
 	FTSAVModeChanged OnModeChanged;
 
 private:
-	UPROPERTY(VisibleAnywhere, Category = "TSAV PreVis|Mode")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Mode")
 	ETSAVAppMode CurrentMode = ETSAVAppMode::Select;
 };

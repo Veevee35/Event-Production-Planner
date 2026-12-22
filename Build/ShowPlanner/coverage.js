@@ -1,4 +1,4 @@
-/* TSAV cabinet aiming. World space metres. Each ray starts at a grille.
+/* Event Production Planner cabinet aiming. World space metres. Each ray starts at a grille.
  * The angular test deliberately makes no assumptions about acoustic output. */
 (function(global){
 'use strict';
@@ -46,7 +46,7 @@ function change(d){
  return {id:d.id,coverageKey:d.coverageKey,x:d.x,y:d.y,z:d.z,yaw:d.yaw,tilt:d.tilt,jointAnglesDeg:[...d.jointAnglesDeg]};
 }
 function validate(d,a){
- if(d.coverageEditable===false||d.locked)return 'Unlock this stack in PreVis. Applying angles requires an upright actor at its original scale.';
+ if(d.coverageEditable===false||d.locked)return 'Unlock this stack in Event Production Planner. Applying angles requires an upright actor at its original scale.';
  if(a.coverageKey!==d.coverageKey)return 'The array changed in the room. Reset this preview to see the current layout.';
  if(![a.x,a.y,a.z,a.tilt,a.yaw].every(Number.isFinite)||a.z<0||a.z>1000||Math.abs(a.x)>10000||Math.abs(a.y)>10000||Math.abs(a.yaw)>3600)return 'Check the position and height.';
  if(a.tilt< -45||a.tilt>75)return 'Top tilt must be between -45 and 75 degrees.';
@@ -268,7 +268,7 @@ function render(el,ctx){
  const act=()=>available.find(d=>d.id===ctx.coverageFocus)||available.find(d=>d.flown&&d.audioKind==='Array')||available.find(d=>d.audioKind==='Array')||available[0];
  el.className='cv';
  if(!available.length){
-  el.innerHTML='<h1>PA coverage</h1><div class="card space"><h2>Add loudspeakers to see the coverage map</h2><p>In PreVis, open Quick tools &gt; Audio and place a main array or fill. Then click Refresh room.</p><button>View PA loads</button></div>';
+  el.innerHTML='<h1>PA coverage</h1><div class="card space"><h2>Add loudspeakers to see the coverage map</h2><p>In Event Production Planner, open Quick tools &gt; Audio and place a main array or fill. Then click Refresh room.</p><button>View PA loads</button></div>';
   el.querySelector('button').onclick=()=>ctx.go('pa');return;
  }
  if(ctx.scene.coverageSelection&&ctx.lastCoverageSelection!==ctx.scene.coverageSelection){

@@ -63,9 +63,9 @@ ATSAVLightingShow* ATSAVLightingShow::Find(UWorld* World, bool bCreate)
 	if (Show)
 	{
 		auto* Identity = Show->FindComponentByClass<UTSAVSceneObjectComponent>();
-		Identity->DisplayName = FText::FromString(TEXT("TSAV Lighting Show"));
+		Identity->DisplayName = FText::FromString(TEXT("Lighting Show"));
 #if WITH_EDITOR
-		Show->SetActorLabel(TEXT("TSAV Lighting Show"));
+		Show->SetActorLabel(TEXT("Lighting Show"));
 #endif
 	}
 	return Show;
@@ -366,6 +366,7 @@ bool ATSAVLightingShow::DeleteStack()
 	const int32 Removed=Data.SelectedStack;
 	Stop();
 	Players.RemoveAt(Removed);
+	if (HouseTransition && HouseTransition->StackIndex>Removed) --HouseTransition->StackIndex;
 	for (auto& Pair : Owners) if (Pair.Value>Removed) --Pair.Value;
 	Data.SelectedStack=FMath::Min(Removed,Data.OtherStacks.Num()-1);
 	static_cast<FTSAVLightingStack&>(Data)=MoveTemp(Data.OtherStacks[Data.SelectedStack]);
@@ -380,6 +381,7 @@ void ATSAVLightingShow::ResetPlayers()
 {
 	Players.Reset();
 	Players.SetNum(GetStackCount());
+	HouseTransition.Reset();
 	Owners.Reset();
 	SceneLights.Reset();
 	SceneSent.Reset();
@@ -425,7 +427,7 @@ TMap<FName,float> ATSAVLightingShow::LiveValues(AActor* Actor, FGuid Id) const
 	return Values;
 }
 
-bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fade, float Follow, float Delay)
+bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fade, float Follow, float Delay, bool bCaptureHouseLights)
 {
 	if (Number<1 || !GetWorld() || (!bSceneEditMode && Data.Cues.ContainsByPredicate([&](const auto& Item){return Item.Number==Number;}))) return false;
 	if (!SceneSent.IsEmpty()) KeepLiveEdits();
@@ -433,6 +435,12 @@ bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fa
 	Cue.Number=Number; Cue.Name=Name.TrimStartAndEnd().Left(128);
 	if (Cue.Name.IsEmpty()) Cue.Name=FString::Printf(TEXT("Scene %d"),Number);
 	Cue.bScene=true; Cue.bTrack=false;
+	if (bCaptureHouseLights)
+	{
+		const auto* House=GetWorld()->GetSubsystem<UTSAVHouseLights>();
+		if (!House) return false;
+		Cue.HouseLights=House->GetSettings();
+	}
 	Cue.FadeSeconds=Fade; Cue.DelaySeconds=Delay; Cue.FollowSeconds=Follow;
 	Cue.SceneEffects=Player().RunningSceneEffects;
 	for (const int32 EffectNumber : Player().ActiveEffects)
@@ -460,7 +468,7 @@ bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fa
 	};
 	for (TActorIterator<ATSAVDMXFixture> It(GetWorld());It;++It) if(!It->IsShowAccessory())AddLight(*It,FixtureId(*It));
 	for (TActorIterator<ATSAVBasicLight> It(GetWorld());It;++It) AddLight(*It,TSAVShow::SceneIdentity(*It));
-	if (Cue.Values.IsEmpty()) return false;
+	if (Cue.Values.IsEmpty() && !Cue.HouseLights) return false;
 	for (auto& Fx : Cue.SceneEffects)
 		Fx.Fixtures.RemoveAll([this](FGuid Id){return !Includes(Id) || OwnerOf(Id)!=&Player();});
 	Cue.SceneEffects.RemoveAll([](const auto& Fx){return Fx.Fixtures.IsEmpty();});
@@ -472,6 +480,22 @@ bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fa
 	if (Number==Player().CurrentCue) Stop();
 	Data=MoveTemp(Candidate);
 	Changed(); return true;
+}
+
+int32 ATSAVLightingShow::CopyScene(int32 Number)
+{
+	const auto* Source=Data.Cues.FindByPredicate([Number](const auto& Cue){return Cue.Number==Number && Cue.bScene;});
+	if (!Source) return INDEX_NONE;
+	// Copy the stored look, not any in-progress fade or live changes. Keep all existing slot references.
+	FTSAVLightingCue Copy=*Source;
+	Copy.Number=NextSceneNumber();
+	if (Copy.Number<=0 || Data.Cues.ContainsByPredicate([&](const auto& Cue){return Cue.Number==Copy.Number;})) return INDEX_NONE;
+	const FString Suffix=FString::Printf(TEXT(" (copy %d)"),Copy.Number);
+	Copy.Name=Source->Name.Left(128-Suffix.Len())+Suffix;
+	Modify();
+	TSAVShow::Put(Data.Cues,Copy);
+	Changed();
+	return Copy.Number;
 }
 
 bool ATSAVLightingShow::EditScene(int32 Number, const FString& Name, float Fade, float Follow, float Delay)
@@ -539,7 +563,7 @@ bool ATSAVLightingShow::StartScene(const FTSAVLightingCue& Cue)
 			To.Add(Target.FixtureId,Target);
 		}
 	}
-	if (From.IsEmpty()) return false;
+	if (From.IsEmpty() && (!Cue.HouseLights || !GetWorld()->GetSubsystem<UTSAVHouseLights>())) return false;
 	// Claim only the addressed lights. A shared fixture stays with the latest GO
 	// even if an older stack is still fading or waiting to recall a position.
 	const bool bTimelineActive=Player().bTimeline;
@@ -558,8 +582,61 @@ bool ATSAVLightingShow::StartScene(const FTSAVLightingCue& Cue)
 	Player().FadeFrom=MoveTemp(From); Player().FadeTo=MoveTemp(To);
 	Player().CurrentCue=Cue.Number; Player().CueTime=0; Player().bPaused=false;
 	Player().bSceneActive=true; Player().bScenePlaced=false; Player().bSceneAtTarget=false;
+	StartHouseTransition(Cue);
 	EvaluateCue(); Flush();
 	return true;
+}
+
+void ATSAVLightingShow::StartHouseTransition(const FTSAVLightingCue& Cue,int32 Executor)
+{
+	if (!Cue.HouseLights)
+	{
+		if (HouseTransition && HouseTransition->StackIndex==PlayerIndex() && HouseTransition->Executor==Executor)
+			HouseTransition.Reset();
+		return;
+	}
+	auto* House=GetWorld()->GetSubsystem<UTSAVHouseLights>();
+	if (!House) return;
+	House->RefreshRoom();
+	auto& Transition=HouseTransition.Emplace();
+	Transition.StackIndex=PlayerIndex();
+	Transition.Executor=Executor;
+	Transition.From=Transition.Last=House->GetSettings();
+}
+
+void ATSAVLightingShow::EvaluateHouse(const FTSAVLightingCue& Cue,float Alpha,int32 Executor)
+{
+	if (!Cue.HouseLights || !HouseTransition || HouseTransition->StackIndex!=PlayerIndex() || HouseTransition->Executor!=Executor) return;
+	auto* House=GetWorld()->GetSubsystem<UTSAVHouseLights>();
+	auto& Transition=HouseTransition.GetValue();
+	// A manual adjustment, including undo, takes precedence until the next house cue.
+	if (!House || House->GetSettings()!=Transition.Last) { HouseTransition.Reset(); return; }
+	// A seek back into the pre-wait must also restore the original blackout and grid.
+	if (Alpha<=0.f && Transition.Last==Transition.From) return;
+	auto Next=Alpha<=0.f ? Transition.From : Cue.HouseLights.GetValue();
+	const auto Grid=House->GridSize();
+	if (House->HasRoom() && (Next.Rows>Grid.X || Next.Columns>Grid.Y))
+		Next.Resize(FMath::Min(Grid.X,Next.Rows),FMath::Min(Grid.Y,Next.Columns));
+	if (Alpha>0.f && Alpha<1.f)
+	{
+		// Keep the rig active through fades into darkness. Restore the exact stored
+		// enable, blackout and master values, even when blacked out, at completion.
+		const auto& From=Transition.From;
+		const bool bFromOn=From.bEnabled && !From.bBlackout;
+		const bool bToOn=Next.bEnabled && !Next.bBlackout;
+		Next.Master=FMath::Lerp(bFromOn ? From.Master : 0.f,bToOn ? Next.Master : 0.f,Alpha);
+		Next.bEnabled=From.bEnabled || Next.bEnabled;
+		Next.bBlackout=!bFromOn && !bToOn;
+		for (int32 I=0; I<Next.Zones.Num(); ++I)
+		{
+			const int32 Old=From.ZoneAt(I/Next.Columns,I%Next.Columns,FIntPoint(Next.Rows,Next.Columns));
+			auto& Zone=Next.Zones[I];
+			Zone.Level=FMath::Lerp(From.Zones[Old].Level,Zone.Level,Alpha);
+			Zone.Kelvin=FMath::Lerp(From.Zones[Old].Kelvin,Zone.Kelvin,Alpha);
+		}
+	}
+	if (House->ApplyPlayback(Next)) Transition.Last=MoveTemp(Next);
+	else HouseTransition.Reset();
 }
 
 void ATSAVLightingShow::RecallPlacements(const FTSAVLightingCue& Cue)
@@ -634,6 +711,8 @@ bool ATSAVLightingShow::DispatchCue(int32 Number)
 	if (Stack().Cues[Index].bScene) return StartScene(Stack().Cues[Index]);
 	if (Player().bSceneActive)
 	{
+		if (HouseTransition && HouseTransition->StackIndex==PlayerIndex() && HouseTransition->Executor==INDEX_NONE)
+			HouseTransition.Reset();
 		Player().bSceneActive=false; Player().bScenePlaced=false; Player().bSceneAtTarget=false;
 		for (const auto& Entry : Player().FadeTo)
 			if (OwnerOf(Entry.Key)==&Player()) Programmer.Remove(Entry.Key);
@@ -686,6 +765,7 @@ bool ATSAVLightingShow::Previous()
 void ATSAVLightingShow::ReleaseStack()
 {
 	const int32 Index=PlayerIndex();
+	if (HouseTransition && HouseTransition->StackIndex==Index) HouseTransition.Reset();
 	auto& State=Player();
 	for (auto It=Owners.CreateIterator(); It; ++It)
 	{
@@ -750,6 +830,7 @@ void ATSAVLightingShow::EvaluateCue()
 	{
 		if (!State.bScenePlaced && State.CueTime>=Cue->DelaySeconds) RecallPlacements(*Cue);
 		if (State.bSceneAtTarget && Alpha>=1.f) return;
+		EvaluateHouse(*Cue,Alpha);
 		State.bSceneAtTarget=Alpha>=1.f;
 	}
 	State.Playback = State.FadeTo;
@@ -999,8 +1080,9 @@ bool ATSAVLightingShow::Validate(const FTSAVLightingShowData& Candidate, FString
 	{
 		if (!LooksValid(Cue.Values) || !FMath::IsFinite(Cue.FadeSeconds) || !FMath::IsFinite(Cue.DelaySeconds) || !FMath::IsFinite(Cue.FollowSeconds)
 			|| Cue.FadeSeconds < 0 || Cue.DelaySeconds < 0 || Cue.FollowSeconds < -1) return Fail(TEXT("Invalid cue values or timing."));
+		if (Cue.HouseLights && (!Cue.bScene || !Cue.HouseLights->IsValid())) return Fail(TEXT("Invalid house lights in scene."));
 		if (!Cue.bScene) continue;
-		if (Cue.bTrack || Cue.Values.IsEmpty() || Cue.Values.Num()!=Cue.Placements.Num()) return Fail(TEXT("Incomplete scene."));
+		if (Cue.bTrack || (Cue.Values.IsEmpty() && !Cue.HouseLights) || Cue.Values.Num()!=Cue.Placements.Num()) return Fail(TEXT("Incomplete scene."));
 		for (int32 Index=0; Index<Cue.Placements.Num(); ++Index)
 		{
 			const auto& Pose=Cue.Placements[Index];

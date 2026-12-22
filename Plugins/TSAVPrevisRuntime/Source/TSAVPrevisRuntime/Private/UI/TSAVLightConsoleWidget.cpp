@@ -236,11 +236,19 @@ void UTSAVLightConsoleWidget::PickMatches(const FString& Prefix,bool bAdd)
 	else {ForgetGroup();SetLights(MoveTemp(Next));}
 }
 
-void UTSAVLightConsoleWidget::Toggle(FLight Light,bool bExtend)
+void UTSAVLightConsoleWidget::PickFixture(FLight Light,bool bShift,bool bCtrl)
 {
 	if(!UTSAVLightPanel::CanControl(Light.Get()))return;
+	if(bCtrl)
+	{
+		// A solo pick starts a fresh range, even if this light was already selected.
+		if(GroupAnchor!=INDEX_NONE)ForgetGroup();
+		SetLights({Light});
+		FixtureAnchor=Light;
+		return;
+	}
 	if(!RangedGroups.IsEmpty())ForgetGroup();
-	if(bExtend && FixtureAnchor.IsValid())
+	if(bShift && FixtureAnchor.IsValid())
 	{
 		const int32 Start=Roster.IndexOfByPredicate([this](const FEntry& Item){return Item.Actor==FixtureAnchor;});
 		const int32 End=Roster.IndexOfByPredicate([Light](const FEntry& Item){return Item.Actor==Light;});
@@ -384,7 +392,12 @@ void UTSAVLightConsoleWidget::RebuildLights()
 		LightRows->AddSlot().AutoHeight().Padding(0,2,5,2)
 		[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(9,7))
 			.ButtonColorAndOpacity_Lambda([this,Target]{return FSlateColor(Picked.Contains(Target)?Active:Button);})
-			.OnClicked_Lambda([this,Target]{Toggle(Target,FSlateApplication::Get().GetModifierKeys().IsShiftDown());return FReply::Handled();})
+			.OnClicked_Lambda([this,Target]
+			{
+				const auto Keys=FSlateApplication::Get().GetModifierKeys();
+				PickFixture(Target,Keys.IsShiftDown(),Keys.IsControlDown());
+				return FReply::Handled();
+			})
 			.ToolTipText_Lambda([Target,Name=Entry.Name]
 			{
 				if(!Target.IsValid())return FText::GetEmpty();
@@ -583,7 +596,7 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 					if(!Feedback.IsEmpty())return FText::FromString(Feedback);
 					return FText::FromString(bHouseSelected?
 						TEXT("All ceiling lights selected. Adjust the master to preserve zone levels. Choose a fixture or group to switch back."):
-						TEXT("Click to toggle a fixture. Shift-click to select a range of fixtures or groups in order. Mixed values stay separate until edited."));
+						TEXT("Click to toggle. Ctrl-click to select just one fixture. Shift-click for a fixture or group range. Mixed values stay separate until edited."));
 				})]];
 	Refresh(true);
 	return Root;
@@ -605,7 +618,7 @@ bool UTSAVLightConsoleWidget::CheckConsole()
 	SetLights({});
 	Recall(Number);
 	if(Picked!=Original)return false;
-	Toggle(Original.Last());
+	PickFixture(Original.Last());
 	if(Picked.Num()!=2)return false;
 	Recall(Number,true);
 	if(Picked!=Original)return false;
@@ -656,16 +669,33 @@ bool UTSAVLightConsoleWidget::CheckConsole()
 
 	if(Roster.Num()<3)return false;
 	const FLight A=Roster[0].Actor,B=Roster[1].Actor,C=Roster[2].Actor;
-	ForgetGroup();
+	// Ctrl replaces a recalled group, stays selected on repeat and resets the Shift anchor.
+	const auto CtrlClick=[this](FLight Light){PickFixture(Light,false,true);};
+	CtrlClick(Original[0]);
+	if(Picked!=TArray<FLight>{Original[0]} || GroupAnchor!=INDEX_NONE || ActiveGroup!=INDEX_NONE ||
+		Controls->AimTargets()!=TArray<AActor*>{Original[0].Get()})return false;
+	CtrlClick(Original[0]);
+	if(Picked!=TArray<FLight>{Original[0]})return false;
+	SetLights({B});
+	PickFixture(A);
+	PickFixture(C,true,true);
+	if(Picked!=TArray<FLight>{C})return false;
+	PickFixture(B,true);
+	if(Picked!=TArray<FLight>{C,B})return false;
+	PickHouse();
+	CtrlClick(A);
+	Refresh();
+	if(bHouseSelected || !Controls->IsOpen() || Picked!=TArray<FLight>{A} || Selection->GetSelectedActors()!=Room)return false;
+	UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CONSOLE_CTRL_PASS exclusive=1 repeat=1 range=1 house=1 roomUnchanged=1"));
 	SetLights({});
-	Toggle(C);
-	Toggle(A,true);
+	PickFixture(C);
+	PickFixture(A,true);
 	if(Picked!=TArray<FLight>{C,B,A})return false;
-	Toggle(B,true);
+	PickFixture(B,true);
 	if(Picked!=TArray<FLight>{C,B})return false;
 	SetLights({B});
-	Toggle(A);
-	Toggle(C,true);
+	PickFixture(A);
+	PickFixture(C,true);
 	if(Picked!=TArray<FLight>{B,A,C})return false;
 	{
 		// A filtered row in the middle of the patch must never get included.
@@ -673,8 +703,8 @@ bool UTSAVLightConsoleWidget::CheckConsole()
 		TGuardValue<FString> FirstLabel(Roster[0].Name,Search);
 		TGuardValue<FString> ThirdLabel(Roster[2].Name,Search);
 		SetLights({});
-		Toggle(A);
-		Toggle(C,true);
+		PickFixture(A);
+		PickFixture(C,true);
 		if(Picked!=TArray<FLight>{A,C})return false;
 	}
 	// Nonconsecutive group numbers, overlapping membership and reversed selection.

@@ -27,18 +27,18 @@ struct TSAVPREVISRUNTIME_API FTSAVScenicSettings
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Motion") float PeriodSeconds=5;
 };
 
-/** Original dimension-driven TSAV scenery built from engine primitives and procedural cloth. Units are centimeters. */
+/** Dimension-driven scenery built from engine primitives and procedural cloth. Units are centimeters. */
 UCLASS(BlueprintType)
 class TSAVPREVISRUNTIME_API ATSAVSceneGenerator final : public AActor, public ITSAVStateSerializable
 {
 	GENERATED_BODY()
 public:
 	ATSAVSceneGenerator();
-	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="TSAV Builder") FTSAVScenicSettings Settings;
+	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Event Production Planner|Builder") FTSAVScenicSettings Settings;
 	static FTSAVScenicSettings Preset(ETSAVScenicKind Kind);
 	static bool Validate(const FTSAVScenicSettings& Value);
 	bool Configure(const FTSAVScenicSettings& Value);
-	UFUNCTION(CallInEditor,BlueprintCallable,Category="TSAV Builder") void Rebuild();
+	UFUNCTION(CallInEditor,BlueprintCallable,Category="Event Production Planner|Builder") void Rebuild();
 	void SetMotionPosition(float Value);
 	int32 GetPartCount() const;
 	FVector GetMotionOffset() const;

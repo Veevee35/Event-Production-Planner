@@ -41,8 +41,8 @@ si.SetProperty(m.PID_APPNAME,'Tenth Son Windows Installer')
 si.Persist()
 add('Property',('UpgradeCode',guid(family)),('INSTALLLEVEL','1'),
     ('ARPPRODUCTICON','Planner.exe'),('ARPNOMODIFY','1'),
-    ('ARPURLINFOABOUT','https://github.com/Veevee35/TSAVPreVisTool'),
-    ('ARPHELPLINK','https://github.com/Veevee35/TSAVPreVisTool/issues'),
+    ('ARPURLINFOABOUT','https://github.com/Veevee35/Event-Production-Planner'),
+    ('ARPHELPLINK','https://github.com/Veevee35/Event-Production-Planner/issues'),
     ('DESKTOPSHORTCUT','1'),('DefaultUIFont','Normal'),
     ('SecureCustomProperties','OLDERFOUND;NEWERFOUND;DESKTOPSHORTCUT'))
 # Earlier versions migrate their feature selection and are replaced. Later

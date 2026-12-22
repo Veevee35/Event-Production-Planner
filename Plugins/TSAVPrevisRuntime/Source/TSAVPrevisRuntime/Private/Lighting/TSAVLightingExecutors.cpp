@@ -18,12 +18,14 @@ bool ATSAVLightingShow::GoExecutor(int32 Number)
 	auto& State=Player().ExecutorPlayback.FindOrAdd(Number); int32 Index=State.Index+1;
 	if (Index>=Definition->Cues.Num()) { if (!Definition->bLoop) return false; Index=0; }
 	TMap<FGuid,FTSAVFixtureLook> Target;
+	const FTSAVLightingCue* CurrentCue=nullptr;
 	for (int32 I=0; I<=Index; ++I) {
 		const auto* Cue=Stack().Cues.FindByPredicate([&](const auto& C) { return C.Number==Definition->Cues[I]; }); if (!Cue) return false;
+		CurrentCue=Cue;
 		if (!Cue->bTrack) Target.Reset();
 		for (const auto& Look : Cue->Values) { if (!Includes(Look.FixtureId)) continue; auto& To=Target.FindOrAdd(Look.FixtureId); To.FixtureId=Look.FixtureId; for (const auto& Attr : Look.Attributes) To.Attributes.Add(Attr.Key,Attr.Value); }
 	}
-	if (Target.IsEmpty()) return false;
+	if (!CurrentCue || (Target.IsEmpty() && !CurrentCue->HouseLights)) return false;
 	State.From.Reset();
 	for (const auto& Pair : Target) if (auto* Fixture=ResolveFixture(Pair.Key)) {
 		Touch(Fixture); Owners.Add(Pair.Key,PlayerIndex()); auto& From=State.From.FindOrAdd(Pair.Key); From.FixtureId=Pair.Key;
@@ -32,6 +34,7 @@ bool ATSAVLightingShow::GoExecutor(int32 Number)
 		for (const auto& Attr : Pair.Value.Attributes) From.Attributes.Add(Attr.Key,Values.FindRef(Attr.Key));
 	}
 	State.To=MoveTemp(Target); State.Index=Index; State.Time=0; State.Serial=++Player().ExecutorSerial; Player().bPaused=false;
+	StartHouseTransition(*CurrentCue,Number);
 	EvaluateExecutor(Number); Flush(); return true;
 }
 void ATSAVLightingShow::EvaluateExecutor(int32 Number)
@@ -40,6 +43,7 @@ void ATSAVLightingShow::EvaluateExecutor(int32 Number)
 	if (!State || !Definition || !Definition->Cues.IsValidIndex(State->Index)) return;
 	const auto* Cue=Stack().Cues.FindByPredicate([&](const auto& C) { return C.Number==Definition->Cues[State->Index]; }); if (!Cue) return;
 	const float Alpha=State->Time<Cue->DelaySeconds?0:Cue->FadeSeconds<=0?1:FMath::Clamp((State->Time-Cue->DelaySeconds)/Cue->FadeSeconds,0.0f,1.0f);
+	EvaluateHouse(*Cue,Alpha,Number);
 	State->Values=State->To;
 	for (auto& Pair : State->Values) { const auto* From=State->From.Find(Pair.Key); for (auto& Attr : Pair.Value.Attributes) Attr.Value=FMath::Lerp(From?From->Attributes.FindRef(Attr.Key):0.0f,Attr.Value,Alpha); }
 }
@@ -56,7 +60,13 @@ void ATSAVLightingShow::AdvanceExecutors(float DeltaSeconds)
 		}
 	}
 }
-void ATSAVLightingShow::StopExecutor(int32 Number) { Player().ExecutorPlayback.Remove(Number); Flush(); }
+void ATSAVLightingShow::StopExecutor(int32 Number)
+{
+	if (HouseTransition && HouseTransition->StackIndex==PlayerIndex() && HouseTransition->Executor==Number)
+		HouseTransition.Reset();
+	Player().ExecutorPlayback.Remove(Number);
+	Flush();
+}
 void ATSAVLightingShow::SetExecutorLevel(int32 Number,float Level) { if (!FMath::IsFinite(Level)) return; Player().ExecutorPlayback.FindOrAdd(Number).Level=FMath::Clamp(Level,0.0f,1.0f); Flush(); }
 float ATSAVLightingShow::GetExecutorLevel(int32 Number) const { const auto* State=Player().ExecutorPlayback.Find(Number); return State?State->Level:1; }
 int32 ATSAVLightingShow::GetExecutorCue(int32 Number) const {

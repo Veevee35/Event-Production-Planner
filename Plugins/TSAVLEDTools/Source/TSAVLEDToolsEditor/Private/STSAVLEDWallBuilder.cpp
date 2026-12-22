@@ -1599,7 +1599,7 @@ FReply STSAVLEDWallBuilder::LoadSelectedWall()
 	ATSAVLEDWall* Wall = FindSelectedWall();
 	if (!Wall)
 	{
-		SetStatus(LOCTEXT("NoWallSelected", "Select a TSAV LED Wall actor in the level first."), false);
+		SetStatus(LOCTEXT("NoWallSelected", "Select an LED Wall actor in the level first."), false);
 		return FReply::Handled();
 	}
 
@@ -1699,7 +1699,7 @@ FReply STSAVLEDWallBuilder::CreateWall()
 		SpawnRotation = (ViewLocation - SpawnLocation).Rotation();
 	}
 
-	const FScopedTransaction Transaction(LOCTEXT("CreateWallTransaction", "Create TSAV LED Wall"));
+	const FScopedTransaction Transaction(LOCTEXT("CreateWallTransaction", "Create LED Wall"));
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.OverrideLevel = World->GetCurrentLevel();
 	ATSAVLEDWall* Wall = World->SpawnActor<ATSAVLEDWall>(ATSAVLEDWall::StaticClass(), SpawnLocation, SpawnRotation, SpawnParameters);
@@ -1710,7 +1710,7 @@ FReply STSAVLEDWallBuilder::CreateWall()
 	}
 
 	Wall->SetActorLabel(WallName.IsEmpty() ? TEXT("LED Wall") : WallName);
-	Wall->SetFolderPath(TEXT("TSAV LED Walls"));
+	Wall->SetFolderPath(TEXT("LED Walls"));
 	ApplySettings(*Wall);
 	ActiveWall = Wall;
 
@@ -1730,11 +1730,11 @@ FReply STSAVLEDWallBuilder::UpdateWall()
 	}
 	if (!Wall)
 	{
-		SetStatus(LOCTEXT("NoWallToUpdate", "Select or load a TSAV LED Wall before updating."), false);
+		SetStatus(LOCTEXT("NoWallToUpdate", "Select or load an LED Wall before updating."), false);
 		return FReply::Handled();
 	}
 
-	const FScopedTransaction Transaction(LOCTEXT("UpdateWallTransaction", "Update TSAV LED Wall"));
+	const FScopedTransaction Transaction(LOCTEXT("UpdateWallTransaction", "Update LED Wall"));
 	Wall->Modify();
 	Wall->SetActorLabel(WallName.IsEmpty() ? Wall->GetActorLabel() : WallName);
 	ApplySettings(*Wall);

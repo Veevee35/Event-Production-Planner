@@ -59,12 +59,12 @@ void STSAVDMXLightingConsoleTool::Construct(const FArguments& InArgs)
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(LOCTEXT("Title", "TSAV Lighting Console")).Font(FAppStyle::GetFontStyle(TEXT("HeadingLarge")))
+				SNew(STextBlock).Text(LOCTEXT("Title", "Lighting Console")).Font(FAppStyle::GetFontStyle(TEXT("HeadingLarge")))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 10.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Subtitle", "Place fixtures from the TSAV library, then select their scene rows to patch and control individual lights. Each fixture uses its own mode attributes."))
+				.Text(LOCTEXT("Subtitle", "Place fixtures from the fixture library, then select their scene rows to patch and control individual lights. Each fixture uses its own mode attributes."))
 				.AutoWrapText(true).ColorAndOpacity(FSlateColor::UseSubduedForeground())
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)
@@ -140,7 +140,7 @@ void STSAVDMXLightingConsoleTool::Construct(const FArguments& InArgs)
 								.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { const bool bOK = TSAVSuperStageDMX::SetOutputEnabled(State == ECheckBoxState::Checked); SetStatus(bOK ? TEXT("SuperStage console output updated.") : TEXT("Open this project with SuperStage enabled and activate its console first."), bOK); })
 								[SNew(STextBlock).Text(LOCTEXT("SuperOutput", "SuperStage console output enabled"))]]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
-							[SNew(STextBlock).Visibility_Lambda([] { return FindObject<UClass>(nullptr, TEXT("/Script/SuperCore.SuperDmxActorBase")) ? EVisibility::Visible : EVisibility::Collapsed; }).AutoWrapText(true).ColorAndOpacity(FSlateColor::UseSubduedForeground()).Text(LOCTEXT("SuperStageSetupHelp", "For optional SuperStage lights, sign in through the vendor panel and use DMX control mode. TSAV fixtures do not need SuperStage."))]
+							[SNew(STextBlock).Visibility_Lambda([] { return FindObject<UClass>(nullptr, TEXT("/Script/SuperCore.SuperDmxActorBase")) ? EVisibility::Visible : EVisibility::Collapsed; }).AutoWrapText(true).ColorAndOpacity(FSlateColor::UseSubduedForeground()).Text(LOCTEXT("SuperStageSetupHelp", "For optional SuperStage lights, sign in through the vendor panel and use DMX control mode. Built-in fixtures work independently."))]
 							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FSlateColor::UseSubduedForeground()).Text(LOCTEXT("PatchHelp", "Multiple fixtures are placed consecutively, rolling to the next universe when needed. Overlaps are rejected. Save All to keep patch edits."))]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
 							[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FSlateColor::UseSubduedForeground()).Text(LOCTEXT("LibraryPatchHelp", "Scene rows patch individual lights. Library rows edit shared templates. Patch newly placed copies to separate addresses before controlling them independently."))]
@@ -213,7 +213,7 @@ void STSAVDMXLightingConsoleTool::RefreshRows(const bool bReloadCatalog)
 			if (UDMXEntityFixturePatch* Patch = It->GetFixturePatch()) ActorsByPatch.FindOrAdd(Patch).Add(*It);
 			auto Item = MakeShared<FTSAVDMXConsoleListItem>();
 			Item->DefinitionId = FName(*(TEXT("TSAVScene:") + It->GetActorGuid().ToString()));
-			Item->Label = TEXT("[TSAV scene] ") + It->GetActorLabel();
+			Item->Label = TEXT("[Scene] ") + It->GetActorLabel();
 			Item->Actor = *It;
 			Item->ActorCount = 1;
 			Item->bNativeActor = true;
@@ -638,7 +638,7 @@ FReply STSAVDMXLightingConsoleTool::ApplyPatchClicked()
 	bool bFailed = false;
 	bool bOutputConfigured = true;
 	{
-		const FScopedTransaction Transaction(LOCTEXT("PatchTransaction", "Patch TSAV and SuperStage fixtures"));
+		const FScopedTransaction Transaction(LOCTEXT("PatchTransaction", "Patch built-in and SuperStage fixtures"));
 		for (const auto& Range : Plan)
 		{
 			const auto Row = ById[Range.Id];
@@ -696,7 +696,7 @@ FReply STSAVDMXLightingConsoleTool::ApplyPatchClicked()
 	RefreshRows(false);
 	SetStatus(FString::Printf(TEXT("Patched %d fixtures starting at U%d.%03d. Save All to keep changes.%s%s"), Plan.Num(), RequestedUniverse, RequestedAddress,
 		bSynced ? TEXT("") : TEXT(" Scene addresses changed; open SuperStage console and click Sync to update its imported patch."),
-		bOutputConfigured ? TEXT("") : TEXT(" A TSAV universe is outside the configured output ports. Extend its range in Project Settings > DMX before transmitting.")), bSynced && bOutputConfigured);
+		bOutputConfigured ? TEXT("") : TEXT(" A DMX universe is outside the configured output ports. Extend its range in Project Settings > DMX before transmitting.")), bSynced && bOutputConfigured);
 	return FReply::Handled();
 }
 

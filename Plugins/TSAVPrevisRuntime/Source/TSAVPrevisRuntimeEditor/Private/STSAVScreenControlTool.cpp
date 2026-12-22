@@ -77,7 +77,7 @@ void STSAVScreenControlTool::Construct(const FArguments& InArgs)
 			.Padding(0.0f, 0.0f, 0.0f, 12.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Description", "Select any TSAV LED wall or panel and update its core screen settings, canvas origin, and physical transform from one place."))
+				.Text(LOCTEXT("Description", "Select any LED wall or panel and update its core screen settings, canvas origin, and physical transform from one place."))
 				.AutoWrapText(true)
 			]
 			+ SVerticalBox::Slot()
@@ -312,7 +312,7 @@ void STSAVScreenControlTool::RefreshScreenOptions()
 	}
 	else
 	{
-		SetStatus(LOCTEXT("NoScreens", "No TSAV LED walls or panels were found in the current level."), false);
+		SetStatus(LOCTEXT("NoScreens", "No LED walls or panels were found in the current level."), false);
 	}
 }
 
@@ -450,7 +450,7 @@ FReply STSAVScreenControlTool::UseSelectedScreen()
 	}
 	else
 	{
-		SetStatus(LOCTEXT("SelectionNotScreen", "Select a TSAV LED wall or panel in the level first."), false);
+		SetStatus(LOCTEXT("SelectionNotScreen", "Select an LED wall or panel in the level first."), false);
 	}
 	return FReply::Handled();
 }

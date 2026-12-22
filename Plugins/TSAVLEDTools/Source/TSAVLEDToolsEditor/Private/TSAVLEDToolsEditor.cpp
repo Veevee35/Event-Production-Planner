@@ -26,7 +26,7 @@ void FTSAVLEDToolsEditorModule::StartupModule()
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(
 		TSAVLEDToolsEditor::BuilderTabName,
 		FOnSpawnTab::CreateRaw(this, &FTSAVLEDToolsEditorModule::SpawnBuilderTab))
-		.SetDisplayName(LOCTEXT("BuilderTabTitle", "TSAV LED Wall Builder"))
+		.SetDisplayName(LOCTEXT("BuilderTabTitle", "LED Wall Builder"))
 		.SetTooltipText(LOCTEXT("BuilderTabTooltip", "Build an LED wall from a cabinet specification and map an NDI source."))
 		.SetIcon(Icon)
 		.SetMenuType(ETabSpawnerMenuType::Hidden);
@@ -34,7 +34,7 @@ void FTSAVLEDToolsEditorModule::StartupModule()
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(
 		TSAVLEDToolsEditor::FixtureBuilderTabName,
 		FOnSpawnTab::CreateRaw(this, &FTSAVLEDToolsEditorModule::SpawnFixtureBuilderTab))
-		.SetDisplayName(LOCTEXT("FixtureBuilderTabTitle", "TSAV GDTF DMX Fixture Builder"))
+		.SetDisplayName(LOCTEXT("FixtureBuilderTabTitle", "GDTF DMX Fixture Builder"))
 		.SetTooltipText(LOCTEXT("FixtureBuilderTabTooltip", "Import a GDTF and model, configure articulation and beam behavior, and create a patched DMX fixture."))
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("ClassIcon.SpotLight")))
 		.SetMenuType(ETabSpawnerMenuType::Hidden);
@@ -44,12 +44,12 @@ void FTSAVLEDToolsEditorModule::StartupModule()
 
 	BuildCompleteFixtureLibraryCommand = IConsoleManager::Get().RegisterConsoleCommand(
 		TEXT("tsav.BuildCompleteFixtureLibraryAndQuit"),
-		TEXT("Builds and validates all imported TSAV GDTF fixtures, then exits with an appropriate status."),
+		TEXT("Builds and validates all imported GDTF fixtures, then exits with an appropriate status."),
 		FConsoleCommandDelegate::CreateRaw(this, &FTSAVLEDToolsEditorModule::BuildCompleteFixtureLibraryAndQuit),
 		ECVF_Default);
 	ValidateCompleteFixtureLibraryCommand = IConsoleManager::Get().RegisterConsoleCommand(
 		TEXT("tsav.ValidateCompleteFixtureLibraryAndQuit"),
-		TEXT("Validates the generated TSAV GDTF catalog and DMX library, then exits."),
+		TEXT("Validates the generated GDTF catalog and DMX library, then exits."),
 		FConsoleCommandDelegate::CreateRaw(this, &FTSAVLEDToolsEditorModule::ValidateCompleteFixtureLibraryAndQuit),
 		ECVF_Default);
 }
@@ -81,15 +81,16 @@ void FTSAVLEDToolsEditorModule::RegisterMenus()
 	FToolMenuOwnerScoped OwnerScoped(this);
 	UToolMenu* Menu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.Tools"));
 	FToolMenuSection& Section = Menu->FindOrAddSection(TEXT("TSAVPrevis"));
+	Section.Label = LOCTEXT("PlannerTools", "Event Production Planner");
 	Section.AddMenuEntry(
 		TEXT("OpenTSAVLEDWallBuilder"),
-		LOCTEXT("OpenBuilderLabel", "TSAV LED Wall Builder"),
+		LOCTEXT("OpenBuilderLabel", "LED Wall Builder"),
 		LOCTEXT("OpenBuilderTooltip", "Open the guided panel, wall, canvas, and NDI configurator."),
 		FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("LevelEditor.Tabs.Details")),
 		FUIAction(FExecuteAction::CreateRaw(this, &FTSAVLEDToolsEditorModule::OpenBuilderTab)));
 	Section.AddMenuEntry(
 		TEXT("OpenTSAVDMXFixtureBuilder"),
-		LOCTEXT("OpenFixtureBuilderLabel", "TSAV GDTF DMX Fixture Builder"),
+		LOCTEXT("OpenFixtureBuilderLabel", "GDTF DMX Fixture Builder"),
 		LOCTEXT("OpenFixtureBuilderTooltip", "Open the guided GDTF, model, motion, beam, and DMX patch configurator."),
 		FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("ClassIcon.SpotLight")),
 		FUIAction(FExecuteAction::CreateRaw(this, &FTSAVLEDToolsEditorModule::OpenFixtureBuilderTab)));
@@ -120,7 +121,7 @@ void FTSAVLEDToolsEditorModule::BuildCompleteFixtureLibrary()
 	FMessageDialog::Open(
 		bBuilt && bValidated ? EAppMsgType::Ok : EAppMsgType::Ok,
 		FText::FromString(Summary + TEXT("\n\n") + ValidationSummary),
-		LOCTEXT("BuildCompleteFixtureLibraryResultTitle", "TSAV Complete Fixture Library"));
+		LOCTEXT("BuildCompleteFixtureLibraryResultTitle", "Complete Fixture Library"));
 }
 
 void FTSAVLEDToolsEditorModule::BuildCompleteFixtureLibraryAndQuit()

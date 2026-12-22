@@ -3,12 +3,17 @@
 #if !UE_BUILD_SHIPPING
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Interaction/TSAVPlayerController.h"
 #include "Interaction/TSAVCommandSubsystem.h"
@@ -22,6 +27,7 @@
 #include "Misc/DelayedAutoRegister.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -62,8 +68,51 @@ namespace TSAVLightValidation
 		UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_LIGHT_TOOLS_FAIL %s"),*Detail);
 		return false;
 	}
+	static bool CheckGoboRange(UWorld* World)
+	{
+		auto* Fixture=World->SpawnActor<ATSAVDMXFixture>();
+		if (!Fixture) return Fail(TEXT("Gobo test fixture"));
+		ON_SCOPE_EXIT { Fixture->Destroy(); };
+		auto* Beam=Fixture->GetBeamLightComponent();
+		const float Stock=Fixture->AttenuationRadiusCm;
+		auto Set=[Fixture](float Gobo,float Prism=0.f)
+		{
+			FDMXNormalizedAttributeValueMap Values;
+			Values.Map.Add(FDMXAttributeName(TEXT("Dimmer")),.7f);
+			Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),Gobo);
+			Values.Map.Add(FDMXAttributeName(TEXT("Prism")),Prism);
+			Fixture->ApplyAttributeValues(Values,true);
+		};
+		Set(0);
+		const float Intensity=Beam->Intensity;
+		if (Beam->AttenuationRadius!=Stock || Intensity<=0) return Fail(TEXT("Open beam range"));
+		Set(.25f);
+		const float Range=Beam->AttenuationRadius;
+		if (!Beam->LightFunctionMaterial || Range<6000.f || Beam->Intensity!=Intensity || !Beam->bUseInverseSquaredFalloff ||
+			Beam->bAllowMegaLights || Fixture->AttenuationRadiusCm!=Stock) return Fail(TEXT("Projected gobo reach or power"));
+		Set(.5f,1);
+		TArray<USpotLightComponent*> Lights;
+		Fixture->GetComponents(Lights);
+		if (Fixture->GetActivePrismBeamCount()!=3) return Fail(TEXT("Gobo prism beams"));
+		for (auto* Light:Lights)
+			if (Light->AttenuationRadius!=Range || !Light->LightFunctionMaterial) return Fail(TEXT("Prism lost gobo reach"));
+		Set(.1f);
+		if (Beam->AttenuationRadius!=Stock || Fixture->GetActivePrismBeamCount()) return Fail(TEXT("Empty gobo slot"));
+		Set(.75f);
+		Fixture->Optics.bEnabled=false;
+		Fixture->RefreshPreview();
+		if (Beam->AttenuationRadius!=Stock || Beam->LightFunctionMaterial) return Fail(TEXT("Disabled gobo retained projection"));
+		Fixture->Optics.bEnabled=true;
+		Fixture->AttenuationRadiusCm=1600.f;
+		Set(.9f);
+		if (Beam->AttenuationRadius!=1600.f) return Fail(TEXT("Overrode custom throw limit"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_RANGE_PASS stock=%.0f projected=%.0f prism=1 restore=1 custom=1"),Stock,Range);
+		return true;
+	}
+
 	static bool Validate(UWorld* World)
 	{
+		if (!CheckGoboRange(World)) return false;
 		FTSAVEventOptions Setup;
 		Setup.bVideo=Setup.bAudio=false;
 		FTSAVEventLayout Layout;
@@ -251,6 +300,71 @@ namespace TSAVLightValidation
 			return false;
 		}),.1f);
 	}));
+
+	// Isolate a 45 m throw on a neutral wall, beyond the old 30 m cutoff.
+	// A working light alone cannot pass: the rendered image must have several
+	// alternating dark/bright bands, whether the mask's U axis is up or across.
+	static FDelayedAutoRegisterHelper GoboThrow(EDelayedRegisterRunPhase::EndOfEngineInit,[]()
+	{
+		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboThrow"))) return;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frames=0](float) mutable
+		{
+			auto* World=Ready();
+			if (!World || FScreenshotRequest::IsScreenshotRequested()) return true;
+			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("GoboThrow.png"));
+			if (++Frames==1)
+			{
+				auto* Fixture=World->SpawnActor<ATSAVDMXFixture>(FVector(0,0,1500),FRotator::ZeroRotator);
+				auto* Wall=World->SpawnActor<AStaticMeshActor>();
+				auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
+				if (!Fixture || !Wall || !Plane)
+				{
+					FPlatformMisc::RequestExit(false);
+					return Fail(TEXT("Gobo throw setup"));
+				}
+				Fixture->MinimumBeamAngleDegrees=Fixture->MaximumBeamAngleDegrees=7.f;
+				FDMXNormalizedAttributeValueMap Values;
+				Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),.25f);
+				Values.Map.Add(FDMXAttributeName(TEXT("Dimmer")),1.f);
+				Values.Map.Add(FDMXAttributeName(TEXT("Red")),1.f);
+				Values.Map.Add(FDMXAttributeName(TEXT("Green")),.1f);
+				Values.Map.Add(FDMXAttributeName(TEXT("Blue")),.02f);
+				Fixture->ApplyAttributeValues(Values,true);
+				auto* Beam=Fixture->GetBeamLightComponent();
+				const FVector Target=Beam->GetComponentLocation()+FVector(4500,0,0);
+				Wall->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				Wall->GetStaticMeshComponent()->SetStaticMesh(Plane);
+				Wall->SetActorTransform(FTransform(FQuat::FindBetweenNormals(FVector::UpVector,-FVector::ForwardVector),Target,FVector(32)));
+				CastChecked<ATSAVPlayerController>(World->GetFirstPlayerController())->ViewFrom(Target-FVector(1360,0,0),Target);
+			}
+			if (Frames==40) FScreenshotRequest::RequestScreenshot(Path,false,false);
+			if (Frames<44) return true;
+			FImage Image;
+			if (!FImageUtils::LoadImage(*Path,Image) || Image.SizeX<64 || Image.SizeY<64)
+			{
+				if (Frames<120) return true;
+				FPlatformMisc::RequestExit(false);
+				return Fail(TEXT("Missing throw capture"));
+			}
+			auto Edges=[&Image](bool Across)
+			{
+				int32 Count=0;
+				bool bLit=false;
+				const int32 Half=FMath::Min(Image.SizeX/6,Image.SizeY/3);
+				for (int32 I=-Half; I<=Half; ++I)
+				{
+					const auto Pixel=Image.GetOnePixelLinear(Image.SizeX/2+(Across?I:0),Image.SizeY/2+(Across?0:I));
+					const float Contrast=Pixel.R-Pixel.B;
+					if (bLit ? Contrast<.04f : Contrast>.12f) { bLit=!bLit; ++Count; }
+				}
+				return Count;
+			};
+			const int32 Count=FMath::Max(Edges(true),Edges(false));
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_THROW_%s meters=45 edges=%d"),Count>=6 ? TEXT("PASS") : TEXT("FAIL"),Count);
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}));
+	});
 
 	static FDelayedAutoRegisterHelper Capture(EDelayedRegisterRunPhase::EndOfEngineInit,[]()
 	{

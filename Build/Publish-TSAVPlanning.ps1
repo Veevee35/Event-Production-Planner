@@ -20,6 +20,8 @@ Get-ChildItem -LiteralPath (Join-Path $Root 'Build/ShowPlanner') -File | Where-O
 # The bootstrapper embeds the relative path to the internal Unreal executable.
 # Preserve its original name as well for existing user shortcuts.
 Copy-Item -LiteralPath (Join-Path $Windows 'LiveEventTest.exe') -Destination (Join-Path $Windows 'Event Production Planner.exe') -Force
+& python -B (Join-Path $PSScriptRoot 'Installer/brand_launcher.py') (Join-Path $Windows 'Event Production Planner.exe') (Join-Path $Windows 'LiveEventTest.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Could not set Windows launcher properties.' }
 Get-ChildItem -LiteralPath (Join-Path $Root 'Docs/Guide') -Filter '*.png' -File | Copy-Item -Destination $Guide -Force
 # Projects stay local. Only the canned shows created by the development
 # validation tools are eligible for distribution with the operator guide.

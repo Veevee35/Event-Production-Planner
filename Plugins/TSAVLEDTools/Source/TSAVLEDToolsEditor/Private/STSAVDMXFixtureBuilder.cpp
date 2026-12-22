@@ -1892,7 +1892,7 @@ FReply STSAVDMXFixtureBuilder::CreateFixture()
 		SpawnLocation = GCurrentLevelEditingViewportClient->GetViewLocation() + GCurrentLevelEditingViewportClient->GetViewRotation().Vector() * 500.0f;
 	}
 
-	const FScopedTransaction Transaction(LOCTEXT("CreateFixtureTransaction", "Create TSAV GDTF DMX Fixture"));
+	const FScopedTransaction Transaction(LOCTEXT("CreateFixtureTransaction", "Create GDTF DMX Fixture"));
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.OverrideLevel = World->GetCurrentLevel();
 	ATSAVDMXFixture* Fixture = World->SpawnActor<ATSAVDMXFixture>(ATSAVDMXFixture::StaticClass(), SpawnLocation, SpawnRotation, SpawnParams);
@@ -1903,7 +1903,7 @@ FReply STSAVDMXFixtureBuilder::CreateFixture()
 	}
 
 	Fixture->SetActorLabel(FixtureName.IsEmpty() ? CleanName : FixtureName);
-	Fixture->SetFolderPath(FName(TEXT("TSAV DMX Fixtures")));
+	Fixture->SetFolderPath(FName(TEXT("DMX Fixtures")));
 	ApplySettings(*Fixture, Patch);
 	ActiveFixture = Fixture;
 	GEditor->SelectNone(false, true);
@@ -1919,11 +1919,11 @@ FReply STSAVDMXFixtureBuilder::UpdateFixture()
 	if (!Fixture) Fixture = FindSelectedFixture();
 	if (!Fixture)
 	{
-		SetStatus(LOCTEXT("NoFixtureToUpdate", "Select or load a TSAV GDTF DMX Fixture first."), false);
+		SetStatus(LOCTEXT("NoFixtureToUpdate", "Select or load a GDTF DMX Fixture first."), false);
 		return FReply::Handled();
 	}
 
-	const FScopedTransaction Transaction(LOCTEXT("UpdateFixtureTransaction", "Update TSAV GDTF DMX Fixture"));
+	const FScopedTransaction Transaction(LOCTEXT("UpdateFixtureTransaction", "Update GDTF DMX Fixture"));
 	Fixture->Modify();
 	UDMXEntityFixturePatch* Patch = Fixture->GetFixturePatch();
 	FString NewLibraryPath;
@@ -1953,7 +1953,7 @@ FReply STSAVDMXFixtureBuilder::LoadSelectedFixture()
 	ATSAVDMXFixture* Fixture = FindSelectedFixture();
 	if (!Fixture)
 	{
-		SetStatus(LOCTEXT("NoFixtureSelected", "Select a TSAV GDTF DMX Fixture actor in the level first."), false);
+		SetStatus(LOCTEXT("NoFixtureSelected", "Select a GDTF DMX Fixture actor in the level first."), false);
 		return FReply::Handled();
 	}
 
@@ -2016,7 +2016,7 @@ FReply STSAVDMXFixtureBuilder::PreviewSelectedFixture()
 	if (!Fixture) Fixture = FindSelectedFixture();
 	if (!Fixture)
 	{
-		SetStatus(LOCTEXT("NoPreviewFixture", "Create or select a TSAV GDTF DMX Fixture to preview."), false);
+		SetStatus(LOCTEXT("NoPreviewFixture", "Create or select a GDTF DMX Fixture to preview."), false);
 		return FReply::Handled();
 	}
 	Fixture->Modify();
@@ -2169,7 +2169,7 @@ bool STSAVDMXFixtureBuilder::BuildCompleteFixtureLibrary(FString& OutSummary)
 	int32 NumPrimitiveFallbacks = 0;
 	int32 NumInvalidProfileFallbacks = 0;
 	int32 NumFailures = 0;
-	FScopedSlowTask SlowTask(GDTFAssets.Num(), LOCTEXT("BuildCompleteFixtureLibraryProgress", "Building the complete TSAV GDTF fixture library..."));
+	FScopedSlowTask SlowTask(GDTFAssets.Num(), LOCTEXT("BuildCompleteFixtureLibraryProgress", "Building the complete GDTF fixture library..."));
 	SlowTask.MakeDialogDelayed(1.0f, false, false);
 
 	for (int32 AssetIndex = 0; AssetIndex < GDTFAssets.Num(); ++AssetIndex)

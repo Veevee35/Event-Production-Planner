@@ -336,7 +336,7 @@ namespace TSAVStagePanel
 				.HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[SNew(SBox).WidthOverride(1040).HeightOverride(724)[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(20)
 					[SNew(SVerticalBox)
-					+SVerticalBox::Slot().AutoHeight()[Label(TEXT("TENTH SON    /    STAGING"),11,Key,true)]
+					+SVerticalBox::Slot().AutoHeight()[Label(TEXT("Event Production Planner    /    Staging"),11,Key,true)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,16)[Label(bEdit?TEXT("Configure stage"):TEXT("Add a stage"),21,FLinearColor::White,true)]
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(bScaled?EVisibility::Visible:EVisibility::Collapsed)
 						.Padding(0,0,0,10)[Label(TEXT("The 3D view scales this stage separately. Reset X, Y and Z scale to 1 in the inspector so these deck sizes match the scene."),11,Alert,true)]]

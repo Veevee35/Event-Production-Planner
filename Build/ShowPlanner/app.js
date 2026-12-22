@@ -42,12 +42,12 @@ const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   baseItems:()=>TSAVInventory.collect(ctx,false),
   items:()=>TSAVInventory.collect(ctx,true)};
 const banner=(msg='')=>{$('notice').hidden=!msg;$('notice').textContent=msg};
-function status(msg){$('sync').textContent=msg||((sending||pending)?'Syncing changes…':dirty?'Synced • Save the event in PreVis':'Synced with saved event')}
+function status(msg){$('sync').textContent=msg||((sending||pending)?'Syncing changes…':dirty?'Synced • Save in Event Production Planner':'Synced with saved event')}
 async function call(path,payload){
  const opts={headers:{'X-TSAV':token}};
  if(payload){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload)}
  const res=await fetch('/api/'+path,opts);
- if(!res.ok)throw Object.assign(Error(res.status===409?'The open project or its plan changed. Export this tab as a backup, then reload to read the active project.':'Cannot connect to PreVis. Keep the app open and launch Show planner from the event.'),{status:res.status});
+ if(!res.ok)throw Object.assign(Error(res.status===409?'The open project or its plan changed. Export this tab as a backup, then reload to read the active project.':'Cannot connect to Event Production Planner. Keep the app open and launch Show planner from the event.'),{status:res.status});
  return res.json();
 }
 // An array change is a native, undoable event edit. Keep it separate
@@ -66,7 +66,7 @@ async function applyCoverage(change){
   if(!result.ok)throw Error(result.error||'Could not update this stack. Refresh the room and check its lock.');
   delete ctx.coverageDraft;
   await refresh(true);
-  if(!halt)toast('Applied to the room. Undo in PreVis to restore the previous angles.');
+  if(!halt)toast('Applied to the room. Undo in Event Production Planner to restore the previous angles.');
  }finally{applying=false}
 }
 function stop(e){halt=true;status('Changes not synced');banner(e.message||'Connection lost. Export a plan backup.')}
@@ -155,7 +155,7 @@ async function applyUnits(){
  if(!unitQueued||!loaded||halt)return;
  const dialog=document.querySelector('dialog[open]');
  if(dialog){
-  banner('Units changed in PreVis. Finish this form in its displayed units to update the planner.');
+  banner('Units changed in Event Production Planner. Finish this form in its displayed units to update the planner.');
   // A tool may replace the dialog when committing an edit. A removed
   // element is not guaranteed to dispatch a close event.
   unitsTimer=setTimeout(applyUnits,160);
@@ -192,16 +192,16 @@ async function refresh(explicit){
   }
   ctx.scene=fresh.scene;banner();go(active);
   if(!switching && ctx.state.cable)save();
-  toast(switching?(ctx.scene.imperial?'Feet, inches and pounds':'Metric units'):'Updated from PreVis. Check affected routes and quantities.');
+  toast(switching?(ctx.scene.imperial?'Feet, inches and pounds':'Metric units'):'Updated from Event Production Planner. Check affected routes and quantities.');
  }else if(explicit){go(active);toast('Room is up to date')}
  }catch(e){stop(e)}finally{checking=false}
 }
 $('refresh').onclick=()=>{if(halt){if(!pending||confirm('Unsynced changes will be lost. Export first if needed. Reload?')){pending=false;location.reload()}return;}refresh(true)};
 $('backup').onclick=()=>{if(loaded)download('Show-plan.json',new Blob([JSON.stringify({format:'tsav-plan-1',name:ctx.scene.name,state:ctx.state},null,2)],{type:'application/json'}))};
 let windowBusy=false;
-async function manage(action,tab){
+async function manage(action,tab,point){
  if(windowBusy||!ctx.embedded||!Object.hasOwn(tabs,tab))return;
- if(action==='detach'&&detached.size>=Object.keys(tabs).length-1){toast('Keep one tab in Show planner.');return}
+ if((action==='detach'||action==='tab')&&detached.size>=Object.keys(tabs).length-1){toast('Keep one tab in Show planner.');return}
  if(document.querySelector('dialog[open]')){toast('Finish the open form first.');return}
  windowBusy=true;
  try{
@@ -209,14 +209,17 @@ async function manage(action,tab){
   await flush();
   for(let i=0;i<100&&(sending||applying||(!halt&&pending));i++)await new Promise(resolve=>setTimeout(resolve,40));
   if(halt||pending||sending||applying){toast('Wait for sync or resolve unsaved changes before moving a tab.');return}
-  await call('window',{action,tab,session});
+  await call('window',{action,tab,session,...point});
  }catch(e){toast(e.message)}
  finally{windowBusy=false}
 }
 function tabBar(){
- const move=ctx.embedded&&!windowKey?'data-movable title="Drag out of this bar to open in a new window"':'';
- nav.innerHTML=Object.keys(tabs).filter(here).map(k=>'<button data-tab="'+k+'" '+move+' '+(active===k?'aria-current="page"':'')+'>'+tabs[k]+'</button>').join('')+
-  (windowKey?'<button data-dock>Return to planner</button>':'');
+ const move=ctx.embedded&&!windowKey?'data-movable title="Drag to a window tab bar or release outside it to open a new window"':'';
+ const controls=ctx.workbench&&!windowKey&&detached.size<Object.keys(tabs).length-1?
+  '<button data-host-tab title="Open '+tabs[active]+' on the top tab bar">Open as tab</button><button data-popout title="Open '+tabs[active]+' in a separate window">New window</button>':'';
+ const labels=ctx.workbench&&windowKey?'<span class="muted" data-host-hint>Drag the tab above to move this department.</span>':
+  Object.keys(tabs).filter(here).map(k=>'<button data-tab="'+k+'" '+move+' '+(active===k?'aria-current="page"':'')+'>'+tabs[k]+'</button>').join('');
+ nav.innerHTML=labels+(windowKey?'<button data-dock>Return to planner</button>':controls);
  nav.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 let drag,skipClick=false;
@@ -248,7 +251,7 @@ nav.onpointermove=e=>{
   document.body.append(drag.ghost);
  }
  const el=drag.ghost,ready=outside(e);
- el.textContent=tabs[drag.key]+(ready?' · Release to open window':'');
+ el.textContent=tabs[drag.key]+(ready?' / Release on a tab bar or open a new window':'');
  el.classList.toggle('ready',ready);
  el.style.left=(e.clientX+12)+'px';el.style.top=(e.clientY+14)+'px';
 };
@@ -256,12 +259,20 @@ nav.onpointerup=e=>{
  if(!drag||drag.id!==e.pointerId)return;
  const {ghost,key}=drag;
  clearDrag();
- if(ghost){skipClick=true;if(outside(e))manage('detach',key)}
+ if(ghost){
+  skipClick=true;
+  if(outside(e)){
+   // Record the pointer before waiting for autosave. Relative coordinates work
+   // with CEF's off-screen rendering and different display scaling factors.
+   const point=window.innerWidth&&window.innerHeight?{dropX:e.clientX/window.innerWidth,dropY:e.clientY/window.innerHeight}:undefined;
+   manage('detach',key,point);
+  }
+ }
 };
 nav.onpointercancel=nav.onlostpointercapture=clearDrag;
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){skipClick=true;clearDrag()}});
 window.addEventListener('blur',clearDrag);
-window.addEventListener('tsavdock',()=>manage('dock',windowKey));
+window.addEventListener('tsavdock',()=>windowKey?manage('dock',windowKey):manage('close',active));
 window.addEventListener('tsavtabout',e=>{
  detached.add(e.detail);
  if(!here(active))go(Object.keys(tabs).find(here));else tabBar();
@@ -296,6 +307,8 @@ function go(key){
 nav.onclick=e=>{
  if(skipClick&&e.detail){skipClick=false;return}
  if(e.target.closest('[data-dock]'))return manage('dock',windowKey);
+ if(e.target.closest('[data-host-tab]'))return manage('tab',active);
+ if(e.target.closest('[data-popout]'))return manage('detach',active);
  const k=e.target.closest('[data-tab]')?.dataset.tab;if(k){go(k);window.scrollTo(0,0)}
 };
 function overview(el){
@@ -317,7 +330,7 @@ function overview(el){
  html+='<div class="steps"><button class="small" data-go="'+key+'">'+tabs[key]+' · '+list.length+'</button>'+list.slice(0,3).map(i=>'<p class="'+(i.level==='error'?'bad':'warn')+' wrap">'+esc(i.message)+'</p>').join('')+'</div>';
  }
  if(!count) html+='<p>No additional flags from configured checks. Confirm equipment, loads and site constraints.</p>';
- html+='</div></div><p class="space muted">This window syncs to the open event on this computer. Use Save in PreVis to write the .tsav. Export plan saves a portable planning backup. The backup needs its original room for device links.</p>';
+ html+='</div></div><p class="space muted">This window syncs to the open event on this computer. Choose Save in Event Production Planner to update the .tsav file. Export plan saves a portable planning backup. The backup needs its original room for device links.</p>';
  el.innerHTML=html;
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
  $('pull').onclick=()=>TSAVInventory.exportItems(ctx);
@@ -340,6 +353,7 @@ function overview(el){
  for(const key of reply.detached||[])detached.add(key);
  cableBase=JSON.stringify(ctx.state.cable);
  ctx.embedded=!!reply.embedded;
+ ctx.workbench=ctx.embedded&&!!reply.workbench;
  if(ctx.embedded)document.addEventListener('click',e=>{
   const a=e.target.closest('a[href]');
   if(!a||!/^https?:/i.test(a.href))return;

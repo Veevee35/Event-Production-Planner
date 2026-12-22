@@ -32,4 +32,4 @@ $TsavPassed = @($TsavReport.tests | Where-Object { $_.fullTestPath -in $TsavExpe
 if ($TsavProcess.ExitCode -ne 0 -or $TsavReport.failed -gt 0 -or $TsavPassed.Count -ne $TsavExpected.Count) {
     throw "Native lighting tests failed. See $TsavRunPath"
 }
-Write-Host "Native TSAV lighting tests passed with SuperStage disabled. Report: $TsavReportFile"
+Write-Host "Event Production Planner lighting tests passed with SuperStage disabled. Report: $TsavReportFile"

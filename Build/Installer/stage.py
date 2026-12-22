@@ -43,7 +43,7 @@ for path in sorted(source.rglob('*')):
         t=path.read_text(encoding='utf-8-sig')
         t=t.replace('Extract the whole Windows folder and double-click <strong>Event Production Planner.exe</strong>. Keep the folders beside it together.', 'Open <strong>Event Production Planner</strong> from the Start menu.')
         t=t.replace('Windows Development build','Windows '+version)
-        t=re.sub(r'1\. Double-click \*\*Start-TSAVStandalone\.cmd\*\*.*','1. Open **Event Production Planner** from the Start menu.',t)
+        t=re.sub(r'1\. Double-click \*\*Start-Event-Production-Planner\.cmd\*\*.*','1. Open **Event Production Planner** from the Start menu.',t)
         t=t.split('## Build and check')[0].rstrip()+'\n'
         assert '.cmd' not in t
         dest.write_text(t,encoding='utf-8')

@@ -6,7 +6,7 @@
 struct TSAVPREVISRUNTIME_API FTSAVDMXConnection
 {
 	FGuid Id;
-	FString Name=TEXT("TSAV Port"),Adapter=TEXT("127.0.0.1"),Destination=TEXT("127.0.0.1");
+	FString Name=TEXT("Event Production Planner"),Adapter=TEXT("127.0.0.1"),Destination=TEXT("127.0.0.1");
 	bool bInput=false,bSACN=false,bUnicast=true,bLoopback=true;
 	int32 LocalUniverse=1,ExternalUniverse=1,Universes=1,Priority=100;
 };

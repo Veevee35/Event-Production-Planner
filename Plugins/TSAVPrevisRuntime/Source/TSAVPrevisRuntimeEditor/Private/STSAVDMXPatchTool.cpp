@@ -89,7 +89,7 @@ void STSAVDMXPatchTool::Construct(const FArguments& InArgs)
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(LOCTEXT("Title", "TSAV DMX Patch & Fixture Test")).Font(FAppStyle::GetFontStyle(TEXT("HeadingLarge")))
+				SNew(STextBlock).Text(LOCTEXT("Title", "DMX Patch & Fixture Test")).Font(FAppStyle::GetFontStyle(TEXT("HeadingLarge")))
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 10.0f)
 			[

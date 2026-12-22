@@ -42,7 +42,7 @@ The runtime module audit contains no reference to `UnrealEd`, `AssetTools`, `Lev
 
 The `.uproject` now enables 61 entries, including the new runtime plugin. Grouped by capability:
 
-- TSAV: `TSAVPrevisRuntime`, `TSAVLEDTools`.
+- Event Production Planner uses `TSAVPrevisRuntime` and `TSAVLEDTools`.
 - MCP/development: `ModelContextProtocol`, `MCPClientToolset`, `AllToolsets`, `PythonScriptPlugin`.
 - Input/XR: `EnhancedInput` (engine default), `OpenXR`, `VirtualScouting`, `WinDualShock`.
 - Media/video IO: `Composite`, `MediaFrameworkUtilities`, `MediaIOFramework`, `AjaMedia`, `BlackmagicMedia`, `AppleProResMedia`, `HAPMedia`, `NDIMedia`, `PixelStreaming`.

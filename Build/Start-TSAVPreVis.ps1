@@ -15,4 +15,4 @@ $TsavEditor = Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if (-not (Test-Path -LiteralPath $TsavEditor)) { throw "UnrealEditor.exe not found: $TsavEditor" }
 $TsavLaunchArgs = @(('"' + $TsavProject + '"'), ('"' + $Map + '"'), '-DisablePlugins=SuperStage')
 $TsavProcess = Start-Process -FilePath $TsavEditor -ArgumentList $TsavLaunchArgs -WorkingDirectory $TsavRoot -WindowStyle Hidden -PassThru
-Write-Host "TSAV PreVis launched at $Map with SuperStage disabled (PID $($TsavProcess.Id)). Open Tools > TSAV Lighting Console."
+Write-Host "Event Production Planner launched at $Map with SuperStage disabled (PID $($TsavProcess.Id)). Open Tools > Lighting Console."

@@ -74,4 +74,4 @@ Move-Item -LiteralPath $TsavSource -Destination $TsavDestination
     Files = $TsavEntries.Count
     Bytes = ($TsavEntries | Measure-Object -Property Size -Sum).Sum
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $TsavStaging 'installation.json') -Encoding UTF8
-Write-Host 'Installed the complete vendor distribution. Start with Start-TSAVSuperStage.cmd.'
+Write-Host 'Installed the complete vendor distribution. Start with Start-Event-Production-Planner-SuperStage.cmd.'

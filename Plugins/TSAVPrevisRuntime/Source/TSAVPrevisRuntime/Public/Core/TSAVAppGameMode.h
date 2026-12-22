@@ -7,7 +7,7 @@
 
 #include "TSAVAppGameMode.generated.h"
 
-/** Game mode for the packaged TSAV desktop application. */
+/** Game mode for the packaged Event Production Planner application. */
 UCLASS()
 class TSAVPREVISRUNTIME_API ATSAVAppGameMode final : public AGameModeBase
 {

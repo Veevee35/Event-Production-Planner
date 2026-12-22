@@ -33,7 +33,7 @@ namespace TSAVRigUI
 		void Construct(const FArguments& Args) {
 			World=Args._World; MVRPath=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("TSAV Shows/Rig.mvr")));
 			ChildSlot[SNew(SBorder).Padding(20)[SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(TEXT("TSAV FIXTURE ARRAYS AND RIG EXCHANGE"))]
+				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(TEXT("FIXTURE ARRAYS AND RIG EXCHANGE"))]
 					+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Text(TEXT("Place independently patched fixture arrays from a scene fixture or GDTF profile. MVR transfers fixture identities, transforms, modes and patches; non-fixture scenery stays in the source file."))]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
@@ -73,7 +73,7 @@ namespace TSAVRigUI
 		} }
 		void LoadProfile() { FTSAVGDTFProfile Candidate; if (!TSAVRigExchange::LoadGDTF(GDTFPath,Candidate,Message)) return; Profile=MoveTemp(Candidate); ModeIndex=0; bUseProfile=true; ModeRows->ClearChildren();
 			for (int32 I=0; I<Profile.Modes.Num(); ++I) ModeRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).Text(FText::FromString(FString::Printf(TEXT("%s — %d channels"),*Profile.Modes[I].DMX.ModeName,Profile.Modes[I].DMX.ChannelSpan))).OnClicked_Lambda([this,I] { ModeIndex=I; bUseProfile=true; return FReply::Handled(); })];
-			Message=Profile.Manufacturer+TEXT(" — ")+Profile.Name+TEXT(". Runtime preview uses TSAV fixture geometry. ")+FString::Join(Profile.Warnings,TEXT("\n"));
+			Message=Profile.Manufacturer+TEXT(" — ")+Profile.Name+TEXT(". The preview uses built-in fixture geometry. ")+FString::Join(Profile.Warnings,TEXT("\n"));
 		}
 		bool Remember(const TArray<ATSAVDMXFixture*>& Created)
 		{
@@ -82,7 +82,7 @@ namespace TSAVRigUI
 			{
 				TArray<AActor*> Actors;
 				for (auto* A:Created) Actors.Add(A);
-				if (!Commands->CommitSpawnedActors(Actors,FText::FromString(TEXT("Place TSAV rig"))))
+				if (!Commands->CommitSpawnedActors(Actors,FText::FromString(TEXT("Place rig"))))
 				{
 					for (auto* A:Created) if (::IsValid(A)) A->Destroy();
 					Message=TEXT("The array exceeds the selected room bounds. Reduce its span or fixture spacing.");
@@ -95,7 +95,7 @@ namespace TSAVRigUI
 		void Place() {
 			if (!World.IsValid()) return;
 #if WITH_EDITOR
-			const FScopedTransaction Transaction(FText::FromString(TEXT("Place TSAV fixture array"))); World->GetCurrentLevel()->Modify();
+			const FScopedTransaction Transaction(FText::FromString(TEXT("Place fixture array"))); World->GetCurrentLevel()->Modify();
 #endif
 			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::PlaceGrid(World.Get(),bUseProfile?nullptr:Source.Get(),bUseProfile?&Profile:nullptr,ModeIndex,FIntPoint(Columns,Rows),FVector2D(SpacingX,SpacingY),FTransform(FRotator(0,Yaw,0),FVector(X,Y,Z)),Universe,Address,Created,Message) && Remember(Created)) { Message=FString::Printf(TEXT("Placed %d independently patched fixtures. Save the scene/project to keep the rig."),Created.Num()); }
 		}
@@ -103,7 +103,7 @@ namespace TSAVRigUI
 		void Import() {
 			if (!World.IsValid() || Rig.Fixtures.IsEmpty() || MVRPath!=InspectedPath) { Message=TEXT("Inspect the MVR file before importing it."); return; }
 #if WITH_EDITOR
-			const FScopedTransaction Transaction(FText::FromString(TEXT("Import TSAV MVR rig"))); World->GetCurrentLevel()->Modify();
+			const FScopedTransaction Transaction(FText::FromString(TEXT("Import MVR rig"))); World->GetCurrentLevel()->Modify();
 #endif
 			TArray<ATSAVDMXFixture*> Created; if (TSAVRigExchange::ImportRig(World.Get(),Rig,Created,Message) && Remember(Created)) { Message=FString::Printf(TEXT("Imported %d fixtures. Save the scene/project to keep the rig."),Created.Num()); }
 		}

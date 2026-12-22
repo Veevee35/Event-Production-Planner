@@ -42,16 +42,16 @@ public:
 	/** Edit an isolated copy before the event exists. Only Use backdrop returns the draft to the wizard. */
 	static void OpenBackdrop(APlayerController* Player, const FTSAVBackdropSpec& Draft, TFunction<void(const FTSAVBackdropSpec&)> OnAccepted);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|LED Wall")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|LED Wall")
 	void CloseConfigurator();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|LED Wall")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED Wall")
 	ATSAVLEDWall* GetConfiguredWall() const { return ConfiguredWall; }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|LED Wall")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED Wall")
 	int32 GetPanelCellCount() const { return PanelCellCount; }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|LED Wall")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED Wall")
 	int32 GetPanelDefinitionCount() const { return AvailablePanelDefinitions.Num(); }
 
 #if !UE_BUILD_SHIPPING

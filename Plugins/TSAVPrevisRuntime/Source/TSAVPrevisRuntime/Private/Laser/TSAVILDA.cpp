@@ -73,7 +73,7 @@ namespace TSAVILDA
 				for (const auto& Point : Frame.Points) { Palette.AddUnique(Point.Color); if (Palette.Num()>256) break; }
 				if (Palette.Num()>256) { Error=TEXT("A frame uses more than 256 colors; export true color instead."); return false; }
 				while (Palette.Num()<2) Palette.Add(FColor::Black);
-				Header(Candidate,2,TEXT("TSAV RGB"),Palette.Num(),0,0,Frame.Projector);
+				Header(Candidate,2,TEXT("RGB"),Palette.Num(),0,0,Frame.Projector);
 				for (const FColor Color : Palette) Candidate.Append({Color.R,Color.G,Color.B});
 			}
 			Header(Candidate,bIndexed?(Frame.b3D?0:1):(Frame.b3D?4:5),Frame.Name,Frame.Points.Num(),I,Frames.Num(),Frame.Projector);
@@ -91,7 +91,7 @@ namespace TSAVILDA
 	{
 		TArray<FTSAVLaserFrame> Frames; FrameCount=FMath::Clamp(FrameCount,1,600); PointCount=FMath::Clamp(PointCount,8,1024);
 		for (int32 F=0; F<FrameCount; ++F) {
-			FTSAVLaserFrame Frame; Frame.Name=TEXT("TSAV"); const float Phase=F*2*PI/FrameCount;
+			FTSAVLaserFrame Frame; Frame.Name=TEXT("Pattern"); const float Phase=F*2*PI/FrameCount;
 			for (int32 I=0; I<=PointCount; ++I) {
 				const float T=static_cast<float>(I)/PointCount,A=T*2*PI; FTSAVLaserPoint Point;
 				Point.Position=Pattern==1?FVector(T*2-1,0.4f*FMath::Sin(Phase),0):Pattern==2?FVector(FMath::Sin(3*A+Phase),FMath::Sin(2*A),0):FVector(FMath::Cos(A)*(0.75f+0.2f*FMath::Sin(Phase)),FMath::Sin(A)*(0.75f+0.2f*FMath::Sin(Phase)),0);

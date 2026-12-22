@@ -1,4 +1,4 @@
-// Tenth Son A/V PreVis · Show planner • Power distribution
+// Event Production Planner · Show planner • Power distribution
 (function(global){
 
   "use strict";

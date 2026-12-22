@@ -56,13 +56,13 @@ h1{font-size:22pt}h2{font-size:18pt}.note{background:#eff5f8}
 <h1>Light a stage</h1>
 <p>Start with a Conference layout and leave stage lighting on. In <a href="Start-Here.html#startup-lights">Advanced start &gt; Lighting</a>, search the full light library for each truss and the perimeter.</p>
 <ol>
-<li>Click a fixture in the room or select <strong>Front 01</strong> in <strong>Event objects</strong>. The light controls open in the separate Inspector &amp; tools window. Drag its title bar to another display if you like. <a href="Guide/SpotLight.png">See the inspector for a basic spot light</a>.</li>
+<li>Click a fixture in the room or select <strong>Front 01</strong> in <strong>Event objects</strong>. The light controls open in a workspace tab. Drag its title bar to another display if you like. <a href="Guide/SpotLight.png">See the inspector for a basic spot light</a>.</li>
 <li>Choose <strong>Aim in 3D view</strong> and click the stage where you want the center of the beam. Press <strong>Esc</strong> to cancel.</li>
 <li>Choose <strong>House dim</strong> above the room to see the lighting. Use <strong>Ctrl+Z</strong> to undo an edit.</li>
 </ol>
 </div>
 <figure><a href="Guide/Light.png"><img src="Guide/Light.png" alt="A front truss fixture selected in the conference workspace with the light options panel open"></a>
-<figcaption>Click a screenshot to inspect the controls at full size. Select a different object tab to return to its controls. The examples below show the controls in the original viewport layout.</figcaption></figure>
+<figcaption>Click a screenshot to inspect the controls at full size. Select a different object tab to return to its controls. Some examples show the original viewport layout. With a gobo or prism selected, lights using the standard 30 m range now reach 75 m. Custom fixture ranges stay unchanged.</figcaption></figure>
 </section>
 <section id="group" class="grid">
 <div>
@@ -97,7 +97,7 @@ h1{font-size:22pt}h2{font-size:18pt}.note{background:#eff5f8}
 <div>
 <small>AIMING &nbsp; / &nbsp; LINE AND INDIVIDUAL TARGETS</small>
 <h2>Spread beams across the stage</h2>
-<p>In the <strong>Light console</strong>, click the first fixture and <strong>Shift-click</strong> the last to include every visible fixture between them. This also works on the group list. Overlapping groups include each fixture once. Use <strong>Aim in 3D</strong> directly above the console attributes, even when the console is in its own window.</p>
+<p>In the <strong>Light console</strong>, click a fixture to toggle it. <strong>Ctrl-click</strong> a fixture to select that light alone. To select a range, Ctrl-click the first fixture and <strong>Shift-click</strong> the last. The console includes every visible fixture between them. For a group range, click the first group and Shift-click the last. Overlapping groups include each fixture once. Use <strong>Aim in 3D</strong> directly above the console attributes, even when the console is in its own window.</p>
 <ol>
 <li>Below <strong>Aim</strong>, choose <strong>Even spread</strong> to keep the beams in order along the line, or <strong>Cross-shoot</strong> to reverse the assignments.</li>
 <li>Click <strong>Aim</strong>, then hold <strong>Shift</strong> and drag across the stage, floor or wall. Check the target marks and beam guides before releasing. Either drag direction gives the same assignments.</li>
@@ -132,7 +132,7 @@ h1{font-size:22pt}h2{font-size:18pt}.note{background:#eff5f8}
 <ol>
 <li>Box-select at least two DMX lights. Open <strong>Effects</strong>, choose <strong>Intensity</strong> and pick <strong>Pulse</strong>. Use <strong>Depth</strong> to set how much the brightness changes.</li>
 <li>Click <strong>Tap BPM</strong> on at least two beats. Keep tapping with the song to refine the tempo. You can also enter <strong>1 to 2,500 BPM</strong>. Use <strong>/ 2</strong> for half speed or <strong>x 2</strong> for double speed.</li>
-<li>Click <strong>Order across the row</strong> to cycle between physical position, selection order and DMX patch order. For a custom path, Ctrl-click the lights in sequence, then choose <strong>Order by selection</strong>.</li>
+<li>Click <strong>Order across the row</strong> to cycle between physical position, selection order and DMX patch order. For a custom path in the Light console, Ctrl-click the first fixture, click the remaining fixtures in sequence, then choose <strong>Order by selection</strong>.</li>
 <li>Choose <strong>Chase forward</strong> or <strong>Chase reverse</strong>. Each beat moves to the next compatible fixture. At 120 BPM, four lights take two seconds to complete a pass.</li>
 </ol>
 <p>Choose <strong>Sync wave</strong> to end the chase and run the wave together. <strong>Fan across row</strong> spreads the same cycle across the width of the row. <strong>Phase</strong> adjusts where a fixture enters the cycle.</p>

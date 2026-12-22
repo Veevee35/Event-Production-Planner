@@ -149,7 +149,7 @@ struct TSAVLEDTOOLS_API FTSAVDMXFixtureDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Validation")
 	bool bUsesEmbeddedModel = false;
 
-	/** True when missing model roles were completed from GDTF primitives or TSAV fallback geometry. */
+	/** True when missing model roles were completed from GDTF primitives or built-in fallback geometry. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Validation")
 	bool bUsesPrimitiveFallback = false;
 
@@ -180,11 +180,11 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UDMXLibrary> ShowLibrary;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV Fixture Catalog")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Fixture Catalog")
 	TArray<FTSAVDMXFixtureDefinition> Fixtures;
 
 	const FTSAVDMXFixtureDefinition* FindFixture(FName DefinitionId) const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV Fixture Catalog")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Fixture Catalog")
 	int32 GetFixtureCount() const { return Fixtures.Num(); }
 };

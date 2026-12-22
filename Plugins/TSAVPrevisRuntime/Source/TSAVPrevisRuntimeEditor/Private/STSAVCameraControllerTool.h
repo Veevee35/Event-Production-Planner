@@ -10,7 +10,7 @@ class SEditableTextBox;
 class FScopedTransaction;
 template <typename OptionType> class SComboBox;
 
-/** Four-bank editor controller for TSAV cameras, including VISCA-over-IP PTZ output. */
+/** Editor controller for production cameras, including VISCA-over-IP PTZ output. */
 class STSAVCameraControllerTool final : public SCompoundWidget
 {
 public:

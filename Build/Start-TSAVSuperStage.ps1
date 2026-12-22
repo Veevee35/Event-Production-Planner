@@ -24,4 +24,4 @@ if (-not (Test-Path -LiteralPath (Join-Path $TsavRoot 'Binaries\Win64\UnrealEdit
 # Enable at process startup; loading it from an already-open editor is too late.
 $TsavLaunchArgs = @(('"' + $TsavProject + '"'), '-EnablePlugins=SuperStage')
 $TsavProcess = Start-Process -FilePath $TsavEditor -ArgumentList $TsavLaunchArgs -WorkingDirectory $TsavRoot -WindowStyle Hidden -PassThru
-Write-Host "TSAV + SuperStage $($TsavStatus.Version) launched (PID $($TsavProcess.Id)). Open Tools > TSAV SuperStage or the SuperStage toolbar."
+Write-Host "Event Production Planner + SuperStage $($TsavStatus.Version) launched (PID $($TsavProcess.Id)). Open Tools > SuperStage or the SuperStage toolbar."

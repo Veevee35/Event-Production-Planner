@@ -1,6 +1,6 @@
 """Extract safe working ranges for shared optical channels from the local GDTF library.
 
-Run from the TSAV project after rebuilding ShowFixtures. The standalone only needs
+Run from the Event Production Planner project after rebuilding ShowFixtures. The standalone only needs
 the derived limits. Missing or conflicting functions are deliberately left out.
 """
 from collections import Counter

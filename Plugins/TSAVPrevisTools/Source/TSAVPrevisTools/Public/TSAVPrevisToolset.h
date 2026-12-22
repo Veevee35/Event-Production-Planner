@@ -7,9 +7,9 @@
 #include "TSAVPrevisToolset.generated.h"
 
 /**
- * High-level editor tools for constructing and diagnosing TSAV previs scenes.
+ * High-level editor tools for constructing and diagnosing Event Production Planner scenes.
  *
- * This module is editor-only. The packaged previs application does not depend
+ * This module is editor-only. The standalone application does not depend
  * on MCP, Codex, or this toolset.
  */
 UCLASS(BlueprintType)
@@ -29,6 +29,6 @@ public:
 	 * @param ActiveWindowSeconds Maximum packet age used to classify a universe as active.
 	 * @return A JSON object describing the current DMX state.
 	 */
-	UFUNCTION(meta = (AICallable), Category = "TSAV Previs|DMX")
+	UFUNCTION(meta = (AICallable), Category = "Event Production Planner|DMX")
 	static FString GetDMXStatus(float ActiveWindowSeconds = 1.0f);
 };

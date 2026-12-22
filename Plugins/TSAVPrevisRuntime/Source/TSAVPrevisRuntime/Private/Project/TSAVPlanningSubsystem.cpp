@@ -482,7 +482,7 @@ FString UTSAVPlanningSubsystem::OpenPlanner(bool Launch,FString Department)
     if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Keep it beside the Windows launcher.");
     if(!Listener)
     {
-        Listener=FTcpSocketBuilder(TEXT("TSAV production desk"))
+        Listener=FTcpSocketBuilder(TEXT("Event Production Planner"))
             .BoundToEndpoint(FIPv4Endpoint(FIPv4Address(127,0,0,1),0)).AsNonBlocking().Listening(16);
         if(!Listener)return TEXT("Could not open a local planning window. Check local permissions and try again.");
         Origin=FString::Printf(TEXT("http://127.0.0.1:%d"),Listener->GetPortNo());
@@ -512,7 +512,8 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         {
             Out->SetStringField(TEXT("initialTab"),NextTab);
             NextTab.Reset();
-            Out->SetBoolField(TEXT("embedded"),PlannerWindow.IsValid());
+            Out->SetBoolField(TEXT("embedded"),HasPlannerViews());
+            Out->SetBoolField(TEXT("workbench"),PlannerView.IsValid() && !PlannerWindow.IsValid());
             TArray<TSharedPtr<FJsonValue>> Windows;
             for(const auto& Entry:Detached)Windows.Add(MakeShared<FJsonValueString>(Entry.Key));
             Out->SetArrayField(TEXT("detached"),Windows);
@@ -550,14 +551,14 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
             Out->SetObjectField(TEXT("plan"),Plan?Plan.ToSharedRef():MakeShared<FJsonObject>());
         }
     }
-    else if(PlannerWindow.IsValid() && Path==TEXT("/api/window"))
+    else if(Path==TEXT("/api/window") && HasPlannerViews())
     {
         const auto Request=Parse(Body);
         FString Expected;
         if(!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
         if(!ControlWindow(Request)){Code=400;return false;}
     }
-    else if(PlannerWindow.IsValid() && (Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")))
+    else if((Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && HasPlannerViews())
     {
         if(!HandleFiles(Path,Body,Out,Code))return false;
     }
@@ -689,7 +690,7 @@ bool UTSAVPlanningSubsystem::Tick(float)
     bool bPending=false;
     while(Clients.Num()<16 && Listener->HasPendingConnection(bPending) && bPending)
     {
-        auto* Socket=Listener->Accept(TEXT("TSAV planner local client"));if(!Socket)break;
+        auto* Socket=Listener->Accept(TEXT("Event Production Planner local client"));if(!Socket)break;
         Socket->SetNonBlocking(true);
         auto& Client=Clients.AddDefaulted_GetRef();Client.Connection=Socket;Client.Started=FPlatformTime::Seconds();
     }

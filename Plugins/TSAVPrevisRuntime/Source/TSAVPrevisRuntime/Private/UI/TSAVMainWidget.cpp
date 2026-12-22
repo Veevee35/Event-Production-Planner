@@ -273,7 +273,7 @@ void UTSAVMainWidget::NativeConstruct()
 			Window->SetTitle(FText::FromString(TEXT("Event Production Planner")));
 	TSAVUnits::OnChanged().RemoveAll(this);
 	TSAVUnits::OnChanged().AddUObject(this,&UTSAVMainWidget::UnitsChanged);
-	if(!FApp::IsUnattended()||FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")))
+	if(!FApp::IsUnattended()||FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")))
 	{
 		Workbench=MakeShared<FTSAVWorkbench>();
 		Workbench->Init(GetOwningPlayer(),[Weak=TWeakObjectPtr<UTSAVMainWidget>(this)](ETSAVMenuAction A)

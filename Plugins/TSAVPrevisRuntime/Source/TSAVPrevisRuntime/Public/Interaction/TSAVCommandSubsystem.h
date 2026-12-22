@@ -26,11 +26,11 @@ public:
 
 	virtual void Deinitialize() override;
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	AActor* SpawnSceneObject(UWorld* World, const FTransform& Transform, const FText& DisplayName);
 
-	/** Spawn any runtime actor as an editable TSAV scene object. */
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	/** Spawn any runtime actor as an editable scene object. */
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	AActor* SpawnActorClass(
 		UWorld* World,
 		TSubclassOf<AActor> ActorClass,
@@ -38,7 +38,7 @@ public:
 		const FText& DisplayName,
 		ETSAVObjectType ObjectType);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	AActor* DuplicateActor(AActor* SourceActor, const FVector& WorldOffset = FVector(50.0f, 50.0f, 0.0f));
 
 	/** Each group operation corresponds to a single undo or redo step. */
@@ -49,19 +49,19 @@ public:
 	/** First uninterrupted DMX range at or after the requested start. Ignore the light being placed. */
 	static bool FindFreePatch(UWorld* World, int32 Span, int32& Universe, int32& Address, const AActor* Ignore = nullptr);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool DeleteActor(AActor* Actor);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool SetActorTransform(AActor* Actor, const FTransform& NewTransform, const FText& Description);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool SetDisplayName(AActor* Actor, const FText& NewDisplayName);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool SetLocked(AActor* Actor, bool bLocked);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool SetVisible(AActor* Actor, bool bVisible);
 
 	/** Store an actor-specific state change that has already been applied by a tool. */
@@ -82,31 +82,31 @@ public:
 	void EndTransformTransaction(AActor* Actor, const FText& Description);
 	void CancelTransformTransaction();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool Undo();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool Redo();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	void ClearHistory();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Commands")
 	bool CanUndo() const { return !UndoStack.IsEmpty(); }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Commands")
 	bool CanRedo() const { return !RedoStack.IsEmpty(); }
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Commands")
 	FText GetUndoDescription() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Commands")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Commands")
 	FText GetRedoDescription() const;
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV PreVis|Commands")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Commands")
 	FTSAVCommandHistoryChanged OnHistoryChanged;
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV PreVis|Commands")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Commands")
 	FTSAVCommandObjectChanged OnObjectChanged;
 
 private:

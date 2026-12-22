@@ -15,7 +15,7 @@ struct TSAVPREVISRUNTIME_API FTSAVSelectionSet
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadOnly, Category = "TSAV PreVis|Selection")
+	UPROPERTY(BlueprintReadOnly, Category = "Event Production Planner|Selection")
 	TArray<TObjectPtr<AActor>> Actors;
 };
 
@@ -28,10 +28,10 @@ class TSAVPREVISRUNTIME_API UTSAVSelectionSubsystem final : public ULocalPlayerS
 	GENERATED_BODY()
 
 public:
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Selection")
 	bool SelectFromScreenPosition(APlayerController* PlayerController, FVector2D ScreenPosition, float TraceDistance = 1000000.0f, bool bAddToSelection = false);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Selection")
 	bool SelectActor(AActor* Actor, bool bAddToSelection = false);
 
 	/** Pick without mutating the user's selection, also used by live cable routing. */
@@ -48,19 +48,19 @@ public:
 	void PruneInvalid();
 
 	/** Outliner selection may inspect locked/hidden objects so users can unlock or reveal them. */
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Selection")
 	bool SelectActorFromOutliner(AActor* Actor);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Selection")
 	void ClearSelection();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Selection")
 	AActor* GetPrimarySelection() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV PreVis|Selection")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Selection")
 	FTSAVSelectionSet GetSelectionSet() const { return Selection; }
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV PreVis|Selection")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Selection")
 	FTSAVSelectionChanged OnSelectionChanged;
 
 private:

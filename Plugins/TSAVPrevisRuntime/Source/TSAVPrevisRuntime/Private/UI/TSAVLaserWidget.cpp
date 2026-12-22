@@ -38,7 +38,7 @@ namespace TSAVLaserUI
 		void Construct(const FArguments& Args) {
 			World=Args._World; Path=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("TSAV Shows/Lasers.ild")));
 			ChildSlot[SNew(SBorder).Padding(20)[SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("TSAV LASER PREVIEW AND ILDA"))]
+				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("LASER PREVIEW AND ILDA"))]
 					+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("Create an original pattern or import ILDA frames. Move and aim the projector with the scene transform tools. Project saves include the frames and preview settings."))]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
@@ -56,7 +56,7 @@ namespace TSAVLaserUI
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Intensity (0–1)"),&Draft.Intensity,0.0f,1.0f)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Show beam rays"),&Draft.bShowRays)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Loop frames"),&Draft.bLoop)]
-						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Follow TSAV lighting timeline"),&Draft.bFollowShowTimeline)]
+						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Follow lighting timeline"),&Draft.bFollowShowTimeline)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).Text(FText::FromString(TEXT("Apply preview settings"))).OnClicked_Lambda([this] { Apply(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Play"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Play(); return FReply::Handled(); })]
@@ -93,15 +93,15 @@ namespace TSAVLaserUI
 		void Apply() {
 			if (!World.IsValid() || !ATSAVLaserPreview::Validate(Draft)) { Message=TEXT("Choose frames and valid preview settings."); return; }
 #if WITH_EDITOR
-			const FScopedTransaction Transaction(FText::FromString(TEXT("Configure TSAV laser preview"))); World->GetCurrentLevel()->Modify();
+			const FScopedTransaction Transaction(FText::FromString(TEXT("Configure laser preview"))); World->GetCurrentLevel()->Modify();
 #endif
 			const bool bNew=!Current.IsValid(); const FString Before=bNew?FString():Current->CaptureTSAVState();
 			if (bNew) { FActorSpawnParameters Params; Params.ObjectFlags|=RF_Transactional; Current=World->SpawnActor<ATSAVLaserPreview>(ATSAVLaserPreview::StaticClass(),FTransform(FVector(0,0,200)),Params); }
 			if (!Current.IsValid()) { Message=TEXT("Could not create projector."); return; }
 			Current->Configure(Draft);
-			if (bNew) { Current->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName=FText::FromString(TEXT("TSAV Laser Projector"));
+			if (bNew) { Current->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName=FText::FromString(TEXT("Laser Projector"));
 #if WITH_EDITOR
-				Current->SetActorLabel(TEXT("TSAV Laser Projector"));
+				Current->SetActorLabel(TEXT("Laser Projector"));
 #endif
 			}
 			if (auto* History=Commands())

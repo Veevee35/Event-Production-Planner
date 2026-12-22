@@ -55,8 +55,10 @@ bool STSAVLightingShowPanel::PrepareStackPreview(int32 Step)
 				Light->ApplyNormalizedDMX(.5f,.5f,I==2?.3f:.7f,I%2?FLinearColor(.55f,.05f,1.f):FLinearColor(.05f,.7f,1.f),.5f);
 			SceneNameBox->SetText(FText::FromString(Name));
 			SceneFade=I==1?.5f:1.5f; SceneHold=I==1?8.f:2.f; bAutoFollow=I==1;
+			if (bCaptureHouseLights) return false;
+			bCaptureHouseLights=I==1;
 			CaptureDraft(false);
-			if(!bStatusOK || !Cue(I+1) || Cue(I+1)->Name!=Name)return false;
+			if(!bStatusOK || !Cue(I+1) || Cue(I+1)->Name!=Name || Cue(I+1)->HouseLights.IsSet()!=(I==1))return false;
 			++I;
 		}
 		if(S->GetData().Cues.Num()!=5||!Cue(2)||Cue(2)->FollowSeconds!=8.f)return false;
@@ -73,8 +75,23 @@ bool STSAVLightingShowPanel::PrepareStackPreview(int32 Step)
 	}
 	if(Step==1)
 	{
+		CopyScene(2);
+		if (!bStatusOK || CanEdit() || !Cue(6) || !Cue(6)->HouseLights || Cue(6)->Name==Cue(2)->Name ||
+			Cue(6)->FollowSeconds!=8 || Cue(6)->FadeSeconds!=.5f || S->GetCurrentCue()!=1) return false;
+		SetEdit(true);
+		UndoShow(false); if (Cue(6) || !Cue(2)) return false;
+		UndoShow(true); if (!Cue(6) || !Cue(6)->HouseLights) return false;
+		SetDraft(6);
+		if (!bCaptureHouseLights) return false;
+		bCaptureHouseLights=false;
+		SceneNameBox->SetText(FText::FromString(TEXT("Walk on alternate")));
+		CaptureDraft(true);
+		if (!bStatusOK || !Cue(6) || Cue(6)->HouseLights || !Cue(2)->HouseLights || Cue(2)->Name!=TEXT("Walk on")) return false;
+		UndoShow(false); UndoShow(false);
+		if (Cue(6) || !Stable(5)) return false;
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENE_COPY_PASS independent=1 protected=1 undo=1 redo=1 toggle=1"));
 		SetEdit(true);SetDraft(2);
-		if(DraftNumber!=2||SceneName!=TEXT("Walk on"))return false;
+		if(DraftNumber!=2||SceneName!=TEXT("Walk on")||!bCaptureHouseLights)return false;
 		ChangeDraft(1);if(DraftNumber!=3||Cue(3)->Name!=TEXT("Walk on"))return false;
 		ChangeDraft(-1);if(DraftNumber!=2)return false;
 		SceneHold=6.f; CaptureDraft(false);

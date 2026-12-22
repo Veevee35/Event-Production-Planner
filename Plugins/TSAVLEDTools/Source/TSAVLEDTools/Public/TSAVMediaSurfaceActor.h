@@ -30,7 +30,7 @@ enum class ETSAVLEDSubpixelLayout : uint8
 };
 
 /**
- * Shared media playback and display surface used by the TSAV LED actors.
+ * Shared media playback and display surface used by the LED actors.
  *
  * MediaSource accepts every Unreal Media Source type, including NDI Media
  * Source assets. Assign a source in the Details panel and either preview it in
@@ -45,100 +45,100 @@ public:
 	ATSAVMediaSurfaceActor();
 
 	/** Source shown on this LED surface. NDI Media Source assets are supported. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media")
 	TObjectPtr<UMediaSource> MediaSource;
 
 	/** Follow a switcher bus instead of locking this surface to one preassigned source. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media Routing")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media Routing")
 	bool bUseVideoSwitcher = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media Routing", meta = (EditCondition = "bUseVideoSwitcher"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media Routing", meta = (EditCondition = "bUseVideoSwitcher"))
 	TObjectPtr<ATSAVVideoSwitcher> VideoSwitcher;
 
 	/** Stable switcher identity used when loading .tsav projects. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV LED|Media Routing")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Media Routing")
 	FGuid VideoSwitcherId;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media Routing", meta = (EditCondition = "bUseVideoSwitcher"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media Routing", meta = (EditCondition = "bUseVideoSwitcher"))
 	FName VideoBusName = TEXT("Program");
 
 	/** Open and play MediaSource automatically. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media")
 	bool bAutoPlay = true;
 
 	/** Loop sources that support looping. Live NDI feeds ignore this setting. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media")
 	bool bLoop = true;
 
 	/** Allow the assigned source to run while editing the level. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Media")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Media")
 	bool bPlayInEditor = true;
 
 	/** Optional material override. It must expose MediaTexture and EmissiveStrength parameters. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Look")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Look")
 	TObjectPtr<UMaterialInterface> DisplayMaterial;
 
 	/** Optional frame material override. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Look")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Look")
 	TObjectPtr<UMaterialInterface> FrameMaterial;
 
 	/** Brightness multiplier passed to the LED material. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Look", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "20.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Look", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "20.0"))
 	float EmissiveStrength = 3.0f;
 
 	/** Simulates the physical RGB emitters visible when an LED wall is viewed close-up. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Look")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Look")
 	ETSAVLEDSubpixelLayout SubpixelLayout = ETSAVLEDSubpixelLayout::None;
 
 	/** Strength of the physical subpixel mask. Zero shows solid video; one shows the full RGB layout. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Look", meta = (ClampMin = "0.0", ClampMax = "1.0", UIMin = "0.0", UIMax = "1.0", EditCondition = "SubpixelLayout != ETSAVLEDSubpixelLayout::None"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Look", meta = (ClampMin = "0.0", ClampMax = "1.0", UIMin = "0.0", UIMax = "1.0", EditCondition = "SubpixelLayout != ETSAVLEDSubpixelLayout::None"))
 	float SubpixelStrength = 1.0f;
 
 	/** Resolution of the processor canvas carried by the assigned Media Source. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Canvas")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Canvas")
 	FIntPoint CanvasResolution = FIntPoint(4096, 2160);
 
 	/** Top-left pixel coordinate of this panel/screen on the processor canvas. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Canvas")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Canvas")
 	FIntPoint CanvasPosition = FIntPoint::ZeroValue;
 
 	/** Crop the Media Source to this surface's native-resolution rectangle on the canvas. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Canvas")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Canvas")
 	bool bUseCanvasMapping = true;
 
 	/** Rebuild the dynamic display material and reopen the assigned source. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Media")
 	void RefreshMedia();
 
 	/** Start or resume the assigned Media Source. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Media")
 	void PlayMedia();
 
 	/** Pause the currently open source. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Media")
 	void PauseMedia();
 
 	/** Close the currently open source. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Media")
 	void CloseMedia();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Media")
 	UMediaPlayer* GetMediaPlayer() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Media")
 	UMediaTexture* GetMediaTexture() const;
 
 	/** Texture currently bound to the LED shader after direct/switcher routing resolves. */
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Media")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Media")
 	UTexture* GetDisplayedVideoTexture() const { return DisplayedVideoTexture; }
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV LED|Media Routing")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|LED|Media Routing")
 	void SetVideoRoute(ATSAVVideoSwitcher* Switcher, FName BusName);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV LED|Media Routing")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|LED|Media Routing")
 	void ClearVideoRoute();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Media Routing")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Media Routing")
 	ATSAVVideoSwitcher* GetVideoSwitcher() const { return VideoSwitcher; }
 
 	/** Reconnect this surface before its switcher broadcasts a routed bus change. */
@@ -148,11 +148,11 @@ public:
 	virtual bool RestoreTSAVState(const FString& State) override;
 
 	/** Native pixel resolution calculated by the panel or wall configurator. */
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Canvas")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Canvas")
 	FIntPoint GetSurfaceResolutionPixels() const;
 
 	/** True when the full surface rectangle is inside the configured canvas. */
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Canvas")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Canvas")
 	bool IsCanvasMappingValid() const;
 
 protected:
@@ -177,13 +177,13 @@ protected:
 
 	virtual FIntPoint GetNativePixelResolution() const PURE_VIRTUAL(ATSAVMediaSurfaceActor::GetNativePixelResolution, return FIntPoint(1, 1););
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<USceneComponent> SceneRoot;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> DisplaySurface;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UMediaComponent> MediaComponent;
 
 	UPROPERTY(Transient)

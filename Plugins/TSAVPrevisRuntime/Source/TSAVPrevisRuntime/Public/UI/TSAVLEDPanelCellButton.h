@@ -18,7 +18,7 @@ class TSAVPREVISRUNTIME_API UTSAVLEDPanelCellButton final : public UButton
 public:
 	void InitializeCell(int32 InColumn, int32 InRow);
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV PreVis|LED Wall")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|LED Wall")
 	FTSAVLEDPanelCellClicked OnCellClicked;
 
 private:

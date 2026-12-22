@@ -229,8 +229,16 @@ namespace TSAVWorkbenchReview
             }
             if(Step==230)
             {
-                if(!Bench->Capture(File(TEXT("FloatingVideo.png")),true) ||
-                    !Bench->TestReturn() || !Bench->TestReturn())return Fail(TEXT("Return two floating tools"));
+                if(!Bench->Capture(File(TEXT("FloatingVideo.png")),true) || !Bench->TestWindows(0))return Fail(TEXT("Multiple tool windows"));
+            }
+            if(Step==239 && !Bench->TestWindows(1))return Fail(TEXT("Drag between tool windows"));
+            if(Step==249 && !Bench->TestWindows(2))return Fail(TEXT("Reorder by dragging in a secondary window"));
+            if(Step==260 && !Bench->TestWindows(3))return Fail(TEXT("Open another tool in the empty window"));
+            if(Step==270)
+            {
+                if(!Bench->TestWindows(4))return Fail(TEXT("Append by dropping over exposed workspace content"));
+                if(!Bench->TestReturn() || !Bench->TestReturn())return Fail(TEXT("Rejoin tool windows"));
+                UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_MULTIWINDOW_PASS transfer=1 reorder=1 tools=1 rejoin=1 overlap=1"));
                 Bench->ResetTabs();
                 if(Bench->HasTool())return Fail(TEXT("Reset retained tools"));
                 UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_TEAR_OFF_PASS gesture=1 group=1 reattach=1 multiple=1"));

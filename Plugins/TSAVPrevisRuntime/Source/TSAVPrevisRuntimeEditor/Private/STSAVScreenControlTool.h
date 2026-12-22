@@ -9,7 +9,7 @@
 class SEditableTextBox;
 template <typename OptionType> class SComboBox;
 
-/** Central editor panel for the basic identity, display, canvas, and transform settings of every TSAV screen. */
+/** Central editor panel for the basic identity, display, canvas, and transform settings of every screen. */
 class STSAVScreenControlTool final : public SCompoundWidget
 {
 public:

@@ -15,7 +15,7 @@ class UTSAVMainWidget;
 class ATSAVTransformGizmoActor;
 enum class ETSAVTransformMode : uint8;
 
-/** Runtime controller that owns TSAV input contexts and viewport interaction. */
+/** Runtime controller that owns the input contexts and viewport interaction. */
 UCLASS()
 class TSAVPREVISRUNTIME_API ATSAVPlayerController final : public APlayerController
 {

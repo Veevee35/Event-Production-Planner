@@ -350,7 +350,7 @@ namespace TSAVPhase2Validation::Private
 
 	FAutoConsoleCommandWithWorld ValidationCommand(
 		TEXT("tsav.ValidatePhase2"),
-		TEXT("Validate TSAV runtime commands, undo/redo, stable IDs, and .tsav persistence."),
+		TEXT("Validate Event Production Planner runtime commands, undo/redo, stable IDs, and .tsav persistence."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&Validate));
 
 	bool DeferredValidateAndQuit(float DeltaSeconds)

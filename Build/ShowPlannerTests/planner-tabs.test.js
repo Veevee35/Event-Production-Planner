@@ -42,8 +42,40 @@ async function host(data,key=''){
  runInNewContext(script,{location,console,document,window:win,fetch,Blob,clearTimeout,setInterval(){},
   setTimeout(fn,ms){return setTimeout(fn,ms).unref()},...win});
  await settle();
- return {nav,events,emit,get,ctx:context,escape:()=>win.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'}))};
+ return {nav,events,emit,get,win,ctx:context,escape:()=>win.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'}))};
 }
+test('workbench planner promotes the active department and saves before the main tab closes',async()=>{
+ const data={...model(),workbench:true};
+ const {nav,ctx,emit,events}=await host(data);
+ assert.match(nav.innerHTML,/data-host-tab/);
+ assert.match(nav.innerHTML,/data-popout/);
+ const click=selector=>nav.onclick({target:{closest:value=>selector===value}});
+ await click('[data-host-tab]');
+ assert.deepEqual(events[0],{action:'tab',tab:'inventory',session:'A'});
+ await click('[data-popout]');
+ assert.deepEqual(events[1],{action:'detach',tab:'inventory',session:'A'});
+ ctx.state.inventory.list.push('Updated');ctx.save();
+ emit('tsavdock');await settle();
+ assert.deepEqual(data.plan.state.inventory.list,['Updated']);
+ assert.deepEqual(events[2],{action:'close',tab:'inventory',session:'A'});
+ const detached=await host(data,'power');
+ assert.doesNotMatch(detached.nav.innerHTML,/data-host-tab|data-popout/);
+ assert.match(detached.nav.innerHTML,/data-dock/);
+});
+test('planner drag preserves an off-window release point across autosave',async()=>{
+ const {nav,win,ctx,events}=await host({...model(),workbench:true});
+ Object.assign(win,{innerWidth:1100,innerHeight:600});
+ const button=Object.assign(element(),{dataset:{tab:'inventory'},closest:()=>button});
+ const ev={button:0,pointerId:3,clientX:60,clientY:110,target:button};
+ nav.onpointerdown(ev);
+ ev.clientX=-550;ev.clientY=-60;
+ nav.onpointermove(ev);
+ ctx.save();
+ nav.onpointerup(ev);
+ ev.clientX=0;ev.clientY=0;
+ await settle();
+ assert.deepEqual(events,[{action:'detach',tab:'inventory',session:'A',dropX:-.5,dropY:-.1}]);
+});
 test('planner drag separates only after crossing the bar and releasing, Escape cancels',async()=>{
  const {nav,events,emit,escape}=await host(model());
  const button=Object.assign(element(),{dataset:{tab:'inventory'},closest:()=>button});
@@ -106,4 +138,8 @@ test('a session change cannot rebase edits into the next project',async()=>{
  assert.equal(get('sync').textContent,'Changes not synced');
  assert.deepEqual(data.plan.state.inventory.list,[]);
  assert.equal(ctx.state.inventory.list[0].key,'old');
+});
+test('planner names the desktop app when a synced event still needs saving',async()=>{
+ const {get}=await host({...model(),dirty:true});
+ assert.match(get('sync').textContent,/Save in Event Production Planner/);
 });

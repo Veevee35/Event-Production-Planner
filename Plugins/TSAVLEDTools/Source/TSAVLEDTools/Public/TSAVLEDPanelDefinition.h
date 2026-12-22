@@ -12,7 +12,7 @@
  * Duplicate a definition asset to create a library of the LED products used by
  * the shop, then assign the definition to a panel or wall configurator.
  */
-UCLASS(BlueprintType, meta = (DisplayName = "TSAV LED Panel Definition"))
+UCLASS(BlueprintType, meta = (DisplayName = "LED Panel Definition"))
 class TSAVLEDTOOLS_API UTSAVLEDPanelDefinition : public UDataAsset
 {
 	GENERATED_BODY()
@@ -20,20 +20,20 @@ class TSAVLEDTOOLS_API UTSAVLEDPanelDefinition : public UDataAsset
 public:
 
 	/** Maximum input power of one cabinet. Defaults are planning estimates. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
 	float PanelWatts = 200.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float PanelPowerFactor = 0.95f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
 	float CircuitVolts = 120.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
 	int32 PanelsPerCircuit = 8;
 
 	/** Operator checked the electrical data against the product's specifications. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV LED|Power")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|LED|Power")
 	bool bPanelPowerConfirmed = false;
 
 	/** Friendly manufacturer/model text shown to operators. */

@@ -1,11 +1,11 @@
-# TSAV PreVis architecture
+# Event Production Planner architecture
 
 ## Product boundary
 
-The packaged Unreal project is the TSAV PreVis desktop application. Codex, Unreal MCP, `TSAVPrevisTools`, and editor builders are development-time systems and are not dependencies of the shipped application.
+The packaged Unreal project runs Event Production Planner. Codex, Unreal MCP, `TSAVPrevisTools`, and editor builders are development-time systems and are not dependencies of the shipped application.
 
 ```text
-TSAV core/runtime behavior
+Event Production Planner runtime
           |
           +-- Runtime UMG application UI (shipped product)
           |
@@ -94,7 +94,7 @@ Gizmo drags are transactions: continuous pointer updates preview the transform, 
 
 ## Standalone packaging boundary
 
-`LiveEventTest.uproject` disables engine plugins by default and explicitly enables only the two TSAV runtime plugins. `LiveEventTestEditor.Target.cs` owns the broad development authoring stack. Because Unreal cooking runs in an editor host, `Build/Package-TSAVPreVis.ps1` additionally disables editor-only top-level plugins for the cook and explicitly cooks `/Game/TSAV/App/L_TSAV_App`. The Windows runtime config uses `UGameEngine` and `UGameViewportClient`; legacy nDisplay engine overrides no longer leak into the executable.
+`LiveEventTest.uproject` disables engine plugins by default and explicitly enables only the two Event Production Planner runtime plugins. `LiveEventTestEditor.Target.cs` owns the broad development authoring stack. Because Unreal cooking runs in an editor host, `Build/Package-TSAVPreVis.ps1` additionally disables editor-only top-level plugins for the cook and explicitly cooks `/Game/TSAV/App/L_TSAV_App`. The Windows runtime config uses `UGameEngine` and `UGameViewportClient`; legacy nDisplay engine overrides no longer leak into the executable.
 
 ## Phase boundaries
 

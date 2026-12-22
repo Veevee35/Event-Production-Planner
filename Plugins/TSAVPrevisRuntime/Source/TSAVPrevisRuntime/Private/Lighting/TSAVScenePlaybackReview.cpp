@@ -210,6 +210,51 @@ namespace TSAVSceneStackReview
 		Fx.ChaseDirection=2;
 		if (Show->StoreEffect(Fx)) return Fail(TEXT("Invalid chase direction accepted"));
 		Show->StopAllStacks();
+		auto* House=World->GetSubsystem<UTSAVHouseLights>();
+		if (!House) return Fail(TEXT("House service"));
+		const auto Original=House->GetSettings();
+		auto Doors=Original;
+		Doors.Resize(2,2); Doors.bEnabled=true; Doors.bBlackout=false; Doors.Master=.75f;
+		Doors.Zones[0].Name=TEXT("Near left"); Doors.Zones[0].Level=.5f; Doors.Zones[0].Kelvin=4400.f;
+		House->Restore(Doors);
+		if (!Show->Go(1) || House->GetSettings()!=Doors || Show->GetData().Cues[0].HouseLights ||
+			!Show->CaptureScene(2,TEXT("Doors"),1,-1,.25f,true) || Show->CopyScene(2)!=3)
+			return Fail(TEXT("Optional house capture and legacy recall"));
+		auto Dark=Doors;
+		Dark.bBlackout=true;
+		Dark.Master=.25f; Dark.Zones[0].Kelvin=3200.f; Dark.Zones[0].Level=1;
+		House->Restore(Dark);
+		Show->SetSceneEditMode(true);
+		if (!Show->CaptureScene(2,TEXT("Dark"),0,-1,0,true) || !Show->GetData().Cues[2].HouseLights ||
+			Show->GetData().Cues[2].HouseLights.GetValue()!=Doors || !Project->SaveProject(Path) || !Project->LoadProject(Path))
+			return Fail(TEXT("Independent copied house state and project save"));
+		Show=ATSAVLightingShow::Find(World);
+		if (!Show || !Show->Go(3) || House->GetSettings()!=Dark) return Fail(TEXT("Reopen and pre-wait"));
+		Show->Advance(.75f);
+		const auto Mid=House->GetSettings();
+		if (Mid.bBlackout || !Mid.bEnabled || !FMath::IsNearlyEqual(Mid.Master,.375f) ||
+			Mid.Zones.Num()!=4 || Mid.Zones[0].Kelvin!=3800 || !FMath::IsNearlyEqual(Mid.Zones[0].Level,.75f))
+			return Fail(TEXT("House fade and color temperature"));
+		Show->SetPaused(true); Show->Advance(1);
+		if (House->GetSettings()!=Mid) return Fail(TEXT("Pause house fade"));
+		Show->Seek(0);
+		if (House->GetSettings()!=Dark) return Fail(TEXT("Rewind house fade to pre-wait"));
+		Show->Seek(.75f);
+		if (House->GetSettings()!=Mid) return Fail(TEXT("Seek through house fade"));
+		Show->SetPaused(false); Show->Advance(.5f);
+		if (House->GetSettings()!=Doors) return Fail(TEXT("Recall full grid"));
+		House->Restore(Original); Show->Advance(1);
+		if (House->GetSettings()!=Original || !Show->Go(2) || House->GetSettings()!=Dark) return Fail(TEXT("Manual override and instant blackout"));
+		const auto HouseStack=Show->GetStackIndex();
+		if (!Show->Go(3) || !Show->SelectStack(0) || !Show->CaptureScene(Show->NextSceneNumber(),TEXT("Late GO"),0,-1,0,true) ||
+			!Show->Go(Show->GetData().Cues.Last().Number)) return Fail(TEXT("House transfer"));
+		Show->Advance(2);
+		if (House->GetSettings()!=Dark || !Show->SelectStack(HouseStack) || !Show->Go(3)) return Fail(TEXT("Latest house GO wins"));
+		Show->Advance(.5f);
+		House->Restore(Original); Show->Advance(1);
+		if (House->GetSettings()!=Original) return Fail(TEXT("Live house override"));
+		Show->StopAllStacks();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENE_HOUSE_PASS copy=1 fade=1 delay=1 blackout=1 manual=1 persisted=1 ownership=1 seek=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENES_PASS chase2500=1 stacks=3 independent=1 overlap=1 stackundo=1 protection=1 manual=1 fade=1 follow=1 effects=1 reorder=1 pose=1 basic=1 persistence=1 white=1 legacy=1"));
 		return true;
 	}

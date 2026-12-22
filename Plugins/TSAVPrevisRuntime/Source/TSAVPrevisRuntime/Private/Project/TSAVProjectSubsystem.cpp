@@ -3,6 +3,8 @@
 #include "Project/TSAVProjectSubsystem.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVHouseLights.h"
+#include "Lighting/TSAVLightingShow.h"
+#include "Laser/TSAVLaserPreview.h"
 #include "JsonObjectConverter.h"
 
 #include "TSAVPrevisRuntime.h"
@@ -326,13 +328,13 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Output);
 	if (!FJsonSerializer::Serialize(Root, Writer))
 	{
-		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not serialize TSAV project JSON for %s."), *TargetPath);
+		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not serialize project JSON for %s."), *TargetPath);
 		return false;
 	}
 	const FString TargetDirectory = FPaths::GetPath(TargetPath);
 	if (!IFileManager::Get().MakeDirectory(*TargetDirectory, true) && !IFileManager::Get().DirectoryExists(*TargetDirectory))
 	{
-		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not create TSAV project directory %s."), *TargetDirectory);
+		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not create project directory %s."), *TargetDirectory);
 		return false;
 	}
 	IFileManager& Files = IFileManager::Get();
@@ -354,7 +356,7 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	if (!Files.Move(*TargetPath, *TempPath, true, false))
 	{
 		if (bExists && !Files.FileExists(*TargetPath)) Files.Copy(*TargetPath, *BackupPath, false, false);
-		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write TSAV project file %s (system error %d)."), *TargetPath, FPlatformMisc::GetLastError());
+		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write project file %s (system error %d)."), *TargetPath, FPlatformMisc::GetLastError());
 		return false;
 	}
 
@@ -496,6 +498,11 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 			SceneObject->ObjectType = static_cast<ETSAVObjectType>(ObjectType);
 			if (Properties && *Properties)
 			{
+				// Only migrate exact stock labels. Keep custom names, IDs and file paths intact.
+				if (Actor->IsA<ATSAVLightingShow>() && DisplayName.Equals(TEXT("TSAV Lighting Show"), ESearchCase::CaseSensitive))
+					DisplayName = TEXT("Lighting Show");
+				else if (Actor->IsA<ATSAVLaserPreview>() && DisplayName.Equals(TEXT("TSAV Laser Projector"), ESearchCase::CaseSensitive))
+					DisplayName = TEXT("Laser Projector");
 				SceneObject->DisplayName = FText::FromString(DisplayName);
 				SceneObject->bLocked = bLocked;
 				SceneObject->SetObjectVisible(bVisible);

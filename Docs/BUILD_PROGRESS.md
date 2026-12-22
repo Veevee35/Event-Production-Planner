@@ -39,10 +39,10 @@ Updated: 2026-08-15.
 
 ## Implemented operator behavior
 
-- Packaged game starts in the dedicated TSAV application map.
+- Event Production Planner starts in its dedicated application map.
 - Runtime GameMode supplies an edit pawn and custom player controller.
 - RMB + mouse looks; WASD flies; Q/E moves vertically; mouse wheel adjusts fly speed.
-- LMB performs a runtime visibility trace and selects TSAV-selectable objects.
+- LMB performs a runtime visibility trace and selects objects that support the selection interface.
 - Each scene object has a durable `FGuid` and common display/type/lock/visibility state.
 - The UMG shell exposes File/Edit/Build/LED/Lighting/Video/Camera/View headings, project outliner, ten authoring-mode buttons, inspector, and status strip.
 - Mode changes flow through one subsystem and swap Enhanced Input contexts.

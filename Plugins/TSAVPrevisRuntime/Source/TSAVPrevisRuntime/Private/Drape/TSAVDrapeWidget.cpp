@@ -322,7 +322,7 @@ namespace TSAVDrapeControls
                 [SNew(SBox).WidthOverride(650).HeightOverride(660)
                     [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink).Padding(20)
                         [SNew(SVerticalBox)
-                        +SVerticalBox::Slot().AutoHeight()[Text(TEXT("TENTH SON    /    SCENERY"),11,Accent,true)]
+                        +SVerticalBox::Slot().AutoHeight()[Text(TEXT("Event Production Planner    /    Scenery"),11,Accent,true)]
                         +SVerticalBox::Slot().AutoHeight().Padding(0,5,0,14)[Text(TEXT("Pipe and drape"),21,FLinearColor::White,true)]
                         +SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot().Padding(0,0,8,0)[Content]]
                         +SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)

@@ -19,10 +19,15 @@ table{border-collapse:collapse;width:100%;text-align:left;background:#112239}th,
 <ol>
 <li>Drag a box around a group of lights in the room. Use the light tab to set brightness, color and aim. Repeat for other groups.</li>
 <li>Choose <strong>Light show</strong> in the room or <strong>Light show and scenes</strong> in Quick tools. Select <strong>Scene stacks</strong>. Start with <strong>Main</strong>.</li>
-<li>Enter a name like <strong>Doors open</strong>. Set a fade time, then choose <strong>+ Capture current look</strong>. Main starts with <strong>All lights</strong>. Your current selection affects editing. The stack assignment determines what you capture.</li>
+<li>Enter a name like <strong>Doors open</strong> and set a fade time. Main starts with <strong>All lights</strong>. The stack assignment determines which fixtures you capture.</li>
+<li>To include the ceiling grid, check <strong>Capture house lights</strong>. Leave it unchecked to keep the house under separate control. Choose <strong>+ Capture current look</strong>.</li>
 <li>Adjust lights in the room. Return to the <strong>Show console</strong> tab and capture another scene. <strong>Save</strong> the event to keep the stack.</li>
 </ol>
 </div><figure><a href="Guide/SceneStack.png"><img src="Guide/SceneStack.png" alt="Light show scene stack with five cues and a new scene form"></a><figcaption>Click the name of any scene to recall its saved look, positions and aim.</figcaption></figure></section>
+<section id="house"><h2>Fade the house with a scene</h2>
+<p>For <strong>Doors open</strong>, set your welcome levels in <a href="Start-Here.html#house">Light console &gt; House lights</a>. Check <strong>Capture house lights</strong> when you record the scene. For <strong>Walk on</strong>, lower the house master and check the box again before recording. Each new scene starts with the box off, even on an <strong>All lights</strong> stack.</p>
+<p>Look for <strong>Scene + house</strong> in the list. These scenes save the grid layout, zone names, levels and color temperatures, master level, blackout and whether auto house lights are on. After the start delay, the master, zone levels and color temperatures fade over the scene's fade time. Set the fade to zero for an instant change.</p>
+<p>If two stacks include the house, the last scene to recall house lights takes control. Moving a house control during a fade stops that house transition. The other fixtures continue their fade.</p></section>
 <section class="split" id="assign"><div><h2>Give the walls their own stack</h2>
 <p>Try this in a room with perimeter uplights and a row of front lights.</p>
 <ol>
@@ -50,13 +55,17 @@ table{border-collapse:collapse;width:100%;text-align:left;background:#112239}th,
 <tr><td>05 &nbsp; Walk out</td><td>2 s</td><td>Manual GO</td><td>Return to the walk-out wash.</td></tr>
 </tbody></table></div>
 <div class="tip"><p>With zero start delay, scene 03 begins 8.5 seconds after you start scene 02. A <strong>Start delay</strong> waits before the fade. A <strong>Hold after fade</strong> waits after it. <strong>Loop stack</strong> allows the final scene to advance back to the first.</p></div></section>
+<section id="copy"><h2>Make a variation of a scene</h2>
+<p>Choose <strong>Copy scene</strong> beside a saved scene, even with Edit mode off. The copy appears at the end of the stack with its own number. It keeps the saved look, timing, effects and any captured house settings. Copying leaves playback and the original scene unchanged.</p>
+<p>To make a variation, play the copy, adjust the lights and edit the copy as described below. Check the running order and auto-follow timing before running the show.</p></section>
 <section class="split"><div><h2>Change a look during playback</h2>
 <p>Click any fixture to move, aim or recolor it. The change is live. Replaying the scene restores its saved settings. <strong>Pause</strong> holds the sequence timer while you work. <strong>Stop</strong> ends the sequence.</p>
 <h3>Keep an adjustment</h3>
 <ol>
 <li>Recall the scene, make the lighting changes, then turn on <strong>Edit mode</strong>.</li>
 <li>Choose <strong>Edit</strong> beside that scene. This opens its settings without replaying it.</li>
-<li>Use <strong>Replace with current look</strong> to store the current look of the lights assigned to that stack. For a timing or name change alone, choose <strong>Save name and timing</strong>.</li>
+<li>Check <strong>Capture house lights</strong> to include the current house settings or clear it to remove them from this scene. Choose <strong>Replace with current look</strong> to record the assigned fixtures and apply that choice.</li>
+<li>For a name or timing change alone, choose <strong>Save name and timing</strong>. This preserves the stored look and any captured house settings regardless of the checkbox.</li>
 <li>Turn off <strong>Edit mode</strong> to protect the stack and save the event.</li>
 </ol></div>
 <figure><a href="Guide/SceneEditor.png"><img src="Guide/SceneEditor.png" alt="Scene editor with separate timing and look update buttons"></a><figcaption>Move up and Move down change the running order. Review the next scene after moving an automatic cue.</figcaption></figure></section>

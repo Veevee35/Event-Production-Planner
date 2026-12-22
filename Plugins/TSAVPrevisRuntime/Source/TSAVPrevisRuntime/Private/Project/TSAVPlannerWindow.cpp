@@ -1,6 +1,10 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "UI/TSAVMainWidget.h"
+#include "Workbench/TSAVWorkbench.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SWindow.h"
 #include "SWebBrowser.h"
@@ -29,24 +33,62 @@ namespace TSAVPlannerWindows
         {TEXT("cable"),TEXT("Cable paths")},{TEXT("coverage"),TEXT("PA coverage")},
         {TEXT("pa"),TEXT("PA loads")},{TEXT("rigging"),TEXT("Truss & motors")},
         {TEXT("power"),TEXT("Power")},{TEXT("truck"),TEXT("Truck pack")}};
+
+    static FTSAVWorkbench* Workbench(UWorld* World)
+    {
+        if(!World || !FSlateApplication::IsInitialized())return nullptr;
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
+        for(auto* Widget:Widgets)
+            if(auto* Host=CastChecked<UTSAVMainWidget>(Widget)->GetWorkbench())return Host;
+        return nullptr;
+    }
+
+    static FName Page(const FString& Department)
+    {
+        return FName(*(TEXT("ShowPlanner.")+Department));
+    }
+
+    // The view can have moved since it was created, including to a second monitor.
+    static TSharedPtr<SWindow> CurrentWindow(const TWeakPtr<SWebBrowser>& View,const TWeakPtr<SWindow>& Legacy)
+    {
+        if(auto Browser=View.Pin();Browser && FSlateApplication::IsInitialized())
+            if(auto Host=FSlateApplication::Get().FindWidgetWindow(Browser.ToSharedRef()))return Host;
+        return Legacy.Pin();
+    }
 }
 
-FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& Department)
+bool UTSAVPlanningSubsystem::HasPlannerViews() const
 {
+    if(PlannerView.IsValid())return true;
+    for(const auto& Entry:Detached)if(Entry.Value.Browser.IsValid())return true;
+    return false;
+}
+
+FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& Department,
+                                             bool NewWindow,TOptional<FVector2D> DropPoint)
+{
+    using namespace TSAVPlannerWindows;
     if(!FSlateApplication::IsInitialized())return TEXT("Open the event in the desktop application.");
+    for(auto It=Detached.CreateIterator();It;++It)
+        if(!It.Value().Browser.IsValid())It.RemoveCurrent();
     const bool Floating=!Department.IsEmpty();
-    const auto* Destination=Detached.Find(Floating?Department:NextTab);
-    TSharedPtr<SWindow> Existing;
-    if(Destination)Existing=Destination->Window.Pin();
-    else if(!Floating)Existing=PlannerWindow.Pin();
-    if(Existing)
+    const FString Desired=Floating?Department:NextTab;
+    const auto* Destination=Detached.Find(Desired);
+    const FName Key=Page(Destination?Desired:Department);
+    auto* Host=Workbench(GetWorld());
+    const auto Existing=Destination?Destination->Window.Pin():Floating?TSharedPtr<SWindow>():PlannerWindow.Pin();
+    if(Existing || (Host && Host->FocusPage(Key)))
     {
-        Existing->ShowWindow();
-        if(Existing->IsWindowMinimized())Existing->Restore();
-        Existing->BringToFront(true);
+        if(Existing)
+        {
+            Existing->ShowWindow();
+            if(Existing->IsWindowMinimized())Existing->Restore();
+            Existing->BringToFront(true);
+        }
         if(auto Browser=Destination?Destination->Browser.Pin():PlannerView.Pin())
         {
-            Browser->ExecuteJavascript(FString::Printf(TEXT("window.dispatchEvent(new CustomEvent('tsavopen',{detail:'%s'}))"),*NextTab));
+            Browser->ExecuteJavascript(FString::Printf(TEXT("window.dispatchEvent(new CustomEvent('tsavopen',{detail:'%s'}))"),*Desired));
             NextTab.Reset();
         }
         return TEXT("Show planner is open. Drag a department tab away to open its own window.");
@@ -55,23 +97,7 @@ FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& 
     // The standalone does not run the editor's WebBrowserWidget startup sequence.
     if(!IWebBrowserModule::Get().IsWebModuleAvailable())
         return TEXT("Show planner could not start. Keep the complete Engine folder beside the application.");
-    FVector2f Position(0,0),Size(1320,850);
-    if(Floating)
-    {
-        const FVector2f P=FSlateApplication::Get().GetCursorPos();
-        const auto Area=FSlateApplication::Get().GetWorkArea(FSlateRect(P.X,P.Y,P.X+1,P.Y+1));
-        Size.X=FMath::Clamp(Area.Right-Area.Left-32.f,650.f,1220.f);
-        Size.Y=FMath::Clamp(Area.Bottom-Area.Top-64.f,460.f,830.f);
-        Position.X=FMath::Max(Area.Left,FMath::Min(P.X-140.f,Area.Right-Size.X-16.f));
-        Position.Y=FMath::Max(Area.Top,FMath::Min(P.Y-18.f,Area.Bottom-Size.Y-48.f));
-    }
     const FString Caption=Floating?TSAVPlannerWindows::Names.FindChecked(Department):FString(TEXT("Show planner"));
-    auto Window=SNew(SWindow)
-        .Title(FText::FromString(Caption+TEXT("   |   Event Production Planner")))
-        .ClientSize(Size).MinWidth(650).MinHeight(460)
-        .AutoCenter(Floating?EAutoCenter::None:EAutoCenter::PreferredWorkArea)
-        .AdjustInitialSizeAndPositionForDPIScale(!Floating).ScreenPosition(Position).SizingRule(ESizingRule::UserSized)
-        .SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
     auto Browser=SNew(SWebBrowser).InitialURL(URL).ShowControls(false).ShowAddressBar(false)
         .BackgroundColor(FColor(11,20,32)).BrowserFrameRate(45).SupportsThumbMouseButtonNavigation(false)
         .OnBeforeNavigation_Lambda([Base=Origin+TEXT("/")](const FString& Next,const FWebNavigationRequest&)
@@ -94,6 +120,33 @@ FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& 
         })
 #endif
         ;
+    if(Host && Host->OpenPage(Key,Caption,Browser,
+        [Weak=TWeakObjectPtr<UTSAVPlanningSubsystem>(this),Department]{
+            if(auto* Self=Weak.Get())Self->ClosePlannerTab(Department);
+        },Floating && NewWindow,DropPoint))
+    {
+        if(Floating)Detached.FindOrAdd(Department).Browser=Browser;
+        else PlannerView=Browser;
+        return TEXT("Show planner is open. Drag a department to a tab bar or out to a new window.");
+    }
+
+    // Some standalone review modes run without a workbench.
+    FVector2f Position(0,0),Size(1320,850);
+    if(Floating)
+    {
+        const FVector2f P=DropPoint.IsSet()?FVector2f(DropPoint.GetValue()):FVector2f(FSlateApplication::Get().GetCursorPos());
+        const auto Area=FSlateApplication::Get().GetWorkArea(FSlateRect(P.X,P.Y,P.X+1,P.Y+1));
+        Size.X=FMath::Clamp(Area.Right-Area.Left-32.f,650.f,1220.f);
+        Size.Y=FMath::Clamp(Area.Bottom-Area.Top-64.f,460.f,830.f);
+        Position.X=FMath::Max(Area.Left,FMath::Min(P.X-140.f,Area.Right-Size.X-16.f));
+        Position.Y=FMath::Max(Area.Top,FMath::Min(P.Y-18.f,Area.Bottom-Size.Y-48.f));
+    }
+    auto Window=SNew(SWindow)
+        .Title(FText::FromString(Caption+TEXT("   |   Event Production Planner")))
+        .ClientSize(Size).MinWidth(650).MinHeight(460)
+        .AutoCenter(Floating?EAutoCenter::None:EAutoCenter::PreferredWorkArea)
+        .AdjustInitialSizeAndPositionForDPIScale(!Floating).ScreenPosition(Position).SizingRule(ESizingRule::UserSized)
+        .SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
     Window->SetContent(Browser);
     if(Floating)
     {
@@ -103,13 +156,7 @@ FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& 
         // Let the client finish saving or surface a conflict before discarding the view.
         Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateWeakLambda(this,[this,Department](const TSharedRef<SWindow>&)
         {
-            auto View=Detached.FindRef(Department).Browser.Pin();
-            if(View && View->IsLoaded())View->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavdock'))"));
-            else
-            {
-                const FString Key=Department;
-                DockDepartment(Key);
-            }
+            ClosePlannerTab(Department);
         }));
     }
     else
@@ -121,20 +168,50 @@ FString UTSAVPlanningSubsystem::ShowWindowFor(const FString& URL,const FString& 
     return TEXT("Show planner is open. Drag a department tab away to open its own window.");
 }
 
+void UTSAVPlanningSubsystem::ClosePlannerTab(const FString& Department)
+{
+    // JS blurs the current field, waits for the plan save, and only then asks us
+    // to remove the host. A failed save leaves the live editor available.
+    auto View=Department.IsEmpty()?PlannerView.Pin():Detached.FindRef(Department).Browser.Pin();
+    if(View && View->IsLoaded())
+        View->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavdock'))"));
+    else if(Department.IsEmpty())RemovePlannerTab();
+    else DockDepartment(Department);
+}
+
+void UTSAVPlanningSubsystem::RemovePlannerTab()
+{
+    if(auto* Host=TSAVPlannerWindows::Workbench(GetWorld()))Host->RemovePage(TSAVPlannerWindows::Page(FString()));
+    PlannerView.Reset();
+}
+
 bool UTSAVPlanningSubsystem::ControlWindow(const TSharedPtr<FJsonObject>& Request)
 {
     FString Action,Tab;
     if(!Request->TryGetStringField(TEXT("action"),Action) || !Request->TryGetStringField(TEXT("tab"),Tab)
        || !TSAVPlannerWindows::Names.Contains(Tab))return false;
     const FString Base=Origin+TEXT("/#")+Secret;
-    if(Action==TEXT("detach"))
+    if(Action==TEXT("detach") || Action==TEXT("tab"))
     {
+        if(!PlannerView.IsValid())return false;
         if(!Detached.Contains(Tab) && Detached.Num()>=TSAVPlannerWindows::Names.Num()-1)return false;
-        ShowWindowFor(Base+TEXT("!")+Tab,Tab);
+        // Browser pixels and Slate desktop coordinates can differ on a scaled
+        // monitor. Capture the original drop even if the plan took time to save.
+        TOptional<FVector2D> DropPoint;
+        double X,Y;
+        if(Request->TryGetNumberField(TEXT("dropX"),X) && Request->TryGetNumberField(TEXT("dropY"),Y) &&
+           FMath::Abs(X)<100 && FMath::Abs(Y)<100)
+        {
+            const auto& G=PlannerView.Pin()->GetCachedGeometry();
+            const auto Size=G.GetLocalSize();
+            DropPoint=FVector2D(G.LocalToAbsolute(FVector2f(Size.X*X,Size.Y*Y)));
+        }
+        ShowWindowFor(Base+TEXT("!")+Tab,Tab,Action==TEXT("detach"),DropPoint);
         if(!Detached.Contains(Tab))return false;
         if(auto Root=PlannerView.Pin())
             Root->ExecuteJavascript(FString::Printf(TEXT("window.dispatchEvent(new CustomEvent('tsavtabout',{detail:'%s'}))"),*Tab));
     }
+    else if(Action==TEXT("close") && PlannerView.IsValid() && !PlannerWindow.IsValid())RemovePlannerTab();
     else if(Action==TEXT("dock"))DockDepartment(Tab);
     else if(Action==TEXT("focus"))
     {
@@ -154,6 +231,21 @@ void UTSAVPlanningSubsystem::DockDepartment(const FString& Department)
         Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
         Window->RequestDestroyWindow();
     }
+    else if(auto* Host=TSAVPlannerWindows::Workbench(GetWorld()))
+    {
+        Host->RemovePage(TSAVPlannerWindows::Page(Department));
+        if(!Host->FocusPage(TSAVPlannerWindows::Page(FString())))
+        {
+            // The main planner tab may have been closed independently.
+            NextTab=Department;
+            ShowWindowFor(Origin+TEXT("/#")+Secret);
+            return;
+        }
+#if !UE_BUILD_SHIPPING
+        if(Host->HasPage(TSAVPlannerWindows::Page(FString())) && !Host->HasPage(TSAVPlannerWindows::Page(Department)))
+            UE_LOG(LogTemp,Display,TEXT("TSAV_PLANNER_TAB_PASS docked=%s"),*Department);
+#endif
+    }
     if(auto Main=PlannerWindow.Pin())
     {
         Main->ShowWindow();
@@ -166,8 +258,11 @@ void UTSAVPlanningSubsystem::DockDepartment(const FString& Department)
 
 void UTSAVPlanningSubsystem::CloseWindow()
 {
+    if(!PlannerView.IsValid() && !PlannerWindow.IsValid() && Detached.IsEmpty())return;
+    auto* Host=TSAVPlannerWindows::Workbench(GetWorld());
     for(auto& Entry:Detached)
     {
+        if(Host)Host->RemovePage(TSAVPlannerWindows::Page(Entry.Key));
         if(auto W=Entry.Value.Window.Pin();W && FSlateApplication::IsInitialized())
         {
             W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
@@ -175,6 +270,7 @@ void UTSAVPlanningSubsystem::CloseWindow()
         }
     }
     Detached.Reset();
+    if(Host)Host->RemovePage(TSAVPlannerWindows::Page(FString()));
     if(auto Window=PlannerWindow.Pin();Window && FSlateApplication::IsInitialized())
     {
         Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
@@ -204,7 +300,9 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         if((Name!=TEXT("json") && Name!=TEXT("csv")) || FApp::IsUnattended())return false;
         FString Department;
         Input->TryGetStringField(TEXT("tab"),Department);
-        auto W=Detached.Contains(Department)?Detached.FindChecked(Department).Window.Pin():PlannerWindow.Pin();
+        const auto* Entry=Detached.Find(Department);
+        auto W=Entry?TSAVPlannerWindows::CurrentWindow(Entry->Browser,Entry->Window):
+                     TSAVPlannerWindows::CurrentWindow(PlannerView,PlannerWindow);
         if(!W || !W->GetNativeWindow())return false;
         WCHAR Filename[4096]={};
         OPENFILENAMEW Pick={};
@@ -246,7 +344,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
 #if !UE_BUILD_SHIPPING
 bool UTSAVPlanningSubsystem::CaptureWindow()
 {
-    auto W=PlannerWindow.Pin();
+    auto W=TSAVPlannerWindows::CurrentWindow(PlannerView,PlannerWindow);
     if(!W.IsValid() || !W->IsVisible())return false;
     TArray<FColor> Data;FIntVector Size;
     if(!FSlateApplication::Get().TakeScreenshot(W.ToSharedRef(),Data,Size)||Data.IsEmpty())return false;

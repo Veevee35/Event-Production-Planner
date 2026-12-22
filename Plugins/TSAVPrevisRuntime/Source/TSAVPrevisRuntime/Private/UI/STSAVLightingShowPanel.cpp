@@ -117,7 +117,7 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 		.OnClicked_Lambda([this] { if (auto* S = Show(false)) S->ClearProgrammer(); return FReply::Handled(); })];
 	Programmer->AddSlot().AutoHeight().Padding(0, 8)[Text(TEXT("PRIMARY MODE ATTRIBUTES"))];
 	Programmer->AddSlot().AutoHeight()[SAssignNew(RawFaders, SVerticalBox)];
-	Programmer->AddSlot().AutoHeight().Padding(0,8)[Text(TEXT("TSAV OPTICS"))];
+	Programmer->AddSlot().AutoHeight().Padding(0,8)[Text(TEXT("OPTICS"))];
 	for (FName Attribute : {TEXT("Shutter"),TEXT("Strobe"),TEXT("Iris"),TEXT("Frost"),TEXT("ColorWheel"),TEXT("Cyan"),TEXT("Magenta"),TEXT("Yellow"),TEXT("CTO"),TEXT("Gobo"),TEXT("GoboRotation"),TEXT("GoboSpin"),TEXT("Prism"),TEXT("PrismRotation"),TEXT("BladeTop"),TEXT("BladeBottom"),TEXT("BladeLeft"),TEXT("BladeRight")}) {
 		FaderValues.Add(Attribute,Attribute==TEXT("Shutter") || Attribute==TEXT("Iris") ? 1.0f : Attribute==TEXT("GoboSpin") ? 0.5f : 0.0f);
 		Programmer->AddSlot().AutoHeight().Padding(0,3)[Fader(Attribute)];
@@ -449,7 +449,7 @@ void STSAVLightingShowPanel::PatchSelection()
 	}
 	FString Error; if (!Build(SelectedRanges, Occupied, Universe, Address, Plan, Error)) { Status(Error, false); return; }
 #if WITH_EDITOR
-	const FScopedTransaction Transaction(FText::FromString(TEXT("Patch TSAV show fixtures")));
+	const FScopedTransaction Transaction(FText::FromString(TEXT("Patch show fixtures")));
 #endif
 	TArray<FString> Before; for (auto* Fixture : Fixtures) Before.Add(Fixture->CaptureTSAVState());
 	for (const auto& Range : Plan) if (!Actors[Range.Id]->SetIndividualPatchAddress(Range.Universe, Range.Address)) {

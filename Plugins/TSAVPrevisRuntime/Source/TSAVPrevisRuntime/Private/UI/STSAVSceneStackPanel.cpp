@@ -83,6 +83,7 @@ void STSAVLightingShowPanel::SetDraft(int32 Number)
 	SceneName=C?C->Name:FString(); SceneNameBox->SetText(FText::FromString(SceneName));
 	SceneFade=C?C->FadeSeconds:1.f; SceneDelay=C?C->DelaySeconds:0.f;
 	bAutoFollow=C && C->FollowSeconds>=0; SceneHold=bAutoFollow?C->FollowSeconds:2.f;
+	bCaptureHouseLights=C && C->HouseLights.IsSet();
 }
 void STSAVLightingShowPanel::CaptureDraft(bool bReplace)
 {
@@ -95,7 +96,7 @@ void STSAVLightingShowPanel::CaptureDraft(bool bReplace)
 	if(Title.IsEmpty())Title=FString::Printf(TEXT("Scene %d"),Number);
 	const FString Before=S->CaptureTSAVState();
 	const float Hold=bAutoFollow?SceneHold:-1.f;
-	const bool OK=(bNew||bReplace)?S->CaptureScene(Number,Title,SceneFade,Hold,SceneDelay):S->EditScene(Number,Title,SceneFade,Hold,SceneDelay);
+	const bool OK=(bNew||bReplace)?S->CaptureScene(Number,Title,SceneFade,Hold,SceneDelay,bCaptureHouseLights):S->EditScene(Number,Title,SceneFade,Hold,SceneDelay);
 	Remember(S,Before,OK);
 	if(!OK){Status(TEXT("Unable to save the scene. Check that the room has lights and the times are valid."),false);return;}
 	if(bNew)
@@ -106,6 +107,19 @@ void STSAVLightingShowPanel::CaptureDraft(bool bReplace)
 	bDeleteArmed=false;
 	Status(FString::Printf(TEXT("%s   /   %s. Save the event to keep your changes."),*Title,
 		bNew?TEXT("Scene added"):bReplace?TEXT("Look replaced"):TEXT("Name and timing updated")));
+}
+void STSAVLightingShowPanel::CopyScene(int32 Number)
+{
+	auto* S=Show(false);
+	if (!S) return;
+	const FString Before=S->CaptureTSAVState();
+	const int32 Added=S->CopyScene(Number);
+	Remember(S,Before,Added!=INDEX_NONE);
+	if (Added==INDEX_NONE) { Status(TEXT("Could not copy this scene."),false); return; }
+	if (CanEdit()) SetDraft(Added);
+	StackList->ScrollToEnd();
+	Status(FString::Printf(TEXT("Copied scene %d to %d. %s"),Number,Added,
+		CanEdit()?TEXT("Edit the copy on the right."):TEXT("Use Edit mode to rename or change it.")));
 }
 void STSAVLightingShowPanel::ChangeDraft(int32 Direction)
 {
@@ -223,6 +237,14 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneRecorder()
 	Form->AddSlot().AutoHeight().Padding(0,8,0,0)[SNew(SBox)
 		.Visibility_Lambda([this]{return bAutoFollow?EVisibility::Visible:EVisibility::Collapsed;})
 		[Time(TEXT("Hold after fade (s)"),&SceneHold)]];
+	Form->AddSlot().AutoHeight().Padding(0,14,0,4)[SNew(SCheckBox)
+		.IsChecked_Lambda([this]{return bCaptureHouseLights?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
+		.OnCheckStateChanged_Lambda([this](ECheckBoxState V){bCaptureHouseLights=V==ECheckBoxState::Checked;})
+		[Label(TEXT("Capture house lights"),11,Bright,true)]];
+	Form->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10)).AutoWrapText(true).ColorAndOpacity(Muted)
+		.Text_Lambda([this]{return FText::FromString(DraftNumber!=INDEX_NONE?
+			TEXT("Applies only when replacing the look. Name and timing keep the stored settings."):
+			bCaptureHouseLights?TEXT("Save the house master, blackout, grid and zone settings."):TEXT("Leave house lights unchanged during playback."));})];
 	Form->AddSlot().AutoHeight().Padding(0,14,0,0)[SNew(SBox).Visibility_Lambda(NewLook)
 		[Action(TEXT("+ Capture current look"),[this]{CaptureDraft(false);},Mint,Ink)]];
 	auto EditBox=SNew(SVerticalBox).Visibility_Lambda(Editing);
@@ -325,7 +347,7 @@ void STSAVLightingShowPanel::RebuildStack()
 		const int32 N=C.Number;
 		auto Live=[this,N]{const auto* Current=LastShow.Get();return Current&&Current->GetCurrentCue()==N;};
 		const FString Description=FString::Printf(TEXT("%s     /     Fade %.2g s%s"),
-			C.bScene?TEXT("Scene"):TEXT("Console cue"),C.FadeSeconds,
+			C.HouseLights?TEXT("Scene + house"):C.bScene?TEXT("Scene"):TEXT("Console cue"),C.FadeSeconds,
 			C.DelaySeconds>0?*FString::Printf(TEXT("     /     Delay %.2g s"),C.DelaySeconds):TEXT(""));
 		const FString Step=C.FollowSeconds>=0?FString::Printf(TEXT("Auto   + %.3g s"),C.FollowSeconds):FString(TEXT("Manual GO"));
 		auto Row=SNew(SHorizontalBox);
@@ -342,6 +364,7 @@ void STSAVLightingShowPanel::RebuildStack()
 					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TitleOf(C))).Font(Font(13,true)).ColorAndOpacity(Bright).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Label(Description,10,Muted)]]
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Step,10,C.FollowSeconds>=0?Mint:Muted,true)]]];
+		if(C.bScene)Row->AddSlot().AutoWidth().Padding(6,0,0,0)[Action(TEXT("Copy scene"),[this,N]{CopyScene(N);})];
 		if(bWasEditing)Row->AddSlot().AutoWidth().Padding(6,0,0,0)[Action(TEXT("Edit"),[this,N]{SetDraft(N);Status(TEXT("Editing the stored scene. Press its name to recall it first if needed."));})];
 		SceneLinks.Add(N,Row);
 		StackRows->AddSlot().AutoHeight().Padding(0,0,0,7)[Row];

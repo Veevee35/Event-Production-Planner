@@ -30,13 +30,13 @@ Those tests spawn runtime `ATSAVLEDWall` actors through Unreal, inspect generate
 
 ## MCP baseline
 
-The project was opened in a hidden UE editor with `-ModelContextProtocolStartServer`; the MCP endpoint was initialized successfully and exposed the Editor, Scene, Asset, Blueprint, Object, Automation, UMG, and TSAV toolsets.
+The project was opened in a hidden UE editor with `-ModelContextProtocolStartServer`; the MCP endpoint was initialized successfully and exposed the Editor, Scene, Asset, Blueprint, Object, Automation, UMG, and Event Production Planner toolsets.
 
 Verified through MCP:
 
 - current and complete five-map inventory;
 - per-map actor counts and actual actor classes;
-- TSAV project and plugin asset registries;
+- Event Production Planner project and plugin asset registries
 - `/Game/TSAV/App/L_TSAV_App` creation, load, WorldSettings, and save;
 - live `GetDMXStatus()` response.
 
@@ -57,7 +57,7 @@ DMX status at baseline:
 - The first cook exposed a missing `GameFeatureData` Asset Manager rule. `DefaultGame.ini` now supplies the required always-cook rule and subsequent BuildCookRun passes complete.
 - The first packaged launch exposed constructor-only asset lookup in the application environment. The runtime path now uses `LoadObject`, and subsequent launches complete normally.
 - The enabled CommonUI plugin reports that the project viewport client is not a `CommonGameViewportClient`. The Phase 1 shell does not use CommonUI; plugin allowlisting should either remove it or configure its viewport integration.
-- A rendered Development launch on this machine reports a handled UE 5.8.1 TSR shader-permutation precache ensure. The application continues running; the NullRHI path reaches the map and exits with status 0 without a fatal or TSAV runtime error.
+- A rendered Development launch on this machine reports a handled UE 5.8.1 TSR shader-permutation precache ensure. The application continues running; the NullRHI path reaches the map and exits with status 0 without a fatal error or an Event Production Planner runtime error.
 - MetaHuman optional content is not installed; the editor reports limited MetaHuman Creator features.
 - NDI sources can report unavailable streams when the named external sender is offline.
 - OpenXR reports an invalid API-version warning under the NullRHI commandlet environment.

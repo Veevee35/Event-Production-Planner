@@ -25,6 +25,8 @@
 #include "Cable/TSAVCableSubsystem.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboButton.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -42,60 +44,83 @@ namespace TSAVDesk
 {
     using Action=ETSAVMenuAction;
     using FTarget=TWeakObjectPtr<AActor>;
-    enum class EPage { Quick, Object, Tool };
-    // A normal Slate button keeps keyboard activation, focus and mouse capture.
-    // Only commit a tear-off after release beyond the strip, including off-window.
+    enum class EKind { Object, Tool, Page };
+
+    // Capture from mouse-down through release. SButton's pressed appearance can
+    // change on mouse-leave, which must not cancel a drag to a different window.
     class STearTab final : public SButton
     {
-    public:
-        TWeakPtr<SWidget> Strip;
-        TFunction<void(FVector2D)> OnTear;
-        bool Outside(FVector2D Point) const
+        FVector2D Start=FVector2D::ZeroVector;
+        bool Armed=false,Dragging=false;
+        void Cancel()
         {
-            auto Bar=Strip.Pin();
-            if(!Bar)return false;
-            const auto& G=Bar->GetCachedGeometry();
-            const FVector2D P=G.AbsoluteToLocal(Point), Size=G.GetLocalSize();
-            return P.Y < -10 || P.Y > Size.Y+10 || P.X < -10 || P.X > Size.X+10;
+            const bool WasDragging=Dragging;
+            Dragging=Armed=false;
+            SetCursor(EMouseCursor::GrabHand);
+            if(WasDragging && ClearPreview)ClearPreview();
         }
-        virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& Event) override
+    public:
+        TFunction<void(FVector2D,bool)> Drag;
+        TFunction<void()> ClearPreview,Select;
+        virtual FReply OnMouseButtonDown(const FGeometry& Geometry,const FPointerEvent& E) override
         {
-            if(HasMouseCapture() && IsPressed())
+            if(E.GetEffectingButton()!=EKeys::LeftMouseButton)return SButton::OnMouseButtonDown(Geometry,E);
+            Start=E.GetScreenSpacePosition();
+            Armed=true;
+            return FReply::Handled().SetUserFocus(SharedThis(this),EFocusCause::Mouse).CaptureMouse(SharedThis(this));
+        }
+        virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
+        {
+            if(!Armed || !HasMouseCapture())return SButton::OnMouseMove(G,E);
+            if(!E.IsMouseButtonDown(EKeys::LeftMouseButton))
             {
-                SetCursor(Outside(Event.GetScreenSpacePosition())?EMouseCursor::GrabHandClosed:EMouseCursor::Default);
-                return FReply::Handled();
+                Cancel();
+                return FReply::Handled().ReleaseMouseCapture();
             }
-            return SButton::OnMouseMove(G,Event);
+            const FVector2D Point=E.GetScreenSpacePosition();
+            if(!Dragging && (Point-Start).SizeSquared()>=FSlateApplication::Get().GetDragTriggerDistanceSquared())
+            {
+                Dragging=true;
+                SetCursor(EMouseCursor::GrabHandClosed);
+            }
+            if(Dragging && Drag)Drag(Point,false);
+            return FReply::Handled();
         }
         virtual FReply OnKeyDown(const FGeometry& G,const FKeyEvent& Event) override
         {
-            if(HasMouseCapture() && Event.GetKey()==EKeys::Escape)
+            if(Armed && Event.GetKey()==EKeys::Escape)
             {
-                Release();
+                Cancel();
                 return FReply::Handled().ReleaseMouseCapture();
             }
             return SButton::OnKeyDown(G,Event);
         }
-        virtual void OnMouseCaptureLost(const FCaptureLostEvent& Event) override
+        virtual void OnMouseCaptureLost(const FCaptureLostEvent& E) override
         {
-            SetCursor(EMouseCursor::Default);
-            SButton::OnMouseCaptureLost(Event);
+            Cancel();
+            SButton::OnMouseCaptureLost(E);
         }
-        virtual FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent& Event) override
+        virtual FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E) override
         {
-            if(HasMouseCapture() && IsPressed() && Event.GetEffectingButton()==EKeys::LeftMouseButton &&
-                Outside(Event.GetScreenSpacePosition()) && OnTear)
-            {
-                Release();
-                OnTear(Event.GetScreenSpacePosition());
-                return FReply::Handled().ReleaseMouseCapture();
-            }
-            return SButton::OnMouseButtonUp(G,Event);
+            if(!Armed || E.GetEffectingButton()!=EKeys::LeftMouseButton)
+                return SButton::OnMouseButtonUp(G,E);
+            const FVector2D Point=E.GetScreenSpacePosition();
+            const bool Moved=Dragging || (Point-Start).SizeSquared()>=FSlateApplication::Get().GetDragTriggerDistanceSquared();
+            const bool Captured=HasMouseCapture();
+            Cancel();
+            if(Captured && Moved && Drag)Drag(Point,true);
+            else if(Captured && G.IsUnderLocation(Point) && Select)Select();
+            return FReply::Handled().ReleaseMouseCapture();
         }
     };
 
     struct FToolTab
     {
+        EKind Kind=EKind::Tool;
+        FTarget Target;
+        FName Key;
+        TFunction<void()> OnClose;
+        FString Caption() const;
         TWeakObjectPtr<UWidget> Tool;
         TStrongObjectPtr<USizeBox> Host;
         TSharedPtr<SWidget> Content;
@@ -111,6 +136,8 @@ namespace TSAVDesk
         }
         bool Open() const
         {
+            if(Kind==EKind::Object)return Target.IsValid() && !Target->IsActorBeingDestroyed();
+            if(Kind==EKind::Page)return Content.IsValid();
             if(!Tool.IsValid() || (Host.IsValid() && Tool->GetParent()!=Host.Get()))return false;
             auto* Light=Cast<UTSAVLightPanel>(Tool.Get());
             return !Light || Light->IsOpen();
@@ -124,6 +151,7 @@ namespace TSAVDesk
         }
         TSharedRef<SWidget> Frame() const
         {
+            if(Kind==EKind::Page)return Content.ToSharedRef();
             const bool Large=Title.Contains(TEXT("LED")) || Title.Contains(TEXT("console"));
             const bool Projected=Tool.IsValid() && Tool->IsA<UTSAVCableWidget>();
             if(Projected||Large||!Host.IsValid())
@@ -137,23 +165,40 @@ namespace TSAVDesk
                 [SNew(SBox).MinDesiredWidth(545).MinDesiredHeight(570)[Content.ToSharedRef()]];
         }
     };
-    struct FPopout
+    using FTab=TSharedPtr<FToolTab>;
+    struct FWorkspace
     {
-        FTarget Target;
-        TSharedPtr<FToolTab> Panel;
+        int32 Id=0;
         TWeakPtr<SWindow> Window;
+        TSharedPtr<SBorder> Bar;
+        TSharedPtr<SScrollBox> Strip;
         TSharedPtr<SBox> Body;
+        TSharedPtr<STextBlock> Hint;
+        TArray<FTab> Tabs;
+        TArray<TWeakPtr<SWidget>> Slots;
+        FTab Active;
+        int32 Insert=INDEX_NONE;
+        bool Hidden=false;
+#if !UE_BUILD_SHIPPING
+        TWeakPtr<STearTab> SelectedHandle;
+#endif
+        void ClearBody()
+        {
+            if(Body)Body->SetContent(SNullWidget::NullWidget);
+        }
         void Destroy()
         {
+            ClearBody();
             if(auto W=Window.Pin(); W && FSlateApplication::IsInitialized())
             {
                 W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
                 W->SetContent(SNullWidget::NullWidget);
                 W->RequestDestroyWindow();
             }
-            Body.Reset();
+            Window.Reset();
         }
     };
+
     static const FLinearColor Ink(.013f,.024f,.041f), Card(.033f,.058f,.086f),
         Edge(.075f,.119f,.16f), Text(.91f,.95f,1.f), Muted(.57f,.70f,.8f),
         Mint(.13f,.84f,.68f), WarningColor(1.f,.57f,.35f);
@@ -179,6 +224,7 @@ namespace TSAVDesk
         auto* M=Meta(Actor);
         return M&&!M->DisplayName.IsEmpty()?M->DisplayName.ToString():GetNameSafe(Actor);
     }
+    FString FToolTab::Caption() const {return Kind==EKind::Object?NameOf(Target.Get()):Title;}
     static FString Number(AActor* Actor,int32 Group,int32 Axis)
     {
         if(!IsValid(Actor))return {};
@@ -190,7 +236,7 @@ namespace TSAVDesk
     static bool Allowed()
     {
         return FSlateApplication::IsInitialized() && FApp::CanEverRender() &&
-            (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")));
+            (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWorkbenchQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA"))||FParse::Param(FCommandLine::Get(),TEXT("TSAVBoxQA")));
     }
     static FString ToolName(UUserWidget* Widget)
     {
@@ -217,41 +263,33 @@ namespace TSAVDesk
 struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
 {
     using FTarget=TSAVDesk::FTarget;
-    using EPage=TSAVDesk::EPage;
-    using FPanel=TSharedPtr<TSAVDesk::FToolTab>;
-    using FFloat=TSharedPtr<TSAVDesk::FPopout>;
+    using FTab=TSAVDesk::FTab;
+    using FDesk=TSharedPtr<TSAVDesk::FWorkspace>;
+    using FWeakDesk=TWeakPtr<TSAVDesk::FWorkspace>;
+    using EKind=TSAVDesk::EKind;
     using Action=TSAVDesk::Action;
     TWeakObjectPtr<APlayerController> Player;
     TFunction<void(Action)> Execute;
-    TWeakPtr<SWindow> Window;
-    TSharedPtr<SScrollBox> Strip;
-#if !UE_BUILD_SHIPPING
-    TWeakPtr<TSAVDesk::STearTab> SelectedHandle;
-#endif
-    TSharedPtr<SBox> Body;
     TWeakObjectPtr<UWidget> Details;
-    TArray<FTarget> Tabs;
+    TArray<FDesk> Desks;
+    FWeakDesk Routing,LastDesk;
     FTarget Current;
-    FPanel ActiveTool;
-    TArray<FPanel> Docked;
-    TArray<FFloat> Detached;
-    EPage Page=EPage::Quick;
+    int32 NextId=1;
     FString Feedback;
     FGuid Session;
     FTSTicker::FDelegateHandle Ticker;
-    bool bHidden=false;
+    bool bActivating=false;
 
     ~FTSAVWorkbenchImpl()
     {
         if(Ticker.IsValid())FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
-        if(auto W=Window.Pin(); W && FSlateApplication::IsInitialized())
+        for(auto& Desk:Desks)
         {
-            W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
-            W->SetContent(SNullWidget::NullWidget);
-            W->RequestDestroyWindow();
+            Desk->Destroy();
+            for(auto& Tab:Desk->Tabs)Tab->Release();
         }
-        ReleaseAll();
     }
+
     UTSAVSelectionSubsystem* Selection() const
     {
         ULocalPlayer* Local=Player.IsValid()?Player->GetLocalPlayer():nullptr;
@@ -262,389 +300,583 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
         auto* Game=Player.IsValid()?Player->GetGameInstance():nullptr;
         return Game ? Game->GetSubsystem<T>() : nullptr;
     }
-    bool Ensure(bool Bring=true)
+    template<class Predicate> FTab Find(Predicate Test) const
     {
-        using namespace TSAVDesk;
-        if(!Allowed() || !Player.IsValid())return false;
-        if(auto Existing=Window.Pin())
-        {
-            if(bHidden)Existing->ShowWindow();
-            if(Existing->IsWindowMinimized())Existing->Restore();
-            if(Bring||bHidden)Existing->BringToFront(true);
-            bHidden=false;
-            return true;
-        }
-        auto W=SNew(SWindow).Title(FText::FromString(TEXT("Inspector & tools    |    Event Production Planner")))
-            .SizingRule(ESizingRule::UserSized).MinWidth(610).MinHeight(445)
-            .SupportsMaximize(true).SupportsMinimize(true).UseOSWindowBorder(true)
-            .ClientSize(FVector2D(1080,825)).AutoCenter(EAutoCenter::PreferredWorkArea).FocusWhenFirstShown(false);
-        Window=W;
-        auto Weak=AsWeak();
-        W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateLambda([Weak](const TSharedRef<SWindow>& Win){
-            Win->HideWindow();
-            if(auto Self=Weak.Pin())
-            {
-                Self->StopPicking();
-                Self->bHidden=true;
-                if(Self->ActiveTool)if(auto* Light=Cast<UTSAVLightPanel>(Self->ActiveTool->Tool.Get()))Light->Dismiss();
-            }
-        }));
-        W->SetContent(
-            SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Ink).Padding(0)
-            [SNew(SVerticalBox)
-                +SVerticalBox::Slot().AutoHeight()
-                [SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(FMargin(12,8))
-                    [SNew(SHorizontalBox)
-                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)
-                            [Button(TEXT("+ Quick tools"),[Weak]{if(auto Self=Weak.Pin())Self->Quick();},true)]
-                        +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-                            [SAssignNew(Strip,SScrollBox).Orientation(Orient_Horizontal).ScrollBarThickness(FVector2f(7,7))]
-                        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,0,0)
-                            [Button(TEXT("Planner"),[Weak]{if(auto Self=Weak.Pin())Self->Run(Action::ShowPlanner);})]
-                    ]
-                ]
-                +SVerticalBox::Slot().FillHeight(1)
-                    [SAssignNew(Body,SBox)]
-            ]);
-        bHidden=false;
-        if(auto* Doc=Service<UTSAVProjectSubsystem>())Session=Doc->PlanSession;
-        Ticker=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(AsShared(),&FTSAVWorkbenchImpl::Tick),.10f);
-        FSlateApplication::Get().AddWindow(W,true);
-        return true;
+        for(const auto& D:Desks)for(const auto& T:D->Tabs)if(Test(T))return T;
+        return {};
     }
-
-    void Run(Action A)
+    FTab Page(FName Key) const
     {
-        if(Player.IsValid() && Execute)Execute(A);
+        return Find([Key](const FTab& T){return T->Kind==EKind::Page && T->Key==Key;});
     }
-
-    void StopPicking()
+    FTab Object(AActor* Actor) const
     {
-        if(auto* Light=Cast<UTSAVLightPanel>(Details.Get()); Light && Light->IsTargeting())Light->CancelAim();
-        if(ActiveTool)
-            if(auto* Console=Cast<UTSAVLightConsoleWidget>(ActiveTool->Tool.Get()))Console->CancelAim();
-        if(ActiveTool && Cast<UTSAVCableWidget>(ActiveTool->Tool.Get()))
-            if(auto* Cables=Service<UTSAVCableSubsystem>(); Cables && Cables->IsRouting()) Cables->Cancel();
+        return Find([Actor](const FTab& T){return T->Kind==EKind::Object && T->Target.Get()==Actor;});
     }
-    bool Floating(FTarget Target) const
+    FDesk Owner(const FTab& Tab) const
     {
-        return Target.IsValid() && Detached.ContainsByPredicate([Target](const FFloat& F){return F->Target==Target;});
+        for(const auto& D:Desks)if(D->Tabs.Contains(Tab))return D;
+        return {};
     }
-    EPage Fallback() const {return Current.IsValid() && !Floating(Current)?EPage::Object:EPage::Quick;}
     bool HasTool(const UWidget* Widget) const
     {
-        auto Match=[Widget](const FPanel& P){return P && P->Open() && (!Widget || Widget==P->Tool.Get());};
-        return Docked.ContainsByPredicate(Match) ||
-            Detached.ContainsByPredicate([&](const FFloat& F){return Match(F->Panel);});
+        return Find([Widget](const FTab& T){
+            return T->Kind==EKind::Tool && T->Open() && (!Widget || Widget==T->Tool.Get());
+        }).IsValid();
     }
-    void ReleaseAll()
+    FDesk Destination() const
     {
-        StopPicking();
-        if(Body)Body->SetContent(SNullWidget::NullWidget);
-        for(auto& F:Detached)
-        {
-            F->Destroy();
-            if(F->Panel)F->Panel->Release();
-        }
-        Detached.Reset();
-        for(auto& P:Docked)P->Release();
-        Docked.Reset();ActiveTool.Reset();
+        if(auto Forced=Routing.Pin(); Forced && Desks.Contains(Forced))return Forced;
+        const auto Foreground=FSlateApplication::Get().GetActiveTopLevelRegularWindow();
+        for(const auto& D:Desks)if(Foreground && D->Window.Pin()==Foreground)return D;
+        if(auto Last=LastDesk.Pin(); Last && Desks.Contains(Last))return Last;
+        return Desks.IsEmpty()?FDesk{}:Desks[0];
     }
-    void Reset()
+    FDesk Create(TOptional<FVector2D> Point={});
+    FDesk Ensure()
     {
-        ReleaseAll();
-        Tabs.Reset();Current.Reset();Page=EPage::Quick;
-        if(Body)Rebuild();
+        if(!TSAVDesk::Allowed() || !Player.IsValid())return {};
+        if(auto D=Destination())return D;
+        return Create();
     }
-    void Close(FPanel Panel)
+    void Raise(const FDesk& D,bool Focus=true)
     {
-        if(!Panel || !Docked.RemoveSingle(Panel))return;
-        if(ActiveTool==Panel)
+        if(auto W=D->Window.Pin())
         {
-            StopPicking();
-            if(Page==EPage::Tool)
-            {
-                Body->SetContent(SNullWidget::NullWidget);
-                Page=Fallback();
-            }
-            ActiveTool.Reset();
+            if(D->Hidden)W->ShowWindow();
+            if(W->IsWindowMinimized())W->Restore();
+            if(Focus || D->Hidden)W->BringToFront(true);
+            D->Hidden=false;
+            LastDesk=D;
         }
-        Panel->Release();
-        Rebuild();
     }
-    void CloseWidget(const UWidget* Widget)
+    void Run(Action A,FDesk Source={})
     {
-        for(auto F:Detached)if(F->Panel && F->Panel->Tool.Get()==Widget)
-        {
-            Dismiss(F,false);return;
-        }
-        for(auto P:Docked)if(P->Tool.Get()==Widget){Close(P);return;}
+        TGuardValue<FWeakDesk> Origin(Routing,Source ? FWeakDesk(Source) : Routing);
+        if(Source)LastDesk=Source;
+        if(Player.IsValid() && Execute)Execute(A);
     }
-    bool Tick(float)
+    void StopPicking(const FTab& T)
     {
-        if(auto* Doc=Service<UTSAVProjectSubsystem>(); Doc && Session!=Doc->PlanSession)
-        {
-            Session=Doc->PlanSession;
-            Reset();
-            return true;
-        }
-        for(int32 I=Detached.Num()-1; I>=0; --I)
-        {
-            const auto F=Detached[I];
-            if(!F->Window.IsValid() || (F->Panel ? !F->Panel->Open() :
-                !F->Target.IsValid() || F->Target->IsActorBeingDestroyed()))Dismiss(F,false);
-        }
-        for(int32 I=Docked.Num()-1; I>=0; --I)if(!Docked[I]->Open())Close(Docked[I]);
-        if(Tabs.RemoveAll([](const FTarget& Tab){return !Tab.IsValid() || Tab->IsActorBeingDestroyed();}))
-        {
-            if(Page==EPage::Object && !Current.IsValid())Page=EPage::Quick;
-            Rebuild();
-        }
-        return true;
+        if(!T)return;
+        if(T->Kind==EKind::Object && T->Target==Current)
+            if(auto* Light=Cast<UTSAVLightPanel>(Details.Get()); Light && Light->IsTargeting())Light->CancelAim();
+        if(auto* Console=Cast<UTSAVLightConsoleWidget>(T->Tool.Get()))Console->CancelAim();
+        if(Cast<UTSAVCableWidget>(T->Tool.Get()))
+            if(auto* Cables=Service<UTSAVCableSubsystem>(); Cables && Cables->IsRouting())Cables->Cancel();
     }
-    void Inspect(AActor* Actor)
+    void SetActive(const FDesk& D,FTab Tab)
     {
-        if(!IsValid(Actor))
-        {
-            Current.Reset();
-            if(Page==EPage::Object)Page=EPage::Quick;
-            Rebuild();
-            return;
-        }
-        // Once the inspector is open, keep mouse capture and keyboard shortcuts
-        // with the room when the operator clicks through a series of items.
-        if(!Ensure(false))return;
-        StopPicking();
-        if(auto* Sel=Selection())for(AActor* A:Sel->GetSelectedActors())if(IsValid(A))Tabs.AddUnique(FTarget(A));
-        Tabs.AddUnique(FTarget(Actor));
-
-        Current=Actor;
-        if(ActiveTool && Cast<UTSAVLightPanel>(ActiveTool->Tool.Get()))Close(ActiveTool);
-        // The live light console follows picks in the room without disappearing.
-        if(Page!=EPage::Tool || !ActiveTool || !Cast<UTSAVLightConsoleWidget>(ActiveTool->Tool.Get()))Page=Fallback();
-        Rebuild();
+        if(D->Active!=Tab)StopPicking(D->Active);
+        D->Active=Tab;
+        Rebuild(D);
     }
-    void Quick()
+    void Select(FTab Tab)
     {
-        if(!Ensure())return;
-        StopPicking();
-        if(ActiveTool && Cast<UTSAVLightPanel>(ActiveTool->Tool.Get()))Close(ActiveTool);
-        Page=EPage::Quick;Rebuild();
+        auto D=Owner(Tab);
+        if(!D || !Tab->Open())return;
+        Raise(D);
+        if(Tab->Kind==EKind::Object)Activate(Tab->Target.Get());
+        else SetActive(D,Tab);
     }
-    bool Activate(AActor* Actor)
+    void Quick(FDesk D={})
     {
-        auto* Sel=Selection();
-        if(!IsValid(Actor) || !Sel || !Tabs.Contains(Actor))return false;
-        if(Page==EPage::Tool)StopPicking();
-        Page=EPage::Object;
-        if(!Sel->ActivateTab(Actor))return false;
-        if(Current.Get()!=Sel->GetPrimarySelection())Inspect(Sel->GetPrimarySelection());
-        else Rebuild();
-        return true;
+        if(!D)D=Ensure();
+        if(!D)return;
+        Raise(D);
+        SetActive(D,nullptr);
     }
-    void Drop(AActor* Actor)
-    {
-        const int32 Index=Tabs.IndexOfByKey(Actor);
-        if(Index==INDEX_NONE)return;
-        const bool Active=Current.Get()==Actor;
-        Tabs.RemoveAt(Index);
-        if(auto* Sel=Selection(); Sel && Sel->NumSelected()>1 && Sel->IsSelected(Actor))
-        {
-            // A closed tab should not continue receiving group edits invisibly.
-            auto Remaining=Sel->GetSelectedActors();
-            Remaining.Remove(Actor);
-            Sel->ReplaceSelection(Remaining);
-            return;
-        }
-        if(Active)
-        {
-            StopPicking();
-            Current.Reset();
-            if(Page==EPage::Object && !Tabs.IsEmpty() && Activate(Tabs[FMath::Min(Index,Tabs.Num()-1)].Get()))return;
-            if(Page==EPage::Object)Page=EPage::Quick;
-        }
-        Rebuild();
-    }
-    bool Show(UWidget* Widget,const FString& Caption,bool Wrap)
-    {
-        if(!IsValid(Widget)||!Ensure(!Widget->IsA<UTSAVLightPanel>()))return false;
-        for(auto F:Detached)
-        {
-            if(!F->Panel || !F->Panel->Open())continue;
-            if(F->Panel->Reuse(Widget))
-            {
-                if(auto W=F->Window.Pin())
-                {
-                    if(W->IsWindowMinimized())W->Restore();
-                    W->BringToFront(true);
-                    return true;
-                }
-            }
-        }
-        StopPicking();
-        for(auto P:Docked)
-        {
-            if(P->Tool.Get()!=Widget && P->Title!=Caption)continue;
-            if(P->Open() && P->Reuse(Widget))
-            {
-                ActiveTool=P;Page=EPage::Tool;Rebuild();return true;
-            }
-            Close(P);break;
-        }
-        ActiveTool=MakeShared<TSAVDesk::FToolTab>();
-        ActiveTool->Tool=Widget;ActiveTool->Title=Caption;
-        if(Wrap)
-        {
-            // Keep the same UMG parent alive as its Slate frame changes windows.
-            ActiveTool->Host.Reset(NewObject<USizeBox>());
-            ActiveTool->Host->SetContent(Widget);
-            ActiveTool->Content=ActiveTool->Host->TakeWidget();
-        }
-        else ActiveTool->Content=Widget->TakeWidget();
-        Docked.Add(ActiveTool);
-        Page=EPage::Tool;Rebuild();
-        return true;
-    }
-    void RebuildStrip();
-    void Detach(FTarget Target,FPanel Panel,FVector2D Position);
-    void Dismiss(FFloat F,bool Dock);
-    TSharedRef<SWidget> ObjectFrame(FTarget Target);
-    void Rebuild();
-    TSharedRef<SWidget> Home();
+    void CloseWindow(FDesk D);
+    void Remove(FTab Tab,bool Notify=false);
+    bool Tick(float);
+    void Reset();
+    void Inspect(AActor* Actor);
+    bool Activate(AActor* Actor);
+    bool Show(UWidget* Widget,const FString& Caption,bool Wrap);
+    bool OpenPage(FName Key,const FString& Title,TSharedRef<SWidget> Content,TFunction<void()> OnClose,
+        bool NewWindow,TOptional<FVector2D> DropPoint);
+    FDesk DropTarget(FVector2D Point,int32& Slot,const FDesk& From) const;
+    void Preview(const FTab& Tab,FVector2D Position,bool CommitDrop);
+    void ClearPreview();
+    void Transfer(FTab Tab,FDesk Destination,int32 Slot);
+    void RebuildStrip(const FDesk& D);
+    TSharedRef<SWidget> TabMenu(FDesk D);
+    void Rebuild(const FDesk& D);
+    TSharedRef<SWidget> ObjectFrame(FTarget Target,FDesk D);
+    TSharedRef<SWidget> Home(FDesk D);
     TSharedRef<SWidget> Inspector(AActor* Actor);
     TSharedRef<SWidget> Entry(FTarget Target,int32 Group,int32 Axis,const FString& Label);
     void Commit(FTarget Target,int32 Group,int32 Axis,const FText& Input);
 };
 
-void FTSAVWorkbenchImpl::RebuildStrip()
+FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::Create(TOptional<FVector2D> Point)
 {
     using namespace TSAVDesk;
-    if(!Strip)return;
-    Strip->ClearChildren();
-#if !UE_BUILD_SHIPPING
-    SelectedHandle.Reset();
-#endif
-    auto Weak=AsWeak();
-    TSharedPtr<SWidget> Destination;
-    auto Add=[&](TAttribute<FText> TextAttribute, bool Highlight,bool InGroup,TFunction<void()> Select,TFunction<void()> Remove,
-        TFunction<void(FVector2D)> Tear)
+    if(!Allowed() || !Player.IsValid())return {};
+    auto D=MakeShared<FWorkspace>();
+    D->Id=NextId++;
+    if(!Point.IsSet() && !Desks.IsEmpty())
     {
+        if(auto Source=Destination())if(auto W=Source->Window.Pin())
+            Point=W->GetPositionInScreen()+FVector2D(205,110);
+    }
+    const auto Cursor=Point.Get(FSlateApplication::Get().GetCursorPos());
+    const auto Area=FSlateApplication::Get().GetWorkArea(FSlateRect(Cursor.X,Cursor.Y,Cursor.X+1,Cursor.Y+1));
+    const double Width=FMath::Clamp<double>(Area.Right-Area.Left-36,600,1120);
+    const double Height=FMath::Clamp<double>(Area.Bottom-Area.Top-76,440,825);
+    const FVector2D Origin(FMath::Max<double>(Area.Left+6,FMath::Min<double>(Cursor.X-145,Area.Right-Width-20)),
+        FMath::Max<double>(Area.Top+6,FMath::Min<double>(Cursor.Y-38,Area.Bottom-Height-50)));
+    const auto Weak=AsWeak();
+    const FWeakDesk Desk=D;
+    auto W=SNew(SWindow).Title_Lambda([Desk]{
+            auto Owner=Desk.Pin();
+            return FText::FromString(Owner ? FString::Printf(TEXT("Event Production Planner    |    Window %d    /    %s"),
+                Owner->Id,Owner->Active?*Owner->Active->Caption():TEXT("Quick tools")):FString());
+        }).SizingRule(ESizingRule::UserSized).MinWidth(580).MinHeight(410)
+        .SupportsMaximize(true).SupportsMinimize(true).UseOSWindowBorder(true)
+        .AutoCenter(Point.IsSet()?EAutoCenter::None:EAutoCenter::PreferredWorkArea)
+        .ScreenPosition(Origin).ClientSize(FVector2D(Width,Height)).AdjustInitialSizeAndPositionForDPIScale(false)
+        .FocusWhenFirstShown(false);
+    D->Window=W;
+    W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateLambda([Weak,Desk](const TSharedRef<SWindow>&){
+        if(auto Self=Weak.Pin())if(auto Item=Desk.Pin())Self->CloseWindow(Item);
+    }));
+    W->SetContent(SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Ink).Padding(0)
+        [SNew(SVerticalBox)
+        +SVerticalBox::Slot().AutoHeight()
+        [SAssignNew(D->Bar,SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(FMargin(9,7))
+            [SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,6,0)
+            [Button(TEXT("+ Quick tools"),[Weak,Desk]{if(auto Self=Weak.Pin())Self->Quick(Desk.Pin());},true)]
+            +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+            [SAssignNew(D->Strip,SScrollBox).Orientation(Orient_Horizontal).ScrollBarThickness(FVector2f(6,6))]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5,0,0,0)
+            [SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Edge)
+                .ContentPadding(FMargin(10,7)).Method(EPopupMethod::UseCurrentWindow)
+                .OnGetMenuContent_Lambda([Weak,Desk]()->TSharedRef<SWidget>{
+                    if(auto Self=Weak.Pin())if(auto Owner=Desk.Pin())return Self->TabMenu(Owner);
+                    return SNullWidget::NullWidget;
+                }).ButtonContent()[Label(TEXT("Tabs"),10,Text,true)]]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5,0,0,0)
+            [Button(TEXT("New window"),[Weak]{if(auto Self=Weak.Pin())Self->Create();})]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5,0,0,0)
+            [Button(TEXT("Planner"),[Weak,Desk]{if(auto Self=Weak.Pin())Self->Run(Action::ShowPlanner,Desk.Pin());})]
+            ]]
+        +SVerticalBox::Slot().FillHeight(1)
+        [SNew(SOverlay)
+            +SOverlay::Slot()[SAssignNew(D->Body,SBox)]
+            +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(8)
+            [SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Mint).Padding(FMargin(14,7))
+                .Visibility_Lambda([Desk]{
+                    auto Panel=Desk.Pin();
+                    return Panel && Panel->Hint && !Panel->Hint->GetText().IsEmpty()?EVisibility::HitTestInvisible:EVisibility::Collapsed;
+                })[SAssignNew(D->Hint,STextBlock).Font(Font(10,true)).ColorAndOpacity(Ink)]]
+        ]]);
+    Desks.Add(D);
+    LastDesk=D;
+    if(!Ticker.IsValid())
+    {
+        if(auto* Doc=Service<UTSAVProjectSubsystem>())Session=Doc->PlanSession;
+        Ticker=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(AsShared(),&FTSAVWorkbenchImpl::Tick),.10f);
+    }
+    Rebuild(D);
+    FSlateApplication::Get().AddWindow(W,true);
+    return D;
+}
+
+void FTSAVWorkbenchImpl::CloseWindow(FDesk D)
+{
+    if(!Desks.Contains(D))return;
+    ClearPreview();
+    StopPicking(D->Active);
+    if(Desks.Num()==1)
+    {
+        if(auto W=D->Window.Pin())W->HideWindow();
+        D->Hidden=true;
+        return;
+    }
+    Desks.RemoveSingle(D);
+    auto Other=Desks[0];
+    const auto Active=D->Active;
+    D->Destroy();
+    Other->Tabs.Append(D->Tabs);
+    D->Tabs.Reset();
+    if(Active)SetActive(Other,Active);
+    else RebuildStrip(Other);
+    Raise(Other);
+}
+
+void FTSAVWorkbenchImpl::Remove(FTab Tab,bool Notify)
+{
+    auto D=Owner(Tab);
+    if(!D)return;
+    if(Notify && Tab->OnClose)
+    {
+        auto Close=Tab->OnClose;
+        Close();
+        return;
+    }
+    const int32 Index=D->Tabs.IndexOfByKey(Tab);
+    const bool Selected=D->Active==Tab;
+    if(Selected)
+    {
+        StopPicking(Tab);
+        D->ClearBody();
+        D->Active.Reset();
+    }
+    D->Tabs.RemoveAt(Index);
+    if(Selected && D->Tabs.Num())D->Active=D->Tabs[FMath::Min(Index,D->Tabs.Num()-1)];
+    if(Tab->Kind==EKind::Object)
+    {
+        auto* Actor=Tab->Target.Get();
+        if(Current==Tab->Target)Current.Reset();
+        // A closed inspector should no longer receive hidden group edits.
+        if(auto* Sel=Selection();Notify && Actor && Sel && Sel->NumSelected()>1 && Sel->IsSelected(Actor))
+        {
+            auto Actors=Sel->GetSelectedActors();
+            Actors.Remove(Actor);
+            Sel->ReplaceSelection(Actors);
+        }
+        else if(Notify && Selected && D->Active && D->Active->Kind==EKind::Object)
+            Activate(D->Active->Target.Get());
+    }
+    Tab->Release();
+    if(Selected)Rebuild(D);
+    else RebuildStrip(D);
+}
+
+void FTSAVWorkbenchImpl::Reset()
+{
+    Current.Reset();
+    ClearPreview();
+    for(auto& D:Desks)
+    {
+        StopPicking(D->Active);
+        if(D->Active && D->Active->Kind!=EKind::Page)
+        {
+            D->ClearBody();
+            D->Active.Reset();
+        }
+        for(int32 I=D->Tabs.Num()-1;I>=0;--I)
+        {
+            if(D->Tabs[I]->Kind==EKind::Page)continue;
+            D->Tabs[I]->Release();
+            D->Tabs.RemoveAt(I);
+        }
+        Rebuild(D);
+    }
+}
+
+bool FTSAVWorkbenchImpl::Tick(float)
+{
+    if(auto* Doc=Service<UTSAVProjectSubsystem>(); Doc && Session!=Doc->PlanSession)
+    {
+        Session=Doc->PlanSession;
+        Reset();
+        return true;
+    }
+    TArray<FTab> Expired;
+    for(const auto& D:Desks)for(const auto& Tab:D->Tabs)if(!Tab->Open())Expired.Add(Tab);
+    for(auto& Tab:Expired)Remove(Tab);
+    return true;
+}
+
+void FTSAVWorkbenchImpl::Inspect(AActor* Actor)
+{
+    if(!IsValid(Actor))
+    {
+        Current.Reset();
+        for(auto& D:Desks)if(D->Active && D->Active->Kind==EKind::Object)Rebuild(D);
+        else RebuildStrip(D);
+        return;
+    }
+    auto D=Owner(Object(Actor));
+    if(!D)D=Ensure();
+    if(!D)return;
+    auto AddObject=[&](AActor* A)
+    {
+        if(!IsValid(A) || Object(A))return;
+        auto T=MakeShared<TSAVDesk::FToolTab>();
+        T->Kind=EKind::Object;
+        T->Target=A;
+        D->Tabs.Add(T);
+    };
+    if(auto* Sel=Selection())for(AActor* A:Sel->GetSelectedActors())AddObject(A);
+    AddObject(Actor);
+    // The equipment controls belong to the primary object alone. Release the
+    // previous Slate parent before displaying them in another workspace.
+    for(const auto& Item:Desks)if(Item->Active && Item->Active->Kind==EKind::Object)Item->ClearBody();
+    Current=Actor;
+    if(bActivating || !D->Active || !Cast<UTSAVLightConsoleWidget>(D->Active->Tool.Get()))
+    {
+        if(D->Active && D->Active->Kind!=EKind::Object)StopPicking(D->Active);
+        D->Active=Object(Actor);
+    }
+    Raise(D,false);
+    for(const auto& Item:Desks)
+    {
+        if(Item->Active && Item->Active->Kind==EKind::Object)Rebuild(Item);
+        else RebuildStrip(Item);
+    }
+}
+
+bool FTSAVWorkbenchImpl::Activate(AActor* Actor)
+{
+    auto* Sel=Selection();
+    if(!IsValid(Actor) || !Sel || !Object(Actor))return false;
+    TGuardValue<bool> Activating(bActivating,true);
+    return Sel->ActivateTab(Actor);
+}
+
+bool FTSAVWorkbenchImpl::Show(UWidget* Widget,const FString& Caption,bool Wrap)
+{
+    if(!IsValid(Widget))return false;
+    if(auto Existing=Find([Widget](const FTab& T){return T->Kind==EKind::Tool && T->Open() && T->Reuse(Widget);}))
+    {
+        Select(Existing);
+        return true;
+    }
+    auto D=Ensure();
+    if(!D)return false;
+    auto T=MakeShared<TSAVDesk::FToolTab>();
+    T->Tool=Widget;
+    T->Title=Caption;
+    if(Wrap)
+    {
+        // UMG retains the same parent and draft through every transfer.
+        T->Host.Reset(NewObject<USizeBox>());
+        T->Host->SetContent(Widget);
+        T->Content=T->Host->TakeWidget();
+    }
+    else T->Content=Widget->TakeWidget();
+    D->Tabs.Add(T);
+    Raise(D,!Widget->IsA<UTSAVLightPanel>());
+    SetActive(D,T);
+    return true;
+}
+
+bool FTSAVWorkbenchImpl::OpenPage(FName Key,const FString& Title,TSharedRef<SWidget> Content,
+    TFunction<void()> OnClose,bool NewWindow,TOptional<FVector2D> DropPoint)
+{
+    if(Key.IsNone() || !TSAVDesk::Allowed())return false;
+    if(auto Existing=Page(Key)){Select(Existing);return true;}
+    int32 Slot=INDEX_NONE;
+    FDesk D;
+    if(DropPoint.IsSet())D=DropTarget(DropPoint.GetValue(),Slot,Owner(Page(TEXT("ShowPlanner."))));
+    if(!D)D=NewWindow?Create(DropPoint):Ensure();
+    if(!D)return false;
+    auto T=MakeShared<TSAVDesk::FToolTab>();
+    T->Kind=EKind::Page;
+    T->Key=Key;
+    T->Title=Title;
+    T->Content=Content;
+    T->OnClose=MoveTemp(OnClose);
+    D->Tabs.Insert(T,Slot==INDEX_NONE?D->Tabs.Num():Slot);
+    Select(T);
+    return true;
+}
+
+TSharedRef<SWidget> FTSAVWorkbenchImpl::TabMenu(FDesk D)
+{
+    using namespace TSAVDesk;
+    auto List=SNew(SVerticalBox);
+    const auto Weak=AsWeak();
+    auto Option=[List](const FString& Caption,TFunction<void()> Click,bool Selected=false){
+        List->AddSlot().AutoHeight().Padding(0,2)[Button(Caption,[Click]{
+            FSlateApplication::Get().DismissAllMenus();
+            Click();
+        },Selected)];
+    };
+    if(auto Active=D->Active)
+    {
+        List->AddSlot().AutoHeight().Padding(4,5)[Label(TEXT("MOVE ACTIVE TAB"),10,Muted,true)];
+        Option(TEXT("Move to new window"),[Weak,Active]{if(auto Self=Weak.Pin())Self->Transfer(Active,Self->Create(),INDEX_NONE);});
+        for(auto Other:Desks)if(Other!=D)
+        {
+            const FString Caption=FString::Printf(TEXT("Window %d  /  %s"),Other->Id,
+                Other->Active?*Other->Active->Caption().Left(26):TEXT("Quick tools"));
+            Option(Caption,[Weak,Active,Target=FWeakDesk(Other)]{if(auto Self=Weak.Pin())Self->Transfer(Active,Target.Pin(),INDEX_NONE);});
+        }
+    }
+    if(!D->Tabs.IsEmpty())
+    {
+        List->AddSlot().AutoHeight().Padding(4,10,4,5)[Label(TEXT("THIS WINDOW"),10,Muted,true)];
+        for(const auto& T:D->Tabs)
+            Option(T->Caption().Left(40),[Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);},T==D->Active);
+    }
+    else List->AddSlot().AutoHeight()[Label(TEXT("Drag tabs here or open Quick tools."),10,Muted)];
+    return SNew(SBox).MinDesiredWidth(245).MaxDesiredHeight(390)[SNew(SScrollBox)+SScrollBox::Slot()[List]];
+}
+
+FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::DropTarget(FVector2D Point,int32& Slot,const FDesk& From) const
+{
+    auto& Slate=FSlateApplication::Get();
+    const auto Path=Slate.LocateWindowUnderMouse(Point,Slate.GetInteractiveTopLevelWindows());
+    if(!Path.IsValid())return {};
+    for(const auto& D:Desks)
+    {
+        const auto Window=D->Window.Pin();
+        if(!Window || D->Hidden || Window->IsWindowMinimized() || Window!=Path.GetWindow())continue;
+        const auto& G=D->Bar->GetCachedGeometry();
+        const auto Local=G.AbsoluteToLocal(Point);
+        const auto Size=G.GetLocalSize();
+        if(Local.X<0 || Local.X>Size.X || Local.Y<0 || Local.Y>Size.Y+10)
+        {
+            // The source can obscure the other window's entire tab bar.
+            // Append over its exposed content. The source body still tears off.
+            if(From && D!=From && D->Body->GetCachedGeometry().IsUnderLocation(Point))
+            {
+                Slot=D->Tabs.Num();
+                return D;
+            }
+            return {};
+        }
+        Slot=D->Tabs.Num();
+        for(int32 I=0;I<D->Slots.Num();++I)if(auto Item=D->Slots[I].Pin())
+        {
+            const auto& Bounds=Item->GetCachedGeometry();
+            if(Bounds.AbsoluteToLocal(Point).X<Bounds.GetLocalSize().X*.5f)
+            {
+                Slot=I;
+                break;
+            }
+        }
+        return D;
+    }
+    return {};
+}
+
+void FTSAVWorkbenchImpl::ClearPreview()
+{
+    for(const auto& D:Desks)
+    {
+        D->Insert=INDEX_NONE;
+        D->Hint->SetText(FText::GetEmpty());
+        D->Bar->SetBorderBackgroundColor(TSAVDesk::Card);
+    }
+}
+
+void FTSAVWorkbenchImpl::Preview(const FTab& Tab,FVector2D Position,bool CommitDrop)
+{
+    auto From=Owner(Tab);
+    if(!From || !Tab->Open())return;
+    int32 Slot=INDEX_NONE;
+    auto To=DropTarget(Position,Slot,From);
+    if(CommitDrop)
+    {
+        ClearPreview();
+        Transfer(Tab,To ? To : Create(Position),Slot);
+        return;
+    }
+    for(const auto& D:Desks)
+    {
+        D->Insert=D==To ? Slot : INDEX_NONE;
+        D->Bar->SetBorderBackgroundColor(D==To ? FLinearColor(.04f,.27f,.27f) : TSAVDesk::Card);
+        FString Tip;
+        if(D==To)Tip=FString::Printf(TEXT("%s   /   %s"),*Tab->Caption().Left(40),
+            To==From?TEXT("Reorder tab"):TEXT("Move to this window"));
+        else if(D==From && To)Tip=FString::Printf(TEXT("Move to Window %d   /   Esc to cancel"),To->Id);
+        else if(D==From && !To)Tip=TEXT("Release for a new window   /   Esc to cancel");
+        D->Hint->SetText(FText::FromString(Tip));
+    }
+}
+
+void FTSAVWorkbenchImpl::Transfer(FTab Tab,FDesk To,int32 Slot)
+{
+    const auto From=Owner(Tab);
+    if(!From || !Tab->Open() || !To || !Desks.Contains(To))return;
+    const int32 Index=From->Tabs.IndexOfByKey(Tab);
+    if(Slot==INDEX_NONE)Slot=To->Tabs.Num();
+    if(From==To && Slot>Index)--Slot;
+    From->Tabs.RemoveAt(Index);
+    if(From!=To && From->Active==Tab)
+    {
+        From->ClearBody();
+        From->Active=From->Tabs.IsEmpty()?FTab{}:From->Tabs[FMath::Min(Index,From->Tabs.Num()-1)];
+    }
+    To->Tabs.Insert(Tab,FMath::Clamp(Slot,0,To->Tabs.Num()));
+    if(From!=To)Rebuild(From);
+    if(Tab->Kind==EKind::Object && Tab->Target!=Current && !FSlateApplication::Get().GetModifierKeys().IsShiftDown()
+        && !FSlateApplication::Get().GetModifierKeys().IsControlDown())Select(Tab);
+    else
+    {
+        SetActive(To,Tab);
+        Raise(To);
+    }
+}
+
+void FTSAVWorkbenchImpl::RebuildStrip(const FDesk& D)
+{
+    using namespace TSAVDesk;
+    const auto Weak=AsWeak();
+    const FWeakDesk Desk=D;
+    D->Strip->ClearChildren();
+    D->Slots.Reset();
+#if !UE_BUILD_SHIPPING
+    D->SelectedHandle.Reset();
+#endif
+    TSharedPtr<SWidget> Destination;
+    const auto* Sel=Selection();
+    auto Marker=[Desk](int32 Index){
+        return SNew(SBox).WidthOverride(4.f)
+            [SNew(SBorder).Padding(0).BorderImage(Solid()).BorderBackgroundColor_Lambda([Desk,Index]{
+                auto View=Desk.Pin();
+                return View && View->Insert==Index ? Mint : FLinearColor::Transparent;
+            })];
+    };
+    for(int32 I=0;I<D->Tabs.Num();++I)
+    {
+        auto T=D->Tabs[I];
+        const bool Highlight=D->Active==T;
+        const bool InGroup=Sel && T->Target.IsValid() && Sel->IsSelected(T->Target.Get());
+        auto SelectTab=[Weak,T]{if(auto Self=Weak.Pin())Self->Select(T);};
         TSharedPtr<STearTab> Handle;
-        auto Tab=SNew(SBorder).Padding(1).BorderImage(Solid()).BorderBackgroundColor(Highlight?Mint:InGroup?FLinearColor(.10f,.44f,.42f):Ink)
-        [SNew(SHorizontalBox)
+        auto Header=SNew(SBorder).Padding(1).BorderImage(Solid()).BorderBackgroundColor(Highlight?Mint:InGroup?FLinearColor(.10f,.44f,.42f):Ink)
+            [SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth()
             [SAssignNew(Handle,STearTab).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
-                .ContentPadding(FMargin(11,7)).ToolTipText_Lambda([TextAttribute]{return FText::FromString(
-                    TextAttribute.Get().ToString()+TEXT("\nDrag away from the tab bar to open in a new window."));})
-                .OnClicked_Lambda([Select=MoveTemp(Select)]{Select();return FReply::Handled();})
-                [SNew(SBox).MaxDesiredWidth(185)
-                    [SNew(STextBlock).Text(TextAttribute).ColorAndOpacity(Highlight||InGroup?Mint:Text)
+                .Cursor(EMouseCursor::GrabHand).ContentPadding(FMargin(10,7)).ToolTipText_Lambda([T]{return FText::FromString(
+                    T->Caption()+TEXT("\nDrag to reorder, to another tab bar, or away for a new window."));})
+                .OnClicked_Lambda([SelectTab]{SelectTab();return FReply::Handled();})
+                [SNew(SBox).MaxDesiredWidth(172)
+                    [SNew(STextBlock).Text_Lambda([T]{return FText::FromString(T->Caption());}).ColorAndOpacity(Highlight||InGroup?Mint:Text)
                         .OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(Font(10,true))]]]
             +SHorizontalBox::Slot().AutoWidth()
             [SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Highlight?Edge:Card)
                 .ContentPadding(FMargin(7,5)).VAlign(VAlign_Center).ToolTipText(FText::FromString(TEXT("Close tab")))
-                .OnClicked_Lambda([Remove=MoveTemp(Remove)]{Remove();return FReply::Handled();})
-                [Label(TEXT("\u00d7"),11,Muted)]]
-        ];
-        Handle->Strip=Strip;
-        Handle->OnTear=MoveTemp(Tear);
-#if !UE_BUILD_SHIPPING
-        if(Highlight)SelectedHandle=Handle;
-#endif
-        Strip->AddSlot().Padding(0,0,4,0)[Tab];
-        if(Highlight)Destination=Tab;
-    };
-    const auto* Sel=Selection();
-    for(auto Target:Tabs)
-    {
-        if(!Target.IsValid() || Floating(Target))continue;
-        Add(TAttribute<FText>::CreateLambda([Target]{return FText::FromString(NameOf(Target.Get()));}),
-            Page==EPage::Object && Target==Current,Sel && Sel->IsSelected(Target.Get()),
-            [Weak,Target]{if(auto Self=Weak.Pin())Self->Activate(Target.Get());},
-            [Weak,Target]{if(auto Self=Weak.Pin())Self->Drop(Target.Get());},
-            [Weak,Target](FVector2D Point){if(auto Self=Weak.Pin())Self->Detach(Target,nullptr,Point);});
-    }
-    for(auto P:Docked)if(P->Open())
-        Add(FText::FromString(P->Title),Page==EPage::Tool && P==ActiveTool,false,
-            [Weak,P]{if(auto Self=Weak.Pin()){if(Self->Page!=EPage::Tool || Self->ActiveTool!=P)Self->StopPicking();
-                Self->ActiveTool=P;Self->Page=EPage::Tool;Self->Rebuild();}},
-            [Weak,P]{if(auto Self=Weak.Pin())Self->Close(P);},
-            [Weak,P](FVector2D Point){if(auto Self=Weak.Pin())Self->Detach({},P,Point);});
-    if(!Strip->GetChildren()->Num())
-        Strip->AddSlot().VAlign(VAlign_Center).Padding(FMargin(12,0))[Label(TEXT("Pick an object in the room to open a tab."),10,Muted)];
-    if(Destination)Strip->ScrollDescendantIntoView(Destination,false);
-}
-
-void FTSAVWorkbenchImpl::Detach(FTarget Target,FPanel Panel,FVector2D Position)
-{
-    using namespace TSAVDesk;
-    if(Panel ? !Panel->Open() || !Docked.RemoveSingle(Panel) : !Target.IsValid() || Floating(Target) || !Tabs.Contains(Target))return;
-    if(Panel && Panel==ActiveTool)
-    {
-        ActiveTool.Reset();
-        if(Page==EPage::Tool)Page=Fallback();
-    }
-    auto F=MakeShared<FPopout>();
-    F->Panel=Panel;F->Target=Target;
-    Detached.Add(F);
-    auto Weak=AsWeak();
-    TWeakPtr<FPopout> Item=F;
-    auto Return=[Weak,Item]{
-        if(auto Self=Weak.Pin())if(auto Tab=Item.Pin())Self->Dismiss(Tab,true);
-    };
-    const auto Area=FSlateApplication::Get().GetWorkArea(FSlateRect(Position.X,Position.Y,Position.X+1,Position.Y+1));
-    const double Width=FMath::Clamp<double>(Area.Right-Area.Left-36,600,Panel?1210:1040);
-    const double Height=FMath::Clamp<double>(Area.Bottom-Area.Top-76,440,Panel?840:760);
-    // Absolute screen coordinates can be negative on a left-hand monitor.
-    const FVector2D Origin(FMath::Max<double>(Area.Left+6,FMath::Min<double>(Position.X-125,Area.Right-Width-20)),
-        FMath::Max<double>(Area.Top+6,FMath::Min<double>(Position.Y-24,Area.Bottom-Height-50)));
-    auto Caption=[Target,Panel]{return FText::FromString(Panel?Panel->Title:NameOf(Target.Get()));};
-    auto W=SNew(SWindow).Title_Lambda(Caption)
-        .SizingRule(ESizingRule::UserSized).MinWidth(520).MinHeight(380)
-        .SupportsMaximize(true).SupportsMinimize(true).UseOSWindowBorder(true)
-        .AutoCenter(EAutoCenter::None).ScreenPosition(Origin).ClientSize(FVector2D(Width,Height))
-        .AdjustInitialSizeAndPositionForDPIScale(false);
-    F->Window=W;
-    W->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateLambda(
-        [Return](const TSharedRef<SWindow>&){Return();}));
-    W->SetContent(SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Ink).Padding(0)
-        [SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight()
-            [SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(FMargin(12,7))
-                [SNew(SHorizontalBox)
-                    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-                    [SNew(STextBlock).Text_Lambda(Caption).Font(Font(12,true)).ColorAndOpacity(Mint)
-                        .OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
-                    +SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Return to tabs"),Return)]
-                ]]
-            +SVerticalBox::Slot().FillHeight(1)[SAssignNew(F->Body,SBox)]
-        ]);
-    Rebuild();
-    if(Panel)F->Body->SetContent(Panel->Frame());
-    FSlateApplication::Get().AddWindow(W,true);
-    if(Target.IsValid() && Target!=Current)Activate(Target.Get());
-}
-
-void FTSAVWorkbenchImpl::Dismiss(FFloat F,bool Dock)
-{
-    if(!F || !Detached.RemoveSingle(F))return;
-    F->Destroy();
-    if(Dock && Ensure())
-    {
-        if(F->Panel && F->Panel->Open())
+                .OnClicked_Lambda([Weak,T]{if(auto Self=Weak.Pin())Self->Remove(T,true);return FReply::Handled();})
+                [Label(TEXT("\u00d7"),11,Muted)]]];
+        Handle->Select=SelectTab;
+        Handle->Drag=[Weak,T](FVector2D Point,bool Commit){if(auto Self=Weak.Pin())Self->Preview(T,Point,Commit);};
+        Handle->ClearPreview=[Weak]{if(auto Self=Weak.Pin())Self->ClearPreview();};
+        D->Slots.Add(Header);
+        D->Strip->AddSlot()[Marker(I)];
+        D->Strip->AddSlot()[Header];
+        if(Highlight)
         {
-            StopPicking();
-            ActiveTool=F->Panel;
-            Docked.Add(ActiveTool);
-            Page=EPage::Tool;
+            Destination=Header;
+#if !UE_BUILD_SHIPPING
+            D->SelectedHandle=Handle;
+#endif
         }
-        else if(F->Target.IsValid() && Activate(F->Target.Get()))return;
     }
-    else if(F->Panel)F->Panel->Release();
-    Rebuild();
+    D->Strip->AddSlot()[Marker(D->Tabs.Num())];
+    if(D->Tabs.IsEmpty())
+        D->Strip->AddSlot().VAlign(VAlign_Center).Padding(FMargin(8,0))[Label(TEXT("Drop tabs here"),10,Muted)];
+    if(Destination)D->Strip->ScrollDescendantIntoView(Destination,false);
 }
 
-TSharedRef<SWidget> FTSAVWorkbenchImpl::ObjectFrame(FTarget Target)
+void FTSAVWorkbenchImpl::Rebuild(const FDesk& D)
+{
+    Feedback.Reset();
+    RebuildStrip(D);
+    D->ClearBody();
+    const auto T=D->Active;
+    if(T && T->Kind!=EKind::Object && T->Open())D->Body->SetContent(T->Frame());
+    else D->Body->SetContent(ObjectFrame(T?T->Target:FTarget{},D));
+}
+
+TSharedRef<SWidget> FTSAVWorkbenchImpl::ObjectFrame(FTarget Target,FDesk D)
 {
     using namespace TSAVDesk;
     // Only the primary selection may own the shared equipment controls. Never
@@ -668,38 +900,24 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::ObjectFrame(FTarget Target)
     }
     return SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
         [SNew(SBox).MinDesiredWidth(985).MaxDesiredWidth(1100).MinDesiredHeight(665).MaxDesiredHeight(720)
-            [Target.IsValid()?Inspector(Target.Get()):Home()]];
+            [Target.IsValid()?Inspector(Target.Get()):Home(D)]];
 }
 
-void FTSAVWorkbenchImpl::Rebuild()
-{
-    if(!Body)return;
-    Feedback.Reset();
-    if(Page==EPage::Tool && !ActiveTool)Page=Fallback();
-    if(Page==EPage::Object)Page=Fallback();
-    RebuildStrip();
-    Body->SetContent(SNullWidget::NullWidget);
-    for(auto& F:Detached)if(!F->Panel)F->Body->SetContent(SNullWidget::NullWidget);
-    for(auto& F:Detached)if(F->Target.IsValid())F->Body->SetContent(ObjectFrame(F->Target));
-    if(Page==EPage::Tool)Body->SetContent(ActiveTool->Frame());
-    else Body->SetContent(ObjectFrame(Page==EPage::Object?Current:FTarget{}));
-}
-
-TSharedRef<SWidget> FTSAVWorkbenchImpl::Home()
+TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
 {
     using namespace TSAVDesk;
     const auto Weak=AsWeak();
     auto Root=SNew(SVerticalBox);
     Root->AddSlot().AutoHeight()[Label(TEXT("PRODUCTION   /   QUICK TOOLS"),10,Mint,true)];
     Root->AddSlot().AutoHeight().Padding(0,7,0,5)[Label(TEXT("Build and revise the show"),20,Text,true)];
-    Root->AddSlot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("Choose a tool here or select objects in the 3D room. Shift or Ctrl adds to the selection."),11,Muted)];
+    Root->AddSlot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("Drag tabs along the bar to reorder, onto another window to move, or onto this area for a new window."),11,Muted)];
     struct FItem { const TCHAR* Title; Action Code; };
-    auto Group=[Weak](const TCHAR* Header,std::initializer_list<FItem> Items)->TSharedRef<SWidget>
+    auto Group=[Weak,Desk=FWeakDesk(D)](const TCHAR* Header,std::initializer_list<FItem> Items)->TSharedRef<SWidget>
     {
         auto List=SNew(SVerticalBox);
         List->AddSlot().AutoHeight().Padding(2,0,0,9)[Label(Header,12,Text,true)];
         for(auto Item:Items)
-            List->AddSlot().AutoHeight().Padding(0,2)[Button(Item.Title,[Weak,A=Item.Code]{if(auto Self=Weak.Pin())Self->Run(A);})];
+            List->AddSlot().AutoHeight().Padding(0,2)[Button(Item.Title,[Weak,Desk,A=Item.Code]{if(auto Self=Weak.Pin())Self->Run(A,Desk.Pin());})];
         return SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(16)[List];
     };
     auto Row=[Root](TSharedRef<SWidget> A,TSharedRef<SWidget> B,TSharedRef<SWidget> C){
@@ -879,58 +1097,133 @@ bool FTSAVWorkbench::OpenTool(UUserWidget* Widget)
     return Impl && IsValid(Widget) && Impl->Show(Widget,TSAVDesk::ToolName(Widget),true);
 }
 bool FTSAVWorkbench::Panel(UWidget* Content,const FString& Title){return Impl && Impl->Show(Content,Title,false);}
+bool FTSAVWorkbench::OpenPage(FName Key,const FString& Title,TSharedRef<SWidget> Content,
+    TFunction<void()> OnClose,bool NewWindow,TOptional<FVector2D> DropPoint)
+{
+    return Impl && Impl->OpenPage(Key,Title,Content,MoveTemp(OnClose),NewWindow,DropPoint);
+}
+bool FTSAVWorkbench::HasPage(FName Key) const{return Impl && Impl->Page(Key).IsValid();}
+bool FTSAVWorkbench::FocusPage(FName Key)
+{
+    if(Impl)if(auto Tab=Impl->Page(Key)){Impl->Select(Tab);return true;}
+    return false;
+}
+void FTSAVWorkbench::RemovePage(FName Key)
+{
+    if(Impl)Impl->Remove(Impl->Page(Key));
+}
 void FTSAVWorkbench::CloseTool(const UWidget* Widget)
 {
     if(!Impl)return;
-    if(Widget)Impl->CloseWidget(Widget);
-    else Impl->Close(Impl->ActiveTool);
+    if(Widget)Impl->Remove(Impl->Find([Widget](const TSAVDesk::FTab& Tab){return Tab->Tool.Get()==Widget;}));
+    else if(auto D=Impl->Destination(); D && D->Active && D->Active->Kind==TSAVDesk::EKind::Tool)Impl->Remove(D->Active);
 }
 void FTSAVWorkbench::ResetTabs(){if(Impl)Impl->Reset();}
-bool FTSAVWorkbench::HasTool(const UWidget* Widget) const
-{
-    return Impl && Impl->HasTool(Widget);
-}
+bool FTSAVWorkbench::HasTool(const UWidget* Widget) const{return Impl && Impl->HasTool(Widget);}
+
 #if !UE_BUILD_SHIPPING
-void FTSAVWorkbench::TestAction(ETSAVMenuAction Action){if(Impl)Impl->Run(Action);}
-int32 FTSAVWorkbench::TabCount() const{return Impl?Impl->Tabs.Num():0;}
-bool FTSAVWorkbench::SelectTab(AActor* Actor){return Impl&&Impl->Activate(Actor);}
-void FTSAVWorkbench::RemoveTab(AActor* Actor){if(Impl)Impl->Drop(Actor);}
-bool FTSAVWorkbench::TestTear()
+void FTSAVWorkbench::TestAction(ETSAVMenuAction Action)
 {
-    if(!Impl)return false;
-    const int32 Before=Impl->Detached.Num();
-    auto Handle=Impl->SelectedHandle.Pin();
+    if(Impl)Impl->Run(Action,Impl->Desks.IsEmpty()?nullptr:Impl->Desks[0]);
+}
+int32 FTSAVWorkbench::TabCount() const
+{
+    int32 N=0;
+    if(Impl)for(const auto& D:Impl->Desks)for(const auto& T:D->Tabs)if(T->Kind==TSAVDesk::EKind::Object)++N;
+    return N;
+}
+bool FTSAVWorkbench::SelectTab(AActor* Actor){return Impl&&Impl->Activate(Actor);}
+void FTSAVWorkbench::RemoveTab(AActor* Actor){if(Impl)Impl->Remove(Impl->Object(Actor),true);}
+
+static bool DragWorkbenchTab(TSharedPtr<TSAVDesk::STearTab> Handle,TOptional<FVector2D> Goal={})
+{
     auto& Slate=FSlateApplication::Get();
     FWidgetPath LayoutPath;
     if(!Handle || !Slate.GeneratePathToWidgetUnchecked(Handle.ToSharedRef(),LayoutPath))return false;
-    // Slate routing requires a pointer-position slot at every level of the hit path.
     TArray<FWidgetAndPointer> Hits;
     for(int32 Index=0;Index<LayoutPath.Widgets.Num();++Index)Hits.Emplace(LayoutPath.Widgets[Index]);
     const FWidgetPath Path{MakeArrayView(Hits)};
     const auto& Geometry=Handle->GetCachedGeometry();
     const FVector2D Start=Geometry.LocalToAbsolute(Geometry.GetLocalSize()*.5f);
-    const FVector2D End=Start+FVector2D(35,145);
+    const FVector2D End=Goal.Get(Start+FVector2D(35,145));
     TSet<FKey> Keys{EKeys::LeftMouseButton};
     const FModifierKeysState Mods;
     Slate.RoutePointerDownEvent(Path,FPointerEvent(0,Start,Start,Keys,EKeys::LeftMouseButton,0,Mods));
-    Slate.RoutePointerMoveEvent(Path,FPointerEvent(0,End,Start,Keys,EKeys::Invalid,0,Mods),false);
+    if(!Handle->HasMouseCapture())return false;
+    Slate.RoutePointerMoveEvent(FWidgetPath{},FPointerEvent(0,End,Start,Keys,EKeys::Invalid,0,Mods),false);
     Keys.Reset();
-    Slate.RoutePointerUpEvent(Path,FPointerEvent(0,End,End,Keys,EKeys::LeftMouseButton,0,Mods));
-    return Impl->Detached.Num()==Before+1 && Impl->Detached.Last()->Window.IsValid();
+    Slate.RoutePointerUpEvent(FWidgetPath{},FPointerEvent(0,End,End,Keys,EKeys::LeftMouseButton,0,Mods));
+    return !Handle->HasMouseCapture();
+}
+bool FTSAVWorkbench::TestTear()
+{
+    if(!Impl || Impl->Desks.IsEmpty())return false;
+    const int32 Before=Impl->Desks.Num();
+    const auto Tab=Impl->Desks[0]->Active;
+    // Aim outside every workspace. A drop into another body's exposed
+    // area is a transfer, which the overlap case exercises separately.
+    FVector2D End=Impl->Desks[0]->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(-40,145));
+    for(const auto& Desk:Impl->Desks)
+        End.X=FMath::Min<double>(End.X,Desk->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(-40,0)).X);
+    return DragWorkbenchTab(Impl->Desks[0]->SelectedHandle.Pin(),End) && Impl->Desks.Num()==Before+1 &&
+        Impl->Desks.Last()->Active==Tab && Impl->Desks.Last()->Window.IsValid();
 }
 bool FTSAVWorkbench::TestReturn()
 {
-    if(!Impl || Impl->Detached.IsEmpty())return false;
-    const int32 Before=Impl->Detached.Num();
-    if(auto W=Impl->Detached.Last()->Window.Pin())W->RequestDestroyWindow();
-    return Impl->Detached.Num()==Before-1;
+    if(!Impl || Impl->Desks.Num()<2)return false;
+    const int32 Before=Impl->Desks.Num();
+    if(auto W=Impl->Desks.Last()->Window.Pin())W->RequestDestroyWindow();
+    return Impl->Desks.Num()==Before-1;
+}
+bool FTSAVWorkbench::TestWindows(int32 Step)
+{
+    if(!Impl || Impl->Desks.Num()!=3)return false;
+    auto A=Impl->Desks[1],B=Impl->Desks[2];
+    if(!Step)
+    {
+        auto Left=A->Window.Pin(),Right=B->Window.Pin();
+        if(!Left || !Right || !A->Active || !B->Active)return false;
+        Left->MoveWindowTo(FVector2D(30,40));
+        Right->MoveWindowTo(FVector2D(110,240));
+        Right->BringToFront(true);
+        return true;
+    }
+    if(Step==1)
+    {
+        if(!A->Active || !B->Active || !B->Active->Host.IsValid())return false;
+        const auto Item=B->Active;
+        const auto& G=A->Bar->GetCachedGeometry();
+        const FVector2D End=G.LocalToAbsolute(FVector2D(G.GetLocalSize().X-22,20));
+        return DragWorkbenchTab(B->SelectedHandle.Pin(),End) && B->Tabs.IsEmpty() && A->Tabs.Num()==2 &&
+            A->Tabs.Last()==Item && A->Active==Item && Item->Open();
+    }
+    if(Step==2)
+    {
+        if(A->Tabs.Num()!=2 || !A->Active)return false;
+        const auto Item=A->Active;
+        const FVector2D End=A->Bar->GetCachedGeometry().LocalToAbsolute(FVector2D(16,18));
+        return DragWorkbenchTab(A->SelectedHandle.Pin(),End) && A->Tabs[0]==Item && Item->Open();
+    }
+    if(Step==4)
+    {
+        if(A->Tabs.Num()!=2 || B->Tabs.Num()!=1 || !A->Active)return false;
+        const auto Item=A->Active;
+        const auto& G=B->Body->GetCachedGeometry();
+        const FVector2D End=G.LocalToAbsolute(FVector2D(G.GetLocalSize())-FVector2D(20,30));
+        return DragWorkbenchTab(A->SelectedHandle.Pin(),End) && A->Tabs.Num()==1 &&
+            B->Tabs.Num()==2 && B->Tabs.Last()==Item && B->Active==Item && Item->Open();
+    }
+    if(A->Tabs.Num()!=2 || !B->Tabs.IsEmpty())return false;
+    Impl->Run(ETSAVMenuAction::AddFOH,B);
+    return B->Tabs.Num()==1 && B->Active && B->Active->Open() && A->Tabs.Num()==2;
 }
 bool FTSAVWorkbench::Capture(const FString& File,bool Floating) const
 {
-    if(!Impl || !Impl->Window.IsValid() || Impl->bHidden)return false;
+    if(!Impl || Impl->Desks.IsEmpty())return false;
     TArray<FColor> Pixels;FIntVector Size=FIntVector::ZeroValue;
-    const auto W=Floating && !Impl->Detached.IsEmpty()?Impl->Detached.Last()->Window.Pin():Impl->Window.Pin();
-    if(!W || !FSlateApplication::Get().TakeScreenshot(W.ToSharedRef(),Pixels,Size)||Pixels.Num()==0)return false;
+    const auto D=Floating?Impl->Desks.Last():Impl->Desks[0];
+    const auto W=D->Window.Pin();
+    if(D->Hidden || !W || !FSlateApplication::Get().TakeScreenshot(W.ToSharedRef(),Pixels,Size)||Pixels.Num()==0)return false;
     for(auto& Pixel:Pixels)Pixel.A=255;
     return FImageUtils::SaveImageByExtension(*File,FImageView(Pixels.GetData(),Size.X,Size.Y));
 }

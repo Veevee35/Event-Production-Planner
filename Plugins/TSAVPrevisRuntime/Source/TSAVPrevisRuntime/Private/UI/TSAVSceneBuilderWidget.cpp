@@ -366,7 +366,7 @@ namespace TSAVSceneBuilder
 				return;
 			}
 #if WITH_EDITOR
-			const FScopedTransaction Transaction(FText::FromString(TEXT("Create TSAV scenery")));
+			const FScopedTransaction Transaction(FText::FromString(TEXT("Create scenery")));
 			World->GetCurrentLevel()->Modify();
 #endif
 			FVector Location(X,Y,Z);
@@ -408,7 +408,7 @@ namespace TSAVSceneBuilder
 			const auto* Identity = Current->FindComponentByClass<UTSAVSceneObjectComponent>();
 			if (Identity && Identity->bLocked) { Message=TEXT("Unlock the item before editing."); return; }
 #if WITH_EDITOR
-			const FScopedTransaction Transaction(FText::FromString(TEXT("Configure TSAV scenery")));
+			const FScopedTransaction Transaction(FText::FromString(TEXT("Configure scenery")));
 #endif
 			const FString Before=Current->CaptureTSAVState();
 			Current->Configure(Settings);

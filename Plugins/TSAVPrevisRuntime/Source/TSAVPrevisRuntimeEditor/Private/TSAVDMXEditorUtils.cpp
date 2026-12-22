@@ -298,7 +298,7 @@ ATSAVDMXFixture* TSAVDMXEditorUtils::SpawnFixture(const FTSAVDMXFixtureDefinitio
 		Rotation = FRotator(0.0f, ViewRotation.Yaw + 180.0f, 0.0f);
 	}
 
-	const FScopedTransaction Transaction(NSLOCTEXT("TSAVDMXEditorUtils", "SpawnFixtureTransaction", "Spawn TSAV DMX Fixture"));
+	const FScopedTransaction Transaction(NSLOCTEXT("TSAVDMXEditorUtils", "SpawnFixtureTransaction", "Spawn DMX Fixture"));
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ATSAVDMXFixture* Fixture = World->SpawnActor<ATSAVDMXFixture>(ATSAVDMXFixture::StaticClass(), FTransform(Rotation, Location), SpawnParameters);
@@ -389,7 +389,7 @@ bool TSAVDMXEditorUtils::UpdatePatchAddress(
 		return false;
 	}
 
-	const FScopedTransaction Transaction(NSLOCTEXT("TSAVDMXEditorUtils", "PatchAddressTransaction", "Change TSAV DMX Patch Address"));
+	const FScopedTransaction Transaction(NSLOCTEXT("TSAVDMXEditorUtils", "PatchAddressTransaction", "Change DMX Patch Address"));
 	Patch->Modify();
 	Catalog.Modify();
 	Patch->SetUniverseID(Universe);

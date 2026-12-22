@@ -144,7 +144,7 @@ struct TSAVLEDTOOLS_API FTSAVLEDPanelLink
  * whole wall while physical panel seams, cabinet backing, and border geometry
  * are generated from the row and column settings.
  */
-UCLASS(Blueprintable, meta = (DisplayName = "TSAV LED Wall Builder"))
+UCLASS(Blueprintable, meta = (DisplayName = "LED Wall Builder"))
 class TSAVLEDTOOLS_API ATSAVLEDWall : public ATSAVMediaSurfaceActor
 {
 	GENERATED_BODY()
@@ -160,29 +160,29 @@ public:
 	static void TraceColumn(const FTSAVLEDShape& Shape, int32 Column, TArray<TArray<FVector2D>>& OutCabinets);
 
 	/** Maximum input power of one cabinet. Defaults are planning estimates. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "10000"))
 	float PanelWatts = 200.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float PanelPowerFactor = 0.95f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "1000"))
 	float CircuitVolts = 120.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Power", meta = (ClampMin = "1", ClampMax = "4096"))
 	int32 PanelsPerCircuit = 8;
 
 	/** Operator checked the electrical data against the product's specifications. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Power")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Power")
 	bool bPanelPowerConfirmed = false;
 
 
 	/** Schematic pair of XTF-FT8045 towers on the venue floor. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Support")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Support")
 	bool bUseFantekTowers = true;
 
 	/** A suspended header with two indicated overhead pickup locations. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Support", meta=(EditCondition="!bUseFantekTowers"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Support", meta=(EditCondition="!bUseFantekTowers"))
 	bool bFlown = false;
 
 	/** Stock header finish for towers and flown walls. Keep the existing project key. */
@@ -195,54 +195,54 @@ public:
 
 
 	/** Cabinet specification linked into every position in this wall. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall")
 	TObjectPtr<UTSAVLEDPanelDefinition> PanelDefinition;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall")
 	bool bUsePanelDefinition = false;
 
 	/** Read columns and cutout corners left-to-right from the audience. Legacy walls retain +Y order. */
 	UPROPERTY()
 	bool bAudienceOrder = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "1", ClampMax = "64", UIMin = "1", UIMax = "24"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "1", ClampMax = "64", UIMin = "1", UIMax = "24"))
 	int32 Columns = 8;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "1", ClampMax = "64", UIMin = "1", UIMax = "16"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "1", ClampMax = "64", UIMin = "1", UIMax = "16"))
 	int32 Rows = 4;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "10.0", UIMin = "25.0", UIMax = "200.0", EditCondition = "!bUsePanelDefinition"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "10.0", UIMin = "25.0", UIMax = "200.0", EditCondition = "!bUsePanelDefinition"))
 	float PanelWidthCm = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "10.0", UIMin = "25.0", UIMax = "200.0", EditCondition = "!bUsePanelDefinition"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "10.0", UIMin = "25.0", UIMax = "200.0", EditCondition = "!bUsePanelDefinition"))
 	float PanelHeightCm = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Pixels", meta = (ClampMin = "1", EditCondition = "!bUsePanelDefinition"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Pixels", meta = (ClampMin = "1", EditCondition = "!bUsePanelDefinition"))
 	int32 PanelResolutionX = 128;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Pixels", meta = (ClampMin = "1", EditCondition = "!bUsePanelDefinition"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Pixels", meta = (ClampMin = "1", EditCondition = "!bUsePanelDefinition"))
 	int32 PanelResolutionY = 128;
 
 	/** Clearance between cabinet bodies behind the continuous front video surface. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "5.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "5.0"))
 	float PanelGapCm = 0.5f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "1.0", UIMin = "2.0", UIMax = "40.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "1.0", UIMin = "2.0", UIMax = "40.0"))
 	float WallDepthCm = 12.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "15.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall", meta = (ClampMin = "0.0", UIMin = "0.0", UIMax = "15.0"))
 	float BorderCm = 2.0f;
 
 	/** Show the generated cabinet seams on top of the continuous video surface. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Wall")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Wall")
 	bool bShowPanelSeams = true;
 
 	/** Bend at each seam (column N to N+1), clamped to -90..90 degrees in 0.5 degree steps. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
 	TArray<float> ColumnSeamAnglesDegrees;
 
 	/** Bend at each horizontal seam (row N to N+1), clamped to -90..90 degrees in 0.5 degree steps. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
 	TArray<float> RowSeamAnglesDegrees;
 
 	/** Legacy absolute column headings retained only to migrate walls created by the initial implementation. */
@@ -250,7 +250,7 @@ public:
 	TArray<float> ColumnAnglesDegrees;
 
 	/** Row-major panel face styles. Index = Row * Columns + Column. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape")
 	TArray<ETSAVLEDPanelEdgeStyle> PanelEdgeStyles;
 
 	/** Only blank cells with a non-square cut need a remembered shape. */
@@ -258,23 +258,23 @@ public:
 	TMap<int32, ETSAVLEDPanelEdgeStyle> StylesBeforeBlank;
 
 	/** Row-major overrides. An absent or disabled entry follows the wall's shared hinge grid. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape")
 	TArray<FTSAVLEDPanelBend> PanelBends;
 
 	/** Circle radius used by rounded corner-to-corner panel edges, stored to ten decimal places. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (ClampMin = "0.5", UIMin = "0.5", UIMax = "20.0", Units = "m"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (ClampMin = "0.5", UIMin = "0.5", UIMax = "20.0", Units = "m"))
 	double RoundEdgeRadiusMeters = 0.5;
 
 	/** Enables two true circular curve sections inside every panel in each column. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape")
 	TArray<bool> ColumnInternalCurveEnabled;
 
 	/** Signed circular sweep and outgoing direction change of the left internal half of each column, in 0.5 degree steps. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
 	TArray<float> ColumnInternalCurveAngleADegrees;
 
 	/** Signed circular sweep and outgoing direction change of the right internal half of each column, in 0.5 degree steps. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (ClampMin = "-90.0", ClampMax = "90.0"))
 	TArray<float> ColumnInternalCurveAngleBDegrees;
 
 	/** Legacy radius values retained only to migrate existing LED walls to degree bends. */
@@ -286,19 +286,19 @@ public:
 	TArray<double> ColumnInternalCurveRadiusBMeters;
 
 	/** Rows that form centered planar surface groups from their enabled footprint, ignoring column and internal curves. Row-seam orientation still applies. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Shape", meta = (DisplayName = "Ignore Column Curves by Row"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Shape", meta = (DisplayName = "Ignore Column Curves by Row"))
 	TArray<bool> RowIgnoreInternalColumnCurves;
 
 	/** Cabinet signal/topology ordering shown in Generated Panel Links. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV LED|Topology")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|LED|Topology")
 	ETSAVLEDLinkPattern LinkPattern = ETSAVLEDLinkPattern::RowsSerpentine;
 
 	/** Generated cabinet link order and exact processor-canvas coordinates. */
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "TSAV LED|Topology")
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Event Production Planner|LED|Topology")
 	TArray<FTSAVLEDPanelLink> PanelLinks;
 
 	/** Force an immediate geometry and topology refresh in the editor. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV LED|Topology")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Topology")
 	void RebuildPanelLayout();
 
 	/** Persist the complete runtime configurator, not only the shared media route. */
@@ -311,29 +311,29 @@ public:
 	float GetEffectivePanelDepthCm() const;
 	FIntPoint GetEffectivePanelResolution() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Wall")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Wall")
 	float GetWallWidthCm() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Wall")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Wall")
 	float GetWallHeightCm() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Pixels")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Pixels")
 	FIntPoint GetWallResolutionPixels() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Pixels")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Pixels")
 	FVector2D GetPanelPixelPitchMm() const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Shape")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")
 	float GetColumnAngleDegrees(int32 Column) const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Shape")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")
 	float GetRowAngleDegrees(int32 Row) const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Shape")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")
 	ETSAVLEDPanelEdgeStyle GetPanelEdgeStyle(int32 Column, int32 Row) const;
 
 	/** False when this grid position is intentionally empty. */
-	UFUNCTION(BlueprintPure, Category = "TSAV LED|Shape")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")
 	bool IsPanelEnabled(int32 Column, int32 Row) const;
 
 protected:
@@ -361,16 +361,16 @@ private:
 	void HandleWallMoved(USceneComponent* Component, EUpdateTransformFlags Flags, ETeleportType Teleport);
 
 	// Group by finish and primitive to keep the pair to four instanced draws.
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UInstancedStaticMeshComponent> TowerFrame;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UInstancedStaticMeshComponent> TowerHardware;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UInstancedStaticMeshComponent> TowerTrim;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UInstancedStaticMeshComponent> TowerRollers;
 
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FlyBars;
@@ -397,25 +397,25 @@ private:
 	float GetEffectiveBorderCm() const;
 	void SetBox(UStaticMeshComponent* Component, const FVector& SizeCm, const FVector& LocationCm) const;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> Backing;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> TopBorder;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> BottomBorder;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> LeftBorder;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UStaticMeshComponent> RightBorder;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> PanelSeams;
 
 	/** Generated, individually shaped cabinet faces and curved cabinet bodies. */
-	UPROPERTY(VisibleAnywhere, Category = "TSAV LED|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|LED|Components")
 	TObjectPtr<UProceduralMeshComponent> ShapedWallMesh;
 };

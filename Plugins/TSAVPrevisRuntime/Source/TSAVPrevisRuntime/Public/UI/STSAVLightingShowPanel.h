@@ -55,6 +55,7 @@ private:
 	void SetEdit(bool bEdit);
 	void SetDraft(int32 Number);
 	void CaptureDraft(bool bReplace);
+	void CopyScene(int32 Number);
 	void ChangeDraft(int32 Direction);
 	void DeleteDraft();
 	void PlayScene(int32 Number);
@@ -69,6 +70,7 @@ private:
 	FString SceneName;
 	float SceneFade = 1.f, SceneHold = 2.f, SceneDelay = 0.f;
 	bool bAutoFollow = false, bAdvanced = false, bDeleteArmed = false;
+	bool bCaptureHouseLights = false;
 	bool bWasEditing = false;
 	int32 ShownCue = INDEX_NONE;
 	TMap<int32,TWeakPtr<SWidget>> SceneLinks;

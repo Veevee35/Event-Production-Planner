@@ -8,7 +8,7 @@ Inventory date: 2026-08-15. Binary Unreal assets were queried through the UE 5.8
 |---|---:|
 | Project `.uasset` files | 2,102 |
 | Project `.umap` files before Phase 1 | 4 |
-| New TSAV application map | 1 |
+| New Event Production Planner application map | 1 |
 | Current project Unreal assets | 2,107 |
 | `TSAVLEDTools` plugin content assets | 8 |
 
@@ -23,7 +23,7 @@ Project content is dominated by imported venue and fixture libraries:
 | `Showcase` | 15 |
 | Root-level media/NDI/material assets and `Screens` | 61 |
 
-`/Game/TSAV` now contains 95 fixture assets, two legacy TSAV levels, and the new application map.
+`/Game/TSAV` now contains 95 fixture assets, two legacy levels, and the new application map.
 
 ## Level inventory verified through MCP
 
@@ -31,13 +31,13 @@ Project content is dominated by imported venue and fixture libraries:
 |---|---:|---|
 | `/Game/VprodProject/Maps/Main` | 20 | 1 `ATSAVLEDWall`, 4 Cine Cameras, 2 Static Mesh Actors, PlayerStart, sky/fog/cloud lighting |
 | `/Game/TSAV/Levels/LED_NDI_Builder` | 14 | 1 `ATSAVLEDWall`, 2 `ATSAVLEDPanel`, CameraActor, floor/light actors |
-| `/Game/TSAV/Levels/LED_Canvas_Configurator` | 10 | Clean floor/light shell; no TSAV runtime actors currently placed |
+| `/Game/TSAV/Levels/LED_Canvas_Configurator` | 10 | Floor and light shell with no runtime actors placed |
 | `/Game/Showcase/TSAV_Feature_Showcase` | 88 | 44 Static Mesh Actors, 17 DMX fixture Blueprints, 10 lights, 2 Cine Cameras, 5 Text Render Actors |
 | `/Game/TSAV/App/L_TSAV_App` | 10 | Clean floor/light shell copied through MCP; WorldSettings uses `ATSAVAppGameMode` |
 
 The editor still opens `Main`; packaged launches use `L_TSAV_App`. `Content/VprodProject/Maps/Main.umap` was already modified in the user's working tree and was left untouched.
 
-## TSAV fixture inventory
+## Fixture inventory
 
 The `/Game/TSAV/Fixtures` registry contains:
 
@@ -47,7 +47,7 @@ The `/Game/TSAV/Fixtures` registry contains:
 
 The larger `/Game/DMX/GDTF_Fixtures` library contains hundreds of content-only GDTF assets and accounts for most of the 610 assets under `DMX`.
 
-## TSAV LED plugin content
+## LED plugin content
 
 | Asset | Registry path |
 |---|---|

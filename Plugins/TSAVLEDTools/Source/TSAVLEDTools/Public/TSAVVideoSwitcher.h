@@ -81,7 +81,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTSAVVideoBusChanged, FName, BusName
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTSAVVideoInputsChanged);
 
 /** Runtime video router with discoverable inputs and Program/Preview/Aux buses. */
-UCLASS(Blueprintable, meta = (DisplayName = "TSAV Video Switcher"))
+UCLASS(Blueprintable, meta = (DisplayName = "Video Switcher"))
 class TSAVLEDTOOLS_API ATSAVVideoSwitcher final : public AActor, public ITSAVStateSerializable
 {
 	GENERATED_BODY()
@@ -89,25 +89,25 @@ class TSAVLEDTOOLS_API ATSAVVideoSwitcher final : public AActor, public ITSAVSta
 public:
 	ATSAVVideoSwitcher();
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "TSAV Video|Identity")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Identity")
 	FGuid SwitcherId;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "TSAV Video|Discovery")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Event Production Planner|Video|Discovery")
 	bool bAutoDiscoverSources = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV Video|Inputs")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Inputs")
 	TArray<FTSAVVideoInput> Inputs;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TSAV Video|Buses")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Buses")
 	TArray<FTSAVVideoBus> Buses;
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Inputs")
 	int32 DiscoverSources();
 
 	/** Register one newly placed camera after its permanent provider ID and label exist. */
 	void RegisterCameraInput(AActor* Actor);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Inputs")
 	FGuid AddStreamInput(const FText& Label, const FString& StreamUrl);
 
 	/** Add the camera-independent background once without taking a live bus. */
@@ -118,30 +118,30 @@ public:
 	static bool IsConfidenceBus(FName BusName);
 	FName SetConfidenceInput(FGuid MonitorId, FGuid InputId);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Inputs")
 	bool RemoveInput(FGuid InputId);
 
 	/** Remove every input supplied by a provider actor (for example, a deleted camera). */
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Inputs")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Inputs")
 	int32 RemoveProviderInputs(FGuid ProviderId);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Routing")
 	bool SetBusInput(FName BusName, FGuid InputId);
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Routing")
 	void Cut();
 
-	UFUNCTION(BlueprintCallable, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Video|Routing")
 	void AutoTransition();
 
-	UFUNCTION(BlueprintPure, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Video|Routing")
 	FGuid GetBusInputId(FName BusName) const;
 
-	UFUNCTION(BlueprintPure, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Video|Routing")
 	FText GetBusInputLabel(FName BusName) const;
 
 	/** Reapply all current bus outputs to their routed video walls. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "TSAV Video|Routing")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|Video|Routing")
 	void RefreshOutputs();
 
 	/** Reapply buses that currently use the specified provider. */
@@ -153,10 +153,10 @@ public:
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV Video|Routing")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Video|Routing")
 	FTSAVVideoBusChanged OnBusChanged;
 
-	UPROPERTY(BlueprintAssignable, Category = "TSAV Video|Inputs")
+	UPROPERTY(BlueprintAssignable, Category = "Event Production Planner|Video|Inputs")
 	FTSAVVideoInputsChanged OnInputsChanged;
 
 protected:
@@ -180,10 +180,10 @@ private:
 	void NormalizeBusSelections();
 	int32 PruneUnavailableProviderInputs();
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Video|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Video|Components")
 	TObjectPtr<USceneComponent> SceneRoot;
 
-	UPROPERTY(VisibleAnywhere, Category = "TSAV Video|Components")
+	UPROPERTY(VisibleAnywhere, Category = "Event Production Planner|Video|Components")
 	TObjectPtr<UStaticMeshComponent> ConsoleBody;
 
 	UPROPERTY(Transient)

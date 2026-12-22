@@ -73,7 +73,7 @@ namespace TSAVSuperStageIntegration
 				const FString Status = IsAvailable() ? TEXT("SuperStage is loaded in this editor session.")
 					: Plugin.IsValid() ? TEXT("SuperStage is installed. Close this editor and use Start-TSAVSuperStage.cmd in the project folder to load it.")
 					: TEXT("SuperStage is not installed. Run Build/Install-SuperStage.ps1 with your vendor archive, then Start-TSAVSuperStage.cmd.");
-				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Status + TEXT("\n\nUse the SuperStage toolbar or Window menu for its complete toolset. Sign in through the vendor panel to activate your licensed features.\n\nThis release contains editor binaries only. Standalone TSAV packaging requires a vendor runtime SDK. See Docs/SUPERSTAGE_INTEGRATION.md.")));
+				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Status + TEXT("\n\nUse the SuperStage toolbar or Window menu for its complete toolset. Sign in through the vendor panel to activate your licensed features.\n\nThis release contains editor binaries only. Packaging Event Production Planner requires a vendor runtime SDK. See Docs/SUPERSTAGE_INTEGRATION.md.")));
 			})));
 		Menu.AddMenuEntry(LOCTEXT("Docs", "SuperStage documentation"), FText::GetEmpty(), FSlateIcon(),
 			FUIAction(FExecuteAction::CreateLambda([] { FPlatformProcess::LaunchURL(TEXT("https://yunsio.com/docs"), nullptr, nullptr); })));
@@ -85,7 +85,7 @@ namespace TSAVSuperStageIntegration
 		if (!IsAvailable()) return;
 		UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.Tools"))
 			->FindOrAddSection(TEXT("TSAVPrevis")).AddSubMenu(
-				TEXT("TSAVSuperStage"), LOCTEXT("SuperStage", "TSAV SuperStage"),
+				TEXT("TSAVSuperStage"), LOCTEXT("SuperStage", "SuperStage"),
 				LOCTEXT("SuperStageTip", "SuperStage stage design, lighting, media, effects, and fixture tools."),
 				FNewMenuDelegate::CreateStatic(&PopulateMenu));
 	}

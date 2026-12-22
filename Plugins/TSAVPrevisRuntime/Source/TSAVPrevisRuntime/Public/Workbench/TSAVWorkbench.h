@@ -19,6 +19,13 @@ public:
     void Quick();
     bool OpenTool(UUserWidget* Widget);
     bool Panel(UWidget* Content,const FString& Title);
+    // Slate pages retain their live widget when transferred. A close callback can
+    // finish saving before explicitly calling RemovePage.
+    bool OpenPage(FName Key, const FString& Title, TSharedRef<class SWidget> Content,
+        TFunction<void()> OnClose, bool bNewWindow=false, TOptional<FVector2D> DropPoint={});
+    bool HasPage(FName Key) const;
+    bool FocusPage(FName Key);
+    void RemovePage(FName Key);
     void CloseTool(const UWidget* Widget = nullptr);
     void ResetTabs();
     bool HasTool(const UWidget* Widget = nullptr) const;
@@ -29,6 +36,7 @@ public:
     void RemoveTab(AActor* Actor);
     bool TestTear();
     bool TestReturn();
+    bool TestWindows(int32 Step);
     bool Capture(const FString& File,bool Floating=false) const;
 #endif
 private:

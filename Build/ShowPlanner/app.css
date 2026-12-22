@@ -8,8 +8,13 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:.92rem;font-
 @media(max-width:1000px){.metrics{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr}#mast strong{max-width:82vw}}@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}#page{padding-inline:15px}.card{padding:13px}#sections button{padding:12px}.metrics{gap:8px}}
 @media(max-width:540px){:root{font-size:14px}.grid3{grid-template-columns:1fr}.metrics strong{font-size:1.6rem}#sync{width:100%}#mast{padding:14px}.card{padding:12px}dialog{padding:15px}}
 @media print{#mast .row,#sections,button,#toast{display:none!important}body,:root,.card{color:black;background:white;--line:#aaa;--muted:#444;--accent:#066;--ink:black}#page{padding:0}.scroll{overflow:visible}tr{break-inside:avoid}}
+#sections{flex-wrap:wrap;row-gap:0}
+#sections button{flex:none;padding:12px 10px}
 #sections [data-movable]{cursor:grab;user-select:none;touch-action:none}
 #sections [data-dragging]{cursor:grabbing;opacity:.55}
 #sections [data-dock]{margin-left:auto;color:var(--accent)}
+#sections [data-host-tab],#sections [data-popout]{color:var(--accent);padding-inline:10px}
+#sections [data-host-tab]{margin-left:auto}
+#sections [data-host-hint]{align-self:center;font-size:.88rem}
 #tab-drag{position:fixed;z-index:1200;pointer-events:none;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:10px 15px;border-radius:7px;box-shadow:0 8px 18px #0006}
 #tab-drag.ready{border-color:var(--accent);color:var(--accent)}

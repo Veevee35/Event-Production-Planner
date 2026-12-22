@@ -6,7 +6,7 @@
 
 #include "TSAVTypes.generated.h"
 
-/** Top-level authoring modes that operate over one TSAV project scene. */
+/** Top-level authoring modes that operate over one project scene. */
 UENUM(BlueprintType)
 enum class ETSAVAppMode : uint8
 {

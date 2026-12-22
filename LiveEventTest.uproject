@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "TSAV PreVis standalone A/V production previsualization application.",
+	"Description": "Event Production Planner",
 	"DisableEnginePluginsByDefault": true,
 	"Modules": [
 		{

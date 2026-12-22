@@ -87,7 +87,7 @@ void STSAVVideoSwitcherTool::Construct(const FArguments& InArgs)
 			.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Title", "TSAV VIDEO SWITCHER"))
+				.Text(LOCTEXT("Title", "VIDEO SWITCHER"))
 				.Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall")))
 			]
 			+ SVerticalBox::Slot()
@@ -309,7 +309,7 @@ void STSAVVideoSwitcherTool::Construct(const FArguments& InArgs)
 	else
 	{
 		RebuildSurfaceList();
-		SetStatus(LOCTEXT("NoSwitcherStatus", "No TSAV Video Switcher is present in the current level."), false);
+		SetStatus(LOCTEXT("NoSwitcherStatus", "No Video Switcher is present in the current level."), false);
 	}
 }
 
@@ -505,7 +505,7 @@ FReply STSAVVideoSwitcherTool::RouteInput(const FGuid InputId, const FName BusNa
 	{
 		return FReply::Handled();
 	}
-	const FScopedTransaction Transaction(FText::Format(LOCTEXT("RouteTransaction", "Route TSAV Switcher {0}"), FText::FromName(BusName)));
+	const FScopedTransaction Transaction(FText::Format(LOCTEXT("RouteTransaction", "Route Switcher {0}"), FText::FromName(BusName)));
 	Switcher->Modify();
 	if (Switcher->SetBusInput(BusName, InputId))
 	{
@@ -656,7 +656,7 @@ FReply STSAVVideoSwitcherTool::RouteSurface(const TWeakObjectPtr<ATSAVMediaSurfa
 	{
 		return FReply::Handled();
 	}
-	const FScopedTransaction Transaction(FText::Format(LOCTEXT("RouteSurfaceTransaction", "Route {0} To TSAV Switcher"), FText::FromString(SurfaceActor->GetActorLabel())));
+	const FScopedTransaction Transaction(FText::Format(LOCTEXT("RouteSurfaceTransaction", "Route {0} To Switcher"), FText::FromString(SurfaceActor->GetActorLabel())));
 	SurfaceActor->Modify();
 	SurfaceActor->SetVideoRoute(Switcher, BusName);
 	SurfaceActor->PostEditChange();
@@ -759,7 +759,7 @@ FReply STSAVVideoSwitcherTool::CreateSwitcher()
 		SetStatus(LOCTEXT("NoWorld", "No editable level is currently open."), false);
 		return FReply::Handled();
 	}
-	const FScopedTransaction Transaction(LOCTEXT("CreateSwitcherTransaction", "Create TSAV Video Switcher"));
+	const FScopedTransaction Transaction(LOCTEXT("CreateSwitcherTransaction", "Create Video Switcher"));
 	World->Modify();
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.ObjectFlags |= RF_Transactional;
@@ -769,7 +769,7 @@ FReply STSAVVideoSwitcherTool::CreateSwitcher()
 		SetStatus(LOCTEXT("CreateFailed", "The video switcher could not be created."), false);
 		return FReply::Handled();
 	}
-	Switcher->SetActorLabel(TEXT("TSAV Video Switcher"));
+	Switcher->SetActorLabel(TEXT("Video Switcher"));
 	Switcher->Modify();
 	const int32 Added = Switcher->DiscoverSources();
 	Switcher->PostEditChange();
@@ -790,7 +790,7 @@ FReply STSAVVideoSwitcherTool::UseSelectedSwitcher()
 	}
 	else
 	{
-		SetStatus(LOCTEXT("SelectionNotSwitcher", "Select a TSAV Video Switcher actor in the level first."), false);
+		SetStatus(LOCTEXT("SelectionNotSwitcher", "Select a Video Switcher actor in the level first."), false);
 	}
 	return FReply::Handled();
 }
@@ -813,7 +813,7 @@ FReply STSAVVideoSwitcherTool::RefreshSwitchers()
 		DetailsView->SetObject(nullptr);
 		RebuildInputList();
 		RebuildSurfaceList();
-		SetStatus(LOCTEXT("NoSwitchersAfterRefresh", "No TSAV Video Switcher actors were found in the current level."), false);
+		SetStatus(LOCTEXT("NoSwitchersAfterRefresh", "No Video Switcher actors were found in the current level."), false);
 	}
 	return FReply::Handled();
 }
@@ -825,7 +825,7 @@ FReply STSAVVideoSwitcherTool::RefreshInputs()
 	{
 		return FReply::Handled();
 	}
-	const FScopedTransaction Transaction(LOCTEXT("RefreshInputsTransaction", "Refresh TSAV Video Inputs"));
+	const FScopedTransaction Transaction(LOCTEXT("RefreshInputsTransaction", "Refresh Video Inputs"));
 	Switcher->Modify();
 	const int32 Added = Switcher->DiscoverSources();
 	Switcher->PostEditChange();
@@ -841,7 +841,7 @@ FReply STSAVVideoSwitcherTool::Cut()
 	ATSAVVideoSwitcher* Switcher = ActiveSwitcher.Get();
 	if (Switcher)
 	{
-		const FScopedTransaction Transaction(LOCTEXT("CutTransaction", "TSAV Video Switcher Cut"));
+		const FScopedTransaction Transaction(LOCTEXT("CutTransaction", "Video Switcher Cut"));
 		Switcher->Modify();
 		Switcher->Cut();
 		Switcher->PostEditChange();
@@ -857,7 +857,7 @@ FReply STSAVVideoSwitcherTool::AutoTransition()
 	ATSAVVideoSwitcher* Switcher = ActiveSwitcher.Get();
 	if (Switcher)
 	{
-		const FScopedTransaction Transaction(LOCTEXT("AutoTransaction", "TSAV Video Switcher Auto Transition"));
+		const FScopedTransaction Transaction(LOCTEXT("AutoTransaction", "Video Switcher Auto Transition"));
 		Switcher->Modify();
 		Switcher->AutoTransition();
 		Switcher->PostEditChange();
@@ -877,7 +877,7 @@ FReply STSAVVideoSwitcherTool::AddManualInput()
 		SetStatus(LOCTEXT("ManualUrlMissing", "Enter a stream URL or bare NDI source name first."), false);
 		return FReply::Handled();
 	}
-	const FScopedTransaction Transaction(LOCTEXT("AddInputTransaction", "Add TSAV Video Input"));
+	const FScopedTransaction Transaction(LOCTEXT("AddInputTransaction", "Add Video Input"));
 	Switcher->Modify();
 	const FGuid InputId = Switcher->AddStreamInput(ManualNameField ? ManualNameField->GetText() : FText::GetEmpty(), Url);
 	if (InputId.IsValid())

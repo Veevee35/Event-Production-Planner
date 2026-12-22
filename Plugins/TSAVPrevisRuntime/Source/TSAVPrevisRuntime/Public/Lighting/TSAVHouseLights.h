@@ -60,6 +60,8 @@ public:
 	void EndEdit();
 	bool Blackout(bool bBlackout);
 	void Restore(const FTSAVHouseSettings& Next);
+	/** Scene playback must not create undo entries or fight a manual fader edit. */
+	bool ApplyPlayback(const FTSAVHouseSettings& Next);
 	void RefreshRoom();
 	FIntPoint GridSize() const {return Grid;}
 	double CeilingHeight() const {return Size.Z;}

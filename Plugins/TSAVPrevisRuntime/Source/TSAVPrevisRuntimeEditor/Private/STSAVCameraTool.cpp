@@ -69,7 +69,7 @@ void STSAVCameraTool::Construct(const FArguments& InArgs)
 			.Padding(0.0f, 0.0f, 0.0f, 12.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Description", "Configure the camera feed, then create it from the current editor view. The new feed is automatically added to every TSAV Video Switcher in the level."))
+				.Text(LOCTEXT("Description", "Configure the camera feed, then create it from the current editor view. The new feed is automatically added to every Video Switcher in the level."))
 				.AutoWrapText(true)
 			]
 			+ SVerticalBox::Slot()
@@ -272,7 +272,7 @@ FReply STSAVCameraTool::CreateCameraInput()
 	OutputWidth = FMath::Clamp(OutputWidth, 160, 3840);
 	OutputHeight = FMath::Clamp(OutputHeight, 90, 2160);
 
-	const FScopedTransaction Transaction(LOCTEXT("CreateCameraInputTransaction", "Create TSAV Camera Input"));
+	const FScopedTransaction Transaction(LOCTEXT("CreateCameraInputTransaction", "Create Camera Input"));
 	World->Modify();
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.ObjectFlags |= RF_Transactional;

@@ -938,7 +938,7 @@ FReply STSAVCameraControllerTool::UseSelectedCameras()
 	}
 	if (Selected.IsEmpty())
 	{
-		SetStatus(LOCTEXT("NoSelectedCameras", "Select 1 to 12 TSAV Production Cameras in the level first."), false);
+		SetStatus(LOCTEXT("NoSelectedCameras", "Select 1 to 12 Production Cameras in the level first."), false);
 		return FReply::Handled();
 	}
 	for (int32 Index = 0; Index < CameraSlots.Num(); ++Index)

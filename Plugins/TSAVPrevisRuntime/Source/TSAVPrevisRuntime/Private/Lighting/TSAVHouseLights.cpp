@@ -207,6 +207,13 @@ void UTSAVHouseLights::Restore(const FTSAVHouseSettings& Next)
 	Apply(Next);
 }
 
+bool UTSAVHouseLights::ApplyPlayback(const FTSAVHouseSettings& Next)
+{
+	if (EditStart || !Next.IsValid()) return false;
+	if (Settings!=Next) Apply(Next);
+	return true;
+}
+
 void UTSAVHouseLights::Apply(const FTSAVHouseSettings& Next)
 {
 	const bool bLayout=Settings.Rows!=Next.Rows || Settings.Columns!=Next.Columns ||

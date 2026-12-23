@@ -38,7 +38,25 @@ function check(v,why){if(!v)throw Error(why);passed++}
 const delay=t=>new Promise(resolve=>setTimeout(resolve,t));
 function adjust(imp){api.scene.imperial=imp;dispatchEvent(new Event('tsavunits'))}
 async function change(imp){adjust(imp);await delay(350); check(get('#units').textContent.includes(imp?'lb':'kg'),'label '+imp)}
-function edit(q,n){const f=get(q);f.value=n;f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));}
+function edit(q,source,action='Enter'){
+ const f=get(q),events=[];
+ const note=e=>events.push(e.type+':'+e.target.value);
+ const key=k=>f.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+ f.addEventListener('input',note);f.addEventListener('change',note);
+ if(f.closest('details'))f.closest('details').open=true;
+ f.focus();f.select();
+ check(document.activeElement===f,'focused '+q);
+ if(action==='paste')f.dispatchEvent(new Event('paste',{bubbles:true}));
+ else key(source[0]);
+ check(f.type==='text','arithmetic editor '+q);
+ document.execCommand('insertText',false,source);
+ check(!events.length,'partial expression escaped '+q);
+ if(action==='Enter'||action==='Escape')key(action);
+ f.blur();
+ f.removeEventListener('input',note);f.removeEventListener('change',note);
+ check(f.type==='number','number input restored '+q);
+ return events.join();
+}
 async function tab(key){get('button[data-tab='+key+']').click();await delay(60)}
 const text=()=>get('#page').textContent;
 try{
@@ -48,33 +66,45 @@ try{
  await change(false);
  check(text().includes('kg/m')&&Math.abs(+get('[data-k=hardware]').value-4.5359237)<1e-5,'metric PA');
  check(saves===0,'display preferences overwrote show');
- await change(true);edit('[data-k=hardware]',20);await delay(300);
+ await change(true);
+ check(edit('[data-k=hardware]','40/(1-1)')===''&&+get('[data-k=hardware]').value===10,'invalid PA divide');
+ check(edit('[data-k=hardware]','+=5','Escape')===''&&+get('[data-k=hardware]').value===10,'cancel PA math');
+ check(edit('[data-k=hardware]','*=2')==='input:20,change:20','single transaction PA edit');await delay(300);
  check(Math.abs(api.plan.state.pa[0].hardware-9.0718474)<1e-6,'canonical PA storage');
  await tab('rigging');check(+get('[data-rg-field=station]').value===5,'imperial station');
  check(+get('[data-rg-field=extra]').value===10,'imperial point hardware');
- edit('[data-rg-field=limit]',100);await delay(300);
+ edit('[data-rg-field=limit]','(45+5)*2','paste');await delay(300);
  check(Math.abs(api.plan.state.rigging.points[0].limit-45.359237)<1e-6,'canonical rigging');
  await change(false);check(+get('[data-rg-field=station]').value===1.524,'metric station');
  await tab('cable');check(Math.abs(+get('[data-prop=loop]').value-.3048)<1e-5,'metric loop');
  await change(true);
  check(!get('[data-prop=unit]')&&+get('[data-prop=loop]').value===1,'imperial loop');
  check(+get('[data-prop=kgPerM]').value===1,'density');
- edit('[data-prop=kgPerM]',.5);await delay(300);
+ check(edit('[data-prop=qty]','3/2','blur')===''&&+get('[data-prop=qty]').value===1,'integer rejected');
+ edit('[data-prop=kgPerM]','/2','blur');await delay(300);
  check(Math.abs(api.plan.state.cable.runs[0].cables[0].kgPerM-.5*.45359237/.3048)<1e-6,'canonical density');
+ get('[data-stock]').value='2 * 3, +=5, 30 40';get('[data-action=stock]').click();await delay(300);
+ check(api.plan.state.cable.stock.map(n=>Math.round(n/.3048)).join()==='6,25,30,40','stock calculations');
  await tab('truck');check(text().includes('lb')&&!get('[data-units]'),'truck global');
  get('[data-vehicle]').click();check(+get('[name=payload]').value===1000,'vehicle payload');
+ check(edit('[name=payload]','-=100')==='input:900,change:900','truck relative subtraction');
+ check(edit('[name=payload]','-5')===''&&+get('[name=payload]').value===900,'preserve positive limit');
  adjust(false);await delay(120);check(get('dialog[open]')&&+get('[name=width]').value===100,'open draft');
  get('[data-cancel]').click();await delay(480);check(text().includes('kg'),'deferred change');
  await tab('inventory');get('#audioStore').click();
  check(get('dialog[open]').textContent.includes('254'),'metric catalog');
- get('[data-close]').click();await change(true);get('#audioStore').click();
+ get('dialog[open] [data-close]').click();await change(true);get('#audioStore').click();
  check(get('dialog[open]').textContent.includes('10 × 5 × 20'),'imperial catalog');
- get('[data-close]').click();await delay(100);
+ get('dialog[open] [data-close]').click();await delay(100);
  get('#newStock').click();
- get('dialog [name=name]').value='My item';get('dialog [name=massKg]').value='10';
+ get('dialog [name=name]').value='My item';edit('dialog [name=massKg]','25 / 2 - 2.5','blur');
  get('dialog form').requestSubmit();await delay(300);
  check(Math.abs(api.plan.state.inventory.list[0].massKg-4.5359237)<1e-6,'saved product');
- await tab('power');await tab('overview');
+ await tab('power');
+ check(edit('[data-pw=target]','20*10')==='','retain maximum power target');
+ edit('[data-pw=target]','(100-10)/2','blur');await delay(300);
+ check(api.plan.state.power.target===45,'calculated power field persisted');
+ await tab('overview');
  check(api.plan.state.inventory.list.length===1,'inventory retained');
  result.textContent='PASS '+passed+' unit interactions';
 }catch(error){result.textContent='FAILED '+error.stack}

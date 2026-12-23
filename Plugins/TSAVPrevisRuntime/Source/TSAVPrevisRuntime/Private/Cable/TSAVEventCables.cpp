@@ -99,6 +99,8 @@ namespace TSAVWire
         double Upstage,Rear,StageRight,StageLeft;
         FString Department,WallId;
         bool bPanel=false;
+        TMap<FString,Obj> WallPlans;
+        bool bRejectedPlan=false;
 
         FPreRuns(ATSAVEventScenery* Control,const FTSAVEventLayout& L)
             : CameraCenters(L.CameraPositions)
@@ -310,6 +312,19 @@ namespace TSAVWire
             }
             for(auto* Wall:Walls)
             {
+                if (auto Saved=WallPlans.FindRef(Key(Wall)))
+                {
+                    const auto* Model=TSAVNovaStar::FindProcessor(Text(Saved,TEXT("model")));
+                    const auto Mode=Text(Saved,TEXT("mode"));
+                    const auto* Fiber=Mode==TEXT("fiber") ? TSAVNovaStar::FindExtender(Text(Saved,TEXT("extender"))) : nullptr;
+                    double Limit=0;
+                    Saved->TryGetNumberField(TEXT("limit"),Limit);
+                    if(!Model || (Mode==TEXT("fiber") && !Fiber) ||
+                       !PanelRoutes(Wall,*Model,Fiber,Mode,int32(Number(Saved,TEXT("size"))),
+                        int32(FMath::Clamp(Limit,0.,10000000.)),int32(Number(Saved,TEXT("loomSize"),8)),Router).IsEmpty())
+                        bRejectedPlan=true;
+                    continue;
+                }
                 const auto Size=Wall->GetEffectivePanelResolution();
                 const auto& Standard=TSAVNovaStar::Processors[0];
                 const auto* Large=TSAVNovaStar::FindProcessor(TEXT("CX40 Pro"));
@@ -599,6 +614,7 @@ bool UTSAVCableSubsystem::PreRun(const TArray<AActor*>& Actors,const FTSAVEventO
     FPreRuns New(Control,Layout);
     New.Build(Actors,Options,Layout);
     if(New.Runs.IsEmpty())return true;
+    for (const auto& Run:New.Runs) AsObj(Run)->SetBoolField(TEXT("eventRun"),true);
     struct FState
     {
         TSet<FString> DeviceIds;
@@ -654,6 +670,114 @@ bool UTSAVCableSubsystem::PreRun(const TArray<AActor*>& Actors,const FTSAVEventO
     };
     if(!Apply(true))return false;
     Toggle=[Apply](bool Add){Apply(Add);};
+    return true;
+}
+
+// Rebuild only the builder's automatic routes. The rest of the show plan, including manually
+// drawn routes to generated devices, remains editable across both sides of the undo command.
+bool UTSAVCableSubsystem::UpdatePreRun(const TArray<AActor*>& Actors,const TArray<AActor*>& Previous,
+    const FTSAVEventOptions& Options,const FTSAVEventLayout& Layout,TFunction<void(bool)>& Toggle)
+{
+    using namespace TSAVWire;
+    ATSAVEventScenery* Control=nullptr;
+    for (auto* Actor:Actors)
+        if (auto* Set=Cast<ATSAVEventScenery>(Actor);Set && Set->GetSettings().Kind==ETSAVEventPiece::ControlDesk)
+        {Control=Set;break;}
+    if (!Control || !Sync()) return false;
+    TSet<FString> Devices;
+    TMap<FString,ATSAVLEDWall*> Walls;
+    for (auto* Actor:Previous)
+    {
+        Devices.Add(Key(Actor));
+        if (auto* Wall=Cast<ATSAVLEDWall>(Actor)) Walls.Add(Key(Actor),Wall);
+    }
+    auto Owned=[&](FString Id)
+    {
+        Id.RemoveFromEnd(TEXT(" / lens"));
+        return Devices.Contains(Id);
+    };
+    FPreRuns New(Control,Layout);
+    struct FDelta
+    {
+        Values Runs,Ports;
+        FString Active;
+        TSet<FString> RunIds,PortIds;
+    };
+    auto Before=MakeShared<FDelta>(),After=MakeShared<FDelta>();
+    Before->Active=Text(Cable,TEXT("activeId"));
+    TSet<FString> InUse;
+    for (const auto& Value:List(Cable,TEXT("runs")))
+    {
+        auto Run=AsObj(Value);
+        const FString Wall=Text(Run,TEXT("ledWall"));
+        const bool Generated=Yes(Run,TEXT("eventRun")) || Walls.Contains(Wall) ||
+            (Text(Run,TEXT("notes")).StartsWith(TEXT("Pre-run.")) &&
+             (Owned(Text(Child(Run,TEXT("from")),TEXT("id"))) || Owned(Text(Child(Run,TEXT("to")),TEXT("id")))));
+        if (Generated)
+        {
+            Before->Runs.Add(Value);
+            Before->RunIds.Add(Text(Run,TEXT("id")));
+            if (auto PlanInfo=Child(Run,TEXT("wallPlan")); PlanInfo && Walls.Contains(Wall)) New.WallPlans.Add(Wall,PlanInfo);
+        }
+        for (const auto& Wire:List(Run,TEXT("cables")))
+            for (auto Field:{TEXT("fromPortId"),TEXT("toPortId")})
+                if (const auto Port=Text(AsObj(Wire),Field);!Port.IsEmpty()) (Generated ? Before->PortIds : InUse).Add(Port);
+    }
+    for (const auto& Id:InUse) Before->PortIds.Remove(Id);
+    for (const auto& Value:List(Cable,TEXT("ports")))
+    {
+        auto Port=AsObj(Value);
+        const FString Id=Text(Port,TEXT("id"));
+        if (Before->PortIds.Contains(Id) || (Walls.Contains(Text(Port,TEXT("ledWall"))) && !InUse.Contains(Id)))
+        {
+            Before->PortIds.Add(Id);
+            Before->Ports.Add(Value);
+        }
+    }
+    if (Options.bPreRunCables)
+    {
+        for (auto* Actor:Actors)
+            if (auto* Wall=Cast<ATSAVLEDWall>(Actor))
+                if (auto* Old=Walls.FindRef(Key(Actor));Old && Old->PanelsPerCircuit!=Wall->PanelsPerCircuit)
+                    if (auto Saved=New.WallPlans.FindRef(Key(Actor)))
+                    {
+                        auto Copy=MakeShared<FJsonObject>();
+                        Copy->Values=Saved->Values;
+                        Copy->SetNumberField(TEXT("size"),Wall->PanelsPerCircuit);
+                        New.WallPlans.Add(Key(Actor),Copy);
+                    }
+        New.Build(Actors,Options,Layout);
+        if (New.bRejectedPlan) return false;
+        After->Runs=MoveTemp(New.Runs);
+        After->Ports=MoveTemp(New.Ports);
+        for (auto& Value:After->Runs)
+        {
+            AsObj(Value)->SetBoolField(TEXT("eventRun"),true);
+            After->RunIds.Add(Text(AsObj(Value),TEXT("id")));
+        }
+        for (auto& Value:After->Ports) After->PortIds.Add(Text(AsObj(Value),TEXT("id")));
+    }
+    if (Before->Runs.IsEmpty() && After->Runs.IsEmpty()) return true;
+    auto Apply=[Weak=TWeakObjectPtr<UTSAVCableSubsystem>(this),Expected=Session,Before,After](bool Forward)
+    {
+        auto* Self=Weak.Get();
+        if (!Self || !Self->Sync() || Self->Session!=Expected) return false;
+        auto& From=*(Forward?Before:After);
+        auto& To=*(Forward?After:Before);
+        auto Runs=List(Self->Cable,TEXT("runs")),Ports=List(Self->Cable,TEXT("ports"));
+        From.Runs.Reset(); From.Ports.Reset();
+        Runs.RemoveAll([&](const auto& V){ if(!From.RunIds.Contains(Text(AsObj(V),TEXT("id")))) return false; From.Runs.Add(V); return true; });
+        Ports.RemoveAll([&](const auto& V){ if(!From.PortIds.Contains(Text(AsObj(V),TEXT("id")))) return false; From.Ports.Add(V); return true; });
+        From.Active=Text(Self->Cable,TEXT("activeId"));
+        Runs.Append(To.Runs); Ports.Append(To.Ports);
+        Self->Cable->SetArrayField(TEXT("runs"),Runs);
+        Self->Cable->SetArrayField(TEXT("ports"),Ports);
+        const FString Active=From.RunIds.Contains(From.Active) || From.Active.IsEmpty()? To.Active:From.Active;
+        Self->Cable->SetStringField(TEXT("activeId"),!Active.IsEmpty()?Active:Runs.IsEmpty()?FString():Text(AsObj(Runs[0]),TEXT("id")));
+        return Self->Write();
+    };
+    if (!Apply(true)) return false;
+    Toggle=[Apply](bool Forward){Apply(Forward);};
     return true;
 }
 

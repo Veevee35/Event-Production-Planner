@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVArtNetPanel.h"
+#include "UI/TSAVCalculation.h"
 #include "UI/TSAVMainWidget.h"
 #include "Workbench/TSAVWorkbench.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
@@ -59,9 +60,9 @@ namespace TSAVArtNet
 		{
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)[Label(Title,10,Muted,true)]
-				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).MinValue(Min).MaxValue(Max).Font(Font(12))
+				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(Min).MaxValue(Max).Font(Font(12))
 					.Value_Lambda([Value]{return *Value;})
-					.OnValueChanged_Lambda([this,Value](int32 New){if(*Value!=New){*Value=New;Change();}})];
+					.OnValueCommitted_Lambda([this,Value,Min,Max](int32 New, ETextCommit::Type){New=FMath::Clamp(New,Min,Max);if(*Value!=New){*Value=New;Change();}})];
 		}
 		static FString PC(const FString& IP)
 		{

@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVDMXNetworkWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVDMXFixture.h"
 #include "DMXProtocolSettings.h"
 #include "Interfaces/IDMXProtocol.h"
@@ -109,7 +110,7 @@ namespace TSAVDMXNetwork
 	private:
 		TSharedRef<SWidget> Field(const FString& Name,FString* Value) { return SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,5)[Label(Name)]+SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Text_Lambda([Value] { return FText::FromString(*Value); }).OnTextChanged_Lambda([Value](const FText& V) { *Value=V.ToString(); })]; }
 		TSharedRef<SWidget> Check(const FString& Name,bool* Value) { return SNew(SCheckBox).IsChecked_Lambda([Value] { return *Value?ECheckBoxState::Checked:ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([Value](ECheckBoxState V) { *Value=V==ECheckBoxState::Checked; })[Label(Name)]; }
-		TSharedRef<SWidget> Number(const FString& Name,int32* Value,int32 Min,int32 Max) { return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,5)[Label(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(130)[SNew(SNumericEntryBox<int32>).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueChanged_Lambda([Value](int32 V) { *Value=V; })]]; }
+		TSharedRef<SWidget> Number(const FString& Name,int32* Value,int32 Min,int32 Max) { return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,5)[Label(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(130)[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](int32 V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]]; }
 		void Refresh() {
 			Ports->ClearChildren(); Adapters->ClearChildren(); TArray<TSharedPtr<FInternetAddr>> Addresses;
 			if (auto* Sockets=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)) Sockets->GetLocalAdapterAddresses(Addresses);

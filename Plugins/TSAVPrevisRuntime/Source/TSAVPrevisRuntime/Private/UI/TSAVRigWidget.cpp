@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVRigWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Lighting/TSAVRigExchange.h"
 #include "TSAVDMXFixture.h"
@@ -24,7 +25,7 @@ namespace TSAVRigUI
 {
 	TSharedRef<SWidget> Text(const FString& Value) { return SNew(STextBlock).Text(FText::FromString(Value)).AutoWrapText(true); }
 	template<typename T> TSharedRef<SWidget> Number(const FString& Name,T* Value,T Min,T Max) {
-		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(140)[SNew(SNumericEntryBox<T>).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueChanged_Lambda([Value](T V) { *Value=V; })]];
+		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(140)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
 	}
 	class SPanel final : public SCompoundWidget
 	{

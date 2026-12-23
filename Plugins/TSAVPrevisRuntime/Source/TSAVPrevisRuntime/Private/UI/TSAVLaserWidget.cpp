@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLaserWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Laser/TSAVLaserPreview.h"
 #include "Engine/GameInstance.h"
@@ -29,7 +30,7 @@ namespace TSAVLaserUI
 	TSharedRef<SWidget> Label(const FString& Text) { return SNew(STextBlock).Text(FText::FromString(Text)).AutoWrapText(true); }
 	template<typename T> TSharedRef<SWidget> Number(const FString& Name,T* Value,T Min,T Max) {
 		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Label(Name)]
-			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(150)[SNew(SNumericEntryBox<T>).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueChanged_Lambda([Value](T V) { *Value=V; })]];
+			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(150)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
 	}
 	class SPanel final : public SCompoundWidget
 	{

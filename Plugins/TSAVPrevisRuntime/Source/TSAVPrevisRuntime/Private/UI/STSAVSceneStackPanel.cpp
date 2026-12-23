@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "UI/TSAVCalculation.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "Lighting/TSAVBasicLights.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
@@ -44,7 +45,7 @@ namespace TSAVSceneUI
 	{
 		return SNew(SVerticalBox)
 			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Label(Title,10,Muted,true)]
-			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).AllowSpin(true)
+			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(true)
 				.MinValue(0.f).MaxValue(86400.f).Delta(.1f).Font(Font(12))
 				.Value_Lambda([Value]{return *Value;}).OnValueChanged_Lambda([Value](float V){if(FMath::IsFinite(V))*Value=FMath::Clamp(V,0.f,86400.f);})];
 	}

@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Drape/TSAVDrapeWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "Core/TSAVUnits.h"
 
 #include "Engine/GameInstance.h"
@@ -254,7 +255,7 @@ namespace TSAVDrapeControls
             const float Scale=TSAVUnits::ToCm(1.);
             return SNew(SVerticalBox)
                 +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[Text(Name+TEXT(" (")+TSAVUnits::DistanceUnit()+TEXT(")"))]
-                +SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).MinValue(Min/Scale).MaxValue(Max/Scale)
+                +SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(Min/Scale).MaxValue(Max/Scale)
                     .MinFractionalDigits(0).MaxFractionalDigits(3).Value_Lambda([this,Data,Scale,bFlownOnly]{return bFlownOnly&&!Value->bFlown?0.f:*Data/Scale;})
                     .OnValueCommitted_Lambda([this,Data,Scale,Min,Max](float V,ETextCommit::Type)
                     {
@@ -266,7 +267,7 @@ namespace TSAVDrapeControls
         {
             return SNew(SVerticalBox)
                 +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[Text(Name)]
-                +SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).MinValue(0).MaxValue(255).AllowSpin(true)
+                +SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(0).MaxValue(255).AllowSpin(true)
                     .Value_Lambda([Data]{return int32(*Data);})
                     .OnValueChanged_Lambda([this,Data](int32 V){*Data=uint8(FMath::Clamp(V,0,255));Refresh();})
                     .OnValueCommitted_Lambda([this,Data](int32 V,ETextCommit::Type){*Data=uint8(FMath::Clamp(V,0,255));Refresh();})];

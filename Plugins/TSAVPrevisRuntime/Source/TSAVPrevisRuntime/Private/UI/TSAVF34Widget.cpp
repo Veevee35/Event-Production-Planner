@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVF34Widget.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -100,7 +101,7 @@ namespace TSAVF34UI
 	{
 		return SNew(SVerticalBox)
 			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[Label(Name)]
-			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>)
+			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
 				.MinValue(Low).MaxValue(High).MinFractionalDigits(0).MaxFractionalDigits(3)
 				.Value_Lambda([&Value]{return Value;})
 				.OnValueCommitted_Lambda([&Value,Low,High,Changed](T New,ETextCommit::Type)
@@ -233,7 +234,7 @@ TSharedRef<SWidget> FTSAVF34Panel::Build(FTSAVF34Settings& S, TFunction<void()> 
 		[SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[SNew(STextBlock).ColorAndOpacity(Dim)
 			.Text_Lambda([Part]{return FText::FromString(FString::Printf(TEXT("Sections (max %d)"),Part() ? Part()->MaxCount() : 1));})]
-		+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(128)
+		+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(128)
 			.Value_Lambda([&S]{return S.Count;})
 			.OnValueCommitted_Lambda([Part,&S,Changed](int32 N,ETextCommit::Type)
 			{

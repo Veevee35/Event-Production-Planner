@@ -1,5 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Scene/TSAVEventBuilder.h"
+#include "TSAVEventEdit.h"
+#include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVBackdropWall.h"
 #include "Imports/TSAVRoomBounds.h"
 #include "Rigging/TSAVCeilingChains.h"
@@ -2903,14 +2905,17 @@ namespace TSAVEvent
 	}
 }
 
-bool FTSAVEventBuilder::Build(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message)
+static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message,bool bUpdate)
 {
 	using namespace TSAVEvent;
-	if (!Plan(Options, Layout, Message)) return false;
+	if (!FTSAVEventBuilder::Plan(Options, Layout, Message)) return false;
 	auto* Game = World ? World->GetGameInstance() : nullptr;
 	auto* History = Game ? Game->GetSubsystem<UTSAVCommandSubsystem>() : nullptr;
-	if (!History) return Fail(Message, TEXT("The event workspace is still loading. Try again in a moment."));
-	for (TActorIterator<AActor> It(World); It; ++It)
+	auto* Project=Game ? Game->GetSubsystem<UTSAVProjectSubsystem>() : nullptr;
+	if (!History || !Project) return Fail(Message, TEXT("The event workspace is still loading. Try again in a moment."));
+	FTSAVEventEdit Edit;
+	if (bUpdate && !Edit.Read(World)) return Fail(Message,TEXT("Reopen Edit Show to load the current layout."));
+	if (!bUpdate) for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		if (It->FindComponentByClass<UTSAVSceneObjectComponent>())
 			return Fail(Message, TEXT("This project already contains objects. Save it and start a new project, or undo the last build."));
@@ -2943,7 +2948,8 @@ bool FTSAVEventBuilder::Build(UWorld* World, const FTSAVEventOptions& Options, F
 		return Fail(Message, TEXT("The live camera feeds could not be routed. Check the screen settings or turn off video."));
 	if (Options.RoomImport.HasRoomBounds())
 	{
-		auto* Venue=TSAVRoomBounds::Find(World);
+		// During an edit the old venue is still live. Fit against the staged venue.
+		auto* Venue=Cast<ATSAVModel>(Assembly.Added[0]);
 		TArray<AActor*> Moved;
 		TArray<FTransform> Previous;
 		if(!Venue || !TSAVRoomBounds::FitContents(*Venue,Assembly.Added,Moved,Previous,Message))return false;
@@ -2956,18 +2962,47 @@ bool FTSAVEventBuilder::Build(UWorld* World, const FTSAVEventOptions& Options, F
 				return Fail(Message,FString::Printf(TEXT("Camera %d touches a selected wall. Move the pin farther inside the room in Camera map & risers."),*Index+1));
 		UTSAVCeilingChains::RefreshWorld(World);
 	}
+	FString Setup;
+	if (!Edit.Prepare(Options,Assembly.Added,Setup,Message)) return false;
 	TFunction<void(bool)> ToggleCables;
-	if (Options.bPreRunCables)
+	TArray<AActor*> Retiring;
+	Edit.Live.GenerateValueArray(Retiring);
+	auto* Cable=Game->GetSubsystem<UTSAVCableSubsystem>();
+	if (bUpdate)
 	{
-		auto* Cable=Game->GetSubsystem<UTSAVCableSubsystem>();
-		if (!Cable || !Cable->PreRun(Assembly.Added,Options,Layout,ToggleCables))
-			return Fail(Message, TEXT("Cable plan could not be saved. Check the project or turn off Pre-run cables."));
+		if (!Cable || !Cable->UpdatePreRun(Assembly.Added,Retiring,Options,Layout,ToggleCables))
+			return Fail(Message,TEXT("Check the existing wall processor capacity and cable plan. Your current show is unchanged."));
 	}
-	if (!History->CommitSpawnedActors(Assembly.Added, FText::FromString(TEXT("Build event")),ToggleCables))
+	else if (Options.bPreRunCables && (!Cable || !Cable->PreRun(Assembly.Added,Options,Layout,ToggleCables)))
+		return Fail(Message, TEXT("Cable plan could not be saved. Check the project or turn off Pre-run cables."));
+	auto Toggle=[Doc=TWeakObjectPtr<UTSAVProjectSubsystem>(Project),Old=Project->EventSetup,Setup,ToggleCables](bool bForward)
 	{
-		if (ToggleCables) ToggleCables(false);
+		if (!Doc.IsValid()) return;
+		if (ToggleCables) ToggleCables(bForward);
+		Doc->EventSetup=bForward ? Setup : Old;
+		Doc->OnProjectChanged.Broadcast();
+	};
+	Project->EventSetup=Setup;
+	if (bUpdate)
+	{
+		History->CommitEventEdit(Retiring,Assembly.Added,Toggle);
+		Project->OnProjectChanged.Broadcast();
+	}
+	else if (!History->CommitSpawnedActors(Assembly.Added,FText::FromString(TEXT("Build event")),Toggle))
+	{
+		Toggle(false);
 		return Fail(Message, TEXT("The edit could not be recorded. No partial layout was kept."));
 	}
 	bCommitted = true;
 	return true;
+}
+
+bool FTSAVEventBuilder::Build(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message)
+{
+	return AssembleEvent(World,Options,Layout,Message,false);
+}
+
+bool FTSAVEventBuilder::Update(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message)
+{
+	return AssembleEvent(World,Options,Layout,Message,true);
 }

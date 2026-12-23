@@ -22,6 +22,8 @@ public:
 	void NewProject(const FString& InProjectName = TEXT("Untitled Show"));
 
 	// Session and revision prevent stale planner tabs from overwriting another edit.
+	// Generated layout and object identities. Separate from web planner revisions.
+	FString EventSetup;
 	FString PlanJson = TEXT("{}");
 	FGuid PlanSession;
 	int32 PlanRevision = 0;

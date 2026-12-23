@@ -97,7 +97,7 @@ function Invoke-TsavPackageTest {
 if ($Suite -in 'All','Phase2') {
     Invoke-TsavPackageTest 'Phase2' @('CODEX_TSAV_PHASE2_COMMAND_PERSISTENCE_SUCCESS', 'CODEX_TSAV_VIDEO_SWITCHER_CAMERA_VISCA_SUCCESS',
         'CODEX_TSAV_LED_RUNTIME_CONFIGURATOR_VIDEO_SUCCESS', 'CODEX_TSAV_LED_FULLSCREEN_CONFIGURATOR_SUCCESS',
-        'CODEX_TSAV_PROJECT_RECOVERY_SUCCESS', 'TSAV_LED_DRAFT_WORKFLOW_SUCCESS', 'TSAV_LED_POWER_SUPPORT_SUCCESS', 'TSAV_LED_RIG_PASS','TSAV_GLOBAL_UNITS_PASS', 'TSAV_PACK_PICKER_PASS', 'TSAV_WORKSPACE_PASS','TSAV_SIDEBAR_PASS','TSAV_CUSTOM_PICKER_PASS','TSAV_CABLE_VIEW_PASS','TSAV_BACKDROP_EDITOR_PASS','TSAV_LED_PANEL_EDIT_PASS') @('-ExecCmds=tsav.ValidatePhase2AndQuit')
+        'CODEX_TSAV_PROJECT_RECOVERY_SUCCESS', 'TSAV_LED_DRAFT_WORKFLOW_SUCCESS', 'TSAV_LED_POWER_SUPPORT_SUCCESS', 'TSAV_LED_RIG_PASS','TSAV_GLOBAL_UNITS_PASS', 'TSAV_PACK_PICKER_PASS', 'TSAV_WORKSPACE_PASS','TSAV_ARITHMETIC_PASS','TSAV_WINDOW_BAR_PASS','TSAV_SIDEBAR_PASS','TSAV_CUSTOM_PICKER_PASS','TSAV_CABLE_VIEW_PASS','TSAV_BACKDROP_EDITOR_PASS','TSAV_LED_PANEL_EDIT_PASS') @('-ExecCmds=tsav.ValidatePhase2AndQuit')
 }
 if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Drape' @('TSAV_DRAPE_PASS') @('-ExecCmds=tsav.ValidateDrapeAndQuit')
@@ -133,9 +133,10 @@ if ($Suite -in 'All','Production') {
 }
 if ($Suite -in 'All','Events') {
     Invoke-TsavPackageTest 'CabinetGeometry' @('Test Completed. Result={Success} Name={CabinetGeometry}') @('"-ExecCmds=Automation RunTests TSAV.LED.CabinetGeometry;Quit"','"-TestExit=Automation Test Queue Empty"')
-    Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_CAMERA_RISER_EDIT_PASS','TSAV_CONFIDENCE_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
+    Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_EDIT_SHOW_PASS','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_CAMERA_RISER_EDIT_PASS','TSAV_CONFIDENCE_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
     if ($Render) {
         Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_CONFIDENCE_PASS','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
+        Invoke-TsavPackageTest 'EditShow' @('TSAV_SAMPLE_READY Conference','TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1') @('-TSAVSample=Conference','-TSAVScreens','-TSAVTitleQA') -UseGPU
         Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
         Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU
         $Backdrop = @('-TSAVWelcome','-TSAVScreens','"-TSAVAdvancedPanel=LED backdrop"','-TSAVBackdropCurve','-TSAVDrape','-TSAVDrapeWidth=1370','-TSAVUplights=32','-TSAVSideOffset=91.44')
@@ -223,6 +224,7 @@ if ($Render) {
             Copy-Item -LiteralPath $Images[0].FullName -Destination (Join-Path $Guide "$Example.png") -Force
         }
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Conference\Saved\Workspace.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'EditShow\Saved\Workspace.png') -Destination (Join-Path $Guide 'EditShow.png') -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Welcome\Saved\Workspace.png') -Destination (Join-Path $Guide 'Welcome.png') -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'FOHStairs\Saved\Workspace.png') -Destination (Join-Path $Guide 'FOH.png') -Force
         foreach ($View in 'Backdrop','BackdropEditor','BackdropRig','UplightMap','CameraMap','ConfidenceMap','ConfidenceView','ProjectionSides') {

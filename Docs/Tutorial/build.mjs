@@ -97,7 +97,7 @@ function photo(image,caption,prime=false){
   return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
 }
 const notices={
- workspace:"Tab groups and live reordering require 5.9.8. Multiple windows are available from 5.9.7.",
+ workspace:"Version 5.9.11 adds Edit show, calculations in numeric fields and window controls in the 3D view.",
  fixtures:"In 5.9.10 mixed sliders adjust each fixture from its current level. Type an exact percentage to match the group.",
  aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
  switcher:"Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",

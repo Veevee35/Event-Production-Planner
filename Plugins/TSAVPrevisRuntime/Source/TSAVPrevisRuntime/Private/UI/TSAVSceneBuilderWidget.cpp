@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVSceneBuilderWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Stage/TSAVStage.h"
 #include "Drape/TSAVDrapeWidget.h"
@@ -63,7 +64,7 @@ namespace TSAVSceneBuilder
 	{
 		return SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(Name)]
-			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(135)[SNew(SNumericEntryBox<T>)
+			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(135)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
 				.MinValue(Min).MaxValue(Max).MinFractionalDigits(0).MaxFractionalDigits(3)
 				.Value_Lambda([Value] { return *Value; })
 				.OnValueCommitted_Lambda([Value, Min, Max](T NewValue, ETextCommit::Type)

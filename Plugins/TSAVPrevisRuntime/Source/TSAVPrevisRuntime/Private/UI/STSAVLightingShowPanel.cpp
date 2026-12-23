@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "UI/TSAVCalculation.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVDMXFixture.h"
@@ -40,8 +41,8 @@ namespace TSAVShowPanel
 	{
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1)[Text(Label)]
-			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(82)[SNew(SNumericEntryBox<T>)
-				.MinValue(Minimum).MaxValue(Maximum).Value_Lambda([Value] { return *Value; }).OnValueChanged_Lambda([Value](T NewValue) { *Value = NewValue; })]];
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(82)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
+				.MinValue(Minimum).MaxValue(Maximum).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Minimum,Maximum](T NewValue, ETextCommit::Type) { *Value = FMath::Clamp(NewValue,Minimum,Maximum); })]];
 	}
 }
 
@@ -70,7 +71,7 @@ TSharedRef<SWidget> STSAVLightingShowPanel::EffectTempoControls()
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4,0)
 			[
 				SNew(SBox).WidthOverride(82)
-				[SNew(SNumericEntryBox<float>).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM).MaxFractionalDigits(2)
+				[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM).MaxFractionalDigits(2)
 					.Value_Lambda([this]{return FTSAVTapTempo::BPM(Period);})
 					.OnValueCommitted_Lambda([this](float BPM,ETextCommit::Type Commit)
 					{
@@ -263,18 +264,32 @@ TSharedRef<SWidget> STSAVLightingShowPanel::Fader(FName Attribute)
 			.OnControllerCaptureEnd_Lambda([this,Attribute]{EndFader(Attribute);})
 			.OnValueChanged_Lambda([this,Attribute](float Position){MoveFader(Attribute,Position);})]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(64)
-			[SNew(SNumericEntryBox<float>).MinValue(0).MaxValue(1).AllowSpin(false)
+			[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(0).MaxValue(1).AllowSpin(false)
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.Value_Lambda([this,Attribute]()->TOptional<float>
 				{
 					if(MixedFaders.Contains(Attribute))return {};
 					return FaderValues.FindRef(Attribute);
 				})
+				.OnUndeterminedValueCommitted_Lambda([this,Attribute](FText Input,ETextCommit::Type Commit)
+				{
+					TSAVCalc::FExpression Formula;
+					if(Commit==ETextCommit::OnCleared || (!DragAttribute.IsNone() && Commit!=ETextCommit::OnEnter) ||
+						!TSAVCalc::Parse(Input.ToString(),Formula))return;
+					RefreshReadout(Attribute);
+					Drag.bMixed=true;
+					Drag.Position=FTSAVFader::Center;
+					for(int32 I=0;I<DragFixtures.Num();++I)if(Drag.Includes(I))
+						Drag.Include(I,float(FMath::Clamp(Formula.Apply(Drag.At(I)),0.,1.)));
+					if(auto* S=Show())S->SetProgrammerFader(Attribute,DragFixtures,Drag);
+					EndFader(Attribute);
+				})
 				.OnValueCommitted_Lambda([this,Attribute](float Value,ETextCommit::Type Commit)
 				{
 					if(Commit==ETextCommit::OnCleared || !FMath::IsFinite(Value) || (!DragAttribute.IsNone() && Commit!=ETextCommit::OnEnter))return;
 					if(!DragAttribute.IsNone())EndFader(DragAttribute);
 					if(!MixedFaders.Contains(Attribute) && FMath::IsNearlyEqual(Value,FaderValues.FindRef(Attribute)))return;
+					Value=FMath::Clamp(Value,0.f,1.f);
 					FaderValues.Add(Attribute,Value);
 					if(auto* S=Show())S->SetProgrammer(Selection(),{{Attribute,Value}});
 					RefreshReadout();
@@ -325,7 +340,7 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SlotSection(FName Kind, const FStrin
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVShowPanel::Text(Title)]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(99999).Value_Lambda([this,Kind] { return SlotNumbers[Kind]; }).OnValueChanged_Lambda([this,Kind](int32 Value) { SlotNumbers[Kind] = Value; })]
+			+ SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(99999).Value_Lambda([this,Kind] { return SlotNumbers[Kind]; }).OnValueCommitted_Lambda([this,Kind](int32 Value, ETextCommit::Type) { SlotNumbers[Kind] = FMath::Clamp(Value,1,99999); })]
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(Kind == TEXT("Recording") ? TEXT("Record") : TEXT("Store/replace"))).OnClicked_Lambda([this,Kind] { Store(Kind); return FReply::Handled(); })]
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(Kind == TEXT("Cue") ? TEXT("GO") : Kind == TEXT("Effect") ? TEXT("Start") : Kind == TEXT("Recording") ? TEXT("Play") : TEXT("Recall"))).OnClicked_Lambda([this,Kind] { Recall(Kind); return FReply::Handled(); })]
 			+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Delete"))).OnClicked_Lambda([this,Kind] { Delete(Kind); return FReply::Handled(); })]]
@@ -435,7 +450,7 @@ void STSAVLightingShowPanel::Store(FName Kind)
 	else if (Kind == TEXT("Preset")) OK = S->StorePreset(N, SlotName, Fixtures,static_cast<ETSAVLightingStoreScope>(StoreScope));
 	else if (Kind == TEXT("Cue")) OK = S->StoreCue(N, SlotName, Fixtures, Fade, Delay, Follow, bTrack,static_cast<ETSAVLightingStoreScope>(StoreScope));
 	else if (Kind == TEXT("Recording")) { OK=S->BeginRecording(N,SlotName,Fixtures,RecordRate); if (OK) RecordingBeforeState=Before; Status(OK ? TEXT("Recording selected native fixture output before master/blackout. Stop recording to keep this take.") : TEXT("Could not start recording. Select fixtures or stop the active take."),OK); return; }
-	else if (Kind == TEXT("Executor")) { FTSAVLightingExecutor E; E.Number=N; E.Name=SlotName; E.bLoop=bExecutorLoop; TArray<FString> Parts; ExecutorCues.ParseIntoArray(Parts,TEXT(","),true); for (const auto& Part : Parts) { int32 Cue=0; if (!LexTryParseString(Cue,*Part.TrimStartAndEnd())) { Status(TEXT("Enter cue numbers separated by commas."),false); return; } E.Cues.Add(Cue); } OK=S->StoreExecutor(E); }
+	else if (Kind == TEXT("Executor")) { FTSAVLightingExecutor E; E.Number=N; E.Name=SlotName; E.bLoop=bExecutorLoop; TArray<FString> Parts; ExecutorCues.ParseIntoArray(Parts,TEXT(","),true); for (const auto& Part : Parts) { int32 Cue=0; if (!TSAVCalc::Evaluate(Part,0.,Cue)) { Status(TEXT("Enter cue numbers separated by commas."),false); return; } E.Cues.Add(Cue); } OK=S->StoreExecutor(E); }
 	else {
 		FTSAVLightingEffect E; E.Number = N; E.Name = SlotName; E.Attribute = FName(*EffectAttribute); E.Wave = static_cast<ETSAVLightingWave>(Wave); E.PeriodSeconds = FMath::Max(Period,FTSAVTapTempo::MinSeconds); E.ChaseDirection = ChaseDirection; E.Minimum = Minimum; E.Maximum = Maximum; E.SpreadCycles = Spread;
 		auto Ordered=Fixtures;

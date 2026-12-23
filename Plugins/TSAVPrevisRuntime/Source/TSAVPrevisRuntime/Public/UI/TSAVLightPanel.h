@@ -9,6 +9,7 @@
 class ATSAVDMXFixture;
 class ATSAVBasicLight;
 struct FTSAVLightMotion;
+namespace TSAVCalc { struct FExpression; }
 
 /** Non-modal light inspector. The central viewport remains available for aiming. */
 UCLASS()
@@ -37,7 +38,7 @@ public:
 	FText AimHint() const;
 	void Report(const FString& Result, const FString& Path);
 	void ShowEffects(bool bShow);
-	void ApplyQuickLook(ATSAVDMXFixture* Primary, const TMap<FName,float>& Changes, const FLinearColor* Swatch);
+	void ApplyQuickLook(ATSAVDMXFixture* Primary, const TMap<FName,float>& Changes, const FLinearColor* Swatch, const TMap<FName,FString>* Relative=nullptr);
 #if !UE_BUILD_SHIPPING
 	bool CheckControls();
 	void PreviewChase();
@@ -71,7 +72,7 @@ private:
 	bool Mixed(FName Channel) const;
 	bool EffectsRunning() const;
 	void Spread(bool bFan,int32 Direction=0);
-	void SetTempo(float BPM,int32 Beat=0);
+	void SetTempo(float BPM,int32 Beat=0, const TSAVCalc::FExpression* Formula=nullptr);
 	void TapTempo(double Time);
 	bool InScope(int32 Index) const;
 	FTSAVTapTempo Tap;
@@ -95,7 +96,7 @@ private:
 	void Finish();
 	void Edit(const FString& Label, TFunctionRef<void()> Work);
 	void ToggleAim(bool bMoveMount,bool bStep=false,bool bLine=false);
-	void Change(FName Channel, float Value, const FTSAVFader* Gesture=nullptr);
+	void Change(FName Channel, float Value, const FTSAVFader* Gesture=nullptr, const TSAVCalc::FExpression* Formula=nullptr);
 	void Color(FLinearColor Value);
 	void SetAccent(FLinearColor Value);
 	TSharedRef<SWidget> ColorSwatches(bool bAccent);

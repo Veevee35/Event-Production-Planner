@@ -1182,7 +1182,12 @@ function render(root,ctx){
         case 'stock-default':s.stock=stockFt.map(n=>n*FT);break;
         case 'stock-metric':s.stock=[.5,1,2,3,5,7.5,10,15,20,25,30,40,50,60,75,90,100,150,200,300];break;
         case 'stock':{
-          const values=single('[data-stock]').value.trim().split(/[\s,;]+/).map(n=>rounded(Number(n)*(unit==='ft'?FT:1),6));
+          // Keep compact whitespace lists and allow spaced arithmetic inside
+          // comma-separated entries. Relative edits use the matching old size.
+          const scale=unit==='ft'?FT:1;
+          const values=single('[data-stock]').value.trim().split(/[,;]+/)
+            .flatMap(part=>part.trim().split(/(?<=[\d)])\s+(?=[\d.(])/))
+            .map((n,i)=>rounded(Units.calculate(n,s.stock[i]/scale)*scale,6));
           if(!values.length||values.some(n=>!Number.isFinite(n)||n<.001||n>100000)){
             ctx.toast('Use positive lengths, separated by commas.');return;
           }

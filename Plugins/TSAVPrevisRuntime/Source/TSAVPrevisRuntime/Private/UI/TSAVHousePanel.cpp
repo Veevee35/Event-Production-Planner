@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVHousePanel.h"
+#include "UI/TSAVCalculation.h"
 
 #include "Core/TSAVUnits.h"
 #include "Engine/World.h"
@@ -263,9 +264,26 @@ namespace TSAVHousePanel
 				+SHorizontalBox::Slot().FillWidth(1).Padding(8,0).VAlign(VAlign_Center)[Control]
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[SNew(SBox).WidthOverride(66)
-					[SNew(SNumericEntryBox<float>).AllowSpin(false).MinValue(Low).MaxValue(High).MaxFractionalDigits(0)
+					[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(Low).MaxValue(High).MaxFractionalDigits(0)
 						.UndeterminedString(Text(TEXT("Mixed")))
 						.Value_Lambda([this,Fader]{return Read(Fader,true);})
+						.OnUndeterminedValueCommitted_Lambda([this,Fader,bKelvin,Low,High](FText Input,ETextCommit::Type How)
+						{
+							TSAVCalc::FExpression Formula;
+							if(!Ready() || How==ETextCommit::OnCleared || (ActiveFader.IsSet() && How!=ETextCommit::OnEnter) ||
+								!TSAVCalc::Parse(Input.ToString(),Formula))return;
+							if(ActiveFader.IsSet())EndFader(ActiveFader.GetValue());
+							auto S=Settings();
+							for(int32 I=0; I<S.Zones.Num(); ++I)if(Includes(I))
+							{
+								auto& Zone=S.Zones[I];
+								const auto N=Formula.Apply(bKelvin?Zone.Kelvin:100.*Zone.Level);
+								const float Value=float(FMath::Clamp(N,double(Low),double(High)));
+								if(bKelvin)Zone.Kelvin=Value;
+								else Zone.Level=Value/100.f;
+							}
+							House->SetSettings(S);
+						})
 						.OnValueCommitted_Lambda([this,Fader](float V,ETextCommit::Type How)
 						{
 							if(How==ETextCommit::OnCleared || (ActiveFader.IsSet() && How!=ETextCommit::OnEnter))return;

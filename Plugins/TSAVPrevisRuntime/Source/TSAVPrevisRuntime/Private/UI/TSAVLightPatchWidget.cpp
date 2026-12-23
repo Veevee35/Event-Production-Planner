@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLightPatchWidget.h"
+#include "UI/TSAVCalculation.h"
 
 #include "TSAVPrevisRuntime.h"
 #include "TSAVDMXFixture.h"
@@ -515,7 +516,7 @@ namespace TSAVPatchUI
 			auto Numeric=[this](bool bUniverse)
 			{
 				return SNew(SBox).WidthOverride(bUniverse?75.f:60.f)
-					[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(bUniverse?63999:512).Font(Font(11))
+					[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(bUniverse?63999:512).Font(Font(11))
 						.Value_Lambda([this,bUniverse]{return bUniverse?Universe:Address;})
 						.OnValueCommitted_Lambda([this,bUniverse](int32 V,ETextCommit::Type)
 						{Position(bUniverse?V:Universe,bUniverse?Address:V);})];

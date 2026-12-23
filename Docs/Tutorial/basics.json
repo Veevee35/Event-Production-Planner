@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "At the bottom of the page, download the **Windows 5.9.10 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.10**. Compare the checksum, save your show and close the app. Setup blocks upgrades while the app is open. Run the MSI again after closing it, then choose **Upgrade** and launch the planner from Start."
+        "body": "At the bottom of the page, download the **Windows 5.9.11 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.11**. Compare the checksum, save your show and close the app. Setup blocks upgrades while the app is open. Run the MSI again after closing it, then choose **Upgrade** and launch the planner from Start."
       },
       {
         "title": "Give the show a name",
@@ -31,11 +31,15 @@
         "body": "Press `Ctrl+S` and save the project. Use **Save as** or `Ctrl+Shift+S` to make a working copy. The following lessons use **Advanced start** for a more detailed version."
       }
     ],
-    "check": "Find the main stage, cameras and lights in **Event objects**. If a department is missing, check the equipment choices under **New event** before rebuilding. Save the current version first.",
+    "check": "Find the main stage, cameras and lights in **Event objects**. If a department is missing, choose **Edit show** in the top bar to revisit the equipment choices for this event.",
     "gallery": [
       {
         "image": "Workspace.png",
         "caption": "The Overview shows the stage at the far end and the technical desk behind the seats."
+      },
+      {
+        "image": "EditShow.png",
+        "caption": "Choose **Edit show** to reopen the current setup. Check the preview, then choose **Update show** or **Cancel**. You can undo the update in one step."
       },
       {
         "image": "Conference.png",
@@ -55,12 +59,20 @@
     "caption": "Quick tools groups equipment and planning tools. The top bar holds object tabs, Tabs, New window and Planner.",
     "steps": [
       {
+        "title": "Arrange the main view",
+        "body": "Use the controls at the top right to minimize, maximize or restore, and close the 3D view. In windowed mode drag the title to move it. Choose **Present** to hide the top bar and press `Esc` to return to design."
+      },
+      {
         "title": "Find an object",
         "body": "Click the stage in 3D or search **Event objects** by name or type. Press `F` to frame the selection. Turn the wheel to zoom, middle-drag to pan and `Alt` + left-drag to orbit."
       },
       {
         "title": "Make a precise edit",
         "body": "Select a loose prop. Press `W` to move, `E` to rotate or `R` to scale. Drag the blue handle for height. Hold `Shift` after grabbing to bypass snapping. Type exact values into the inspector. Change physical sizes in each equipment tool so inventory follows."
+      },
+      {
+        "title": "Calculate an edit",
+        "body": "Use the units on the field. Select the value and type `(8+4)*2` for 24. Try `+=4` to bring it to 28, `-=2` to take it to 26, `*=3` for 78 or `/=2` to halve it. A leading minus sign by itself sets a negative value. Use whole results for counts."
       },
       {
         "title": "Move a group",
@@ -104,7 +116,7 @@
     "steps": [
       {
         "title": "Start a detailed version",
-        "body": "Save the first show. Choose **New event** and switch to **Advanced start**. Reuse the same guest count. Work through the setup pages before choosing **Build event**. You can rehearse each lesson in a separate copy."
+        "body": "Save the first show. Choose **Edit show** and switch to **Advanced start**. Review the seating, equipment and map. Older projects use estimated settings. To keep a copy, use **Save as** before editing. Choose **New event** when you want to start from scratch."
       },
       {
         "title": "Pick the room format",

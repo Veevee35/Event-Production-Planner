@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVCameraRiserWidget.h"
+#include "UI/TSAVCalculation.h"
 
 #include "Core/TSAVUnits.h"
 #include "Engine/LocalPlayer.h"
@@ -67,7 +68,7 @@ namespace TSAVRiserEditor
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,18)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,16,0)
 						[Label(FString::Printf(TEXT("Riser height (%s)"),TSAVUnits::DetailUnit()),12)]
-						+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>)
+						+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>())
 							.MinValue(float(TSAVUnits::Short(15.24))).MaxValue(float(TSAVUnits::Short(V::MaxRise)))
 							.MaxFractionalDigits(2).Value_Lambda([this]{return float(TSAVUnits::Short(Height));})
 							.OnValueCommitted_Lambda([this](float Value,ETextCommit::Type)

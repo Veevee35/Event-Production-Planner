@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVEquipmentWidget.h"
+#include "UI/TSAVMathField.h"
 #include "Core/TSAVUnits.h"
 #include "Audio/TSAVAudio.h"
 #include "Video/TSAVProjection.h"
@@ -108,7 +109,7 @@ TSharedRef<SWidget> UTSAVEquipmentWidget::BuildJoints(const ATSAVAudioActor* Aud
         const bool Existing=Audio && Audio->GetJointAnglesDeg().IsValidIndex(I);
         const float Angle=Existing?Audio->GetJointAnglesDeg()[I]:Audio?Audio->GetSplayDeg():0.f;
         JointOverrides.Add(Existing && !FMath::IsNearlyEqual(Angle,Audio->GetSplayDeg()));
-        auto Field=SNew(SEditableTextBox).Padding(FMargin(7,5)).Text(FText::FromString(TSAVUnits::Number(Angle)))
+        auto Field=SNew(STSAVMathText).Padding(FMargin(7,5)).Text(FText::FromString(TSAVUnits::Number(Angle)))
             .OnTextChanged_Lambda([this,I](const FText&){
                 if(!bUpdating){JointOverrides[I]=true;Update(false);}
             });
@@ -160,7 +161,9 @@ TSharedRef<SWidget> UTSAVEquipmentWidget::RebuildWidget()
     auto Left=SNew(SVerticalBox),Right=SNew(SVerticalBox);
     auto Entry=[this](FString Key,FString Name,FString Value)->TSharedRef<SWidget>
     {
-        auto Input=SNew(SEditableTextBox).Text(FText::FromString(Value)).Padding(FMargin(7,6))
+        const auto Kind=Key==TEXT("name") ? ETSAVNumber::Text :
+            Key==TEXT("count") || Key==TEXT("pick") ? ETSAVNumber::Whole : ETSAVNumber::Real;
+        auto Input=SNew(STSAVMathText,Kind).Text(FText::FromString(Value)).Padding(FMargin(7,6))
             .OnTextChanged_Lambda([this,Key](const FText& V){
                 if(bUpdating)return;
                 const FString Text=V.ToString().TrimStartAndEnd();

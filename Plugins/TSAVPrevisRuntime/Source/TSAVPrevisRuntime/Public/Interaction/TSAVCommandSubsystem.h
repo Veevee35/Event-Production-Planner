@@ -73,6 +73,8 @@ public:
 	/** Import one calibrated venue and reposition any existing equipment in the same undo step. */
 	bool CommitRoomPlacement(AActor* Room,const TArray<AActor*>& Moved,const TArray<FTransform>& Before,const FText& Description);
 	bool CommitSpawnedActors(const TArray<AActor*>& Actors, const FText& Description, TFunction<void(bool)> ToggleExtras = {});
+	/** Exchange the generated part of a show in one edit. Staged replacements have already been validated. */
+	void CommitEventEdit(const TArray<AActor*>& Old, const TArray<AActor*>& Staged, TFunction<void(bool)> Toggle);
 	/** Store an already applied project-level edit with no scene actor. */
 	void CommitSetting(const FText& Description,TFunction<void(bool)> Apply);
 

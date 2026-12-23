@@ -1315,6 +1315,116 @@ namespace TSAVEventValidation
 		return true;
 	}
 
+	static bool ValidateEdit(UWorld* World,const FString& Directory)
+	{
+		using namespace TSAVWire;
+		auto* Doc=World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+		auto* History=World->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+		Doc->NewProject(TEXT("Editable show"));
+		FTSAVEventOptions O;
+		O.bAdvanced=true;
+		O.Seating={true,10,6,145.f};
+		O.Video.CameraRisers.Add(0,60.96f);
+		O.Video.OperatorStairs.Add(0,1);
+		O.Video.PTZHeads.Add(1,1);
+		O.Video.ConfidenceCount=1;
+		O.Video.ConfidenceOutput[0]=1;
+		O.Audio.JointAnglesDeg={2.5f,3.f,4.f};
+		O.Rig.StartUniverse=2;
+		O.Backdrop.bEnabled=true;
+		O.Backdrop.Bend(-2.f,true);
+		FTSAVEventLayout Layout;
+		FString Error;
+		if (!FTSAVEventBuilder::Build(World,O,Layout,Error)) return Failure(TEXT("Edit setup ")+Error);
+		auto* Prop=History->SpawnSceneObject(World,FTransform(FVector(0.,0.,180.)),FText::FromString(TEXT("Hand placed")));
+		TActorIterator<ATSAVDMXFixture> Light(World);
+		if (!Prop || !Light) return Failure(TEXT("Edit fixtures"));
+		const auto PropId=Key(Prop),LightId=Key(*Light);
+		Light->CalibrationGain=FLinearColor(.8f,.55f,.9f);
+		const FString SVG=TEXT("<svg viewBox=\"0 0 64 64\"><circle cx=\"32\" cy=\"32\" r=\"24\"/></svg>");
+		if (!Light->SetIndividualPatchAddress(15,25) || !FTSAVCustomGobo::Replace(Light->CustomGobos,{185,195,TEXT("Dot"),SVG},Error))
+			return Failure(TEXT("Edit light patch ")+Error);
+		Light->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName=FText::FromString(TEXT("My custom fixture"));
+		TActorIterator<ATSAVVideoSwitcher> Switcher(World);
+		if (!Switcher) return Failure(TEXT("Edit routing"));
+		for (TActorIterator<ATSAVLEDWall> It(World);It;++It)
+			if (It->GetActorLocation().Y>0 && !It->IsA<ATSAVBackdropWall>()) It->SetVideoRoute(*Switcher,TEXT("Preview"));
+		Obj Plan;
+		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Doc->PlanJson),Plan)) return Failure(TEXT("Edit plan"));
+		auto Cables=Child(Child(Plan,TEXT("state")),TEXT("cable"));
+		auto Runs=List(Cables,TEXT("runs"));
+		auto Manual=MakeShared<FJsonObject>();
+		Manual->SetStringField(TEXT("id"),TEXT("ManualRun"));
+		Manual->SetObjectField(TEXT("from"),Child(AsObj(Runs[0]),TEXT("from")).ToSharedRef());
+		Manual->SetObjectField(TEXT("to"),Child(AsObj(Runs[0]),TEXT("to")).ToSharedRef());
+		Manual->SetArrayField(TEXT("cables"),List(AsObj(Runs[0]),TEXT("cables")));
+		Runs.Add(Wrap(Manual)); Cables->SetArrayField(TEXT("runs"),Runs);
+		Doc->PlanJson.Reset();
+		FJsonSerializer::Serialize(Plan.ToSharedRef(),TJsonWriterFactory<>::Create(&Doc->PlanJson));
+		++Doc->PlanRevision;
+		const auto File=FPaths::ConvertRelativePathToFull(Directory/TEXT("EditShow.tsav"));
+		if (!Doc->SaveProject(File) || !Doc->LoadProject(File)) return Failure(TEXT("Edit project reload"));
+		const auto Session=Doc->PlanSession;
+		const auto Project=Doc->GetProjectId();
+		bool bInferred=false;
+		FTSAVEventOptions Draft;
+		auto Check=[&](int32 Guests,int32 Cameras)
+		{
+			if (!FTSAVEventBuilder::Read(World,Draft,bInferred) || bInferred || Draft.Guests!=Guests || Draft.Video.Cameras!=Cameras ||
+				Draft.Video.CameraRisers.FindRef(0)!=60.96f || Draft.Video.OperatorStairs.FindRef(0)!=1 ||
+				Draft.Video.PTZHeads.FindRef(1)!=1 || Draft.Video.ConfidenceOutput[0]!=1 ||
+				Draft.Audio.JointAnglesDeg!=O.Audio.JointAnglesDeg || !Draft.bAdvanced || !Draft.Seating.bCustom ||
+				Draft.Seating.MaxAcross!=10 || Draft.Backdrop.ColumnInternalCurveEnabled!=O.Backdrop.ColumnInternalCurveEnabled ||
+				Draft.StageWidthCm!=0 || Draft.RoomWidthCm!=0 || Doc->GetCurrentProjectPath()!=File ||
+				Doc->GetProjectId()!=Project || !Doc->PlanJson.Contains(TEXT("ManualRun"))) return Failure(TEXT("Edit options, identity or manual cable"));
+			int32 Lights=0,Props=0,Total=0;
+			TArray<ATSAVCameraActor*> Feeds;
+			ATSAVVideoSwitcher* Router=nullptr;
+			TSet<FString> Seen;
+			for (TActorIterator<AActor> It(World);It;++It)
+			{
+				const FString Id=Key(*It);
+				if (Id.IsEmpty()) continue;
+				if (Seen.Contains(Id)) return Failure(TEXT("Edit duplicate actor"));
+				Seen.Add(Id);
+				if (Id==PropId) ++Props;
+				if (Id==LightId)
+				{
+					auto* Fixture=Cast<ATSAVDMXFixture>(*It);
+					if (!Fixture || !Fixture->GetFixturePatch() || Fixture->GetFixturePatch()->GetUniverseID()!=15 ||
+						Fixture->GetFixturePatch()->GetStartingChannel()!=25 || Fixture->CustomGobos.Num()!=1 ||
+						Fixture->CustomGobos[0].SVG!=SVG || !Fixture->CalibrationGain.Equals(FLinearColor(.8f,.55f,.9f),.001f) ||
+						It->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName.ToString()!=TEXT("My custom fixture"))
+						return Failure(TEXT("Edit custom lamp"));
+					++Lights;
+				}
+				if (auto* Piece=Cast<ATSAVEventScenery>(*It);Piece && Piece->GetSettings().Kind==ETSAVEventPiece::Seats) Total+=Piece->GetSettings().Count;
+				if (auto* Camera=Cast<ATSAVCameraActor>(*It)) Feeds.Add(Camera);
+				if (auto* Mixer=Cast<ATSAVVideoSwitcher>(*It)) Router=Mixer;
+				if (auto* Wall=Cast<ATSAVLEDWall>(*It); Wall && Wall->GetActorLocation().Y>0 && !It->IsA<ATSAVBackdropWall>())
+					if (Wall->VideoBusName!=TEXT("Preview") || !Wall->GetDisplayedVideoTexture()) return Failure(TEXT("Edited side wall route"));
+			}
+			if (Lights!=1 || Props!=1 || Total!=Guests || Feeds.Num()!=Cameras || !Router ||
+				!CheckCameraCabling(Doc->PlanJson,Feeds,Router)) return Failure(TEXT("Edit actor counts or camera cables"));
+			return true;
+		};
+		if (!Check(120,2) || Doc->IsDirty() || History->CanUndo()) return Failure(TEXT("Opening the builder modified a show"));
+		Draft.Guests=0;
+		if (FTSAVEventBuilder::Update(World,Draft,Layout,Error) || Doc->IsDirty() || History->CanUndo() || !Check(120,2))
+			return Failure(TEXT("Edit invalid draft"));
+		Draft.Guests=155; Draft.Video.Cameras=3;
+		if (!FTSAVEventBuilder::Update(World,Draft,Layout,Error)) return Failure(TEXT("Edit apply ")+Error);
+		if (!Check(155,3) || Doc->PlanSession!=Session || !History->Undo() || History->CanUndo() || !Check(120,2) ||
+			!History->Redo() || !Check(155,3) || !Doc->SaveProject() || !Doc->LoadProject(File) || !Check(155,3))
+			return Failure(TEXT("Edit history or save roundtrip"));
+		Doc->EventSetup.Reset();
+		if (!FTSAVEventBuilder::Read(World,Draft,bInferred) || !bInferred || Draft.Guests!=155 || Draft.Video.Cameras!=3)
+			return Failure(TEXT("Legacy show inference"));
+		Doc->NewProject();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_EDIT_SHOW_PASS saved=1 patch=1 gobo=1 props=1 cables=1 undo=1 redo=1 legacy=1"));
+		return true;
+	}
+
 	static bool Validate(UWorld* World)
 	{
 		auto* Game = World->GetGameInstance();
@@ -1505,6 +1615,7 @@ namespace TSAVEventValidation
 		}
 		const int32 Guests[] = {121, 261, 160, 115, 1, 137, 91, 60, 53, 20000};
 		const FString Directory = FPaths::ProjectSavedDir() / TEXT("Automation/Events") / FGuid::NewGuid().ToString();
+		if (!ValidateEdit(World,Directory)) return false;
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Guests); ++I)
 		{
 			Options = {};

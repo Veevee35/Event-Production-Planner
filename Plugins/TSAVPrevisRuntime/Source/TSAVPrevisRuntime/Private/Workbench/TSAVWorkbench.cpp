@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Workbench/TSAVWorkbench.h"
+#include "UI/TSAVCalculation.h"
 #include "Core/TSAVUnits.h"
 
 #include "Blueprint/UserWidget.h"
@@ -248,12 +249,16 @@ namespace TSAVDesk
         return M&&!M->DisplayName.IsEmpty()?M->DisplayName.ToString():GetNameSafe(Actor);
     }
     FString FToolTab::Caption() const {return Kind==EKind::Object?NameOf(Target.Get()):Title;}
+    static double Coordinate(AActor* Actor,int32 Group,int32 Axis)
+    {
+        const FTransform T=Actor->GetActorTransform();
+        FRotator R=T.Rotator();
+        return Group==0?TSAVUnits::ToDisplay(T.GetLocation()[Axis]):Group==2?T.GetScale3D()[Axis]:Axis==0?R.Pitch:Axis==1?R.Yaw:R.Roll;
+    }
     static FString Number(AActor* Actor,int32 Group,int32 Axis)
     {
         if(!IsValid(Actor))return {};
-        const FTransform T=Actor->GetActorTransform();
-        FRotator R=T.Rotator();
-        double N=Group==0?TSAVUnits::ToDisplay(T.GetLocation()[Axis]):Group==2?T.GetScale3D()[Axis]:Axis==0?R.Pitch:Axis==1?R.Yaw:R.Roll;
+        const double N=Coordinate(Actor,Group,Axis);
         return FString::SanitizeFloat(FMath::RoundToDouble(N*1000.)/1000.,0);
     }
     static bool Allowed()
@@ -1185,7 +1190,7 @@ void FTSAVWorkbenchImpl::Commit(FTarget Target,int32 Group,int32 Axis,const FTex
     }
     if(String==Number(Actor,Group,Axis))return;
     double N=0;
-    if(!String.IsNumeric() || !LexTryParseString(N,*String) || !FMath::IsFinite(N) ||
+    if(!TSAVCalc::Evaluate(String,Coordinate(Actor,Group,Axis),N) ||
         FMath::Abs(N)>1.e7 || (Group==2 && (N<.01||N>10000)))
     {
         Feedback=TEXT("Enter a valid number. Scale ranges from 0.01 to 10,000.");
@@ -1222,6 +1227,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Entry(FTarget Target,int32 Group,int32 A
         +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Label(TitleText,10,Muted)]
         +SVerticalBox::Slot().AutoHeight()
         [SNew(SEditableTextBox).Font(Font(11)).Padding(FMargin(9,7))
+            .ToolTipText(Group>=0?TSAVCalc::Hint():FText::GetEmpty())
             .IsEnabled_Lambda([Target]{auto* M=Meta(Target.Get());return M&&!M->bLocked;})
             .Text_Lambda([Target,Group,Axis]{return FText::FromString(Group<0?NameOf(Target.Get()):Number(Target.Get(),Group,Axis));})
             .SelectAllTextWhenFocused(true).SelectAllTextOnCommit(true)

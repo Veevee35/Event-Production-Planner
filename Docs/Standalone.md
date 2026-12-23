@@ -1,8 +1,31 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.10
+## Upgrade to 5.9.11
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
+## Edit a show
+
+Choose **Edit show** in the main view or **Build > Edit show in builder**. Review the room and equipment, switch between Quick and Advanced as needed, then choose **Update show**. **Cancel** leaves the layout alone. **Undo** reverses the update in one step. Use **File > Save as** to keep separate versions or change the name. **New event** starts another project.
+
+New shows save their builder settings with the project. For earlier files, the builder estimates settings from the objects it recognizes. Review that preview before applying, especially if you renamed or removed generated pieces. A hand-built scene with no recognizable layout keeps its objects and adds the requested layout alongside them.
+
+In windowed mode, drag the app title to move the main view between monitors. The three buttons at the top right minimize, maximize or restore, and close this window. Closing a modified show offers to save it first. **Present** hides the title bar. Press **Esc** or choose **Return to design** to bring it back.
+
+### Calculate in numeric fields
+
+Use the field's displayed units. Replace the contents with a calculation and commit it the same way as a number. Multiplication and division come before addition and subtraction. Parentheses change the order.
+
+| Enter | Result with a starting value of 24 |
+| --- | --- |
+| `(8 + 4) * 3` | 36 |
+| `+=2` or `+2` | 26 |
+| `-=2` | 22 |
+| `*=1.5` or `*1.5` | 36 |
+| `/=2` or `/2` | 12 |
+| `-2` | Negative two, where permitted |
+
+For a relative change, the app evaluates the entire expression after the operator first. For example, `*=(2+1)` triples the starting value. Whole-number fields such as camera counts require a whole result. Fix incomplete expressions and division by zero before applying. Existing field limits still apply.
 
 ## Tune and share a light
 

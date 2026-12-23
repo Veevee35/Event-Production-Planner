@@ -37,6 +37,8 @@ public:
     void Render(bool Visible);
     bool PreRun(const TArray<AActor*>& Actors,const struct FTSAVEventOptions& Options,
         const struct FTSAVEventLayout& Layout,TFunction<void(bool)>& Toggle);
+    bool UpdatePreRun(const TArray<AActor*>& Actors, const TArray<AActor*>& Previous,
+        const struct FTSAVEventOptions& Options,const struct FTSAVEventLayout& Layout,TFunction<void(bool)>& Toggle);
     void ConnectPort(AActor* Device,const FString& Label,const FString& Type,const FString& Direction);
     void RemovePort(const FString& Id);
     FString Describe() const;

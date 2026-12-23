@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLightPanel.h"
+#include "UI/TSAVCalculation.h"
 #include "Framework/Application/SlateApplication.h"
 
 #include "TSAVDialogStyle.h"
@@ -369,7 +370,7 @@ bool UTSAVLightPanel::InScope(int32 Index) const
 	return bAllActive || Index==Lane || Index==LinkedLane;
 }
 
-void UTSAVLightPanel::SetTempo(float BPM,int32 Beat)
+void UTSAVLightPanel::SetTempo(float BPM,int32 Beat,const TSAVCalc::FExpression* Formula)
 {
 	using namespace TSAVLightPanelUI;
 	if (!FMath::IsFinite(BPM) || !CanUseLane(Lane)) return;
@@ -385,7 +386,7 @@ void UTSAVLightPanel::SetTempo(float BPM,int32 Beat)
 			{
 				auto& Fx=Head->PreviewEffects[I];
 				if(!InScope(I) || !HasAxis(Head,I) || (I!=Lane && Fx.Wave==0)) continue;
-				Fx.Seconds=Period;
+				Fx.Seconds=Formula ? FTSAVTapTempo::Period(float(FMath::Clamp(Formula->Apply(FTSAVTapTempo::BPM(Fx.Seconds)),1.,double(FTSAVTapTempo::MaxBPM)))) : Period;
 				Head->RestartMotion(I,Beat);
 			}
 			Head->RefreshPreview();
@@ -529,7 +530,7 @@ void UTSAVLightPanel::MoveFader(FName Channel,float Position)
 	Change(Channel,Drag.Position,&Drag);
 }
 
-void UTSAVLightPanel::Change(FName Channel, float Input, const FTSAVFader* Gesture)
+void UTSAVLightPanel::Change(FName Channel, float Input, const FTSAVFader* Gesture, const TSAVCalc::FExpression* Formula)
 {
 	using namespace TSAVLightPanelUI;
 	if(!FMath::IsFinite(Input))return;
@@ -542,7 +543,8 @@ void UTSAVLightPanel::Change(FName Channel, float Input, const FTSAVFader* Gestu
 		if(!EditableLight(Actor) || !Supports(Actor,Channel,Lane))continue;
 		const int32 Index=bRate?MemberIndex*LaneCount+Lane:MemberIndex;
 		if(Gesture && !Gesture->Includes(Index))continue;
-		const float Value=Gesture?Gesture->At(Index):Input;
+		const float Value=Formula ? float(FMath::Clamp(Formula->Apply(100.*ValueOf(Actor,Channel,Lane)),0.,100.)*.01) :
+			Gesture ? Gesture->At(Index) : Input;
 		if(auto* Lamp=Cast<ATSAVBasicLight>(Actor)){Lamp->Set(Channel,Value);continue;}
 		auto* Head=CastChecked<ATSAVDMXFixture>(Actor);
 		if(MotionField(Channel))
@@ -606,12 +608,17 @@ void UTSAVLightPanel::SetAccent(FLinearColor Value)
 	});
 }
 
-void UTSAVLightPanel::ApplyQuickLook(ATSAVDMXFixture* Primary, const TMap<FName,float>& Changes, const FLinearColor* Swatch)
+void UTSAVLightPanel::ApplyQuickLook(ATSAVDMXFixture* Primary, const TMap<FName,float>& Changes, const FLinearColor* Swatch, const TMap<FName,FString>* Relative)
 {
 	if(!IsValid(Primary))return;
 	if(Selected.Get()!=Primary)Select(Primary);
 	Edit(TEXT("Adjust light"),[&]
 	{
+		if (Relative) for (const auto& Pair:*Relative)
+		{
+			TSAVCalc::FExpression Formula;
+			if (!Changes.Contains(Pair.Key) && TSAVCalc::Parse(Pair.Value,Formula)) Change(Pair.Key,0,nullptr,&Formula);
+		}
 		for(const auto& Pair:Changes)Change(Pair.Key,Pair.Value);
 		if(Swatch)Color(*Swatch);
 	});
@@ -680,7 +687,7 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 				.Visibility_Lambda([this,Channel]{return If(DragChannel==Channel && Drag.bMixed);})
 				.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("%+.1f%%"),100.f*FTSAVFader::Offset(Drag.Position)));})]
 			+SOverlay::Slot()
-			[SNew(SNumericEntryBox<float>).AllowSpin(false).MinValue(0.f).MaxValue(100.f).MaxFractionalDigits(1)
+			[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(0.f).MaxValue(100.f).MaxFractionalDigits(1)
 				.Visibility_Lambda([this,Channel]{return DragChannel==Channel && Drag.bMixed?EVisibility::Hidden:EVisibility::Visible;})
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.ToolTipText(FText::FromString(Caption+TEXT(" (%)")))
@@ -688,6 +695,12 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 				{
 					if(Mixed(Channel))return {};
 					return Read(Channel)*100.f;
+				})
+				.OnUndeterminedValueCommitted_Lambda([this,Channel,Caption](FText Text,ETextCommit::Type How)
+				{
+					TSAVCalc::FExpression Formula;
+					if(How==ETextCommit::OnCleared || (IsDraggingFader() && How!=ETextCommit::OnEnter) || !TSAVCalc::Parse(Text.ToString(),Formula))return;
+					Edit(Caption,[&]{Change(Channel,0,nullptr,&Formula);});
 				})
 				.OnValueCommitted_Lambda([this,Channel,Caption](float Input,ETextCommit::Type How)
 				{
@@ -967,11 +980,18 @@ TSharedRef<SWidget> UTSAVLightPanel::EffectsPage()
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2,0)
 		[
 			SNew(SBox).WidthOverride(76)
-			[SNew(SNumericEntryBox<float>).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM)
+			[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM)
 				.MinFractionalDigits(0).MaxFractionalDigits(2).AllowSpin(false)
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.Value_Lambda([this]()->TOptional<float>{
 					return Mixed(TEXT("Rate"))?TOptional<float>():TOptional<float>(FTSAVTapTempo::BPM(Motion(Lane).Seconds));
+				})
+				.OnUndeterminedValueCommitted_Lambda([this](FText Text,ETextCommit::Type How)
+				{
+					TSAVCalc::FExpression Formula;
+					if(How==ETextCommit::OnCleared || (IsDraggingFader() && How!=ETextCommit::OnEnter) || !TSAVCalc::Parse(Text.ToString(),Formula))return;
+					Tap.Reset();
+					SetTempo(1.f,0,&Formula);
 				})
 				.OnValueCommitted_Lambda([this](float BPM,ETextCommit::Type Commit)
 				{
@@ -1265,6 +1285,10 @@ bool UTSAVLightPanel::CheckGroupControls(ATSAVDMXFixture* Peer, ATSAVDMXFixture*
 		return Close(First->GetPreviewChannel(Level),A) && Close(Peer->GetPreviewChannel(Level),B) && Close(Spot->Read(Level),C);
 	};
 	if(!Close(FaderPosition(Level),.5f))return false;
+	TSAVCalc::FExpression Formula;
+	if(!TSAVCalc::Parse(TEXT("*=1.5"),Formula))return false;
+	Edit(TEXT("Mixed percentage"),[&]{Change(Level,0,nullptr,&Formula);});
+	if(!CheckLevel(1.f,1.f,.15f) || !Commands->Undo() || !CheckLevel(1.f,.7f,.1f))return false;
 	BeginFader(TEXT("Mixed intensity"),Level);
 	MoveFader(Level,.7f);
 	if(!CheckLevel(1.f,1.f,.5f))return false;

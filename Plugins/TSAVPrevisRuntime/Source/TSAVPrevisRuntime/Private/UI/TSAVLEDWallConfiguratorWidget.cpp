@@ -1,6 +1,8 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
+#include "UI/TSAVMathField.h"
+#include "UI/TSAVCalculation.h"
 #include "TSAVPanelStyle.h"
 #include "UI/TSAVF34Widget.h"
 #include "TSAVDragReview.h"
@@ -268,9 +270,10 @@ namespace TSAVLEDConfigurator::Private
 		return Button;
 	}
 
-	UEditableTextBox* CreateField(UWidgetTree& Tree, const FText& Hint)
+	UEditableTextBox* CreateField(UWidgetTree& Tree, const FText& Hint, ETSAVNumber Kind=ETSAVNumber::Real)
 	{
-		UEditableTextBox* Field = Tree.ConstructWidget<UEditableTextBox>();
+		UEditableTextBox* Field = Kind==ETSAVNumber::Text ? Tree.ConstructWidget<UEditableTextBox>() : Tree.ConstructWidget<UTSAVMathField>();
+		if (auto* Numeric=Cast<UTSAVMathField>(Field)) Numeric->Kind=Kind;
 		Field->SetHintText(Hint);
 		TSAVPanel::Field(*Field,12);
 		Field->SetSelectAllTextWhenFocused(true);
@@ -666,7 +669,12 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 		const int32 I=Fields.Num();
         UnitBaseLabels.Add(Label.ToString());
         Hints.Add(Hint.ToString());
-        UEditableTextBox* Field = TSAVLEDConfigurator::Private::CreateField(*WidgetTree, FText::FromString(FieldDisplay(Hints.Last(),I,bFeetFields)));
+        const auto Kind = I==WallName ? ETSAVNumber::Text :
+			I==CurvedColumns || I==FlatRows ? ETSAVNumber::Indices :
+			I>=ColumnSeams && I<=FlatRows ? ETSAVNumber::List :
+			I==Columns || I==Rows || I==PanelResolutionX || I==PanelResolutionY || I==CircuitCountLimit ||
+			(I>=CanvasWidth && I<=CanvasY) ? ETSAVNumber::Whole : ETSAVNumber::Real;
+        UEditableTextBox* Field = TSAVLEDConfigurator::Private::CreateField(*WidgetTree, FText::FromString(FieldDisplay(Hints.Last(),I,bFeetFields)), Kind);
 		Fields.Add(Field);
 		Field->OnTextCommitted.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::FieldCommitted);
 		UnitCaptions.Add(TSAVLEDConfigurator::Private::AddLabeledField(*WidgetTree, Parent, FText::FromString(UnitsLabel(UnitBaseLabels.Last(),I)), *Field));
@@ -824,7 +832,8 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	for (const TCHAR* Label : BendLabels)
 	{
 		auto* Box = WidgetTree->ConstructWidget<UVerticalBox>();
-		auto* Field = CreateField(*WidgetTree, FText::GetEmpty());
+		auto* Field = CreateField(*WidgetTree, FText::GetEmpty(), ETSAVNumber::Text);
+		Field->SetToolTipText(TSAVCalc::Hint());
 		Field->OnTextCommitted.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::PanelAnglesCommitted);
 		const int32 Index = PanelFields.Add(Field);
 		if (Index == PanelCurveA || Index == PanelCurveB) Box->SetVisibility(ESlateVisibility::Collapsed);
@@ -2455,42 +2464,53 @@ bool UTSAVLEDWallConfiguratorWidget::CommitPanelFields()
 	if (PanelFields.Num() != LoadedPanelValues.Num() || !PanelSelection.Contains(true)) return true;
 	// Only write edited values. Mixed fields and untouched inherited curves
 	// can differ on every cabinet, even across a single selection.
-	TOptional<float> Changed[PanelAngleCount];
+	TOptional<TSAVCalc::FExpression> Changed[PanelAngleCount];
 	bool bEdited = false;
 	for (int32 I = 0; I < PanelFields.Num(); ++I)
 	{
 		const FString Value = PanelFields[I]->GetText().ToString().TrimStartAndEnd();
 		if (Value.IsEmpty() || Value == LoadedPanelValues[I]) continue;
-		const double Angle = FCString::Atod(*Value);
-		const int32 Limit = I == PanelCurveTotal ? 180 : 90;
-		if (!Value.IsNumeric() || FMath::Abs(Angle) > Limit ||
-			!FMath::IsNearlyEqual(Angle, FMath::GridSnap(Angle, .5)))
+		TSAVCalc::FExpression Formula;
+		if (!TSAVCalc::Parse(Value,Formula))
 		{
-			SetStatus(FText::FromString(FString::Printf(TEXT("%s needs an angle from -%d to %d in 0.5 degree steps."), BendLabels[I], Limit, Limit)), false);
+			SetStatus(FText::FromString(TEXT("Check the cabinet angle calculation.")), false);
 			return false;
 		}
-		Changed[I] = static_cast<float>(Angle);
+		Changed[I] = Formula;
 		bEdited = true;
 	}
 	if (!bEdited) return true;
-	if (Changed[PanelCurveTotal].IsSet())
-	{
-		const float Total = Changed[PanelCurveTotal].GetValue();
-		const float A = FMath::GridSnap(Total * .5f, .5f);
-		Changed[PanelCurveA] = A;
-		Changed[PanelCurveB] = Total - A;
-	}
 	FTSAVLEDShape Shape;
 	ReadShape(Shape);
+	// Validate every selected cabinet before touching the draft.
+	auto Updated = PanelBends;
 	for (int32 Index = 0; Index < PanelSelection.Num(); ++Index)
 	{
 		if (!PanelSelection[Index]) continue;
 		auto Bend = Shape.GetEffectiveBend(Index % LayoutColumns, Index / LayoutColumns);
 		Bend.bEnabled = true;
-		for (int32 I = 0; I < PanelCurveTotal; ++I)
-			if (Changed[I].IsSet()) Bend.*BendMembers[I] = Changed[I].GetValue();
-		PanelBends[Index] = Bend;
+		for (int32 I = 0; I < PanelAngleCount; ++I)
+		{
+			if (!Changed[I].IsSet()) continue;
+			const bool bTotal = I == PanelCurveTotal;
+			const int32 Limit = bTotal ? 180 : 90;
+			const double Start = bTotal ? Bend.CurveA + Bend.CurveB : Bend.*BendMembers[I];
+			const double Angle = Changed[I]->Apply(Start);
+			if (!FMath::IsFinite(Angle) || FMath::Abs(Angle) > Limit || !FMath::IsNearlyEqual(Angle, FMath::GridSnap(Angle, .5)))
+			{
+				SetStatus(FText::FromString(FString::Printf(TEXT("%s needs an angle from -%d to %d in 0.5 degree steps."), BendLabels[I], Limit, Limit)), false);
+				return false;
+			}
+			if (bTotal)
+			{
+				Bend.CurveA = FMath::GridSnap(float(Angle)*.5f,.5f);
+				Bend.CurveB = float(Angle) - Bend.CurveA;
+			}
+			else Bend.*BendMembers[I] = float(Angle);
+		}
+		Updated[Index] = Bend;
 	}
+	PanelBends = MoveTemp(Updated);
 	RefreshPanelFields();
 	RebuildPanelGrid();
 	RefreshSummaryAndCanvas();
@@ -2621,7 +2641,7 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateBackdropWorkflow()
 	Editor->BeginPanelDrag({0, 0}, false, false);
 	Editor->FinishPanelDrag(true);
 	if (Picked != Editor->PanelSelection) return Fail(TEXT("cancel a drag"));
-	Editor->PanelFields[PanelYaw]->SetText(FText::FromString(TEXT("5")));
+	Editor->PanelFields[PanelYaw]->SetText(FText::FromString(TEXT("2+3")));
 	Editor->PanelFields[PanelPitch]->SetText(FText::FromString(TEXT("-2")));
 	Editor->PanelFields[PanelCurveTotal]->SetText(FText::FromString(TEXT("4.25")));
 	if (Editor->CommitPanelFields() || Editor->PanelBends[18].bEnabled)

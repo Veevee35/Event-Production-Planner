@@ -69,26 +69,28 @@ struct TSAVLEDTOOLS_API FTSAVLEDPanelBend
 };
 
 /** Actor-free geometry shared by the startup planner and the wall mesh. Dimensions are in cm. */
+USTRUCT()
 struct TSAVLEDTOOLS_API FTSAVLEDShape
 {
-	int32 Columns = 12;
-	int32 Rows = 6;
-	float PanelWidthCm = 50.f;
-	float PanelHeightCm = 50.f;
-	float WallDepthCm = 12.f;
-	float BorderCm = 2.f;
-	float PanelGapCm = .5f;
-	double RoundEdgeRadiusMeters = .5;
-	TArray<float> ColumnSeamAnglesDegrees;
-	TArray<float> RowSeamAnglesDegrees;
-	TArray<bool> ColumnInternalCurveEnabled;
-	TArray<float> ColumnInternalCurveAngleADegrees;
-	TArray<float> ColumnInternalCurveAngleBDegrees;
-	TArray<bool> RowIgnoreInternalColumnCurves;
-	TArray<ETSAVLEDPanelEdgeStyle> PanelEdgeStyles;
-	TMap<int32, ETSAVLEDPanelEdgeStyle> StylesBeforeBlank;
-	TArray<FTSAVLEDPanelBend> PanelBends;
-	bool bAudienceOrder = false;
+	GENERATED_BODY()
+	UPROPERTY() int32 Columns = 12;
+	UPROPERTY() int32 Rows = 6;
+	UPROPERTY() float PanelWidthCm = 50.f;
+	UPROPERTY() float PanelHeightCm = 50.f;
+	UPROPERTY() float WallDepthCm = 12.f;
+	UPROPERTY() float BorderCm = 2.f;
+	UPROPERTY() float PanelGapCm = .5f;
+	UPROPERTY() double RoundEdgeRadiusMeters = .5;
+	UPROPERTY() TArray<float> ColumnSeamAnglesDegrees;
+	UPROPERTY() TArray<float> RowSeamAnglesDegrees;
+	UPROPERTY() TArray<bool> ColumnInternalCurveEnabled;
+	UPROPERTY() TArray<float> ColumnInternalCurveAngleADegrees;
+	UPROPERTY() TArray<float> ColumnInternalCurveAngleBDegrees;
+	UPROPERTY() TArray<bool> RowIgnoreInternalColumnCurves;
+	UPROPERTY() TArray<ETSAVLEDPanelEdgeStyle> PanelEdgeStyles;
+	UPROPERTY() TMap<int32, ETSAVLEDPanelEdgeStyle> StylesBeforeBlank;
+	UPROPERTY() TArray<FTSAVLEDPanelBend> PanelBends;
+	UPROPERTY() bool bAudienceOrder = false;
 
 	/** Local yaw/pitch offsets and actual half sweeps, with bEnabled indicating a custom override. */
 	FTSAVLEDPanelBend GetEffectiveBend(int32 Column, int32 Row) const;

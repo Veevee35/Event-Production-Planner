@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLightPanel.h"
+#include "UI/TSAVCalculation.h"
 #include "Lighting/TSAVFixtureSharing.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Library/DMXEntityFixtureType.h"
@@ -25,7 +26,7 @@ namespace TSAVWheelUI
 	}
 	static TSharedRef<SWidget> Field(int32 Max,TFunction<TOptional<int32>()> Read,TFunction<void(int32)> Write)
 	{
-		return SNew(SNumericEntryBox<int32>).AllowSpin(false).MinValue(0).MaxValue(Max)
+		return SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).AllowSpin(false).MinValue(0).MaxValue(Max)
 			.Font(FCoreStyle::GetDefaultFontStyle("Bold",10)).Value_Lambda([Read]{return Read();})
 			.OnValueCommitted_Lambda([Write,Max](int32 Value,ETextCommit::Type Commit)
 			{

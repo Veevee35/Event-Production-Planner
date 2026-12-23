@@ -3,6 +3,8 @@
 #include "TSAVPrevisRuntime.h"
 #if !UE_BUILD_SHIPPING
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/NativeWidgetHost.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -16,6 +18,11 @@
 #include "Misc/CoreDelegates.h"
 #include "Misc/Paths.h"
 #include "UI/TSAVMainWidget.h"
+#include "UI/TSAVEventWidget.h"
+#include "UI/TSAVProjectBrowserWidget.h"
+#include "Project/TSAVProjectSubsystem.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/SWindow.h"
 #include "UnrealClient.h"
 
 namespace TSAVWorkspaceCapture
@@ -32,6 +39,62 @@ namespace TSAVWorkspaceCapture
 				auto* Player=Cast<ATSAVPlayerController>(World->GetFirstPlayerController());
 				if (!Player || FScreenshotRequest::IsScreenshotRequested() || ++Frames<24) return true;
 				Frames=0;
+				// A separate disposable sample exercises the actual title buttons. Offscreen
+				// rendering can check the save prompt, but has no OS window state to test.
+				if (FParse::Param(FCommandLine::Get(), TEXT("TSAVTitleQA")))
+				{
+					TArray<UUserWidget*> Widgets;
+					UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
+					auto* Main=Widgets.IsEmpty()?nullptr:CastChecked<UTSAVMainWidget>(Widgets[0]);
+					auto* Host=Main?Cast<UNativeWidgetHost>(Main->WidgetTree->FindWidget(TEXT("WindowControls"))):nullptr;
+					auto W=GEngine->GameViewport->GetWindow();
+					if (!Host || !Host->GetContent() || !W || !W->GetNativeWindow()) { FPlatformMisc::RequestExit(false); return false; }
+					auto Click=[Host](int32 I)
+					{
+						StaticCastSharedRef<SButton>(Host->GetContent()->GetChildren()->GetChildAt(I))->SimulateClick();
+					};
+					if (Step==0)
+					{
+						if (!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) && W->GetWindowMode()==EWindowMode::Windowed)
+						{
+							if (W->IsWindowMaximized()) Click(1);
+							Click(1);
+							const bool Maximized=W->IsWindowMaximized();
+							Click(1);
+							const bool Restored=!W->IsWindowMaximized();
+							Click(0);
+							const bool Minimized=W->IsWindowMinimized();
+							W->Restore();
+							if (Maximized && Restored && Minimized && !W->IsWindowMinimized())
+								UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_NATIVE_WINDOW_PASS"));
+						}
+						Main->LightingAction(ETSAVMenuAction::EditShow);
+					}
+					else if (Step==1 && Main->IsModalOpen())
+					{
+						FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Workspace.png")),true,false);
+					}
+					else if (Step==2)
+					{
+						TArray<UUserWidget*> Builders;
+						UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Builders,UTSAVEventWidget::StaticClass(),true);
+						if (Builders.Num()==1 && !World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->EventSetup.IsEmpty())
+						{
+							Builders[0]->RemoveFromParent();
+							World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->MarkDirty();
+							Click(2);
+							if (UTSAVProjectBrowserWidget::IsOpen(Player))
+								UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1"));
+						}
+					}
+					else
+					{
+						FPlatformMisc::RequestExit(false);
+						return false;
+					}
+					++Step;
+					return true;
+				}
 				// Hold the same camera and stage look used by Audience.png. Exercise
 				// live changes on the existing grid, well after it has registered.
 				if(Step==3 && HouseStep<5 && FParse::Param(FCommandLine::Get(),TEXT("TSAVHouseFaders")))

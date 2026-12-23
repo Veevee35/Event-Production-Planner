@@ -6,6 +6,31 @@ const C=global.TSAVCable=require('../ShowPlanner/cable.js');
 global.TSAVPower=require('../ShowPlanner/power.js');
 const P=global.TSAVPA=require('../ShowPlanner/pa.js');
 const R=require('../ShowPlanner/rigging.js'),T=require('../ShowPlanner/truck.js');
+test('Arithmetic in displayed units respects precedence, signs, decimals and parentheses',()=>{
+ for(const [input,expected] of [
+  ['12 - 3 * 2 + 8 / 4',8],['(12 - 3) * (2 + 8) / 4',22.5],['-7.5',-7.5],
+  [' -(.5 + 1.) * -2 ',3],['0.1+0.2',.3],['20÷4×2−6',4],['5e-3 + 2E2',200.005],
+  ['=+2',2],['3/2',1.5],['5-3-1',1],['20/4/2',2.5]
+ ])assert.equal(U.calculate(input,100),expected,input);
+});
+test('Relative entries operate once on the whole right hand side using the displayed value',()=>{
+ for(const [input,expected] of [
+  ['+=2*4',18],['-=2*4',2],['*=2+1',30],['/=(2+3)',2],
+  ['+1',11],['*1.25',12.5],['/2',5],['-2',-2],['-= -5',15]
+ ])assert.equal(U.calculate(input,10),expected,input);
+ assert.equal(U.calculate('+=2',0),2);
+ assert.equal(U.calculate('+=2',''),null);
+ assert.equal(U.calculate('/=2',undefined),null);
+ const u=U.forScene({scene:{imperial:true}});
+ assert.equal(u.from(U.calculate('*2',u.to(3.048,'length')),'length'),6.096);
+});
+test('Incomplete, non-finite, malformed and executable expressions are rejected',()=>{
+ for(const input of [
+   ' ',null,'1 2','2(4)','3+','(',')','-','*','=', '1..2','1e','Infinity','123abc','1/0','0/0',
+   '/=(3-3)','1/(0*9)','1/(1/0)','1/1e999','1e308 * 1e308','1/(1e308*2)','(2+3','2+3)','1**3','--3','1,000',
+   '1+1;return 3','Math.abs(-1)','alert(1)','0xFF','1'.repeat(257),'('.repeat(30)+'1'+')'.repeat(30)
+ ])assert.equal(U.calculate(input,7),null,String(input));
+});
 const setup=imperial=>{
  const display=U.forScene({scene:{imperial}});
  const devices=[

@@ -22,6 +22,7 @@
 #include "TSAVDMXFixture.h"
 #include "TSAVStateSerializable.h"
 #include "TSAVVideoSwitcher.h"
+#include "TSAVMediaSurfaceActor.h"
 #include "Video/TSAVCameraActor.h"
 #include "Scene/TSAVCameraRiser.h"
 #include "Scene/TSAVEventBuilder.h"
@@ -951,6 +952,69 @@ void UTSAVCommandSubsystem::ExecuteAndStore(const TSharedRef<ITSAVCommand>& Comm
 {
 	Command->Execute();
 	StoreApplied(Command);
+}
+
+void UTSAVCommandSubsystem::CommitEventEdit(const TArray<AActor*>& Old, const TArray<AActor*>& Staged, TFunction<void(bool)> Toggle)
+{
+	using namespace TSAVCommands::Private;
+	struct FExchange
+	{
+		TArray<FActorSnapshot> Before, After;
+		TWeakObjectPtr<UWorld> World;
+		TFunction<void(bool)> Extras;
+		void Apply(bool bForward, bool bStaged=false)
+		{
+			UWorld* W=World.Get();
+			if (!W) return;
+			auto& From=bForward ? Before : After;
+			auto& To=bForward ? After : Before;
+			// Resolve the retiring copies before spawning actors with the same stable IDs.
+			// Earlier delete/undo commands may have replaced the original instances.
+			TArray<AActor*> Retiring;
+			for (auto& Snapshot:From)
+				if (auto* Actor=Snapshot.Actor.IsValid() ? Snapshot.Actor.Get() : FindActorById(W,Snapshot.ObjectId))
+					Retiring.Add(Actor);
+			if (!bStaged) for (auto& Snapshot:To) Snapshot.Spawn();
+			for (auto* Actor:Retiring) Actor->Destroy();
+			for (TActorIterator<ATSAVVideoSwitcher> It(W);It;++It)
+			{
+				if (It->bAutoDiscoverSources) It->DiscoverSources();
+				It->RefreshOutputs();
+			}
+			for (TActorIterator<ATSAVMediaSurfaceActor> It(W);It;++It) It->RefreshMedia();
+			if (!bStaged) Extras(bForward);
+		}
+	};
+	auto Edit=MakeShared<FExchange>();
+	Edit->World=GetWorld();
+	Edit->Extras=MoveTemp(Toggle);
+	// Do not invalidate selection, open tools or the live actor behind an unchanged
+	// fixture. Also keep large, unchanged imported meshes out of the undo stack.
+	TMap<FGuid,AActor*> Originals;
+	for (auto* Actor:Old) Originals.Add(Actor->FindComponentByClass<UTSAVSceneObjectComponent>()->ObjectId,Actor);
+	for (auto* Actor:Staged)
+	{
+		auto After=FActorSnapshot::Capture(Actor);
+		AActor* Original=nullptr;
+		if (Originals.RemoveAndCopyValue(After.ObjectId,Original))
+		{
+			auto Before=FActorSnapshot::Capture(Original);
+			// A camera removal prunes router inputs as the old cameras retire. Capture
+			// the router even if its pre-retirement state still looks unchanged.
+			if (!Actor->IsA<ATSAVVideoSwitcher>() && Before.ClassPath==After.ClassPath && Before.Transform.Equals(After.Transform,.0001) &&
+				Before.CustomState==After.CustomState && Before.DisplayName.EqualTo(After.DisplayName) &&
+				Before.bLocked==After.bLocked && Before.bVisible==After.bVisible && Before.ObjectType==After.ObjectType)
+			{
+				Actor->Destroy();
+				continue;
+			}
+			Edit->Before.Add(MoveTemp(Before));
+		}
+		Edit->After.Add(MoveTemp(After));
+	}
+	for (const auto& Item:Originals) Edit->Before.Add(FActorSnapshot::Capture(Item.Value));
+	Edit->Apply(true,true);
+	CommitSetting(FText::FromString(TEXT("Update show")), [Edit](bool bForward){Edit->Apply(bForward);});
 }
 
 void UTSAVCommandSubsystem::CommitSetting(const FText& Description,TFunction<void(bool)> Apply)

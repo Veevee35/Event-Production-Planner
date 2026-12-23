@@ -1,5 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVEventWidget.h"
+#include "UI/TSAVMathField.h"
+#include "UI/TSAVCalculation.h"
 #include "Video/TSAVConfidenceMonitor.h"
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
 #include "Containers/Ticker.h"
@@ -236,7 +238,7 @@ namespace TSAVWelcome
 								[SNew(SHorizontalBox).IsEnabled_Lambda([Big]{return Big->Rise()>0;})
 								+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
 									[Label(FString::Printf(TEXT("Height (%s)"),TSAVUnits::DetailUnit()),11)]
-								+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).MinFractionalDigits(0).MaxFractionalDigits(2)
+								+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinFractionalDigits(0).MaxFractionalDigits(2)
 									.MinValue(float(TSAVUnits::Short(15.24))).MaxValue(float(TSAVUnits::Short(FTSAVEventVideo::MaxRise)))
 									.Value_Lambda([Big]{return float(TSAVUnits::Short(Big->Rise()>0 ? Big->Rise() : FTSAVEventVideo::DefaultRise));})
 									.OnValueCommitted_Lambda([Big](float Value,ETextCommit::Type){
@@ -1158,6 +1160,17 @@ namespace TSAVWelcome
 		void Construct(const FArguments& Args)
 		{
 			Owner=Args._Owner;
+			if (Owner.IsValid() && Owner->GetGameInstance())
+			{
+				auto* Doc=Owner->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+				bEditing=Doc && FTSAVEventBuilder::Read(Owner->GetWorld(),Options,bInferred);
+				if (bEditing)
+				{
+					Session=Doc->PlanSession;
+					AngleValues=Options.Audio.JointAnglesDeg;
+					bIndividualAngles=!AngleValues.IsEmpty();
+				}
+			}
 #if !UE_BUILD_SHIPPING
 			FString RequestedPage;
 			if (FApp::IsUnattended() && FParse::Value(FCommandLine::Get(),TEXT("TSAVAdvancedPanel="),RequestedPage))
@@ -1224,7 +1237,7 @@ namespace TSAVWelcome
 								FSimpleDelegate::CreateSP(this,&SEventSetup::Close));
 						})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,12)[SNew(SHorizontalBox)
-						+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("Build your event"),24,FLinearColor::White,true)]
+						+SHorizontalBox::Slot().FillWidth(1)[Label(bEditing ? TEXT("Edit show") : TEXT("Build your event"),24,FLinearColor::White,true)]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,5,0)[Mode(false)]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Mode(true)]]
 					+SVerticalBox::Slot().AutoHeight()[Tabs()]
@@ -1286,14 +1299,26 @@ namespace TSAVWelcome
 							]]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,12,0)[SAssignNew(Status,STextBlock).Font(Font(11)).AutoWrapText(true)]
-						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)[Action(TEXT("Start empty"),[this] { Close(); })]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)[Action(bEditing ? TEXT("Cancel") : TEXT("Start empty"),[this] { Close(); })]
 						+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(22,12)).ButtonColorAndOpacity(Turquoise)
 							.IsEnabled_Lambda([this] { return bValid; }).OnClicked_Lambda([this] { Build(); return FReply::Handled(); })
-							[Label(TEXT("Build event"),14,Ink,true)]]]
+							[Label(bEditing ? TEXT("Update show") : TEXT("Build event"),14,Ink,true)]]]
 					]]
 				+SOverlay::Slot()[SAssignNew(MapHost,SBox).Visibility(EVisibility::Collapsed)]
 				]]]];
 			Plan->AttachHost(MapHost);
+			if (bEditing)
+			{
+				TGuardValue<bool> Guard(bConverting,true);
+				const auto* Doc=Owner->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+				Fields[0]->SetText(FText::FromString(Doc->GetProjectName()));
+				Fields[0]->SetIsReadOnly(true);
+				Fields[0]->SetToolTipText(FText::FromString(TEXT("Use Save As to rename your show.")));
+				Fields[1]->SetText(FText::FromString(FString::FromInt(Options.Guests)));
+				const float Dims[]={Options.RoomWidthCm,Options.RoomDepthCm,Options.StageWidthCm,Options.StageDepthCm};
+				for (int32 I=0;I<4;++I)
+					if (Dims[I]>0) Fields[I+2]->SetText(FText::FromString(TSAVUnits::Number(Dims[I]/Factor(),6)));
+			}
 			Refresh();
 #if !UE_BUILD_SHIPPING
 			if (FApp::IsUnattended() && Options.Backdrop.bFlown && Page==9) bShowBackdropRig=true;
@@ -1393,7 +1418,7 @@ namespace TSAVWelcome
 							if (Destination==&Options.Backdrop.SetbackCm && Options.Backdrop.OnDeck())
 								return FText::FromString(MeasureLabel(TEXT("Back edge inset"),Kind));
 						return FText::FromString(MeasureLabel(Caption,Kind));})]
-				+SVerticalBox::Slot().AutoHeight()[SAssignNew(Edit,SEditableTextBox)
+				+SVerticalBox::Slot().AutoHeight()[SAssignNew(Edit,STSAVMathText,std::is_integral_v<T> ? ETSAVNumber::Whole : ETSAVNumber::Real)
 					.Font(Font(12)).Padding(FMargin(7,6)).SelectAllTextWhenFocused(true)
 					.Text(FText::FromString(*LastText))
 					.OnTextChanged_Lambda([this](const FText&){ if (Status && !bConverting) Refresh(); })];
@@ -1414,10 +1439,10 @@ namespace TSAVWelcome
 				}
 				const FString S=Edit->GetText().ToString().TrimStartAndEnd();
 				if (*LastText==S) return true;
-				if (S.IsEmpty() || S.Len()>14 || !S.IsNumeric() || S==TEXT("-") || S==TEXT("+") || S==TEXT(".")) return false;
+				if (S.IsEmpty() || S.Len()>24 || !S.IsNumeric() || S==TEXT("-") || S==TEXT("+") || S==TEXT(".")) return false;
 				if constexpr (std::is_integral_v<T>) if (S.Contains(TEXT(".")) || S.Len()>9) return false;
 				double V=0;
-				if (!LexTryParseString(V,*S) || !FMath::IsFinite(V)) return false;
+				if (!LexTryParseString(V,*S) || !FMath::IsFinite(V) || FMath::Abs(V)>1.e12) return false;
 				const T Parsed=static_cast<T>(V*MeasureFactor(Kind));
 				if (!FMath::IsFinite(static_cast<double>(Parsed))) return false;
 				if constexpr (std::is_same_v<T,float>)
@@ -1527,7 +1552,7 @@ namespace TSAVWelcome
 					Row->AddSlot().FillWidth(1).Padding(0,0,9,0)[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)
 							[Label(FString::Printf(TEXT("Box %d to %d (deg)"),I+1,I+2),10)]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>)
+						+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>())
 							.MinValue(0.f).MaxValue(15.f).MinFractionalDigits(0).MaxFractionalDigits(3)
 							.Value_Lambda([this,I]{return AngleValues.IsValidIndex(I) ? AngleValues[I] : 0.f;})
 							.OnValueCommitted_Lambda([this,I](float Deg,ETextCommit::Type)
@@ -1739,7 +1764,13 @@ namespace TSAVWelcome
 			BaseShape=B;
 			BackdropColumns=B.Columns;
 			BackdropRows=B.Rows;
-			if(!B.ColumnInternalCurveEnabled.IsEmpty() && B.ColumnInternalCurveEnabled[0]) CurveMode=2;
+			if (bEditing && B.bEnabled)
+			{
+				// Keep each cabinet, seam and blank as saved until a new curve is explicitly chosen.
+				CurveMode=3;
+				bHasCustomShape=true;
+			}
+			else if(!B.ColumnInternalCurveEnabled.IsEmpty() && B.ColumnInternalCurveEnabled[0]) CurveMode=2;
 			const auto WallControls=SNew(SVerticalBox)
 				.Visibility_Lambda([this]{return bShowBackdropRig ? EVisibility::Collapsed : EVisibility::Visible;})
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Header(TEXT("Stage LED backdrop"),&B.bEnabled)]
@@ -2125,7 +2156,7 @@ namespace TSAVWelcome
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Muted)
 					.Text_Lambda([Index,Caption]{ return FText::FromString(MeasureLabel(Caption,Index<2 ? EMeasure::Scalar : EMeasure::Distance)); })]
-				+SVerticalBox::Slot().AutoHeight()[SAssignNew(Fields[Index],SEditableTextBox).Padding(FMargin(7,6)).Font(Font(13))
+				+SVerticalBox::Slot().AutoHeight()[SAssignNew(Fields[Index],STSAVMathText,Index==0 ? ETSAVNumber::Text : Index==1 ? ETSAVNumber::Guests : ETSAVNumber::Real).Padding(FMargin(7,6)).Font(Font(13))
 					.HintText(FText::FromString(Hint)).Text(FText::FromString(Index==1 ? TEXT("120") : TEXT(""))).SelectAllTextWhenFocused(true)
 					.OnTextChanged_Lambda([this](const FText&) { if (Status && !bConverting) Refresh(); })];
 		}
@@ -2361,6 +2392,8 @@ namespace TSAVWelcome
 				Feedback(TEXT("Imported venue height is below the suggested clearance. Check equipment and overhead space."),true);
 			else if (Options.Guests>1500)
 				Feedback(TEXT("All guests are counted. Large events use simplified people and furniture."),false);
+			else if (bInferred) Feedback(TEXT("Older or hand-built show. Review estimated settings before applying. Added objects stay in place."),true);
+			else if (bEditing) Feedback(TEXT("Update the generated layout and automatic cables in one undo step. Added objects stay in place."),false);
 			else Feedback(TEXT("You can move equipment or undo the entire layout after you build."),false);
 		}
 		void Close() { if(Owner.IsValid()) Owner->RemoveFromParent(); }
@@ -2467,8 +2500,15 @@ namespace TSAVWelcome
 			if(!bValid || !Owner.IsValid()) return;
 			FString Message;
 			FTSAVEventLayout Layout;
-			if(!FTSAVEventBuilder::Build(Owner->GetWorld(),Options,Layout,Message)) { Feedback(Message,true); return; }
 			UTSAVProjectSubsystem* Project=Owner->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+			if (bEditing)
+			{
+				if (!Project || Project->PlanSession!=Session) { Feedback(TEXT("The active project changed. Cancel and reopen Edit Show."),true); return; }
+				if (!FTSAVEventBuilder::Update(Owner->GetWorld(),Options,Layout,Message)) { Feedback(Message,true); return; }
+				Close();
+				return;
+			}
+			if(!FTSAVEventBuilder::Build(Owner->GetWorld(),Options,Layout,Message)) { Feedback(Message,true); return; }
 			Project->SetProjectName(Read(0).IsEmpty()?FString(Names[int(Options.Preset)]) : Read(0));
 			if(auto* Player=Cast<ATSAVPlayerController>(Owner->GetOwningPlayer())) Player->ViewFrom(Layout.ViewLocation,Layout.ViewTarget);
 			Close();
@@ -2507,6 +2547,8 @@ namespace TSAVWelcome
 		TSharedPtr<SPlan> Plan;
 		TSharedPtr<STextBlock> Summary,Status;
 		bool bValid=false,bConverting=false;
+		bool bEditing=false,bInferred=false;
+		FGuid Session;
 	};
 }
 

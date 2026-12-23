@@ -15,69 +15,77 @@
 class UInstancedStaticMeshComponent;
 class UExponentialHeightFogComponent;
 
+UENUM()
 enum class ETSAVEventPreset : uint8 { Conference, Concert, Worship, Banquet };
 
+UENUM()
 enum class ETSAVDeskPosition : uint8 { Center, HouseLeft, HouseRight };
+UENUM()
 enum class ETSAVWallPlacement : uint8 { Both, HouseLeft, HouseRight };
+UENUM()
 enum class ETSAVEventLook : uint8 { Automatic, Daylight, Amber, Indigo, CyanPink };
 
 /** Dimensions stay metric in the event model. The UI converts room dimensions to the operator's preferred units. */
+USTRUCT()
 struct TSAVPREVISRUNTIME_API FTSAVEventAudio
 {
-	FString Main = TEXT("meyer-leopard");
-	FString Sub = TEXT("meyer-900lfc");
-	FString Monitor = TEXT("meyer-mjf210");
-	FString Fill = TEXT("meyer-ultrax40");
-	FString Rack = TEXT("meyer-galaxy408");
-	int32 MainPerSide = 4;
-	int32 SubsPerSide = 1;
-	int32 Monitors = 2;
-	int32 Fills = 2;
-	int32 RackUnits = 0;
-	bool bFlown = true;
-	int32 SplayDeg = 3;
-	TArray<float> JointAnglesDeg;
-	int32 TiltDeg = 6;
-	float TopCm = 520;
-	float ToeInDeg = 0;
-	bool bTwoMotors = false;
-	int32 PickPoint = 0; // 0 = direct down tilt. 1..13 = front to rear.
-	bool bRotateFills = false;
+	GENERATED_BODY()
+	UPROPERTY() FString Main = TEXT("meyer-leopard");
+	UPROPERTY() FString Sub = TEXT("meyer-900lfc");
+	UPROPERTY() FString Monitor = TEXT("meyer-mjf210");
+	UPROPERTY() FString Fill = TEXT("meyer-ultrax40");
+	UPROPERTY() FString Rack = TEXT("meyer-galaxy408");
+	UPROPERTY() int32 MainPerSide = 4;
+	UPROPERTY() int32 SubsPerSide = 1;
+	UPROPERTY() int32 Monitors = 2;
+	UPROPERTY() int32 Fills = 2;
+	UPROPERTY() int32 RackUnits = 0;
+	UPROPERTY() bool bFlown = true;
+	UPROPERTY() int32 SplayDeg = 3;
+	UPROPERTY() TArray<float> JointAnglesDeg;
+	UPROPERTY() int32 TiltDeg = 6;
+	UPROPERTY() float TopCm = 520;
+	UPROPERTY() float ToeInDeg = 0;
+	UPROPERTY() bool bTwoMotors = false;
+	UPROPERTY() int32 PickPoint = 0; // 0 = direct down tilt. 1..13 = front to rear.
+	UPROPERTY() bool bRotateFills = false;
 	int32 ActivePick() const { return bFlown && !bTwoMotors ? PickPoint : 0; }
 	float EffectiveTiltDeg() const;
 };
 
+USTRUCT()
 struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 {
-	float SideOffsetCm = 0;
-	ETSAVWallPlacement Placement = ETSAVWallPlacement::Both;
+	GENERATED_BODY()
+	UPROPERTY() float SideOffsetCm = 0;
+	UPROPERTY() ETSAVWallPlacement Placement = ETSAVWallPlacement::Both;
 	// Switching screen technology preserves both sets of dimensions in the draft.
-	bool bProjection = false;
-	float ProjectionBottomCm = 152.4f;
-	FTSAVProjectionSpec Projection = []{
-		FTSAVProjectionSpec Screen;
-		Screen.Height=Screen.Width*9.f/16.f;
-		Screen.bGuide=false;
-		return Screen;
-	}();
-	int32 ConfidenceCount = 0;
-	float ConfidenceInches = 55.f;
-	int32 ConfidenceOutput[2] = {0,0};
+	UPROPERTY() bool bProjection = false;
+	UPROPERTY() float ProjectionBottomCm = 152.4f;
+	UPROPERTY() FTSAVProjectionSpec Projection;
+	FTSAVEventVideo()
+	{
+		Projection.Height=Projection.Width*9.f/16.f;
+		Projection.bGuide=false;
+	}
+	UPROPERTY() int32 ConfidenceCount = 0;
+	UPROPERTY() float ConfidenceInches = 55.f;
+	UPROPERTY() int32 ConfidenceOutput[2] = {0,0};
 	// Offsets from the front center of the deck in cm.
-	TMap<int32,FVector2D> ConfidenceMoves;
+	UPROPERTY() TMap<int32,FVector2D> ConfidenceMoves;
 	FName ConfidenceBus(int32 Index) const
 	{
 		static const FName Outputs[] = {TEXT("Program"), TEXT("Preview"), TEXT("Aux 1"), TEXT("Aux 2")};
 		return Outputs[FMath::Clamp(ConfidenceOutput[Index],0,3)];
 	}
-	int32 Cameras = 2;
+	UPROPERTY() int32 Cameras = 2;
 	// Pins use stage-relative floor coordinates (cm), independent of automatic room sizing.
-	TMap<int32,FVector2D> CameraMoves;
+	UPROPERTY() TMap<int32,FVector2D> CameraMoves;
 	// A missing entry means floor-mounted. A raised camera keeps its original tripod height.
-	TMap<int32,float> CameraRisers;
+	UPROPERTY() TMap<int32,float> CameraRisers;
 	// Keyed by physical position. Missing entries mean no operator deck and a tripod.
-	TMap<int32,int32> OperatorStairs; // 0 rear, 1 map left, 2 map right
-	TMap<int32,int32> PTZHeads;       // one or two cameras on a common pole
+	UPROPERTY() TMap<int32,int32> OperatorStairs; // 0 rear, 1 map left, 2 map right
+	UPROPERTY() TMap<int32,int32> PTZHeads;       // one or two cameras on a common pole
 	static constexpr int32 MaxFeeds=12;
 	static constexpr float PlateSide=45.72f, StairWidth=91.44f, Tread=27.94f;
 	static int32 StairSteps(float Rise) { return FMath::Max(1,FMath::CeilToInt(Rise/20.32f-.001f)); }
@@ -97,22 +105,22 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 	}
 	static constexpr float RiserSide=121.92f, DefaultRise=60.96f, MaxRise=121.92f;
 	static constexpr float CameraHeight=225.f;
-	int32 Columns = 8;
-	int32 Rows = 5;
-	float WidthMm = 500;
-	float HeightMm = 500;
-	int32 PixelsX = 128;
-	int32 PixelsY = 128;
-	float BottomCm = 180;
-	bool bShowSeams = false;
-	float PanelWatts = 200.f;
-	float PanelPowerFactor = .95f;
-	float CircuitVolts = 120.f;
-	int32 PanelsPerCircuit = 8;
-	bool bPanelPowerConfirmed = false;
-	bool bUseFantekTowers = true;
-	bool bFlown = false;
-	bool bBlackFlownTruss = false;
+	UPROPERTY() int32 Columns = 8;
+	UPROPERTY() int32 Rows = 5;
+	UPROPERTY() float WidthMm = 500;
+	UPROPERTY() float HeightMm = 500;
+	UPROPERTY() int32 PixelsX = 128;
+	UPROPERTY() int32 PixelsY = 128;
+	UPROPERTY() float BottomCm = 180;
+	UPROPERTY() bool bShowSeams = false;
+	UPROPERTY() float PanelWatts = 200.f;
+	UPROPERTY() float PanelPowerFactor = .95f;
+	UPROPERTY() float CircuitVolts = 120.f;
+	UPROPERTY() int32 PanelsPerCircuit = 8;
+	UPROPERTY() bool bPanelPowerConfirmed = false;
+	UPROPERTY() bool bUseFantekTowers = true;
+	UPROPERTY() bool bFlown = false;
+	UPROPERTY() bool bBlackFlownTruss = false;
 };
 
 /** Value snapshot for the wizard. Profile IDs resolve against the same DMX library as Add light. */
@@ -126,23 +134,25 @@ struct FTSAVEventLightOption
 	bool bShowPack = false;
 };
 
+USTRUCT()
 struct TSAVPREVISRUNTIME_API FTSAVEventRig
 {
-	bool bPerimeter = false;
-	int32 UplightCount = 16;
-	int32 UplightModel = 0;
-	int32 UplightColor = 0;
-	int32 Front = 4;
-	int32 Rear = 4;
-	int32 FrontModel = 0;
-	int32 RearModel = 0;
-	float TrimCm = 600;
-	int32 StartUniverse = 1;
-	int32 StartAddress = 1;
-	int32 LevelPercent = 100;
-	ETSAVEventLook Look = ETSAVEventLook::Automatic;
+	GENERATED_BODY()
+	UPROPERTY() bool bPerimeter = false;
+	UPROPERTY() int32 UplightCount = 16;
+	UPROPERTY() int32 UplightModel = 0;
+	UPROPERTY() int32 UplightColor = 0;
+	UPROPERTY() int32 Front = 4;
+	UPROPERTY() int32 Rear = 4;
+	UPROPERTY() int32 FrontModel = 0;
+	UPROPERTY() int32 RearModel = 0;
+	UPROPERTY() float TrimCm = 600;
+	UPROPERTY() int32 StartUniverse = 1;
+	UPROPERTY() int32 StartAddress = 1;
+	UPROPERTY() int32 LevelPercent = 100;
+	UPROPERTY() ETSAVEventLook Look = ETSAVEventLook::Automatic;
 	// Zero-based patch order -> normalized XY on the inset room floor.
-	TMap<int32,FVector2D> UplightMoves;
+	UPROPERTY() TMap<int32,FVector2D> UplightMoves;
 };
 
 /** Riser and workstation are selected, positioned and saved as one FOH assembly. */
@@ -186,51 +196,55 @@ struct TSAVPREVISRUNTIME_API FTSAVFOHStage
 };
 
 /** A unit is one chair, one standing place or one whole banquet table. */
+USTRUCT()
 struct FTSAVSeatingRules
 {
-	bool bCustom = false;
-	int32 MaxAcross = 12;
-	int32 RowsPerBlock = 12;
-	float AisleWidthCm = 121.92f;
+	GENERATED_BODY()
+	UPROPERTY() bool bCustom = false;
+	UPROPERTY() int32 MaxAcross = 12;
+	UPROPERTY() int32 RowsPerBlock = 12;
+	UPROPERTY() float AisleWidthCm = 121.92f;
 };
 
 /** Zero dimensions request automatic sizing. Guests are exact, including partial rows and tables. */
+USTRUCT()
 struct TSAVPREVISRUNTIME_API FTSAVEventOptions
 {
+	GENERATED_BODY()
 	FTSAVEventOptions() { Drape.Width=0; }
-	bool bDrape = false;
-	FTSAVDrapeSpec Drape;
-	FTSAVFOHStage FOH;
-	ETSAVEventPreset Preset = ETSAVEventPreset::Conference;
-	int32 Guests = 120;
-	int32 Format = 0;
-	FTSAVSeatingRules Seating;
-	bool bOutdoor = false;
-	FTSAVStageSpec Stage;
-	FTSAVF34Settings Truss;
+	UPROPERTY() bool bDrape = false;
+	UPROPERTY() FTSAVDrapeSpec Drape;
+	UPROPERTY() FTSAVFOHStage FOH;
+	UPROPERTY() ETSAVEventPreset Preset = ETSAVEventPreset::Conference;
+	UPROPERTY() int32 Guests = 120;
+	UPROPERTY() int32 Format = 0;
+	UPROPERTY() FTSAVSeatingRules Seating;
+	UPROPERTY() bool bOutdoor = false;
+	UPROPERTY() FTSAVStageSpec Stage;
+	UPROPERTY() FTSAVF34Settings Truss;
 	FTSAVModelSpec RoomImport;
 	// Generated floors sit just above the workspace plane. Imported floors are aligned to zero.
 	double FloorSurfaceCm() const { return RoomImport.Empty() ? .5 : 0.; }
 	FTSAVModelSpec StageImport;
-	float StageWidthCm = 0;
-	float StageDepthCm = 0;
-	float RoomWidthCm = 0;
-	float RoomDepthCm = 0;
-	bool bLighting = true;
-	bool bVideo = true;
-	bool bAudio = true;
-	bool bPreRunCables = true;
-	bool bAdvanced = false;
-	FTSAVEventAudio Audio;
-	FTSAVEventVideo Video;
-	FTSAVBackdropSpec Backdrop;
+	UPROPERTY() float StageWidthCm = 0;
+	UPROPERTY() float StageDepthCm = 0;
+	UPROPERTY() float RoomWidthCm = 0;
+	UPROPERTY() float RoomDepthCm = 0;
+	UPROPERTY() bool bLighting = true;
+	UPROPERTY() bool bVideo = true;
+	UPROPERTY() bool bAudio = true;
+	UPROPERTY() bool bPreRunCables = true;
+	UPROPERTY() bool bAdvanced = false;
+	UPROPERTY() FTSAVEventAudio Audio;
+	UPROPERTY() FTSAVEventVideo Video;
+	UPROPERTY() FTSAVBackdropSpec Backdrop;
 	bool HasVideo() const { return bVideo || Backdrop.bEnabled || Video.ConfidenceCount>0; }
-	FTSAVEventRig Rig;
-	ETSAVDeskPosition Desk = ETSAVDeskPosition::Center;
-	float ExtraRearCm = 0;
-	bool bCenterWideShot = true;
-	bool bSeatedGuests = false;
-	float DeckHeightCm = 0;
+	UPROPERTY() FTSAVEventRig Rig;
+	UPROPERTY() ETSAVDeskPosition Desk = ETSAVDeskPosition::Center;
+	UPROPERTY() float ExtraRearCm = 0;
+	UPROPERTY() bool bCenterWideShot = true;
+	UPROPERTY() bool bSeatedGuests = false;
+	UPROPERTY() float DeckHeightCm = 0;
 };
 
 UENUM()
@@ -346,6 +360,9 @@ struct TSAVPREVISRUNTIME_API FTSAVEventBuilder
 	static const TCHAR* UplightModelName(int32 Index);
 	static int32 LightModelCount();
 	static const TCHAR* LightModelName(int32 Index);
+	/** Reads the saved recipe, or reconstructs a pre-5.9.11 event from recognized scene objects. */
+	static bool Read(UWorld* World, FTSAVEventOptions& Options, bool& bInferred);
+	static bool Update(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
 	static bool Build(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
 };
 

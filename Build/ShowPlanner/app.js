@@ -31,6 +31,17 @@ function csv(filename,rows){
 }
 let timer;
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3600)}
+window.TSAVUnits?.enableMath(document,(message,field)=>{
+ const dialog=field.closest('dialog');
+ if(!dialog)return toast(message);
+ dialog.querySelector('[data-calculation-error]')?.remove();
+ const error=document.createElement('output');
+ error.setAttribute('data-calculation-error','');
+ error.setAttribute('role','alert');
+ error.textContent=message;
+ dialog.append(error);
+ setTimeout(()=>error.remove(),3600);
+});
 const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack'};
 const detached=new Set();
 const here=key=>windowKey?windowKey===key:!detached.has(key);

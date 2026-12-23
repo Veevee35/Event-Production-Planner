@@ -18,3 +18,4 @@ table{width:100%;border-collapse:collapse;text-align:left;font-size:.92rem;font-
 #sections [data-host-hint]{align-self:center;font-size:.88rem}
 #tab-drag{position:fixed;z-index:1200;pointer-events:none;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:10px 15px;border-radius:7px;box-shadow:0 8px 18px #0006}
 #tab-drag.ready{border-color:var(--accent);color:var(--accent)}
+[data-calculation-error]{position:sticky;bottom:0;display:block;z-index:10;background:#4c3027;color:#ffd0a3;border:1px solid #995a43;border-radius:7px;padding:9px 12px}

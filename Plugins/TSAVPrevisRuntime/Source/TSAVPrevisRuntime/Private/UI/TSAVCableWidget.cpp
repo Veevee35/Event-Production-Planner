@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVCableWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "Core/TSAVUnits.h"
 #include "UI/TSAVDialogStyle.h"
 #include "Cable/TSAVCableSubsystem.h"
@@ -58,11 +59,11 @@ TSharedRef<SWidget> UTSAVCableWidget::RebuildWidget()
             return FText::FromString(Name);
         })]
         +SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Padding(FMargin(7,6))
-            .Text_Lambda([Value,Multiplier](){return FText::FromString(TSAVUnits::Number(*Value*Multiplier()));})
+            .ToolTipText(TSAVCalc::Hint()).Text_Lambda([Value,Multiplier](){return FText::FromString(TSAVUnits::Number(*Value*Multiplier()));})
             .OnTextCommitted_Lambda([Value,Max,Multiplier](const FText& V,ETextCommit::Type)
             {
                 if(V.ToString()==TSAVUnits::Number(*Value*Multiplier()))return;
-                double N;if(LexTryParseString(N,*V.ToString())&&FMath::IsFinite(N))*Value=FMath::Clamp(float(N/Multiplier()),0.f,Max);
+                double N;if(TSAVCalc::Evaluate(V.ToString(),*Value*Multiplier(),N))*Value=float(FMath::Clamp(N/Multiplier(),0.,double(Max)));
             })];
     };
     auto Toggle=[&](FString Name,bool* V)

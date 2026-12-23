@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Imports/TSAVModelWidget.h"
+#include "UI/TSAVMathField.h"
 #include "TSAVRoomPicker.h"
 #include "Imports/TSAVRoomBounds.h"
 #include "Core/TSAVUnits.h"
@@ -280,7 +281,7 @@ namespace TSAVModelUI
                         })]];
             }
             Col->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().FillWidth(1)[SAssignNew(Calibrate,SEditableTextBox).Padding(6)
+                +SHorizontalBox::Slot().FillWidth(1)[SAssignNew(Calibrate,STSAVMathText).Padding(6)
                     .HintText_Lambda([]{return FText::FromString(FString::Printf(TEXT("Actual width (%s) to scale all axes"),TSAVUnits::DistanceUnit()));})
                     .OnTextChanged_Lambda([this](const FText& T)
                     {
@@ -313,7 +314,7 @@ namespace TSAVModelUI
                     .OnTextChanged_Lambda([this](const FText& T){Value->Key=T.ToString().TrimStartAndEnd().Left(96);Updated();})];
                 Inventory->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).ColorAndOpacity(Dim)
                     .Text_Lambda([]{return FText::FromString(TSAVUnits::WeightUnit());})];
-                Inventory->AddSlot().FillWidth(.52f).Padding(6,0,0,0)[SAssignNew(Mass,SEditableTextBox).Padding(5)
+                Inventory->AddSlot().FillWidth(.52f).Padding(6,0,0,0)[SAssignNew(Mass,STSAVMathText).Padding(5)
                     .Text(WeightText())
                     .HintText(FText::FromString(TEXT("Unknown")))
                     .OnTextChanged_Lambda([this](const FText& T)

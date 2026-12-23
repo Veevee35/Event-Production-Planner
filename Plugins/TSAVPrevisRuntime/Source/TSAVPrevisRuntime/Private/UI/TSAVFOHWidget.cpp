@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVFOHWidget.h"
+#include "UI/TSAVCalculation.h"
 #include "Core/TSAVUnits.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "TSAVDialogStyle.h"
@@ -65,7 +66,7 @@ namespace TSAVFOH
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
 					[Text(TEXT("FOH tables"),12,FLinearColor::White)]
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)
-					[SNew(SBox).WidthOverride(85)[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(FTSAVFOHStage::MaxTables)
+					[SNew(SBox).WidthOverride(85)[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(FTSAVFOHStage::MaxTables)
 						.Value_Lambda([this]{return Data->TableCount;})
 						.OnValueCommitted_Lambda([this](int32 Count,ETextCommit::Type)
 						{
@@ -110,7 +111,7 @@ namespace TSAVFOH
 						+SHorizontalBox::Slot().FillWidth(.8f).Padding(0,0,8,0)
 						[SNew(SVerticalBox)
 							+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Text(TEXT("Steps"),10)]
-							+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).MinValue(1).MaxValue(20)
+							+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(20)
 								.Value_Lambda([this]{return Data->Treads();})
 								.OnValueCommitted_Lambda([this](int32 N,ETextCommit::Type)
 								{
@@ -159,7 +160,7 @@ namespace TSAVFOH
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",10))
 					.ColorAndOpacity(Muted).Text_Lambda([Label,bVertical]{return FText::FromString(Label+TEXT(" (")+(bVertical?TSAVUnits::DetailUnit():TSAVUnits::DistanceUnit())+TEXT(")"));})]
-				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).MinFractionalDigits(0).MaxFractionalDigits(4)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinFractionalDigits(0).MaxFractionalDigits(4)
 					.Value_Lambda([Value,Unit]{return *Value/Unit();})
 					.OnValueCommitted_Lambda([this,Unit,Value](float V,ETextCommit::Type)
 					{

@@ -165,6 +165,7 @@ void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 	PlanSession = FGuid::NewGuid();
 	PlanRevision = 0;
 	PlanJson = TEXT("{}");
+	EventSetup.Reset();
 	if(auto* World=GetWorld())World->GetSubsystem<UTSAVHouseLights>()->Restore(FTSAVHouseSettings{});
 	ProjectId = FGuid::NewGuid();
 	ProjectName = InProjectName.IsEmpty() ? TEXT("Untitled Show") : InProjectName;
@@ -282,6 +283,7 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	ProjectJson->SetStringField(TEXT("name"), ProjectName);
 	Root->SetObjectField(TEXT("project"), ProjectJson);
 	Root->SetStringField(TEXT("showPlan"), PlanJson);
+	if (!EventSetup.IsEmpty()) Root->SetStringField(TEXT("eventSetup"), EventSetup);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
 	TSet<FGuid> SavedIds;
@@ -526,6 +528,8 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	PlanRevision = 0;
 	PlanJson = TEXT("{}");
 	Root->TryGetStringField(TEXT("showPlan"), PlanJson);
+	EventSetup.Reset();
+	Root->TryGetStringField(TEXT("eventSetup"), EventSetup);
 	ProjectId = bRecover ? FGuid::NewGuid() : LoadedProjectId;
 	ProjectName = bRecover ? LoadedProjectName.Left(88) + TEXT(" (recovered)") : LoadedProjectName;
 	// Resolve cross-actor video routes after every switcher and camera has been restored.

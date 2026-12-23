@@ -94,7 +94,7 @@ progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress
 .info{margin-top:36px;color:var(--dim);font-size:15px}
 .info a{display:inline-flex;gap:5px;margin-left:5px}
 footer{padding:28px 0 38px;border-top:1px solid var(--line);font-size:14px;color:#929bad}
-footer>div{gap:24px;flex-wrap:wrap}footer span{margin-right:auto}footer i{color:#565e73;padding:0 6px}footer a{gap:6px}footer .icon{width:15px}
+footer>div{gap:24px;flex-wrap:wrap}footer .wrap>span{margin-right:auto}footer i{color:#565e73;padding:0 6px}footer a{gap:6px}footer .icon{width:15px}
 
 .reader{display:grid;grid-template-columns:248px minmax(0,1fr);gap:clamp(30px,4.4vw,80px);padding-block:46px 88px}
 .side{position:sticky;top:calc(var(--nav) + 24px);max-height:calc(100vh - var(--nav) - 44px);overflow-y:auto;scrollbar-width:thin;padding:4px 12px 12px 2px}
@@ -241,7 +241,7 @@ button[aria-pressed=true]:not(.slides button){border-color:var(--mint)}
  .gallery figure{flex:1;max-width:34%}.walk li{padding:0 0 25px 0}.walk li:before{height:25px;width:25px;top:0}.walk li h2{padding-left:37px}
  .walk li:last-child{padding-bottom:0}.walk p,.check p,.resource section p{font-size:16px}
  .end a{font-size:14px;gap:6px}.end svg{width:16px}
- footer>div{gap:12px}footer span{width:100%}.resource{padding:33px 0 44px}.resource section{padding:26px 0}
+ footer>div{gap:12px}footer .wrap>span{width:100%}.resource{padding:33px 0 44px}.resource section{padding:26px 0}
  .numbers{grid-template-columns:repeat(2,1fr)}.fader{gap:9px;font-size:14px}.fader label{min-width:0}
  .zones button{font-size:14px;flex-wrap:wrap}.sources button,.monitors b{font-size:13px;padding:6px}.sources,.monitors{gap:7px}
  .resources{gap:10px;margin-top:16px}.resources a{padding:13px;margin:0}

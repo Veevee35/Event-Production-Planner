@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Lighting/TSAVBeat.h"
+#include "Lighting/TSAVFader.h"
 class ATSAVLightingShow;
 class ATSAVDMXFixture;
 class SVerticalBox;
@@ -32,7 +33,9 @@ private:
 	void RefreshFixtures();
 	void RefreshSlots();
 	void RebuildRawFaders();
-	void RefreshReadout();
+	void RefreshReadout(FName BeginDrag=NAME_None);
+	void MoveFader(FName Attribute,float Position);
+	void EndFader(FName Attribute);
 	void SelectUplights();
 	TSharedRef<SWidget> ShowHeader(FSimpleDelegate Close);
 	TSharedRef<SWidget> SceneStack();
@@ -88,6 +91,11 @@ private:
 	TWeakObjectPtr<UWorld> World;
 	TSet<FGuid> Selected;
 	TMap<FName, float> FaderValues;
+	TMap<FName,FName> FaderKeys;
+	TSet<FName> MixedFaders;
+	TArray<TWeakObjectPtr<ATSAVDMXFixture>> DragFixtures;
+	FName DragAttribute;
+	FTSAVFader Drag;
 	TMap<FName, int32> SlotNumbers;
 	TMap<FName, TSharedPtr<SVerticalBox>> SlotLists;
 	TSharedPtr<SVerticalBox> FixtureRows, RawFaders;

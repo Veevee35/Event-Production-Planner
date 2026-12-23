@@ -17,7 +17,7 @@
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SNumericEntryBox.h"
-#include "Widgets/Input/SSlider.h"
+#include "UI/STSAVLightFader.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -247,11 +247,55 @@ void STSAVLightingShowPanel::RefreshFixtures()
 TSharedRef<SWidget> STSAVLightingShowPanel::Fader(FName Attribute)
 {
 	FaderValues.FindOrAdd(Attribute);
-	auto Send = [this, Attribute](float Value) { FaderValues.FindOrAdd(Attribute) = Value; if (auto* S = Show()) S->SetProgrammer(Selection(), {{Attribute, Value}}); };
+	FaderKeys.Add(Attribute,ATSAVLightingShow::CanonicalAttribute(Attribute));
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1)[TSAVShowPanel::Text(Attribute.ToString())]
-		+ SHorizontalBox::Slot().FillWidth(2)[SNew(SSlider).PreventThrottling(true).Value_Lambda([this, Attribute] { return FaderValues.FindRef(Attribute); }).OnValueChanged_Lambda(Send)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(64)[SNew(SNumericEntryBox<float>).MinValue(0).MaxValue(1).Value_Lambda([this, Attribute] { return FaderValues.FindRef(Attribute); }).OnValueChanged_Lambda(Send)]];
+		+ SHorizontalBox::Slot().FillWidth(2)[SNew(STSAVLightFader).PreventThrottling(true)
+			.ToolTipText(FText::FromString(TEXT("Drag mixed values from center. Type a number to match the selected lights.")))
+			.Value_Lambda([this,Attribute]
+			{
+				if (DragAttribute==Attribute) return Drag.Position;
+				return MixedFaders.Contains(Attribute)?FTSAVFader::Center:FaderValues.FindRef(Attribute);
+			})
+			.OnMouseCaptureBegin_Lambda([this,Attribute]{RefreshReadout(Attribute);})
+			.OnMouseCaptureEnd_Lambda([this,Attribute]{EndFader(Attribute);})
+			.OnControllerCaptureBegin_Lambda([this,Attribute]{RefreshReadout(Attribute);})
+			.OnControllerCaptureEnd_Lambda([this,Attribute]{EndFader(Attribute);})
+			.OnValueChanged_Lambda([this,Attribute](float Position){MoveFader(Attribute,Position);})]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(64)
+			[SNew(SNumericEntryBox<float>).MinValue(0).MaxValue(1).AllowSpin(false)
+				.UndeterminedString(FText::FromString(TEXT("Mixed")))
+				.Value_Lambda([this,Attribute]()->TOptional<float>
+				{
+					if(MixedFaders.Contains(Attribute))return {};
+					return FaderValues.FindRef(Attribute);
+				})
+				.OnValueCommitted_Lambda([this,Attribute](float Value,ETextCommit::Type Commit)
+				{
+					if(Commit==ETextCommit::OnCleared || !FMath::IsFinite(Value) || (!DragAttribute.IsNone() && Commit!=ETextCommit::OnEnter))return;
+					if(!DragAttribute.IsNone())EndFader(DragAttribute);
+					if(!MixedFaders.Contains(Attribute) && FMath::IsNearlyEqual(Value,FaderValues.FindRef(Attribute)))return;
+					FaderValues.Add(Attribute,Value);
+					if(auto* S=Show())S->SetProgrammer(Selection(),{{Attribute,Value}});
+					RefreshReadout();
+				})]];
+}
+
+void STSAVLightingShowPanel::MoveFader(FName Attribute,float Position)
+{
+	if(DragAttribute!=Attribute || !FMath::IsFinite(Position))return;
+	Drag.Position=FMath::Clamp(Position,0.f,1.f);
+	if(!Drag.bMixed)FaderValues.Add(Attribute,Drag.Position);
+	if(!DragFixtures.IsEmpty())if(auto* S=Show())S->SetProgrammerFader(Attribute,DragFixtures,Drag);
+}
+
+void STSAVLightingShowPanel::EndFader(FName Attribute)
+{
+	if(DragAttribute!=Attribute)return;
+	DragAttribute=NAME_None;
+	DragFixtures.Reset();
+	Drag.Reset();
+	RefreshReadout();
 }
 
 void STSAVLightingShowPanel::RebuildRawFaders()
@@ -477,11 +521,43 @@ void STSAVLightingShowPanel::Tick(const FGeometry& Geometry, double CurrentTime,
 	}
 }
 
-void STSAVLightingShowPanel::RefreshReadout()
+void STSAVLightingShowPanel::RefreshReadout(FName BeginDrag)
 {
-	const auto Fixtures=Selection(); if (Fixtures.IsEmpty()) return;
-	TMap<FName,float> Readout;
-	if (const auto* S=Show(false)) { const auto Looks=S->Capture({Fixtures[0]}); if (!Looks.IsEmpty()) Readout=Looks[0].Attributes; }
-	else for (const auto& Pair : Fixtures[0]->GetAttributeValues().Map) Readout.Add(ATSAVLightingShow::CanonicalAttribute(Pair.Key.Name),Pair.Value);
-	for (auto& Fader : FaderValues) if (const float* Value=Readout.Find(ATSAVLightingShow::CanonicalAttribute(Fader.Key))) Fader.Value=*Value;
+	// Periodic UI refreshes must not recapture the initial programmer values.
+	if (!DragAttribute.IsNone())
+	{
+		if(BeginDrag.IsNone())return;
+		EndFader(DragAttribute);
+	}
+	const auto Fixtures=Selection();
+	const auto* S=Show(false);
+	MixedFaders.Reset();
+	if(!BeginDrag.IsNone())
+	{
+		DragAttribute=BeginDrag;
+		Drag.Reset(Fixtures.Num());
+		DragFixtures.Reset(Fixtures.Num());
+	}
+	for(int32 I=0; I<Fixtures.Num(); ++I)
+	{
+		auto* Fixture=Fixtures[I];
+		TMap<FName,float> Readout;
+		if(S)
+		{
+			auto Looks=S->Capture({Fixture});
+			if(!Looks.IsEmpty())Readout=MoveTemp(Looks[0].Attributes);
+		}
+		else for(const auto& Pair:Fixture->GetAttributeValues().Map)
+			Readout.Add(ATSAVLightingShow::CanonicalAttribute(Pair.Key.Name),Pair.Value);
+		if(!BeginDrag.IsNone())DragFixtures.Add(Fixture);
+		for(auto& Entry:FaderValues)
+		{
+			const float* Captured=Readout.Find(FaderKeys.FindRef(Entry.Key));
+			const float V=Captured?*Captured:Fixture->GetPreviewChannel(Entry.Key);
+			if(I==0)Entry.Value=V;
+			else if(!FMath::IsNearlyEqual(Entry.Value,V,FTSAVFader::Tolerance))MixedFaders.Add(Entry.Key);
+			if(BeginDrag==Entry.Key)Drag.Include(I,V);
+		}
+	}
+	if(!BeginDrag.IsNone())Drag.Position=Drag.bMixed?FTSAVFader::Center:FaderValues.FindRef(BeginDrag);
 }

@@ -19,7 +19,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SNumericEntryBox.h"
 #include "HAL/PlatformTime.h"
-#include "Widgets/Input/SSlider.h"
+#include "UI/STSAVLightFader.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -256,6 +256,8 @@ void UTSAVLightPanel::Begin(const FString& Label)
 
 void UTSAVLightPanel::Finish()
 {
+	DragChannel=NAME_None;
+	Drag.Reset();
 	if (Before.IsEmpty()) return;
 	TArray<FString> States;
 	TArray<AActor*> Actors;
@@ -273,6 +275,7 @@ void UTSAVLightPanel::Finish()
 void UTSAVLightPanel::Edit(const FString& Label, TFunctionRef<void()> Work)
 {
 	if (!Editable()) return;
+	if (IsDraggingFader()) Finish();
 	Begin(Label);
 	Work();
 	Finish();
@@ -477,22 +480,69 @@ float UTSAVLightPanel::Read(FName Channel) const
 bool UTSAVLightPanel::Mixed(FName Channel) const
 {
 	using namespace TSAVLightPanelUI;
+	if(DragChannel==Channel)return Drag.bMixed;
 	if(Members.Num()<2)return false;
 	const float V=Read(Channel);
 	for(const auto& Member:Members)
-		if(Supports(Member.Get(),Channel,Lane) && !FMath::IsNearlyEqual(ValueOf(Member.Get(),Channel,Lane),V,.0001f))return true;
+		if(Supports(Member.Get(),Channel,Lane) && !FMath::IsNearlyEqual(ValueOf(Member.Get(),Channel,Lane),V,FTSAVFader::Tolerance))return true;
 	return false;
 }
 
-void UTSAVLightPanel::Change(FName Channel, float Value)
+float UTSAVLightPanel::FaderPosition(FName Channel) const
+{
+	if(DragChannel==Channel)return Drag.Position;
+	return Mixed(Channel)?FTSAVFader::Center:Read(Channel);
+}
+
+void UTSAVLightPanel::BeginFader(const FString& Label,FName Channel)
 {
 	using namespace TSAVLightPanelUI;
-	if(!FMath::IsFinite(Value))return;
-	Value=FMath::Clamp(Value,0.f,1.f);
-	for(const auto& Member:Members)
+	if(IsDraggingFader())Finish();
+	Begin(Label);
+	if(Before.IsEmpty())return;
+	const bool bRate=Channel==TEXT("Rate");
+	constexpr int32 LaneCount=static_cast<int32>(ETSAVLightLane::Count);
+	const bool bMixed=Mixed(Channel);
+	Drag.Reset(Members.Num()*(bRate?LaneCount:1));
+	for(int32 I=0; I<Members.Num(); ++I)
 	{
-		auto* Actor=Member.Get();
+		auto* Actor=Members[I].Get();
+		if(!Supports(Actor,Channel,Lane))continue;
+		if(!bRate){Drag.Include(I,ValueOf(Actor,Channel,Lane));continue;}
+		// A linked effect can have its own speed. Store its original
+		// logarithmic position, not the reference lane's period.
+		auto* Head=CastChecked<ATSAVDMXFixture>(Actor);
+		for(int32 J=0; J<LaneCount; ++J)
+			if(J==Lane || (InScope(J) && ReadMotion(Head,J).Wave))
+				Drag.Include(I*LaneCount+J,ValueOf(Head,Channel,J));
+	}
+	// The displayed lane decides whether this is a relative gesture.
+	Drag.bMixed=bMixed;
+	Drag.Position=bMixed?FTSAVFader::Center:Read(Channel);
+	DragChannel=Channel;
+}
+
+void UTSAVLightPanel::MoveFader(FName Channel,float Position)
+{
+	if(DragChannel!=Channel || !FMath::IsFinite(Position))return;
+	Drag.Position=FMath::Clamp(Position,0.f,1.f);
+	Change(Channel,Drag.Position,&Drag);
+}
+
+void UTSAVLightPanel::Change(FName Channel, float Input, const FTSAVFader* Gesture)
+{
+	using namespace TSAVLightPanelUI;
+	if(!FMath::IsFinite(Input))return;
+	Input=FMath::Clamp(Input,0.f,1.f);
+	const bool bRate=Channel==TEXT("Rate");
+	constexpr int32 LaneCount=static_cast<int32>(ETSAVLightLane::Count);
+	for(int32 MemberIndex=0;MemberIndex<Members.Num();++MemberIndex)
+	{
+		auto* Actor=Members[MemberIndex].Get();
 		if(!EditableLight(Actor) || !Supports(Actor,Channel,Lane))continue;
+		const int32 Index=bRate?MemberIndex*LaneCount+Lane:MemberIndex;
+		if(Gesture && !Gesture->Includes(Index))continue;
+		const float Value=Gesture?Gesture->At(Index):Input;
 		if(auto* Lamp=Cast<ATSAVBasicLight>(Actor)){Lamp->Set(Channel,Value);continue;}
 		auto* Head=CastChecked<ATSAVDMXFixture>(Actor);
 		if(MotionField(Channel))
@@ -500,14 +550,16 @@ void UTSAVLightPanel::Change(FName Channel, float Value)
 			auto& Fx=EditMotion(Head,Lane);
 			if (Channel==TEXT("Depth")) Fx.Depth=Value;
 			if (Channel==TEXT("Width")) Fx.Width=Value;
-			if (Channel==TEXT("Rate"))
+			if (bRate)
 			{
-				const float Period=FTSAVTapTempo::Period(FMath::Pow(FTSAVTapTempo::MaxBPM,Value));
 				for(int32 I=0; I<Head->PreviewEffects.Num(); ++I)
 				{
 					auto& Running=Head->PreviewEffects[I];
 					if(!InScope(I) || (I!=Lane && Running.Wave==0))continue;
-					Running.Seconds=Period;
+					const int32 RateIndex=MemberIndex*LaneCount+I;
+					if(Gesture && (I>=LaneCount || !Gesture->Includes(RateIndex)))continue;
+					const float Speed=Gesture?Gesture->At(RateIndex):Value;
+					Running.Seconds=FTSAVTapTempo::Period(FMath::Pow(FTSAVTapTempo::MaxBPM,Speed));
 				}
 			}
 			if (Channel==TEXT("Phase")) Fx.Phase=Value;
@@ -594,15 +646,13 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 		[SNew(SBox).WidthOverride(72)[Label(Caption,Paper)]]
 		+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(2,0,5,0)
 		[
-			SNew(SSlider).PreventThrottling(true).IsFocusable(false).SliderBarColor(FLinearColor(.13f,.23f,.31f)).SliderHandleColor(Mint)
-			.Value_Lambda([this,Channel] { return Read(Channel); })
-			.OnMouseCaptureBegin_Lambda([this,Caption] { Begin(Caption); })
-			.OnValueChanged_Lambda([this,Caption,Channel](float V)
-			{
-				Begin(Caption);
-				Change(Channel,V);
-			})
-			.OnMouseCaptureEnd_Lambda([this] { Finish(); })
+			SNew(STSAVLightFader).PreventThrottling(true).IsFocusable(false).SliderBarColor(FLinearColor(.13f,.23f,.31f)).SliderHandleColor(Mint)
+			.ToolTipText_Lambda([this,Channel,Caption]{return FText::FromString(Mixed(Channel)?
+				TEXT("Drag from center to adjust each light from its own value. Each stops at its limit."):Caption);})
+			.Value_Lambda([this,Channel] { return FaderPosition(Channel); })
+			.OnMouseCaptureBegin_Lambda([this,Caption,Channel] { BeginFader(Caption,Channel); })
+			.OnValueChanged_Lambda([this,Channel](float V){MoveFader(Channel,V);})
+			.OnMouseCaptureEnd_Lambda([this,Channel] { if(DragChannel==Channel)Finish(); })
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
@@ -611,6 +661,7 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 				SNew(STextBlock).ColorAndOpacity(Muted).Font(Font(10))
 				.Text_Lambda([this,Channel]
 				{
+					if(DragChannel==Channel && Drag.bMixed)return FText::FromString(FString::Printf(TEXT("%+.0f%%"),100.f*FTSAVFader::Offset(Drag.Position)));
 					if(Mixed(Channel))return FText::FromString(TEXT("Mixed"));
 					const float V=Read(Channel);
 					if (Channel==TEXT("Rate")) return FText::FromString(FString::Printf(TEXT("%.0f"),FTSAVTapTempo::BPM(Motion(Lane).Seconds)));
@@ -623,7 +674,14 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
 			SNew(SBox).Visibility(If(bPercentEntry)).WidthOverride(68)
+			[SNew(SOverlay)
+			+SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center)
+			[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Mint)
+				.Visibility_Lambda([this,Channel]{return If(DragChannel==Channel && Drag.bMixed);})
+				.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("%+.1f%%"),100.f*FTSAVFader::Offset(Drag.Position)));})]
+			+SOverlay::Slot()
 			[SNew(SNumericEntryBox<float>).AllowSpin(false).MinValue(0.f).MaxValue(100.f).MaxFractionalDigits(1)
+				.Visibility_Lambda([this,Channel]{return DragChannel==Channel && Drag.bMixed?EVisibility::Hidden:EVisibility::Visible;})
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.ToolTipText(FText::FromString(Caption+TEXT(" (%)")))
 				.Value_Lambda([this,Channel]() -> TOptional<float>
@@ -633,10 +691,10 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 				})
 				.OnValueCommitted_Lambda([this,Channel,Caption](float Input,ETextCommit::Type How)
 				{
-					if(How==ETextCommit::OnCleared || !FMath::IsFinite(Input))return;
+					if(How==ETextCommit::OnCleared || !FMath::IsFinite(Input) || (IsDraggingFader() && How!=ETextCommit::OnEnter))return;
 					if(Mixed(Channel) || !FMath::IsNearlyEqual(Input,Read(Channel)*100.f,.0001f))
 						Edit(Caption,[&]{Change(Channel,Input*.01f);});
-				})]
+				})]]
 		]
 	];
 }
@@ -741,7 +799,7 @@ TSharedRef<SWidget> UTSAVLightPanel::LookPage()
 	Fader(TEXT("Green"),TEXT("Green"));
 	Fader(TEXT("Blue"),TEXT("Blue"));
 	const auto Optics=SNew(SVerticalBox).Visibility_Lambda([this]{ return If(Fixture.IsValid()); });
-	Optics->AddSlot().AutoHeight().Padding(0,9,0,4)[Label(TEXT("GOBO   /   PREVIEW PATTERNS"),Mint,10,true)];
+	Optics->AddSlot().AutoHeight().Padding(0,9,0,4)[Label(TEXT("GOBO WHEEL"),Mint,10,true)];
 	const TCHAR* Gobos[]={TEXT("Open"),TEXT("Stripes"),TEXT("Star"),TEXT("Dots"),TEXT("Spiral")};
 	for (int32 Y=0; Y<2; ++Y)
 	{
@@ -756,7 +814,7 @@ TSharedRef<SWidget> UTSAVLightPanel::LookPage()
 					Button(Gobos[Index],[this,Index]
 					{
 						Edit(TEXT("Gobo pattern"),[&]{ Change(TEXT("Gobo"),.25f*Index); });
-					},[this,Index]{return !Mixed(TEXT("Gobo")) && FMath::FloorToInt(Read(TEXT("Gobo"))*4.99f)==Index;})
+					},[this,Index]{return !Mixed(TEXT("Gobo")) && Fixture.IsValid() && !Fixture->FindCustomGobo(Read(TEXT("Gobo"))) && FMath::FloorToInt(Read(TEXT("Gobo"))*4.99f)==Index;})
 				];
 			}
 			else Row->AddSlot().FillWidth(1).Padding(1)
@@ -764,6 +822,7 @@ TSharedRef<SWidget> UTSAVLightPanel::LookPage()
 		}
 		Optics->AddSlot().AutoHeight()[Row];
 	}
+	Optics->AddSlot().AutoHeight().Padding(0,5)[FixtureCustomizations()];
 	Optics->AddSlot().AutoHeight().Padding(0,3,0,0)[Slider(TEXT("Rotation"),TEXT("GoboRotation"))];
 	Optics->AddSlot().AutoHeight()[Slider(TEXT("Spin"),TEXT("GoboSpin"))];
 	Optics->AddSlot().AutoHeight()[Slider(TEXT("Iris"),TEXT("Iris"))];
@@ -916,7 +975,7 @@ TSharedRef<SWidget> UTSAVLightPanel::EffectsPage()
 				})
 				.OnValueCommitted_Lambda([this](float BPM,ETextCommit::Type Commit)
 				{
-					if(Commit!=ETextCommit::OnCleared){Tap.Reset();SetTempo(BPM);}
+					if(Commit!=ETextCommit::OnCleared && (!IsDraggingFader() || Commit==ETextCommit::OnEnter)){Tap.Reset();SetTempo(BPM);}
 				})]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(1)[Button(TEXT("/ 2"),[this]{SetTempo(.5f*FTSAVTapTempo::BPM(Motion(Lane).Seconds));})]
@@ -1090,7 +1149,7 @@ TSharedRef<SWidget> UTSAVLightPanel::RebuildWidget()
 		.Font(Font(10,true)).AutoWrapText(true).ColorAndOpacity(Mint)
 		.Text_Lambda([this]
 		{
-			return FText::FromString(FString::Printf(TEXT("Editing %d lights together. Only compatible lights change. Mixed values stay separate until edited."),Members.Num()));
+			return FText::FromString(FString::Printf(TEXT("%d lights    /    Drag mixed faders from center. Each light stops at its own limit."),Members.Num()));
 		})
 	];
 	EditHeader->AddSlot().AutoHeight().Padding(0,0,0,6)
@@ -1191,7 +1250,42 @@ bool UTSAVLightPanel::CheckGroupControls(ATSAVDMXFixture* Peer, ATSAVDMXFixture*
 	{
 		return Close(First->GetPreviewChannel(Key),V) && Close(Peer->GetPreviewChannel(Key),V) && Close(Spot->Read(Key),V);
 	};
-	// Multiple slider samples display live and commit only once on release.
+	auto Seed=[](ATSAVDMXFixture* Head,FName Key,float Value)
+	{
+		FDMXNormalizedAttributeValueMap Values;
+		Values.Map.Add(FDMXAttributeName(Key),Value);
+		Head->ApplyAttributeValues(Values,true);
+	};
+	const FName Level(TEXT("Dimmer"));
+	Seed(First,Level,1.f);
+	Seed(Peer,Level,.7f);
+	Spot->Set(Level,.1f);
+	auto CheckLevel=[&](float A,float B,float C)
+	{
+		return Close(First->GetPreviewChannel(Level),A) && Close(Peer->GetPreviewChannel(Level),B) && Close(Spot->Read(Level),C);
+	};
+	if(!Close(FaderPosition(Level),.5f))return false;
+	BeginFader(TEXT("Mixed intensity"),Level);
+	MoveFader(Level,.7f);
+	if(!CheckLevel(1.f,1.f,.5f))return false;
+	MoveFader(Level,1.f);
+	if(!Shared(Level,1.f))return false;
+	MoveFader(Level,.5f);
+	if(!CheckLevel(1.f,.7f,.1f))return false;
+	MoveFader(Level,.4f);
+	Finish();
+	// Touch release can dispatch a final sample and a second capture-end.
+	MoveFader(Level,1.f);
+	Finish();
+	if(!CheckLevel(.8f,.5f,0.f) || !Commands->Undo() || !CheckLevel(1.f,.7f,.1f)
+		|| !Commands->Redo() || !CheckLevel(.8f,.5f,0.f))return false;
+	BeginFader(TEXT("Second mixed intensity"),Level);
+	MoveFader(Level,.55f);
+	Edit(TEXT("Override mixed fader"),[&]{Change(Level,.6f);});
+	MoveFader(Level,.9f);
+	if(!Shared(Level,.6f) || IsDraggingFader() || !Commands->Undo() || !CheckLevel(.9f,.6f,.1f))return false;
+	Seed(First,Level,OldFirst); Seed(Peer,Level,OldPeer); Spot->Set(Level,OldSpot);
+	// Absolute entries and presets still match the selection.
 	Begin(TEXT("Group intensity"));
 	Change(TEXT("Dimmer"),.183f);
 	if(!Shared(TEXT("Dimmer"),.183f))return false;
@@ -1208,11 +1302,23 @@ bool UTSAVLightPanel::CheckGroupControls(ATSAVDMXFixture* Peer, ATSAVDMXFixture*
 	if(!Shared(TEXT("Red"),.62f) || Mixed(TEXT("Red")) || !Close(First->GetPreviewChannel(TEXT("Blue")),Blue) || !Close(Spot->Read(TEXT("Blue")),.157f))return false;
 	Edit(TEXT("Group color"),[&]{Color(FLinearColor(.71f,.55f,.41f));});
 	if(!Shared(TEXT("Green"),.55f) || !Shared(TEXT("Blue"),.41f))return false;
-	for(FName Key:{TEXT("Zoom"),TEXT("Focus"),TEXT("Gobo"),TEXT("GoboRotation"),TEXT("GoboSpin"),TEXT("Pan"),TEXT("Tilt"),
+	for(FName Key:{TEXT("Red"),TEXT("Green"),TEXT("Blue"),TEXT("Zoom"),TEXT("Focus"),TEXT("Gobo"),TEXT("GoboRotation"),TEXT("GoboSpin"),TEXT("Pan"),TEXT("Tilt"),
 		TEXT("Iris"),TEXT("Prism"),TEXT("Frost"),TEXT("PrismRotation"),TEXT("Shutter"),TEXT("Strobe"),TEXT("Cyan"),
 		TEXT("Magenta"),TEXT("Yellow"),TEXT("CTO"),TEXT("ColorWheel"),TEXT("ColorAdd_W"),TEXT("ColorAdd_A"),
 		TEXT("ColorAdd_WW"),TEXT("ColorAdd_CW"),TEXT("BladeTop"),TEXT("BladeBottom"),TEXT("BladeLeft"),TEXT("BladeRight")})
 	{
+		if(TSAVLightPanelUI::Supports(First,Key,Lane) && TSAVLightPanelUI::Supports(Peer,Key,Lane))
+		{
+			Seed(First,Key,.12f); Seed(Peer,Key,.9f);
+			BeginFader(TEXT("Mixed optics"),Key);
+			MoveFader(Key,.625f);
+			Finish();
+			if(!Close(First->GetPreviewChannel(Key),.37f) || !Close(Peer->GetPreviewChannel(Key),1.f))
+			{
+				UE_LOG(LogTemp,Error,TEXT("TSAV_MIXED_FADER_FAIL %s"),*Key.ToString());
+				return false;
+			}
+		}
 		Edit(TEXT("Group optics"),[&]{Change(Key,.371f);});
 		for(auto* Head:{First,Peer})
 			if(TSAVLightPanelUI::Supports(Head,Key,Lane) && !Close(Head->GetPreviewChannel(Key),.371f))
@@ -1225,6 +1331,20 @@ bool UTSAVLightPanel::CheckGroupControls(ATSAVDMXFixture* Peer, ATSAVDMXFixture*
 	for(int32 I=1;I<=4;++I)Preset(I);
 	Lane=3;
 	SetWave(2);
+	for(FName Key:{TEXT("Depth"),TEXT("Rate"),TEXT("Phase"),TEXT("Width")})
+	{
+		auto& A=First->PreviewEffects[Lane];
+		auto& B=Peer->PreviewEffects[Lane];
+		A.Depth=A.Width=A.Phase=.2f; A.Seconds=1.f;
+		B.Depth=B.Width=B.Phase=.7f; B.Seconds=.5f;
+		const float StartA=TSAVLightPanelUI::ValueOf(First,Key,Lane);
+		const float StartB=TSAVLightPanelUI::ValueOf(Peer,Key,Lane);
+		BeginFader(TEXT("Mixed effects"),Key);
+		MoveFader(Key,.55f);
+		Finish();
+		if(!Close(TSAVLightPanelUI::ValueOf(First,Key,Lane),StartA+.1f) || !Close(TSAVLightPanelUI::ValueOf(Peer,Key,Lane),StartB+.1f))return false;
+	}
+	UE_LOG(LogTemp,Display,TEXT("TSAV_MIXED_FADERS_PASS bounds=2 reverse=1 recapture=1 undo=1 redo=1 optics=1 effects=4"));
 	Edit(TEXT("Group timing"),[&]{Change(TEXT("Depth"),.23f);Change(TEXT("Rate"),FMath::Loge(60.f/6.4f)/FMath::Loge(FTSAVTapTempo::MaxBPM));Change(TEXT("Phase"),.18f);});
 	for(auto* Head:{First,Peer})
 	{

@@ -98,8 +98,8 @@ function photo(image,caption,prime=false){
 }
 const notices={
  workspace:"Tab groups and live reordering require 5.9.8. Multiple windows are available from 5.9.7.",
- fixtures:"Patch and the Downstage and Upstage buttons require 5.9.8. On 5.9.7, use Front and Back, and repatch from Light show → Advanced console.",
- aim:"In 5.9.8 the camera can be 500 ft from the projection before the pattern starts to fade. The fixture’s own throw is a separate limit.",
+ fixtures:"In 5.9.10 mixed sliders adjust each fixture from its current level. Type an exact percentage to match the group.",
+ aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
  switcher:"Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",
  scenes:"Copy scene and Capture house lights require 5.9.7. On earlier builds, capture another look and set house levels separately."
 };

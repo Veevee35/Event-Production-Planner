@@ -1,8 +1,10 @@
 // Copyright TSAV. All Rights Reserved.
 #include "TSAVFixtureOptics.h"
 #include "TSAVDMXFixture.h"
+#include "TSAVGobo.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 float ATSAVDMXFixture::OpticsAttribute(FName Name, float Default) const
@@ -51,6 +53,7 @@ void ATSAVDMXFixture::ApplyOptics(float DeltaSeconds, float OuterAngle)
 	const float CTO=OpticsAttribute(TEXT("CTO"),0);
 	if (CTO>0) Color *= FLinearColor::MakeFromColorTemperature(FMath::Lerp(6500.0f,2700.0f,CTO));
 	if (!Optics.ColorWheel.IsEmpty()) Color *= Optics.ColorWheel[FMath::Min(Optics.ColorWheel.Num()-1,FMath::FloorToInt(OpticsAttribute(TEXT("ColorWheel"),0)*Optics.ColorWheel.Num()))];
+	Color *= CalibrationGain;
 	float Gate=OpticsAttribute(TEXT("Shutter"),1);
 	const float Strobe=OpticsAttribute(TEXT("Strobe"),0);
 	if (Strobe>0) Gate *= FMath::Frac(OpticsTime*FMath::Lerp(1.0f,FMath::Clamp(Optics.MaximumStrobeHz,1.0f,30.0f),Strobe))<0.5f ? 1.0f : 0.0f;
@@ -60,15 +63,34 @@ void ATSAVDMXFixture::ApplyOptics(float DeltaSeconds, float OuterAngle)
 	// the zoom. Frost also broadens the spread, as before.
 	const float Softness=FMath::Max(Frost,1.f-OpticsAttribute(TEXT("Focus"),1.f));
 	const float Gobo=PreviewGoboOverride>=0 ? PreviewGoboOverride : OpticsAttribute(TEXT("Gobo"),0);
-	const float Pattern=FMath::FloorToFloat(Gobo*4.99f);
+	const FTSAVCustomGobo* Artwork=CustomGobos.IsEmpty() ? nullptr : FindCustomGobo(Gobo);
+	const FGuid ArtworkId=Artwork ? Artwork->ArtworkId : FGuid();
+	const bool bChangedMask=ActiveArtworkId!=ArtworkId;
+	if (bChangedMask)
+	{
+		ActiveArtworkId=ArtworkId;
+		ActiveGoboMask=Artwork ? TSAVGobo::GetMask(Artwork->SVG) : nullptr;
+	}
+	const float Pattern=ActiveGoboMask ? 5.f : FMath::FloorToFloat(Gobo*4.99f);
 	OuterAngle=FMath::Clamp(FMath::Lerp(OuterAngle,FMath::Max(OuterAngle,MaximumBeamAngleDegrees),Frost),1.0f,89.0f);
 	const float Iris=OpticsAttribute(TEXT("Iris"),1);
-	const bool bProjected=Iris<1 || Gobo>0 || OpticsAttribute(TEXT("BladeTop"),0)>0 || OpticsAttribute(TEXT("BladeBottom"),0)>0 || OpticsAttribute(TEXT("BladeLeft"),0)>0 || OpticsAttribute(TEXT("BladeRight"),0)>0;
+	const bool bProjected=Iris<1 || Gobo>0 || ActiveGoboMask || OpticsAttribute(TEXT("BladeTop"),0)>0 || OpticsAttribute(TEXT("BladeBottom"),0)>0 || OpticsAttribute(TEXT("BladeLeft"),0)>0 || OpticsAttribute(TEXT("BladeRight"),0)>0;
 	// UE 5.8's stochastic path can omit this dynamic mask in scene captures.
 	// Use conventional lighting for projected optics so the viewport and camera feeds agree.
 	if (BeamLight->bAllowMegaLights==bProjected) { BeamLight->bAllowMegaLights=!bProjected; BeamLight->MarkRenderStateDirty(); }
-	if (bProjected && !OpticalMaterial) if (auto* Source=Optics.GoboMaterial.LoadSynchronous()) OpticalMaterial=UMaterialInstanceDynamic::Create(Source,this);
+	if (bProjected && !OpticalMaterial)
+	{
+		// Migrate the stock asset embedded in earlier shows, retaining authored materials.
+		const bool bLegacy=Optics.GoboMaterial.ToSoftObjectPath().GetAssetName()==TEXT("M_TSAVNativeGobo");
+		auto* Source=bLegacy ? FTSAVFixtureOptics().GoboMaterial.LoadSynchronous() : Optics.GoboMaterial.LoadSynchronous();
+		if (Source) OpticalMaterial=UMaterialInstanceDynamic::Create(Source,this);
+	}
 	if (OpticalMaterial) {
+		if (bChangedMask)
+		{
+			if (ActiveGoboMask) OpticalMaterial->SetTextureParameterValue(TEXT("GoboMask"),ActiveGoboMask);
+			else OpticalMaterial->ClearParameterValues(); // restore the built-in white texture
+		}
 		OpticalMaterial->SetScalarParameterValue(TEXT("Iris"),Iris);
 		OpticalMaterial->SetScalarParameterValue(TEXT("Frost"),Softness);
 		OpticalMaterial->SetScalarParameterValue(TEXT("GoboIndex"),Pattern);

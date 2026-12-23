@@ -72,7 +72,7 @@ private:
 	TWeakObjectPtr<class UTSAVLightConsoleWidget> LightDesk;
 	TWeakObjectPtr<class UTSAVLightPatchWidget> LightPatch;
 	class ATSAVDMXFixture* PlaceFixture(const struct FTSAVDMXFixtureDefinition& Definition, FString& Error,
-		int32 Universe=0, int32 Address=0);
+		int32 Universe=0, int32 Address=0, const struct FTSAVFixturePreset* Preset=nullptr);
 	TSharedPtr<class FTSAVWorkbench> Workbench;
     void UnitsChanged();
     UPROPERTY(Transient) TObjectPtr<class UTextBlock> UnitCaption;
@@ -88,6 +88,9 @@ private:
 	void BuildLayout();
 	void OpenTool(UUserWidget* Tool);
 	void AddQuickTools(UVerticalBox* Parent);
+	void RefreshTransformButtons();
+	TMap<ETSAVMenuAction,TWeakObjectPtr<UTSAVMenuButton>> TransformButtons;
+	UPROPERTY(Transient) TObjectPtr<class USizeBox> QuickToolsBox;
 	void AddFixtureControls(class ATSAVDMXFixture* Fixture);
 	void EditFixture(ETSAVMenuAction Action);
 	class UTSAVMenuButton* ActionButton(const FString& Text, ETSAVMenuAction Action, bool bPrimary=false);
@@ -167,6 +170,10 @@ private:
 
 	UFUNCTION()
 	void CloseFixtureBrowserClicked();
+
+	UFUNCTION()
+	void ImportSharedFixtures();
+	TArray<TSharedPtr<struct FTSAVFixturePreset>> SharedFixtures;
 
 	UFUNCTION()
 	void FileMenuClicked();

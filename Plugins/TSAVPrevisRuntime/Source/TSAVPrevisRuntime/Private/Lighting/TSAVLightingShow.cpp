@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Lighting/TSAVLightingShow.h"
+#include "Lighting/TSAVFader.h"
 #include "TSAVDMXFixture.h"
 #include "Lighting/TSAVBasicLights.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
@@ -149,6 +150,25 @@ void ATSAVLightingShow::SetProgrammer(const TArray<ATSAVDMXFixture*>& Fixtures, 
 		for (const auto& Pair : Attributes)
 			if (!Pair.Key.IsNone() && FMath::IsFinite(Pair.Value)) Look.Attributes.Add(CanonicalAttribute(Pair.Key), FMath::Clamp(Pair.Value, 0.0f, 1.0f));
 	}
+	Flush();
+}
+
+void ATSAVLightingShow::SetProgrammerFader(FName Attribute,const TArray<TWeakObjectPtr<ATSAVDMXFixture>>& Fixtures,const FTSAVFader& Gesture)
+{
+	if (Attribute.IsNone() || !FMath::IsFinite(Gesture.Position) || Fixtures.IsEmpty()) return;
+	if (!SceneSent.IsEmpty()) KeepLiveEdits();
+	const FName Key = CanonicalAttribute(Attribute);
+	for (int32 I=0; I<Fixtures.Num(); ++I)
+	{
+		auto* Fixture=Fixtures[I].Get();
+		if (!Fixture || !Gesture.Includes(I)) continue;
+		Touch(Fixture);
+		const FGuid Id=FixtureId(Fixture);
+		auto& Look=Programmer.FindOrAdd(Id);
+		Look.FixtureId=Id;
+		Look.Attributes.Add(Key,Gesture.At(I));
+	}
+	// Resolve grand master and send output once, with the complete group.
 	Flush();
 }
 

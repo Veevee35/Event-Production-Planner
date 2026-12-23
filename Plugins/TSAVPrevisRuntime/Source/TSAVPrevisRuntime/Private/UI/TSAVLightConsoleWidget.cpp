@@ -204,9 +204,9 @@ void UTSAVLightConsoleWidget::SetLights(TArray<FLight> Next,bool bFixtureClick)
 	Next.RemoveAll([](const FLight& Light){return !UTSAVLightPanel::CanControl(Light.Get());});
 	// A patch edit can refresh the roster on the first tick after Aim.
 	// Re-selecting identical targets would reset the in-progress gesture.
-	const bool bKeepAim=Controls->IsTargeting() && Picked==Next;
+	const bool bKeepGesture=(Controls->IsTargeting() || Controls->IsDraggingFader()) && Picked==Next;
 	Picked=MoveTemp(Next);
-	if(!bKeepAim)Controls->SelectConsoleLights(Picked);
+	if(!bKeepGesture)Controls->SelectConsoleLights(Picked);
 	bConfirmDelete=false;
 	Feedback.Reset();
 }
@@ -604,7 +604,7 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 					if(!Feedback.IsEmpty())return FText::FromString(Feedback);
 					return FText::FromString(bHouseSelected?
 						TEXT("All ceiling lights selected. Adjust the master to preserve zone levels. Choose a fixture or group to switch back."):
-						TEXT("Click to toggle. Ctrl-click to select just one fixture. Shift-click for a fixture or group range. Mixed values stay separate until edited."));
+						TEXT("Click to toggle. Ctrl-click selects one fixture. Shift-click selects a range. Drag mixed faders from center to adjust each light. Type a value to match them."));
 				})]];
 	Refresh(true);
 	return Root;

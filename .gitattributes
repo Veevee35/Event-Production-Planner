@@ -18,6 +18,7 @@
 
 # Small runtime material shipped inline with its source generator.
 Content/TSAV/Materials/M_TSAVScenery.uasset -filter -diff -merge -text
+Content/TSAV/Materials/M_TSAVGoboHD.uasset -filter -diff -merge -text
 Build/ShowFixtures/Geometry/*.gz binary
 *.ico binary
 *.png binary

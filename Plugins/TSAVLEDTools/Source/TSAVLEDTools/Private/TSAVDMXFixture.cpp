@@ -679,6 +679,7 @@ FString ATSAVDMXFixture::CaptureTSAVState() const
 		Properties->SetStringField(It->GetName(), Value);
 	}
 	Root->SetObjectField(TEXT("properties"), Properties);
+	if (!CustomGobos.IsEmpty()) FTSAVCustomGobo::Encode(*Root,CustomGobos);
 	TSharedRef<FJsonObject> Attributes = MakeShared<FJsonObject>();
 	for (const auto& Pair : GetAttributeValues().Map) Attributes->SetNumberField(Pair.Key.Name.ToString(), Pair.Value);
 	Root->SetObjectField(TEXT("attributes"), Attributes);
@@ -721,6 +722,9 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 	const bool bHasMode = Root->TryGetStringField(TEXT("mode"), ModeJson);
 	const TSharedPtr<FJsonObject>* Properties = nullptr;
 	if (!Root->TryGetObjectField(TEXT("properties"), Properties)) return false;
+	TArray<FTSAVCustomGobo> Wheel;
+	FString WheelError;
+	if (Root->HasField(TEXT("customGobos")) && !FTSAVCustomGobo::Decode(*Root,Wheel,WheelError)) return false;
 	if (bHasMode)
 	{
 		if (!FJsonObjectConverter::JsonObjectStringToUStruct(ModeJson, &Mode)
@@ -756,6 +760,8 @@ bool ATSAVDMXFixture::RestoreTSAVState(const FString& State)
 			Attributes.Map.Add(FDMXAttributeName(FName(*Pair.Key)), Value);
 		}
 	}
+	CustomGobos = MoveTemp(Wheel);
+	CalibrationGain = FLinearColor::White;
 	PreviewEffects.Reset();
 	FloorBeamOffset = FRotator::ZeroRotator;
 	bFixedFloorAim = false;

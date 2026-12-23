@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
+#include "TSAVPanelStyle.h"
 #include "UI/TSAVF34Widget.h"
 #include "TSAVDragReview.h"
 #include "Core/TSAVUnits.h"
@@ -56,9 +57,9 @@
 
 namespace TSAVLEDConfigurator::Private
 {
-	const FLinearColor BackgroundColor(0.018f, 0.024f, 0.035f, 0.995f);
-	const FLinearColor PanelColor(0.035f, 0.046f, 0.064f, 1.0f);
-	const FLinearColor RaisedColor(0.065f, 0.082f, 0.11f, 1.0f);
+	const FLinearColor BackgroundColor = TSAVDialog::Chrome;
+	const FLinearColor PanelColor = TSAVDialog::Panel;
+	const FLinearColor RaisedColor = TSAVDialog::Surface;
 	const FLinearColor AccentColor(0.04f, 0.62f, 0.86f, 1.0f);
 	const FLinearColor PrimaryTextColor(0.88f, 0.92f, 0.96f, 1.0f);
 	const FLinearColor MutedTextColor(0.52f, 0.62f, 0.72f, 1.0f);
@@ -262,8 +263,8 @@ namespace TSAVLEDConfigurator::Private
 	UButton* CreateButton(UWidgetTree& Tree, const FText& Label, const FLinearColor& Color = RaisedColor)
 	{
 		UButton* Button = Tree.ConstructWidget<UButton>();
-		Button->SetBackgroundColor(Color);
 		Button->SetContent(CreateText(Tree, Label, 11, PrimaryTextColor));
+		TSAVPanel::Button(*Button,Color==AccentColor?TSAVDialog::Action:Color,FMargin(5,6));
 		return Button;
 	}
 
@@ -271,11 +272,7 @@ namespace TSAVLEDConfigurator::Private
 	{
 		UEditableTextBox* Field = Tree.ConstructWidget<UEditableTextBox>();
 		Field->SetHintText(Hint);
-		FEditableTextBoxStyle Style = Field->GetWidgetStyle();
-		Style.TextStyle.Font.Size = 12;
-		Style.SetBackgroundColor(FLinearColor(.017f,.024f,.034f)).SetForegroundColor(PrimaryTextColor).SetFocusedForegroundColor(FLinearColor::White);
-		Style.SetPadding(FMargin(6,5));
-		Field->SetWidgetStyle(Style);
+		TSAVPanel::Field(*Field,12);
 		Field->SetSelectAllTextWhenFocused(true);
 		Field->SetClearKeyboardFocusOnCommit(true);
 		return Field;
@@ -647,6 +644,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 		Border->SetBrushColor(PanelColor);
 		Border->SetPadding(FMargin(10.0f));
 		UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+		TSAVPanel::Scroll(*Scroll);
 		UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>();
 		Scroll->AddChild(Content);
 		Border->SetContent(Scroll);
@@ -752,6 +750,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	}
 	UVerticalBox* Center = WidgetTree->ConstructWidget<UVerticalBox>();
 	CenterScroll = WidgetTree->ConstructWidget<UScrollBox>();
+	TSAVPanel::Scroll(*CenterScroll);
 	CenterScroll->AddChild(Center);
 	CenterBorder->SetContent(CenterScroll);
 	AddSection(*WidgetTree, *Center, FText::FromString(TEXT("3")), NSLOCTEXT("TSAVPreVis", "LEDLayoutSection", "CABINET SHAPE GRID"),

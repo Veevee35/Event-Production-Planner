@@ -8,6 +8,7 @@
 #include "TSAVLightingShow.generated.h"
 
 class ATSAVDMXFixture;
+struct FTSAVFader;
 
 USTRUCT(BlueprintType)
 struct TSAVPREVISRUNTIME_API FTSAVFixtureLook
@@ -164,6 +165,7 @@ public:
 	ATSAVDMXFixture* ResolveFixture(FGuid Id) const;
 	TArray<FTSAVFixtureLook> Capture(const TArray<ATSAVDMXFixture*>& Fixtures) const;
 	void SetProgrammer(const TArray<ATSAVDMXFixture*>& Fixtures, const TMap<FName, float>& Attributes);
+	void SetProgrammerFader(FName Attribute,const TArray<TWeakObjectPtr<ATSAVDMXFixture>>& Fixtures,const FTSAVFader& Gesture);
 	bool ApplyPixelMap(const TArray<ATSAVDMXFixture*>& Fixtures,int32 Columns,const FString& ImagePath,FString& Error);
 	void ClearProgrammer();
 	bool StoreGroup(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures);

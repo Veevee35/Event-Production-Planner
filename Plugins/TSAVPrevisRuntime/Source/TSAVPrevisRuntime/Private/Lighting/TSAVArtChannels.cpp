@@ -116,6 +116,7 @@ namespace TSAVArtChannels
 			const FChart& Ranges;
 			const int32 Span;
 			const bool bBlackout;
+			const ATSAVDMXFixture* Source = nullptr;
 			bool bMaster = false, bCellDimmer = false, bEmitters = false, bRGB = false;
 			uint8 Buffer[512]{};
 			bool Claimed[512]{};
@@ -171,7 +172,26 @@ namespace TSAVArtChannels
 					return Ranges.Open.Low;
 				}
 				if (K==TEXT("iris")) return Ranges.Iris.Map(Read(K,1));
-				if (K==TEXT("gobo")) return Ranges.Gobo.Map(Read(K));
+				if (K==TEXT("gobo"))
+				{
+					const float Position=Read(K);
+					// A custom slot is specified in real coarse bytes, even for a narrow
+					// stock wheel. Never expand the other values into spin or reset ranges.
+					if (Source && Source->FindCustomGobo(Position))
+						return FMath::RoundToInt(Position*255.f)/255.;
+					const double Stock=Ranges.Gobo.Map(Position);
+					if (Source && Source->FindCustomGobo(float(Stock)))
+					{
+						// A replaced byte can no longer represent an unassigned stock preset.
+						const int32 Low=FMath::RoundToInt(FMath::Min(Ranges.Gobo.Low,Ranges.Gobo.High)*255.);
+						const int32 High=FMath::RoundToInt(FMath::Max(Ranges.Gobo.Low,Ranges.Gobo.High)*255.);
+						const int32 Center=FMath::RoundToInt(Stock*255.);
+						for(int32 D=1;D<=High-Low;++D)
+							for(int32 Byte:{Center-D,Center+D})
+								if (Byte>=Low && Byte<=High && !Source->FindCustomGobo(Byte/255.f)) return Byte/255.;
+					}
+					return Stock;
+				}
 				if (K==TEXT("prism")) return Ranges.Prism.Map(Read(K));
 				if (K==TEXT("colorwheel")) return Ranges.Color.Map(Read(K));
 				if (K==TEXT("prismrotation")) return Ranges.PrismIndex.Map(Read(K));
@@ -238,6 +258,7 @@ namespace TSAVArtChannels
 			return Fail(TEXT("The active matrix has invalid dimensions or no cell channels."));
 		const auto Live=Fixture.GetLiveDMXValues();
 		FArtFrame Frame(Live,Chart(Fixture.FixtureDefinitionId,Mode->ModeName),Span,bBlackout);
+		if (!Fixture.CustomGobos.IsEmpty()) Frame.Source=&Fixture;
 		TArray<FName,TInlineAllocator<48>> Keys;
 		TMap<FName,int32> FineChannels;
 		for (const auto& Fn : Mode->Functions)

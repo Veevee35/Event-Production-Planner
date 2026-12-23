@@ -10,7 +10,7 @@ struct TSAVLEDTOOLS_API FTSAVFixtureOptics
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics") bool bEnabled = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics") TSoftObjectPtr<UMaterialInterface> GoboMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/TSAV/Materials/M_TSAVNativeGobo.M_TSAVNativeGobo")));
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics") TSoftObjectPtr<UMaterialInterface> GoboMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/TSAV/Materials/M_TSAVGoboHD.M_TSAVGoboHD")));
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics", meta=(ClampMin="1",ClampMax="8")) int32 PrismFacets = 3;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics", meta=(ClampMin="0",ClampMax="30")) float PrismSeparationDegrees = 4;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optics", meta=(ClampMin="1",ClampMax="30")) float MaximumStrobeHz = 20;

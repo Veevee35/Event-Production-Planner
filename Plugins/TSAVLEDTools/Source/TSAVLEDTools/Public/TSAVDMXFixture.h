@@ -24,6 +24,17 @@ class UProceduralMeshComponent;
 class FJsonObject;
 struct FDMXFixtureMode;
 
+/** An inclusive byte interval on the fixture's primary gobo wheel. Artwork travels with the show. */
+struct TSAVLEDTOOLS_API FTSAVCustomGobo
+{
+	int32 First = 0, Last = 0;
+	FString Name, SVG;
+	FGuid ArtworkId=FGuid::NewGuid();
+	static bool Decode(const FJsonObject& Object, TArray<FTSAVCustomGobo>& Out, FString& Error);
+	static void Encode(FJsonObject& Object, const TArray<FTSAVCustomGobo>& Slots);
+	static bool Replace(TArray<FTSAVCustomGobo>& Slots, const FTSAVCustomGobo& Entry, FString& Error);
+};
+
 enum class ETSAVLightLane : uint8 { Pan, Tilt, Zoom, Intensity, Color, Gobo, Count };
 
 // Values 0 through 5 are shared by all lanes and are already in saved shows.
@@ -72,6 +83,10 @@ class TSAVLEDTOOLS_API ATSAVDMXFixture final : public AActor, public ITSAVStateS
 
 public:
 	ATSAVDMXFixture();
+
+	TArray<FTSAVCustomGobo> CustomGobos;
+	const FTSAVCustomGobo* FindCustomGobo(float Normalized) const;
+	UPROPERTY(SaveGame) FLinearColor CalibrationGain = FLinearColor::White;
 
 	/** Stable generated-catalog identifier for this fixture option. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Fixture|Definition")
@@ -332,6 +347,8 @@ private:
 	TObjectPtr<UDMXLibrary> RestoredPatchLibrary;
 	FDMXNormalizedAttributeValueMap LastAttributeValues;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> OpticalMaterial;
+	FGuid ActiveArtworkId;
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> ActiveGoboMask;
 	UPROPERTY() TObjectPtr<UMaterialInterface> HousingMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LensMaterial;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DynamicLens;

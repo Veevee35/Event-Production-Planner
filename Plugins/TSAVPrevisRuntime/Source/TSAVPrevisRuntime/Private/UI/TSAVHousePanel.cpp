@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Lighting/TSAVHouseLights.h"
+#include "Lighting/TSAVFader.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -16,7 +17,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SNumericEntryBox.h"
-#include "Widgets/Input/SSlider.h"
+#include "UI/STSAVLightFader.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -90,6 +91,8 @@ namespace TSAVHousePanel
 		TWeakObjectPtr<UTSAVHouseLights> House;
 		TSharedPtr<SVerticalBox> Map;
 		bool bAllZones=false;
+		TOptional<EFader> ActiveFader;
+		FTSAVFader Drag;
 #if !UE_BUILD_SHIPPING
 		TSharedPtr<SSlider> MasterSlider,LevelSlider;
 #endif
@@ -187,6 +190,50 @@ namespace TSAVHousePanel
 			}
 			House->SetSettings(S);
 		}
+		void BeginFader(EFader Fader)
+		{
+			if(!Ready())return;
+			if(ActiveFader.IsSet())EndFader(ActiveFader.GetValue());
+			ActiveFader=Fader;
+			House->BeginEdit();
+			const auto& S=Settings();
+			Drag.Reset(S.Zones.Num());
+			if(Fader==EFader::Master){Drag.Position=S.Master;return;}
+			for(int32 I=0;I<S.Zones.Num();++I)if(Includes(I))
+			{
+				const auto& Zone=S.Zones[I];
+				Drag.Include(I,Fader==EFader::Kelvin?(Zone.Kelvin-2200.f)/4300.f:Zone.Level);
+			}
+			if(!Drag.bMixed)Drag.Position=Fader==EFader::Kelvin?(Read(Fader,false).Get(2200.f)-2200.f)/4300.f:Read(Fader,false).Get(0.f)/100.f;
+		}
+		void MoveFader(EFader Fader,float Fraction)
+		{
+			if(!Ready() || ActiveFader!=Fader || !FMath::IsFinite(Fraction))return;
+			const bool bKelvin=Fader==EFader::Kelvin;
+			Drag.Position=FMath::Clamp(Fraction,0.f,1.f);
+			if(!Drag.bMixed)
+			{
+				Write(Fader,bKelvin?FMath::GridSnap(2200.f+4300.f*Drag.Position,50.f):FMath::RoundToFloat(100.f*Drag.Position));
+				return;
+			}
+			// Snap the offset, preserving each zone's original precision.
+			auto S=Settings();
+			const float Delta=FTSAVFader::Offset(Drag.Position);
+			Drag.Position=.5f+.5f*(bKelvin?FMath::GridSnap(4300.f*Delta,50.f)/4300.f:FMath::RoundToFloat(100.f*Delta)/100.f);
+			for(int32 I=0;I<S.Zones.Num();++I)if(Drag.Includes(I))
+			{
+				if(bKelvin)S.Zones[I].Kelvin=FMath::RoundToFloat(2200.f+4300.f*Drag.At(I));
+				else S.Zones[I].Level=Drag.At(I);
+			}
+			House->SetSettings(S);
+		}
+		void EndFader(EFader Fader)
+		{
+			if(ActiveFader!=Fader)return;
+			ActiveFader.Reset();
+			Drag.Reset();
+			if(House.IsValid())House->EndEdit();
+		}
 		TSharedRef<SWidget> Slider(const TCHAR* Caption,EFader Fader)
 		{
 			const bool bKelvin=Fader==EFader::Kelvin;
@@ -194,17 +241,18 @@ namespace TSAVHousePanel
 			// Match the fixture desk's normalized faders. Only the numeric
 			// box, labels and Write() use percentages or degrees Kelvin.
 			const float Range=High-Low;
-			const auto Control=SNew(SSlider).PreventThrottling(true).IsFocusable(false)
+			const auto Control=SNew(STSAVLightFader).PreventThrottling(true).IsFocusable(false)
 				.SliderBarColor(Button).SliderHandleColor(bKelvin?Amber:Mint)
 				.StepSize((bKelvin?50.f:1.f)/Range)
-				.Value_Lambda([this,Fader,Low,Range]{return (Read(Fader,false).Get(Low)-Low)/Range;})
-				.OnMouseCaptureBegin_Lambda([this]{if(House.IsValid())House->BeginEdit();})
-				.OnMouseCaptureEnd_Lambda([this]{if(House.IsValid())House->EndEdit();})
-				.OnValueChanged_Lambda([this,Fader,bKelvin,Low,Range](float Fraction)
+				.ToolTipText(Text(TEXT("Drag mixed values from center. Type a number to match the selected zones.")))
+				.Value_Lambda([this,Fader,Low,Range]
 				{
-					const float V=Low+FMath::Clamp(Fraction,0.f,1.f)*Range;
-					Write(Fader,bKelvin?FMath::GridSnap(V,50.f):FMath::RoundToFloat(V));
-				});
+					if(ActiveFader==Fader)return Drag.Position;
+					return (Read(Fader,true).Get(Low+Range*FTSAVFader::Center)-Low)/Range;
+				})
+				.OnMouseCaptureBegin_Lambda([this,Fader]{BeginFader(Fader);})
+				.OnMouseCaptureEnd_Lambda([this,Fader]{EndFader(Fader);})
+				.OnValueChanged_Lambda([this,Fader](float Fraction){MoveFader(Fader,Fraction);});
 #if !UE_BUILD_SHIPPING
 			if(Fader==EFader::Master)MasterSlider=Control;
 			if(Fader==EFader::Level)LevelSlider=Control;
@@ -219,7 +267,11 @@ namespace TSAVHousePanel
 						.UndeterminedString(Text(TEXT("Mixed")))
 						.Value_Lambda([this,Fader]{return Read(Fader,true);})
 						.OnValueCommitted_Lambda([this,Fader](float V,ETextCommit::Type How)
-						{if(How!=ETextCommit::OnCleared)Write(Fader,V);})]];
+						{
+							if(How==ETextCommit::OnCleared || (ActiveFader.IsSet() && How!=ETextCommit::OnEnter))return;
+							if(ActiveFader.IsSet())EndFader(ActiveFader.GetValue());
+							Write(Fader,V);
+						})]];
 		}
 		TSharedRef<SWidget> Axis(bool bRows)
 		{
@@ -330,7 +382,7 @@ namespace TSAVHousePanel
 			{
 				Body->AddSlot().AutoHeight()[Label(TEXT("All zones"),Mint,13,true)];
 				Body->AddSlot().AutoHeight().Padding(0,5,0,0)
-					[Label(TEXT("These controls set every zone to the same value. Use the master to keep different zone levels."),Muted)];
+					[Label(TEXT("Drag mixed values from center to adjust all zones. Type a value or use a preset to match them."),Muted)];
 			}
 			else Body->AddSlot().AutoHeight()[SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
@@ -455,6 +507,21 @@ namespace TSAVHousePanel
 			Select(2,false);
 			const auto Saved=Settings();
 			const auto Quick=SNew(SHouseDesk,House.Get(),true);
+			Quick->BeginFader(EFader::Level);
+			Quick->MoveFader(EFader::Level,.75f);
+			if(!FMath::IsNearlyEqual(Settings().Zones[0].Level,.65f,.0001f) || Settings().Zones[5].Level!=1.f)return false;
+			Quick->MoveFader(EFader::Level,.35f);
+			Quick->EndFader(EFader::Level);
+			if(Settings().Zones[0].Level!=0.f || !FMath::IsNearlyEqual(Settings().Zones[5].Level,.35f,.0001f))return false;
+			Select(5,false);
+			Write(EFader::Kelvin,6100);
+			Select(0,true);
+			BeginFader(EFader::Kelvin);
+			MoveFader(EFader::Kelvin,.75f);
+			EndFader(EFader::Kelvin);
+			if(Settings().Zones[0].Kelvin!=6150 || Settings().Zones[5].Kelvin!=6500 || Settings().Zones[1].Kelvin!=4000)return false;
+			Select(2,false);
+			House->SetSettings(Saved);
 			Quick->Write(EFader::Master,40);
 			if(Settings().Zones!=Saved.Zones || !FMath::IsNearlyEqual(Settings().Output(0),.06f,.00001f))return false;
 			Quick->Write(EFader::Level,75);
@@ -479,7 +546,7 @@ namespace TSAVHousePanel
 				UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_HOUSE_FADERS_FAIL no console paint"));
 				return;
 			}
-			auto DragToHalf=[this,&Slate](const TSharedPtr<SSlider>& Slider)
+			auto DragToHalf=[this,&Slate](const TSharedPtr<SSlider>& Slider,bool bMixed=false)
 			{
 				// The console lives in a separate native window. Offscreen tests
 				// cannot ask the OS for the window under the real mouse. Route the
@@ -510,25 +577,31 @@ namespace TSAVHousePanel
 					const FVector2D Origin=W->GetPositionInScreen();
 					return Origin+(At-Origin)*Display/FVector2D(W->GetSizeInScreen());
 				};
-				const FVector2D Start=DisplayPixel(.85f),End=DisplayPixel(.5f);
+				const FVector2D Start=DisplayPixel(bMixed?.75f:.85f),End=DisplayPixel(.5f);
 				TSet<FKey> Keys{EKeys::LeftMouseButton};
 				const FModifierKeysState Mods;
 				const uint32 Pointer=FSlateApplication::CursorPointerIndex;
 				const bool Down=Slate.RoutePointerDownEvent(Path,FPointerEvent(Pointer,Start,Start,Keys,EKeys::LeftMouseButton,0,Mods)).IsEventHandled();
 				const float AtPress=Slider==MasterSlider?Settings().Master:Settings().Zones[2].Level;
+				const float Peer=Settings().Zones[0].Level;
 				const bool Captured=Slider->HasMouseCapture();
 				const bool Moved=Slate.RoutePointerMoveEvent(Path,FPointerEvent(Pointer,End,Start,Keys,EKeys::Invalid,0,Mods),false);
 				Keys.Reset();
 				const bool Up=Slate.RoutePointerUpEvent(Path,FPointerEvent(Pointer,End,End,Keys,EKeys::LeftMouseButton,0,Mods)).IsEventHandled();
 				UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_HOUSE_DRAG down=%d captured=%d moved=%d up=%d released=%d width=%.2f x=%.2f..%.2f pressed=%.2f"),
 					Down,Captured,Moved,Up,!Slider->HasMouseCapture(),G.GetLocalSize().X,Start.X,End.X,AtPress);
-				return Down && Captured && Moved && Up && !Slider->HasMouseCapture() && AtPress>.75f && AtPress<.95f;
+				const bool bValues=bMixed?(AtPress==1.f && Peer>.60f && Peer<1.f):(AtPress>.75f && AtPress<.95f);
+				return Down && Captured && Moved && Up && !Slider->HasMouseCapture() && bValues;
 			};
 			const bool bMaster=DragToHalf(MasterSlider) && FMath::IsNearlyEqual(Settings().Master,.5f,.02f);
 			const bool bZone=DragToHalf(LevelSlider) && FMath::IsNearlyEqual(Settings().Output(2),.25f,.02f) &&
 				Settings().Zones[0]==Saved.Zones[0];
-			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_HOUSE_FADERS_%s master=%d zone=%d levels=%.3f,%.3f output=%.3f"),
-				bMaster && bZone?TEXT("PASS"):TEXT("FAIL"),bMaster,bZone,Settings().Master,Settings().Zones[2].Level,Settings().Output(2));
+			Select(0,true);
+			const bool bRelative=DragToHalf(LevelSlider,true) && FMath::IsNearlyEqual(Settings().Zones[0].Level,.15f,.02f)
+				&& FMath::IsNearlyEqual(Settings().Zones[2].Level,.5f,.02f);
+			Select(2,false);
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_HOUSE_FADERS_%s master=%d zone=%d levels=%.3f,%.3f output=%.3f mixed=%d"),
+				bMaster && bZone && bRelative?TEXT("PASS"):TEXT("FAIL"),bMaster,bZone,Settings().Master,Settings().Zones[2].Level,Settings().Output(2),bRelative);
 			House->SetSettings(Saved);
 		}
 #endif

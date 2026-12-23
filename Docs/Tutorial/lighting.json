@@ -36,7 +36,7 @@
       },
       {
         "title": "Set the base look",
-        "body": "Recall Presenter, set **Intensity** to 65% and pick a warm white swatch. Give Accents a cool blue. A **Mixed** value stays different across the group until you adjust that control."
+        "body": "Recall Presenter, set **Intensity** to 65% and pick a warm white swatch. Give Accents a cool blue. A **Mixed** slider starts in the center. Move it up 15 points and lights at 30%, 50% and 95% reach 45%, 65% and 100%. Drag back to center before releasing to restore those differences. Type a percentage to set the group to one level."
       },
       {
         "title": "Hand off the patch",
@@ -89,6 +89,18 @@
       {
         "title": "Check the view from the back",
         "body": "Aim the spot at a wall, leave its throw unchanged and move the viewer back 500 ft (152.4 m) from the lit patch. The pattern should stay visible. A small pattern can still cover only a few pixels, so zoom in to check the detail."
+      },
+      {
+        "title": "Match a physical gobo",
+        "body": "With Art-Net off, open **SVG gobos and color tuning**. Find a static slot in the primary wheel chart. Enter the inclusive **Start** and **End** bytes from 0 to 255, then choose **Import SVG gobo**. A matching range replaces its pattern. Use **Use slot** to recall it. On a patched wheel the slot sends its actual DMX value. The physical light needs the corresponding gobo installed."
+      },
+      {
+        "title": "Prepare the artwork",
+        "body": "Use a simple SVG up to 1 MB with solid paths. Convert text to outlines and flatten effects first. A single dark or light silhouette on clear artwork passes light. For two-tone artwork use white for light and black for shadow. Check the projection at a distance and sharpen **Focus** as needed."
+      },
+      {
+        "title": "Share a tuned light",
+        "body": "Adjust **Preview RGB gain** to match the actual beam. Select the DMX lights to share and choose **Export custom fixtures**. Send the .eppfixtures file. On the receiving computer, open **Choose a light > Import custom fixtures**. Pick a matching **Custom** row to place a light at a free address and save the show."
       },
       {
         "title": "Add a beat of color",

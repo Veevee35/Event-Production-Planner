@@ -27,6 +27,7 @@ public:
 
 	/** Menu-callable transform and viewport controls. */
 	void SetTransformTool(ETSAVTransformMode NewMode);
+	ETSAVTransformMode GetTransformTool() const;
 	void ToggleTransformCoordinateSpace();
 	bool IsDraggingObject() const { return bDraggingGizmo; }
 	bool ShowDesignGuides() const;

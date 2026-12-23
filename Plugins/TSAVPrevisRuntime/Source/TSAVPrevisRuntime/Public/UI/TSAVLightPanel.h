@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Lighting/TSAVBeat.h"
+#include "Lighting/TSAVFader.h"
 #include "TSAVLightPanel.generated.h"
 
 class ATSAVDMXFixture;
@@ -25,6 +26,7 @@ public:
 	void Dismiss();
 	void Sync(AActor* Current, bool bObscured);
 	bool IsOpen() const { return bOpen; }
+	bool IsDraggingFader() const { return !DragChannel.IsNone(); }
 	bool IsTargeting() const { return bOpen && bAiming && IsVisible(); }
 	void CancelAim();
 	void AimAtCursor(const FVector& Eye, const FVector& Direction, bool bShift=false);
@@ -54,6 +56,11 @@ private:
 	TArray<TWeakObjectPtr<AActor>> ConsoleLights;
 	bool bConsole=false;
 	TArray<FString> Before;
+	FName DragChannel;
+	FTSAVFader Drag;
+	void BeginFader(const FString& Label,FName Channel);
+	void MoveFader(FName Channel,float Position);
+	float FaderPosition(FName Channel) const;
 	TWeakObjectPtr<ATSAVBasicLight> SpotReference;
 	TWeakObjectPtr<ATSAVDMXFixture> PanReference, TiltReference;
 	int32 DMXCount=0;
@@ -88,10 +95,11 @@ private:
 	void Finish();
 	void Edit(const FString& Label, TFunctionRef<void()> Work);
 	void ToggleAim(bool bMoveMount,bool bStep=false,bool bLine=false);
-	void Change(FName Channel, float Value);
+	void Change(FName Channel, float Value, const FTSAVFader* Gesture=nullptr);
 	void Color(FLinearColor Value);
 	void SetAccent(FLinearColor Value);
 	TSharedRef<SWidget> ColorSwatches(bool bAccent);
+	TSharedRef<SWidget> FixtureCustomizations();
 	float Read(FName Channel) const;
 	FTSAVLightMotion Motion(int32 Index) const;
 	void SetWave(int32 Wave);

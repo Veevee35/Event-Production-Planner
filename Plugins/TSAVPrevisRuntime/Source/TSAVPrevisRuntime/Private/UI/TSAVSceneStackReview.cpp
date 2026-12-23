@@ -162,6 +162,31 @@ bool STSAVLightingShowPanel::PrepareStackPreview(int32 Step)
 		SetEdit(false);
 		S->StopAllStacks();
 		if(S->GetStackCue(0)!=INDEX_NONE||S->GetStackCue(1)!=INDEX_NONE)return false;
+		// The legacy programmer and raw patch rows share the same fader.
+		// A periodic refresh during capture must not reset its starting values.
+		SelectFixtures({Fixtures[0],Fixtures[1]});
+		for(FName Key:{TEXT("Dimmer"),TEXT("Gobo")})
+		{
+			S->SetProgrammer({Fixtures[0]},{{Key,.15f}});
+			S->SetProgrammer({Fixtures[1]},{{Key,.85f}});
+			RefreshReadout(Key);
+			if(!MixedFaders.Contains(Key) || !Drag.bMixed)return false;
+			MoveFader(Key,.65f);
+			RefreshFixtures();
+			auto Match=[&](float A,float B)
+			{
+				const auto Looks=S->Capture({Fixtures[0],Fixtures[1]});
+				const FName Channel=ATSAVLightingShow::CanonicalAttribute(Key);
+				return Looks.Num()==2 && FMath::IsNearlyEqual(Looks[0].Attributes.FindRef(Channel),A,.0001f)
+					&& FMath::IsNearlyEqual(Looks[1].Attributes.FindRef(Channel),B,.0001f);
+			};
+			if(!Match(.45f,1.f))return false;
+			MoveFader(Key,.4f);
+			EndFader(Key);
+			if(!Match(0.f,.65f))return false;
+		}
+		S->ClearProgrammer();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PROGRAMMER_FADERS_PASS dimmer=1 gobo=1 refresh=1"));
 	}
 	return true;
 }

@@ -902,6 +902,11 @@ void ATSAVPlayerController::SetTransformTool(const ETSAVTransformMode NewMode)
 	}
 }
 
+ETSAVTransformMode ATSAVPlayerController::GetTransformTool() const
+{
+	return TransformGizmo ? TransformGizmo->GetTransformMode() : ETSAVTransformMode::Translate;
+}
+
 void ATSAVPlayerController::ToggleTransformCoordinateSpace()
 {
 	if (TransformGizmo)

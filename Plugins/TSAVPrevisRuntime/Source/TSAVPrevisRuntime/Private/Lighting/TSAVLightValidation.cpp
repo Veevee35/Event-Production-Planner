@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "TSAVPrevisRuntime.h"
 #if !UE_BUILD_SHIPPING
+#include "Lighting/TSAVFixtureSharing.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -11,6 +12,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
@@ -22,6 +24,7 @@
 #include "Lighting/TSAVBasicLights.h"
 #include "Lighting/TSAVLightTools.h"
 #include "Lighting/TSAVLightAim.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DelayedAutoRegister.h"
@@ -32,6 +35,7 @@
 #include "Scene/TSAVEventBuilder.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "TSAVDMXFixture.h"
+#include "TSAVGobo.h"
 #include "UI/TSAVLightPanel.h"
 #include "UI/TSAVLightConsoleWidget.h"
 #include "Lighting/TSAVLightingShow.h"
@@ -68,11 +72,56 @@ namespace TSAVLightValidation
 		UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_LIGHT_TOOLS_FAIL %s"),*Detail);
 		return false;
 	}
+	static const TCHAR* TestSVG=TEXT("<svg viewBox='0 0 100 100'><path d='M7 0h10v100H7z M26 0h10v100H26z M45 0h10v100H45z M64 0h10v100H64z M83 0h10v100H83z'/></svg>");
+
+	static bool CheckSVG(ATSAVDMXFixture* Fixture)
+	{
+		FString Why;
+		TArray<uint8> Mask;
+		if (TSAVGobo::Validate(TEXT("<svg><script/><circle r='100'/></svg>"),Why) ||
+			TSAVGobo::Validate(TEXT("<svg><image href='unavailable'/></svg>"),Why) ||
+			TSAVGobo::Validate(TEXT("<svg><path d='M0 0Z' transform='translate(0 1 2)'/></svg>"),Why) ||
+			TSAVGobo::Validate(TEXT("<svg></svg>"),Why)) return Fail(TEXT("Unsafe or empty SVG accepted"));
+		const FString Plate=TEXT("<svg width='100' height='50' xmlns:sodipodi='http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd'>")
+			TEXT("<sodipodi:namedview/><style>.plate{fill:white;}</style><rect width='100' height='50' class='plate'/>")
+			TEXT("<g transform='translate(50 25)'><circle r='10'/></g></svg>");
+		if (!TSAVGobo::Rasterize(Plate,Mask,Why)) return Fail(Why);
+		constexpr int32 W=TSAVGobo::Size;
+		const int32 Mid=W*W/2;
+		if (Mask.Num()!=W*W || Mask[W/2]!=0 || Mask[Mid+W/2]!=0 || Mask[Mid+W/4]!=255) return Fail(TEXT("SVG aspect or luminance"));
+		if (!TSAVGobo::Rasterize(TestSVG,Mask,Why) || Mask[Mid+W/2]!=255 || Mask[Mid+W/5]!=0) return Fail(TEXT("SVG black silhouette"));
+		Fixture->CustomGobos.Add({0,31,TEXT("Strips"),TestSVG});
+		auto Set=[Fixture](int32 Byte)
+		{
+			FDMXNormalizedAttributeValueMap Values;
+			Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),Byte/255.f);
+			Fixture->ApplyAttributeValues(Values,true);
+			return Cast<UMaterialInstanceDynamic>(Fixture->GetBeamLightComponent()->LightFunctionMaterial);
+		};
+		auto* MID=Set(0);
+		if (!MID || MID->K2_GetScalarParameterValue(TEXT("GoboIndex"))!=5.f) return Fail(TEXT("SVG at DMX zero"));
+		auto* Texture=Cast<UTexture2D>(MID->K2_GetTextureParameterValue(TEXT("GoboMask")));
+		if (!Texture || Texture->GetPlatformData()->Mips.Num()!=12 || Texture->GetPlatformData()->SizeX!=W ||
+			!Set(31) || MID->K2_GetScalarParameterValue(TEXT("GoboIndex"))!=5.f) return Fail(TEXT("Missing filtered SVG or last slot"));
+		if (!Set(32) || MID->K2_GetScalarParameterValue(TEXT("GoboIndex"))!=0.f ||
+			MID->K2_GetTextureParameterValue(TEXT("GoboMask"))==Texture) return Fail(TEXT("SVG leaked past range"));
+		if (!Set(15) || MID->K2_GetTextureParameterValue(TEXT("GoboMask"))!=Texture) return Fail(TEXT("SVG texture was not shared"));
+		Fixture->CustomGobos.Reset();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SVG_GOBO_PASS size=%d mips=12 range=0-31"),W);
+		return true;
+	}
 	static bool CheckGoboRange(UWorld* World)
 	{
+		{
+			auto* Exchange=World->SpawnActor<ATSAVDMXFixture>();
+			if (!Exchange) return false;
+			ON_SCOPE_EXIT { Exchange->Destroy(); };
+			if (!FTSAVFixturePreset::Review(*Exchange)) return false;
+		}
 		auto* Fixture=World->SpawnActor<ATSAVDMXFixture>();
 		if (!Fixture) return Fail(TEXT("Gobo test fixture"));
 		ON_SCOPE_EXIT { Fixture->Destroy(); };
+		if (!CheckSVG(Fixture)) return false;
 		auto* Beam=Fixture->GetBeamLightComponent();
 		const float Stock=Fixture->AttenuationRadiusCm;
 		auto Set=[Fixture](float Gobo,float Prism=0.f)
@@ -314,10 +363,11 @@ namespace TSAVLightValidation
 			if (!World || FScreenshotRequest::IsScreenshotRequested()) return true;
 			const bool bFallback=FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboFallback"));
 			const bool bCompact=bFallback || FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboCompact"));
-			const bool bDistant=bCompact || FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboObserver"));
+			const bool bSVG=FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboSVG"));
+			const bool bDistant=bSVG || bCompact || FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboObserver"));
 			const double ThrowCm=bCompact ? 380. : 4500.;
 			const double ViewCm=bDistant ? 500.*30.48 : 1360.;
-			const TCHAR* Case=bFallback ? TEXT("Fallback") : bCompact ? TEXT("Compact") : bDistant ? TEXT("Observer") : TEXT("Throw");
+			const TCHAR* Case=bSVG ? TEXT("SVG") : bFallback ? TEXT("Fallback") : bCompact ? TEXT("Compact") : bDistant ? TEXT("Observer") : TEXT("Throw");
 			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Gobo%s.png"),Case));
 			if (++Frames==1)
 			{
@@ -347,7 +397,9 @@ namespace TSAVLightValidation
 					Fixture->MaximumIntensityLumens=15000.f;
 				}
 				FDMXNormalizedAttributeValueMap Values;
-				Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),.25f);
+				// The built-in pattern here is open, so only an actual SVG can pass.
+				if (bSVG) Fixture->CustomGobos.Add({0,31,TEXT("Strips"),TestSVG});
+				Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),bSVG ? .09f : .25f);
 				Values.Map.Add(FDMXAttributeName(TEXT("Dimmer")),1.f);
 				Values.Map.Add(FDMXAttributeName(TEXT("Red")),1.f);
 				Values.Map.Add(FDMXAttributeName(TEXT("Green")),.1f);

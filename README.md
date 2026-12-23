@@ -8,9 +8,15 @@ Build a 120-seat conference in 27 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.9 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.9** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.10 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.10** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
+
+## Custom fixtures and mixed faders in 5.9.10
+
+Move a mixed slider from its center to adjust the group by a common offset. Each light stops at its own limit. Direct entry and swatches set an absolute value. Move back to the center during the drag to restore the original values.
+
+In the light inspector or Light console, open **SVG gobos and color tuning**. Enter an inclusive 0–255 range on the primary wheel, then choose **Import SVG gobo**. Choose **Export custom fixtures** to send the selected profiles to another planner. In **Choose a light**, use **Import custom fixtures** to place a tuned catalog fixture at a free address. See [the lighting guide](Docs/Standalone.md) for file formats and output behavior.
 
 ## Cable paths and lighting in 5.9.9
 

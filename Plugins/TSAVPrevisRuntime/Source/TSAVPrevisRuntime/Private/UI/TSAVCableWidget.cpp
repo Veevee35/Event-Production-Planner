@@ -150,3 +150,58 @@ void UTSAVCableWidget::ReleaseSlateResources(bool Children)
     Super::ReleaseSlateResources(Children);
     Options.Reset();
 }
+
+TSharedRef<SWidget> UTSAVCableLegend::RebuildWidget()
+{
+    auto* GI=GetGameInstance();
+    if(!GI)return SNullWidget::NullWidget;
+    auto* Wire=GI->GetSubsystem<UTSAVCableSubsystem>();
+    auto* Planner=GI->GetSubsystem<UTSAVPlanningSubsystem>();
+    auto Text=[](const FString& Label,FLinearColor Ink=FLinearColor::White)
+    {
+        return SNew(STextBlock).Text(FText::FromString(Label)).ColorAndOpacity(Ink).Font(FCoreStyle::GetDefaultFontStyle("Bold",9));
+    };
+    auto Picker=[Wire,Text](const FString& Key,const FString& Caption,const TCHAR* Hex)
+    {
+        return SNew(SCheckBox)
+            .IsChecked_Lambda([Wire,Key](){return Wire->IsHidden(Key)?ECheckBoxState::Unchecked:ECheckBoxState::Checked;})
+            .OnCheckStateChanged_Lambda([Wire,Key](ECheckBoxState State){Wire->Filter(Key,State!=ECheckBoxState::Checked);})
+            [Text(Caption,FLinearColor::FromSRGBColor(FColor::FromHex(Hex)))];
+    };
+    auto Box=SNew(SVerticalBox);
+    auto Key=SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(6,3))
+        .ButtonColorAndOpacity(FLinearColor(.035f,.14f,.18f))
+        .OnGetMenuContent_Lambda([Wire,Text,Picker]()->TSharedRef<SWidget>{
+            auto Menu=SNew(SScrollBox);
+            Menu->AddSlot().Padding(4)[SNew(SButton).OnClicked_Lambda([Wire](){Wire->Filter(TEXT(""),false);return FReply::Handled();})[Text(TEXT("Show all cables"))]];
+            Menu->AddSlot().Padding(4)[Text(TEXT("DEPARTMENTS"))];
+            for(const auto* Area:{TEXT("Audio"),TEXT("Video"),TEXT("Lighting"),TEXT("Rigging"),TEXT("General")})
+                Menu->AddSlot().Padding(4,3)[Picker(Area,Area,TEXT("#ddeafb"))];
+            Menu->AddSlot().Padding(4)[Text(TEXT("CABLE TYPES"))];
+            for(const auto* Type:{TEXT("Power"),TEXT("DMX"),TEXT("SDI"),TEXT("Display"),TEXT("Data"),TEXT("Fiber"),TEXT("Audio cable"),TEXT("Custom")})
+                Menu->AddSlot().Padding(4,3)[Picker(Type,Type,TEXT("#ddeafb"))];
+            Menu->AddSlot().Padding(4)[Text(TEXT("CONNECTORS AND SIGNALS"))];
+            for(const auto& P:Wire->Presets())
+                Menu->AddSlot().Padding(4,3)[Picker(FString(TEXT("profile:"))+P.Id,P.Label,P.Color)];
+            return SNew(SBox).WidthOverride(256).MaxDesiredHeight(420)[Menu];
+        }).ButtonContent()[Text(TEXT("Cable colors  /  filters"))];
+    Box->AddSlot().AutoHeight()[Key];
+    auto Row=SNew(SHorizontalBox);
+    for(const auto* Id:{TEXT("ac"),TEXT("dmx"),TEXT("sdi3"),TEXT("xlr"),TEXT("cat6"),TEXT("sm"),TEXT("custom")})
+    {
+        const auto* P=Wire->Presets().FindByPredicate([Id](const auto& V){return FString(V.Id)==Id;});
+        if(!P)continue;
+        const FString Name=Wire->Category(Id);
+        Row->AddSlot().AutoWidth().Padding(3,4)[Text(Name==TEXT("Audio cable")?TEXT("Audio"):Name,FLinearColor::FromSRGBColor(FColor::FromHex(P->Color)))];
+    }
+    Box->AddSlot().AutoHeight()[Row];
+    Box->AddSlot().AutoHeight()[SNew(SBox).MaxDesiredWidth(325)[SNew(STextBlock)
+        .AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Regular",9)).ColorAndOpacity(FLinearColor(.68f,.79f,.90f))
+        .Text_Lambda([Wire](){
+            if(!Wire->Focused.IsEmpty())return FText::FromString(Wire->FocusName);
+            return FText::FromString(Wire->Hidden.IsEmpty()?TEXT("Ctrl + click a cable to cycle overlapping runs"):TEXT("Filters active   /   Ctrl + click to cycle runs"));
+        })]];
+    return SNew(SBorder).Padding(7).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+        .BorderBackgroundColor(FLinearColor(.008f,.02f,.038f,.91f))
+        .Visibility_Lambda([Planner,Wire](){return Planner->IsCableOverlayVisible()&&Wire->HasRuns()?EVisibility::SelfHitTestInvisible:EVisibility::Collapsed;})[Box];
+}

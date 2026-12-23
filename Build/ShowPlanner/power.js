@@ -354,9 +354,65 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     if(unassigned)complain(`${unassigned} powered units are unassigned.`);
     return {target,services,panels,branches,assignments,loads,walls,errors,warnings,over,reserve,missing,unassigned,va,qty};
   }
+  // A whole LED wall has one scene ID, but its TRUE1 jumpers connect distinct
+  // cabinets. Validate the saved map against the current physical link order
+  // before attributing any downstream demand. Keep unrelated AC runs separate.
+  function panelFeeds(ctx,led,runs,problems){
+    const walls=new Map(),mapped=new Map(),ports=new Map(),uses=new Map();
+    for(const p of ctx.state.cable.ports||[])ports.set(p.id,p);
+    for(const r of runs){
+      const cables=Array.isArray(r?.cables)?r.cables:[];
+      for(const c of cables)for(const key of [c?.fromPortId,c?.toPortId])if(key)uses.set(key,(uses.get(key)||0)+1);
+      if(!r?.ledWall)continue;
+      if(!walls.has(r.ledWall))walls.set(r.ledWall,{plans:[],legs:[]});
+      const wall=walls.get(r.ledWall);
+      if(r.wallPlan)wall.plans.push(r.wallPlan);
+      if(/^Circuit /.test(r.chain)||cables.some(c=>['ac','pc','true1'].includes(c?.profile)))wall.legs.push(r);
+    }
+    for(const [id,{plans,legs}] of walls){
+      const groups=led.get(id)||[],w=groups[0]?.item.led.wall,d=w?.d,plan=plans[0];
+      const invalid='LED power mapping changed. Preview and apply this wall again in Cable paths.';
+      const byPanel=new Map(legs.map(r=>[r.panel,r]));
+      const pin=(c,end,name)=>{
+        const key=c[end+'PortId'],p=ports.get(key);
+        if(!key)return c[end+'Port']===name;
+        return uses.get(key)===1&&p?.deviceId===id&&p.name===name&&p.type==='TRUE1'&&
+          p.direction===(end==='from'?'out':'in')&&(!c[end+'Port']||c[end+'Port']===name);
+      };
+      const label=i=>{
+        const xy=d?.panelGrid?.[i-1];
+        return Array.isArray(xy)?'R'+(xy[1]+1)+' C'+(xy[0]+1):'';
+      };
+      let valid=plans.length===1&&w&&plan.size===w.size&&plan.panels===d.qty&&plan.circuits===groups.length&&
+        d.panelGrid?.length===d.qty&&legs.length===d.qty&&byPanel.size===d.qty&&(!plan.tilePixels||plan.tilePixels===d.tilePixels);
+      if(valid)for(const u of groups){
+        const {tiles,n}=u.item.led,chain='Circuit '+n;
+        let watts=0,unknown=0;
+        for(let j=tiles.length-1;j>=0;j--){
+          const tile=tiles[j],r=byPanel.get(tile.index),c=r?.cables?.[0];
+          if(!r?.jumper||r.chain!==chain||r.from?.id!==id||r.to?.id!==id||r.cables?.length!==1||
+            c?.profile!=='true1'||+(c.qty??1)!==1||!label(tile.index)||
+            !pin(c,'from',j?label(tile.index-1)+' Power out':chain)||!pin(c,'to',label(tile.index)+' Power in')){
+            valid=false;break;
+          }
+          if(!tile.w||tile.w>10000||tile.w<w.wFloor||tile.w/w.pf+1e-7<w.vaFloor)unknown++;
+          watts+=tile.w;
+          const missing=unknown||w.stale||!w.volts||!w.pf||w.pf>1||!Number.isFinite(watts/w.pf/w.volts);
+          mapped.set(r,{device:d,name:d.name,volts:w.volts,amps:missing?0:watts/w.pf/w.volts,
+            known:missing?0:tiles.length-j,unknown:missing?tiles.length-j:0,estimated:!w.confirmed,linkLimit:w.limit});
+        }
+        if(!valid)break;
+      }
+      if(!valid){
+        problems.push((d?.name||id)+' · '+invalid);
+        for(const r of legs)mapped.set(r,{device:d,name:d?.name||id,known:0,unknown:1,problem:invalid});
+      }
+    }
+    return mapped;
+  }
   // Cable direction describes physical downstream demand only. The breaker
   // schedule uses explicit assignments and is never changed by a drawn route.
-  function cableLoads(ctx,loads,target){
+  function cableLoads(ctx,loads,target,problems=[]){
     const devices=new Map((ctx.scene?.devices||[]).map(a=>[a.id,a]));
     const products=new Map(loads.map(o=>[o.key,o]));
     const led=new Map();
@@ -387,8 +443,14 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     }
     const runs=ctx.state.cable?.runs;
     if(!Array.isArray(runs))return [];
+    const feeds=panelFeeds(ctx,led,runs,problems);
     for(const r of runs)if(Array.isArray(r?.cables))for(const c of r.cables){
       if(!['ac','pc','true1'].includes(c?.profile))continue;
+      if(feeds.has(r)){
+        const b=feeds.get(r);
+        links.push({a:{device:b.device,name:b.name,incoming:[]},b,c,r,panel:true});
+        continue;
+      }
       const a=node(r.from),b=node(r.to);
       const link={a,b,c,r};
       a.outgoing++;b.incoming.push(link);links.push(link);
@@ -411,8 +473,9 @@ const Units=globalThis.TSAVUnits || require("./units.js");
         if(!--a.outgoing)ready.push(a);
       }
     }
-    return links.map(({a,b,c,r})=>{
-      const limit=positive(c.maxAmps), errors=[],warnings=[];
+    return links.map(({a,b,c,r,panel})=>{
+      const lead=positive(c.maxAmps),limit=b.linkLimit?Math.min(lead||Infinity,b.linkLimit):lead,errors=[],warnings=[];
+      if(b.problem)errors.push(b.problem);
       if(b.outgoing)errors.push('Loop in power chain');
       if(b.ambiguous)errors.push('Multiple feeds or parallel leads need separate mapping');
       const mixed=b.mixed||a.incoming.length&&a.volts&&b.volts&&a.volts!==b.volts;
@@ -422,7 +485,8 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       if(b.grouped)warnings.push('Multiple LED groups omitted. Check each feed in LED panels');
       if(b.unknown)warnings.push(b.unknown+' downstream object(s) lack a single verified input');
       if(b.estimated)warnings.push('Estimated panel data');
-      if(!limit)warnings.push('Enter a verified lead and connector limit');
+      if(!lead)warnings.push('Enter a verified lead and connector limit');
+      if(panel&&!b.linkLimit&&!b.problem)warnings.push('Enter the panel link limit in LED panels');
       const usable=!b.outgoing&&!b.ambiguous&&!mixed&&b.known>0;
       const amps=usable?b.amps:null;
       const over=usable&&limit>0&&amps>limit+1e-8;
@@ -437,7 +501,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
   }
   function analysis(ctx) {
     const x=evaluate(state(ctx),showLoads(ctx));
-    x.chains=cableLoads(ctx,x.loads,x.target);
+    x.chains=cableLoads(ctx,x.loads,x.target,x.errors);
     for(const row of x.chains)if(row.level)
       (row.level==='error'?x.errors:x.warnings).push('Power cable · '+row.name+' · '+row.result);
     return x;
@@ -556,6 +620,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       expanded="",filter="all",search="",showAdd=!data.panels.length,notice="",auditOpen=false;
     if(ctx.openCableLoads){view="chains";delete ctx.openCableLoads;}
     let x,p,s,wallId="",tileNumber=1,groupPage=0;
+    if(ctx.openLEDWall){view="led";wallId=ctx.openLEDWall;delete ctx.openLEDWall;}
     const opt=(value,label,current)=>`<option value="${esc(value)}"${String(value)===String(current)?" selected":""}>${esc(label)}</option>`;
     const field=(label,control)=>`<label class="field"><span>${esc(label)}</span>${control}</label>`;
     const btn=(act,label,id="",cls="small",disabled=false)=>`<button type="button" class="${cls}" data-act="${act}" data-key="${esc(id)}"${disabled?" disabled":""}>${esc(label)}</button>`;

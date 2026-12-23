@@ -384,6 +384,8 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             const FString PanelLabel=TSAVUnits::Feet()?FString::Printf(TEXT("LED %.3f x %.3f in / %d x %d px"),Wall->GetEffectivePanelWidthCm()/2.54,Wall->GetEffectivePanelHeightCm()/2.54,Pixels.X/X,Pixels.Y/Y):Panel;
             auto D=Device(TEXT("Video"),TEXT("panel:")+Panel,PanelLabel,Wall->PanelLinks.Num());
             LED(D,*Wall,X,Y,Wall->bUseFantekTowers);
+            const auto Resolution=Wall->GetEffectivePanelResolution();
+            D->SetNumberField(TEXT("tilePixels"),double(Resolution.X)*Resolution.Y);
             TArray<TSharedPtr<FJsonValue>> Grid;
             for(const auto& Link:Wall->PanelLinks)
             {
@@ -546,6 +548,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
                 Products.Add(MakeShared<FJsonValueObject>(Product));
             }
             Out->SetArrayField(TEXT("audio"),Products);
+            UTSAVCableSubsystem::Catalog(Out);
             auto Plan=Parse(Doc->PlanJson);
             if(!Plan && !Doc->PlanJson.IsEmpty()){Code=422;return false;}
             Out->SetObjectField(TEXT("plan"),Plan?Plan.ToSharedRef():MakeShared<FJsonObject>());
@@ -567,6 +570,13 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         const FString Error=ApplyCoverage(GetWorld(),Parse(Body),Session,Doc->PlanRevision);
         Out->SetBoolField(TEXT("ok"),Error.IsEmpty());
         if(!Error.IsEmpty())Out->SetStringField(TEXT("error"),Error);
+    }
+    else if(Path==TEXT("/api/wall"))
+    {
+        auto Req=Parse(Body);
+        FString Expected;
+        if(!Req || !Req->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
+        GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>()->PlanWall(Req,Snapshot(),Out);
     }
     else if(Path==TEXT("/api/save"))
     {
@@ -610,7 +620,8 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
 void UTSAVPlanningSubsystem::Poll(FClient& C)
 {
     // One request per socket. Static assets are an allowlist, never arbitrary disk paths.
-    constexpr int32 MaxSize=8*1024*1024;
+    // Three 64 x 64 LED walls can contribute 24,576 editable cable legs plus ports and derived paths.
+    constexpr int32 MaxSize=96*1024*1024;
     if(C.Response.IsEmpty())
     {
         uint32 Available=0;
@@ -647,7 +658,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-           ((Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+           ((Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -663,7 +674,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         {
             const FString Name=Path==TEXT("/")?TEXT("index.html"):Path.Mid(1);
             static const TSet<FString> Files={TEXT("index.html"),TEXT("coverage.js"),TEXT("coverage.css"),TEXT("units.js"),TEXT("app.js"),TEXT("app.css"),TEXT("power.js"),TEXT("power.css"),
-                TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css")};
+                TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css")};
             if(Files.Contains(Name))
             {
                 Mime=Name.EndsWith(TEXT(".js"))?TEXT("text/javascript"):Name.EndsWith(TEXT(".css"))?TEXT("text/css"):TEXT("text/html");

@@ -17,6 +17,13 @@ function collect(ctx,all=true){
   const name=d.model?((d.brand&&!d.model.toLowerCase().startsWith(d.brand.toLowerCase())?d.brand+' ':'')+d.model):d.name;
   add({...d,name})
  }
+ for(const run of ctx.state.cable?.runs||[]){
+  const plan=run?.wallPlan;
+  if(!plan)continue;
+  for(const [model,qty] of [[plan.model,plan.units],[plan.extender,plan.extenders]]){
+   if(model&&qty>0)add({key:'novastar:'+model,name:'NovaStar '+model,category:'Video',brand:'NovaStar',model,qty});
+  }
+ }
  if(all){for(const item of [...TSAVCable.requirements(ctx),...TSAVPower.requirements(ctx)])add(item)}
  const existing=all?new Set():new Set(records.filter(r=>r.generated).map(r=>r.key));
  const index=new Map(records.map(s=>[s.key,s]));

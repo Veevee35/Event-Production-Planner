@@ -77,13 +77,25 @@
   {
     "id": "cables",
     "title": "Route and measure cable runs",
-    "intro": "Trace the route from front of house to the stage, then practice linking two lights. The same tools handle XLR, DMX, SDI, Cat6, power and custom assemblies.",
+    "intro": "Trace front of house (FOH) to the stage, isolate overlapping runs and follow an LED wall from its processor to the last cabinet. Then draw a two-light DMX chain.",
     "image": "cable.png",
     "caption": "Follow the highlighted route around the room. Measured path, length with slack and total stock pull answer three different questions.",
     "steps": [
       {
         "title": "Inspect the pre-runs",
-        "body": "Quick and Advanced start enable **Pre-run cables via stage right** by default. Check that the FOH trunk follows the rear wall and house-left wall. Truss runs go to stage right, across to the upstage wall and down. Verify the assumed distribution points. Inspect the XLR, DMX, SDI, Cat6 and power runs for the equipment in your build. Use **View → 3D cable visibility** to compare the room with and without route lines."
+        "body": "Build with **Pre-run cables** enabled. In **Show planner > Cable paths**, trace a feed behind FOH to a side wall and around the room. Compare routes going to opposite sides of the stage. Check doorways, aisles, truss drops and distribution points against the venue."
+      },
+      {
+        "title": "Isolate overlapping runs",
+        "body": "Open **Cable colors** to read the color key. Hide Audio and Lighting, keep Video visible and narrow the view to SDI. Choose **View > 3D cable visibility** to see the routes in the room. Hold `Ctrl` and click the same spot repeatedly to cycle through the visible runs. Restore the other types to check camera power."
+      },
+      {
+        "title": "Choose the processor and trunk",
+        "body": "Set panels per circuit in **Power > LED panels**. Return to **Cable paths > LED walls**. Select a wall and NovaStar processor, then choose **Transport**. For a processor at FOH, choose fiber and a compatible converter, or select a multi-Cat trunk and enter the number of lines in each bundle. Check the trunk count and any required converters at both ends."
+      },
+      {
+        "title": "Trace one output to the last panel",
+        "body": "Choose **Preview routing**. Review the first and last cabinet on each data port and its pixel load. A new chain starts when the next panel would exceed capacity. Check processor count as well as port count. Choose **Apply to this wall** and follow each cabinet’s power input and output. The final output stays free. Check circuit assignments in **Power > LED panels**."
       },
       {
         "title": "Choose a practice route",
@@ -99,7 +111,7 @@
       },
       {
         "title": "Check the two-dimensional plan",
-        "body": "Open **Show planner > Cable paths**. Move bends, inspect the A and B sockets under **Object connectors** and use **Chain on plan** to continue. If the trunk is missing, start it with **+ FOH to stage**. Toggle **View > 3D cable visibility** to check the room."
+        "body": "Open **Show planner > Cable paths**. Move bends, inspect the A and B sockets under **Object connectors** and use **Chain on plan** to continue. For a separate general-purpose run, try **+ FOH to stage**. Check the route in 3D."
       },
       {
         "title": "Check the full signal path",

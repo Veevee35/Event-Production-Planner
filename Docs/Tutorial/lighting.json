@@ -88,7 +88,7 @@
       },
       {
         "title": "Check the view from the back",
-        "body": "Keep the fixture and target fixed. Back the camera away from the lit wall and watch the edges of the pattern. The gobo keeps full contrast through 500 ft (152.4 m) of viewing distance. A small pattern may still occupy only a few pixels. Zoom in to check the detail."
+        "body": "Aim the spot at a wall, leave its throw unchanged and move the viewer back 500 ft (152.4 m) from the lit patch. The pattern should stay visible. A small pattern can still cover only a few pixels, so zoom in to check the detail."
       },
       {
         "title": "Add a beat of color",

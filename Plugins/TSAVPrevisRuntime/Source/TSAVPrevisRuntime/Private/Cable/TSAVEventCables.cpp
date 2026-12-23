@@ -1,6 +1,8 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Cable/TSAVCableSubsystem.h"
 #include "TSAVCableData.h"
+#include "TSAVNovaStar.inl"
+#include "EngineUtils.h"
 #include "Audio/TSAVAudio.h"
 #include "Engine/GameInstance.h"
 #include "Library/DMXEntityFixturePatch.h"
@@ -94,7 +96,9 @@ namespace TSAVWire
         TMap<FString,int32> SocketCounts;
         FSocketPoint Desk,Supply;
         const TArray<FVector>& CameraCenters;
-        double Upstage,Rear,StageRight;
+        double Upstage,Rear,StageRight,StageLeft;
+        FString Department,WallId;
+        bool bPanel=false;
 
         FPreRuns(ATSAVEventScenery* Control,const FTSAVEventLayout& L)
             : CameraCenters(L.CameraPositions)
@@ -103,8 +107,8 @@ namespace TSAVWire
             // Stay just inside the venue on both the floor and overhead.
             Upstage=L.StageDepthCm*.5+L.UpstageCm-8;
             Rear=Upstage-L.RoomDepthCm+16;
-            StageRight=-L.RoomWidthCm*.5+8;
-            Desk=FSocketPoint::At(Control,76);
+            StageRight=-L.RoomWidthCm*.5+8; StageLeft=-StageRight;
+            Desk=Control?FSocketPoint::At(Control,76):FSocketPoint::Free(TEXT("FOH network"),FVector(Rear,0,76));
             Supply=FSocketPoint::Free(TEXT("Stage right distribution"),FVector(Upstage,StageRight,0));
         }
 
@@ -131,6 +135,7 @@ namespace TSAVWire
             Port->SetStringField(TEXT("direction"),Out?TEXT("out"):TEXT("in"));
             Port->SetStringField(TEXT("type"),Connector);
             SetOffset(Port,Point.Local);
+            if(!WallId.IsEmpty())Port->SetStringField(TEXT("ledWall"),WallId);
             Ports.Add(Wrap(Port));
             Lead->SetStringField(Out?TEXT("fromPort"):TEXT("toPort"),Name);
             Lead->SetStringField(Out?TEXT("fromPortId"):TEXT("toPortId"),PortId);
@@ -142,7 +147,8 @@ namespace TSAVWire
         {
             const auto* Wire=UTSAVCableSubsystem::Presets().FindByPredicate([&](const FTSAVWirePreset& P){return Profile==P.Id;});
             if(!Wire)return;
-            Path.X(B.P.X);Path.Y(B.P.Y);Path.Z(B.P.Z);
+            if(bPanel && A.Device==B.Device)Path.Add(B.P);
+            else {Path.X(B.P.X);Path.Y(B.P.Y);Path.Z(B.P.Z);}
             if(Path.Points.Num()<2)return;
             auto Run=MakeShared<FJsonObject>();
             auto Lead=MakeShared<FJsonObject>();
@@ -157,12 +163,19 @@ namespace TSAVWire
                 Lead->SetStringField(TEXT("signal"),TEXT("Motor power and control"));
             }
             Run->SetStringField(TEXT("id"),Id());
+            if(!Department.IsEmpty())Run->SetStringField(TEXT("department"),Department);
+            if(!WallId.IsEmpty())Run->SetStringField(TEXT("ledWall"),WallId);
+            if(bPanel)
+            {
+                Run->SetBoolField(TEXT("jumper"),true);
+                Run->SetNumberField(TEXT("loop"),.08);
+            }
             Run->SetStringField(TEXT("name"),Connector+TEXT(" | ")+A.Name+TEXT(" to ")+B.Name);
             Run->SetStringField(TEXT("color"),Wire->Color);
             Run->SetObjectField(TEXT("from"),Endpoint(A,Lead,From,Connector,true));
             Run->SetObjectField(TEXT("to"),Endpoint(B,Lead,To,Connector,false));
             Run->SetNumberField(TEXT("slack"),10);
-            Run->SetNumberField(TEXT("loop"),.5);
+            if(!bPanel)Run->SetNumberField(TEXT("loop"),.5);
             Run->SetNumberField(TEXT("height"),0);
             Run->SetBoolField(TEXT("direct"),true);
             Run->SetStringField(TEXT("notes"),TEXT("Pre-run. Confirm endpoint locations, connector types, limits and service loops."));
@@ -184,6 +197,16 @@ namespace TSAVWire
         }
         FPath Trunk(FPath Path) const { return AlongStageRight(Path,Upstage); }
         FPath Trunk(const FSocketPoint& Source) const { return Trunk(FPath(Source)); }
+        // Keep a shared rear-wall corridor. Compare the complete runs down
+        // both side walls, including the cross at the upstage end.
+        FPath ToStage(const FSocketPoint& Start,double TargetY) const
+        {
+            const auto Cost=[&](double Y){return FMath::Abs(Start.P.Y-Y)+FMath::Abs(TargetY-Y);};
+            const double Side=Cost(StageLeft)<Cost(StageRight)?StageLeft:StageRight;
+            FPath Path(Start);
+            Path.Z(0); Path.X(Rear); Path.Y(Side); Path.X(Upstage); Path.Y(TargetY);
+            return Path;
+        }
         void HousePower(const FSocketPoint& End)
         {
             auto Path=Trunk(End);
@@ -198,6 +221,7 @@ namespace TSAVWire
         }
         void Motors(AActor* Rig,double TipY)
         {
+            TGuardValue<FString> Guard(Department,TEXT("Rigging"));
             TArray<FVector> Centers;
             MotorPoints(Rig,Centers);
             for(int32 I=0;I<Centers.Num();++I)
@@ -212,7 +236,7 @@ namespace TSAVWire
         void StageDrop(const FString& Profile,const FSocketPoint& End,bool Power=false,bool Reverse=false,bool Flown=false)
         {
             const auto& Source=Power?Supply:Desk;
-            FPath Path=Power?FPath(Supply):Trunk(Desk);
+            FPath Path=Power?FPath(Supply):ToStage(Desk,End.P.Y);
             Path.Y(End.P.Y);
             if(Flown)Path.Z(End.P.Z);
             Path.X(End.P.X);Path.Z(End.P.Z);
@@ -247,9 +271,12 @@ namespace TSAVWire
             return Screen;
         }
 
+        #include "TSAVPanelRouting.inl"
+
         void Video(ATSAVVideoSwitcher* Router,const TArray<ATSAVCameraActor*>& Cameras,const TArray<ATSAVLEDWall*>& Walls)
         {
             const auto Switch=FSocketPoint::At(Router);
+            Department=TEXT("Video");
             HousePower(Switch);
             for(int32 I=0;I<Cameras.Num();++I)
             {
@@ -277,29 +304,24 @@ namespace TSAVWire
                     Algo::Reverse(Control.Points);
                     Link(TEXT("cat6"),Desk,Cam,Control,FString::Printf(TEXT("PTZ control %d"),I+1),TEXT("PTZ LAN"));
                 }
-                FPath AC=Trunk(Drop);
+                FPath AC=Drop; AC.ToDesk(Desk);
                 Algo::Reverse(AC.Points);
-                Link(TEXT("ac"),Supply,Cam,AC,TEXT("FOH feed"));
+                Link(TEXT("ac"),Desk,Cam,AC,FString::Printf(TEXT("Camera AC %d"),I+1),TEXT("Power in"));
             }
             for(auto* Wall:Walls)
             {
-                const bool Flown=Wall->bFlown&&!Wall->bUseFantekTowers;
-                const auto Screen=ScreenPort(Wall,Flown);
-                auto Route=[&](const FSocketPoint& Start)
+                const auto Size=Wall->GetEffectivePanelResolution();
+                const auto& Standard=TSAVNovaStar::Processors[0];
+                const auto* Large=TSAVNovaStar::FindProcessor(TEXT("CX40 Pro"));
+                const auto& Default=Large && int64(Size.X)*Size.Y>Standard.PixelsPerPort?*Large:Standard;
+                const FString Error=PanelRoutes(Wall,Default,nullptr,TEXT("stage"),Wall->PanelsPerCircuit,0,8,Router);
+                if(!Error.IsEmpty())
                 {
-                    FPath Path=Start.Device.IsEmpty()?FPath(Start):Trunk(Start);
-                    Path.Y(Screen.P.Y);
-                    if(Flown)Path.Z(Screen.P.Z);
-                    Path.X(Screen.P.X);Path.Z(Screen.P.Z);
-                    return Path;
-                };
-                // Use the longer-reach 3G profile for perimeter runs. The
-                // planner checks the stocked cable length including loops.
-                Link(TEXT("sdi3b"),Switch,Screen,Route(Switch),Wall->VideoBusName.ToString(),TEXT("Processor SDI"));
-                Link(TEXT("cat6"),Desk,Screen,Route(Desk),TEXT("Video network"),TEXT("Processor LAN"));
-                // One conceptual feeder to the wall distro. Individual panel
-                // circuits are separately mapped and checked in the power plan.
-                Link(TEXT("soc"),Supply,Screen,Route(Supply),TEXT("Video feed"),TEXT("Wall distribution"));
+                    // Keep an oversized cabinet explicit. Never distribute part of a tile to a second port.
+                    const auto Patch=ScreenPort(Wall,false);
+                    Link(TEXT("soc"),Supply,Patch,FPath(Supply),TEXT("Video feed"),TEXT("Wall distribution"));
+                    if(!Runs.IsEmpty())AsObj(Runs.Last())->SetStringField(TEXT("notes"),Error);
+                }
             }
         }
 
@@ -310,9 +332,13 @@ namespace TSAVWire
             Display.Local=Heading(Monitor).UnrotateVector(Display.P-Origin(Monitor));
             Display.Drop=FSocketPoint::EDrop::Monitor;
             const auto Switch=FSocketPoint::At(Router);
-            // Turn in from the SR wall at the monitor's actual floor location.
-            // Keep both feeds in front of the stage up to the rear I/O panel.
-            Link(TEXT("sdi3b"),Switch,Display,AlongStageRight(FPath(Switch),Display.P.X),
+            // Approach a downstage monitor from the nearer side. Keep the
+            // last perpendicular turn attached when the monitor moves.
+            const auto Cost=[&](double Y){return FMath::Abs(Switch.P.Y-Y)+FMath::Abs(Display.P.Y-Y);};
+            FPath Signal(Switch);
+            Signal.Z(0); Signal.X(Rear); Signal.Y(Cost(StageLeft)<Cost(StageRight)?StageLeft:StageRight);
+            Signal.X(Display.P.X);
+            Link(TEXT("sdi3b"),Switch,Display,Signal,
                 Monitor->VideoBusName.ToString(),TEXT("Confidence SDI"));
             Link(TEXT("ac"),Supply,Display,FPath(Supply),TEXT("Video feed"),TEXT("Monitor power"));
         }
@@ -325,7 +351,7 @@ namespace TSAVWire
             const auto Switch=FSocketPoint::At(Router);
             auto Route=[&](const FSocketPoint& Start)
             {
-                FPath Path=Start.Device.IsEmpty()?FPath(Start):Trunk(Start);
+                FPath Path=Start.Device.IsEmpty()?FPath(Start):ToStage(Start,Lens.P.Y);
                 Path.Y(Lens.P.Y);
                 Path.X(Lens.P.X);
                 Path.Z(Lens.P.Z);
@@ -339,6 +365,7 @@ namespace TSAVWire
         void Lighting(const TArray<ATSAVDMXFixture*>& Lights,const TArray<ATSAVF34Rig*>& Trusses,
             const FTSAVEventOptions& Options,const FTSAVEventLayout& L)
         {
+            Department=TEXT("Lighting");
             int32 Index=0,Branch=0;
             for(auto* Rig:Trusses)
             {
@@ -447,8 +474,20 @@ namespace TSAVWire
                     Channel=FString::Printf(TEXT("U%d line %d"),Universe,++Branch);
                     ChainCount=0;
                 }
-                FPath DMX=NewFeed?Trunk(Desk):FPath(Previous);
-                Perimeter(DMX,NewFeed?-1:I-1,I);
+                FPath DMX=NewFeed?FPath(Desk):FPath(Previous);
+                if(!NewFeed)Perimeter(DMX,I-1,I);
+                else
+                {
+                    // Start on the wall carrying this universe. A rear wall
+                    // fixture should not travel to the stage and back.
+                    DMX.Z(0);
+                    switch(Wall(I))
+                    {
+                    case 0: DMX=ToStage(Desk,Floor.Y);DMX.X(Floor.X);break;
+                    case 2: DMX.X(Rear);DMX.Y(Floor.Y);DMX.X(Floor.X);break;
+                    default: DMX.X(Rear);DMX.Y(Wall(I)==1?StageLeft:StageRight);DMX.X(Floor.X);DMX.Y(Floor.Y);break;
+                    }
+                }
                 Link(TEXT("dmx"),NewFeed?Desk:Previous,End,DMX,
                     NewFeed?FString::Printf(TEXT("DMX U%d"),Universe):TEXT("DMX thru"),TEXT("DMX in"),Channel);
                 FPath AC(Supply);
@@ -475,6 +514,7 @@ namespace TSAVWire
                 const auto Node=FSocketPoint::Free(TEXT("Stage right network drop"),Supply.P);
                 Link(TEXT("cat6"),Desk,Node,Trunk(Desk),TEXT("Show network"),TEXT("Stage network"));
             }
+            Department=TEXT("Audio");
             for(auto* Actor:Actors)
             {
                 if(auto* Rig=Cast<ATSAVF34Rig>(Actor))Trusses.Add(Rig);
@@ -615,4 +655,74 @@ bool UTSAVCableSubsystem::PreRun(const TArray<AActor*>& Actors,const FTSAVEventO
     if(!Apply(true))return false;
     Toggle=[Apply](bool Add){Apply(Add);};
     return true;
+}
+
+void UTSAVCableSubsystem::Catalog(const TSharedPtr<FJsonObject>& Result)
+{
+    using namespace TSAVWire;
+    using namespace TSAVNovaStar;
+    auto Data=Ensure(Result,TEXT("nova"));
+    Values Controllers,Converters;
+    for(const auto& P:Processors)
+    {
+        auto O=MakeShared<FJsonObject>();
+        O->SetStringField(TEXT("model"),P.Model);
+        O->SetNumberField(TEXT("ports"),P.Ports);
+        O->SetNumberField(TEXT("total"),double(P.TotalPixels));
+        O->SetNumberField(TEXT("limit"),P.PixelsPerPort);
+        O->SetStringField(TEXT("notes"),P.Notes);
+        O->SetBoolField(TEXT("fiberOnly"),RequiresFiber(P));
+        Values Options;
+        for(const auto& E:Extenders)if(Compatible(P,E))Options.Add(MakeShared<FJsonValueString>(E.Model));
+        O->SetArrayField(TEXT("compatible"),Options);
+        Controllers.Add(Wrap(O));
+    }
+    for(const auto& E:Extenders)
+    {
+        auto O=MakeShared<FJsonObject>();
+        O->SetStringField(TEXT("model"),E.Model);
+        O->SetNumberField(TEXT("ports"),E.Ports);
+        O->SetStringField(TEXT("notes"),E.Notes);
+        Converters.Add(Wrap(O));
+    }
+    Data->SetArrayField(TEXT("processors"),Controllers);
+    Data->SetArrayField(TEXT("extenders"),Converters);
+}
+
+// Produce a preview only. The planner commits it through the usual
+// revision-checked save, so a rejected preview never deletes a patch.
+void UTSAVCableSubsystem::PlanWall(const TSharedPtr<FJsonObject>& Request,const TSharedPtr<FJsonObject>& Scene,
+    const TSharedPtr<FJsonObject>& Result)
+{
+    using namespace TSAVWire;
+    using namespace TSAVNovaStar;
+    const FString Mode=Text(Request,TEXT("mode"));
+    const auto* P=FindProcessor(Text(Request,TEXT("model")));
+    const auto* E=Mode==TEXT("fiber")?FindExtender(Text(Request,TEXT("extender"))):nullptr;
+    auto Fail=[&](const FString& Message){Result->SetStringField(TEXT("error"),Message);};
+    if(!P || !Sync())return Fail(TEXT("Check the selected processor and reopen the project."));
+    auto* Wall=Cast<ATSAVLEDWall>(Find(Text(Request,TEXT("wall"))));
+    if(!Wall)return Fail(TEXT("Select a wall in the current show."));
+    ATSAVEventScenery* Control=nullptr;
+    for(TActorIterator<ATSAVEventScenery> It(GetWorld());It;++It)
+        if(It->GetSettings().Kind==ETSAVEventPiece::ControlDesk){Control=*It;break;}
+    if(!Control && Mode!=TEXT("stage"))return Fail(TEXT("Place a control desk at FOH to run a trunk."));
+    ATSAVVideoSwitcher* Router=nullptr;
+    for(TActorIterator<ATSAVVideoSwitcher> It(GetWorld());It;++It){Router=*It;break;}
+    auto Room=Child(Scene,TEXT("room"));
+    FTSAVEventLayout Layout;
+    Layout.RoomWidthCm=FMath::Max(100.,Number(Room,TEXT("width"),18)*100.);
+    Layout.RoomDepthCm=FMath::Max(100.,Number(Room,TEXT("depth"),24)*100.);
+    Layout.StageDepthCm=0;
+    Layout.UpstageCm=Number(Room,TEXT("cx"))*100.+Layout.RoomDepthCm*.5;
+    FPreRuns New(Control,Layout);
+    const double OriginY=Number(Room,TEXT("cy"))*100.;
+    New.StageRight+=OriginY; New.StageLeft+=OriginY; New.Supply.P.Y=New.StageRight;
+    double PixelLimit=0;
+    if(!Request->TryGetNumberField(TEXT("limit"),PixelLimit)||!FMath::IsFinite(PixelLimit))PixelLimit=0;
+    const auto Error=New.PanelRoutes(Wall,*P,E,Mode,int32(Number(Request,TEXT("size"),Wall->PanelsPerCircuit)),
+        int32(FMath::Clamp(PixelLimit,0.,10000000.)),int32(Number(Request,TEXT("loomSize"),8)),Router);
+    if(!Error.IsEmpty())return Fail(Error);
+    Result->SetArrayField(TEXT("runs"),New.Runs);
+    Result->SetArrayField(TEXT("ports"),New.Ports);
 }

@@ -1,11 +1,15 @@
 # Event Production Planner for Windows
 
+## Upgrade to 5.9.9
+
+Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
 ## Try the lighting and audio tools
 
 - In **Advanced start > Lighting**, search by fixture name, manufacturer or mode in the front, upstage and perimeter selectors. All three have 1,706 light profiles.
 - Open **Quick tools > Light console**. Click a fixture to toggle it. **Ctrl-click** a fixture to select only that light, even if it was already selected. **Shift-click** another row to select the range from your last pick. Click and Shift-click also select a range in the group list. Fixture ranges follow the filtered list in the direction you clicked. Overlapping groups include each light once. Search by name or patch and use **Select shown** to replace the selection or **+ Add shown** to expand it. **Downstage**, **Upstage** and **Uplights** select fixtures with the corresponding builder names. Hidden and locked fixtures are skipped.
 - **Patch** opens the 512-channel universe map. Select an existing DMX fixture to move its address, or pick a new profile and choose a free range. Use **Lighting** on the patch or console tab to open the lighting tools.
-- Gobo contrast holds through 500 ft (152.4 m) from camera to lit surface. Moving the fixture changes the throw independently.
+- Keep a gobo aimed at a fixed wall and move the viewer back 500 ft (152.4 m) from the projected pattern. Check the pattern on the surface. The fixture’s throw is independent of viewing distance.
 - Enter a group name and choose **Save new**. Recall a group by name, combine groups with **+**, then use the sliders, percentage fields or color swatches. **Mixed** means the lights have different values for that attribute. **Update** replaces the active group's membership and name. Save the event to keep groups.
 - Choose **Aim in 3D** in the console to aim the fixtures or groups you picked there. Click one target, or choose **Even spread** or **Cross-shoot** and Shift-drag a line. Ctrl-click the aim button to step through the highlighted lights from stage right to stage left. This works in a detached console too.
 - Select several fixtures and open **Effects**. Choose an attribute and wave, tap at least twice or type 1 to 2,500 BPM. Choose row, selection or DMX order and a chase direction. **Sync wave** ends the chase. Each step is a beat. High rates can skip steps on the display and on the rig.
@@ -192,12 +196,14 @@ Keep the original file in place. Shows store its path. If a still goes missing, 
 
 ## Route cables in 3D
 
-**Quick start** and **Advanced start** enable **Pre-run cables via stage right** by default. Clear it under **Include equipment** to start with an empty cable plan. A build and its pre-runs undo and redo together. Open **Quick tools > Top-down cable map** to edit the runs or export a schedule. Choose **View > 3D cable visibility** to show or hide the routes in the room.
+**Quick start** and **Advanced start** enable **Pre-run cables** by default. Clear it under **Include equipment** to start with an empty cable plan. A build and its pre-runs undo and redo together. Open **Quick tools > Top-down cable map** to edit the runs or export a schedule. Choose **View > 3D cable visibility** to show or hide the routes in the room.
 
-- The FOH trunk goes behind the desk and follows the rear wall and stage-right side wall (house left). Truss runs follow the truss to stage right, continue overhead to the upstage wall and drop vertically. The venue boundary serves as the wall for outdoor shows. Check obstacles, support points and access on site.
-- Camera SDI runs connect to switcher inputs, and Program feeds the LED wall processors. Cat6, XLR and power routes follow enabled equipment. Lighting starts a separate DMX run for each truss and universe. Perimeter chains also split after 32 fixtures.
-- These runs are editable estimates with 10% slack and a 0.5 m service loop at each end. Confirm the provisional stage-right distribution, network and amplifier locations. Verify the cable type and actual connector at each end, especially motor looms, fixture power and video processors. A wall feeder represents the route to distribution. Review individual LED circuits and patch breakers separately under **Power**.
+- FOH runs follow the rear wall. For feeds to the stage, the planner compares routes along both side walls, including the distance across the upstage end. Truss runs follow the truss to stage right, continue overhead to the upstage wall and drop vertically. The venue boundary serves as the wall for outdoor shows. Check obstacles, support points and access on site.
+- Each camera has an SDI run to a switcher input and a separate power lead. A dual PTZ pole needs both connections for each head. Cat6, XLR and power routes follow enabled equipment. Lighting starts a separate DMX run for each truss and universe. Perimeter chains also split after 32 fixtures.
+- These runs are editable estimates with 10% slack and a 0.5 m service loop at each end. Confirm the provisional stage-right distribution, network and amplifier locations. Verify the cable type and actual connector at each end, especially motor looms, fixture power and video processors. Check wall feeders and cabinet jumpers separately from the breaker assignments under **Power**.
 - Moving an object moves its connected endpoint. Check the bends again after placement changes, especially after changing a truss, room size or desk position. Opening an older show keeps its existing cable plan.
+
+Open **Show planner > Cable paths > Cable colors** for the color key. Filter the view by department and cable type. For example, leave **Video** and **SDI** visible to follow camera signals. With cables visible in the room, Ctrl-click repeatedly over a shared path to cycle through the visible runs. Restore power lines before reviewing camera feeds.
 
 To draw a new chain, try a lighting controller feeding three fixtures. Draw DMX first, then start a separate power route at its actual source. Audio, video and network lines use the same controls.
 
@@ -206,6 +212,13 @@ To draw a new chain, try a lighting controller feeding three fixtures. Draw DMX 
 3. Enable **Daisy chain**. Choose **Drop to floor** for a floor run with vertical drops, or leave it off for straight segments. Enter slack, loop length at each end, any length limit and cable weight per foot or meter. For power, enter the verified current limit in **Max amps**.
 4. Choose **Start in 3D** and click the source at its connection point. **From selection** starts at the selected object. Shift-click to place bends. Click each destination in order. Each receiver becomes the next source, giving you three leads for three fixtures. **Backspace** steps back through bends and links. **Enter** or **Finish** ends routing. **Esc** stops and keeps completed links.
 5. Choose **Open top-down plan and cable schedule** or **Quick tools > Top-down cable map**. Select a route, check the direction arrow and A and B sockets, then verify the path around obstacles. Use **View > 3D cable visibility** to hide completed links while you draw. The unfinished link stays visible.
+
+### Route an LED wall
+
+1. After building an LED display, set panels per circuit in **Show planner > Power > LED panels**. Open **Cable paths > LED walls**. Select the wall and its NovaStar processor. Check the output limits against the actual card, frame rate, color depth and receiver settings. Lower the port budget when needed.
+2. Choose a backstage processor or place a control desk at FOH for a trunk to backstage. For fiber, select a compatible extender and verify the required send and receive units. For multi-Cat, enter the number of lines per trunk and check each run against the cable rating.
+3. Choose **Preview routing** and check the first and last panel and the pixel load on each port. A chain ends before another cabinet would exceed the port, card or processor capacity. Review the total processor count. For example, 36 cabinets at 128 × 128 pixels each use 589,824 pixels. The next cabinet needs another output at a 600,000-pixel limit.
+4. Check the number of power chains and choose **Apply to this wall**. After changing panels per circuit, preview and apply again. Trace the feeder into the first panel, then each jumper from power out to power in. The last cabinet retains an unused output. Compare the panel groups with **Power > LED panels** and verify breaker assignments before exporting the schedule.
 
 ### Edit the plan and check the pull
 

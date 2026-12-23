@@ -5,6 +5,7 @@ import json,uuid,hashlib,struct,os,re
 from pathlib import Path
 import msilib as m
 from msilib import schema,sequence,text
+from upgrade_guard import build_guard
 
 if not __debug__:
     raise RuntimeError("Release checks require Python without -O")
@@ -31,6 +32,7 @@ if file.exists():raise FileExistsError(file)
 data=json.loads((stage/'manifest.json').read_text(encoding='utf8'))
 cab=stage/'Runtime.cab'
 assert cab.stat().st_size>100000000
+guard=build_guard(stage)
 db=m.init_database(str(file),schema,name,stable('product-'+version),version,vendor)
 def add(table,*records):m.add_data(db,table,records)
 si=db.GetSummaryInformation(10)
@@ -52,12 +54,18 @@ add('Upgrade',(guid(family),None,version,None,1,None,'OLDERFOUND'),
 add('LaunchCondition',('Installed OR (VersionNT64 AND VersionNT >= 603)','This app requires 64-bit Windows with DirectX 12 and Shader Model 6.'),
     ('Installed OR NOT NEWERFOUND','A newer version of [ProductName] is already installed.'))
 m.add_tables(db,text)
+add('Binary',('UpgradeGuard',m.Binary(str(guard))))
+add('CustomAction',('CheckPlannerClosed',1,'UpgradeGuard','CheckPlannerClosed'))
 for t in sequence.tables:
     rows=list(getattr(sequence,t))
     if t in ['InstallUISequence','InstallExecuteSequence']:
         # Detect downgrades before validating launch conditions. Remove the old
         # package inside the transaction, before writing any new program files.
         rows=[(key,cond,{'RemoveExistingProducts':1501,'LaunchConditions':250}.get(key,num)) for key,cond,num in rows]
+        # Resolve INSTALLDIR first. Repeat before InstallValidate for silent
+        # upgrades and for an app reopened while setup was on screen.
+        rows.append(('CheckPlannerClosed','NOT Installed AND OLDERFOUND',
+                     1010 if t=='InstallUISequence' else 1399))
     if t=='InstallUISequence':
         rows.extend([('Welcome','NOT Installed AND NOT REMOVE AND NOT OLDERFOUND',975),
                      ('Upgrade','NOT Installed AND NOT REMOVE AND OLDERFOUND',976),

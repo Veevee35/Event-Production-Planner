@@ -58,7 +58,11 @@ const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
 <div class="tools"><button data-search class="find js" aria-label="Search the tutorial">${icon("search")}<span>Search lessons</span><kbd>/</kbd></button><a class="github" href="${repo}" aria-label="GitHub repository" title="GitHub repository">${gh}</a><button id="mobile" aria-label="Navigation" aria-controls="topnav" aria-expanded="false">${icon("menu")}</button></div></div></header>`;
 const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search lessons, commands or equipment" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
 const zoom=`<dialog id="zoom"><div class="zoomhead"><span></span><button class="size" aria-label="Toggle actual size">${icon("zoom")} Actual size</button><button aria-label="Close image" data-dismiss>${icon("close")}</button></div><div class="zoomframe"><img alt=""></div></dialog>`;
-const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span><a data-release="${version}" href="${repo}/releases/latest">Windows download ${icon('external')}</a><a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
+const releaseBase=repo+"/releases";
+const windowsMsi=releaseBase+"/download/v"+version+"/Event-Production-Planner-"+version+"-Win64.msi";
+const installer=(style="")=>`<a class="${style}" data-release="${version}" data-msi="${windowsMsi}" href="${releaseBase}">${icon("download")}<span>Windows releases</span></a>`;
+const checksum=`<a data-sha="${windowsMsi}.sha256" hidden>SHA-256</a>`;
+const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span>${installer()}${checksum}<a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
 function page(file,name,desc,html,active="Tutorial",id=""){
   const title=name+" · Event Production Planner";
   emit(file,`<!doctype html>
@@ -67,7 +71,7 @@ function page(file,name,desc,html,active="Tutorial",id=""){
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0a0c12">
 <link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}media/UplightsRoom.png">
 <link rel="stylesheet" href="guide.css"><script>document.documentElement.classList.add('enabled')</script>
-<script defer src="catalog.js"></script><script defer src="guide.js"></script></head>
+<script defer src="catalog.js?v=${version}"></script><script defer src="guide.js?v=${version}"></script></head>
 <body data-lesson="${id}">${header(active)}<main id="main">${html}</main>${footer}${search}${zoom}</body></html>\n`);
 }
 const row=(l,current)=>`<a class="row" href="${l.url}" data-id="${l.id}" ${l===current?'aria-current="step"':''}><span>${l.num}</span><b>${esc(l.title)}</b>${icon("next")}</a>`;
@@ -82,12 +86,12 @@ page("index.html","The complete Windows tutorial",intro,`
 <div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>${lessons.length} lessons</div>
 <h1>Build your <br>first show<span>.</span></h1>
 <p>${intro}</p>
-<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a><a class="download" data-release="${version}" href="${repo}/releases/latest">${icon("download")} Windows download</a></div></div>
+<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a>${installer("download")}</div></div>
 <div class="slides js"><span aria-live="polite" id="viewName">Audience view</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
 <section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2>${progress}</div>
 <div class="chapters">${chapters}</div>
-<div class="info" data-downloads hidden></div>
-<div class="info">Written for <strong>Windows ${version}</strong>. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`.replace("**Windows ${version}**","<strong>Windows 5.9.7</strong>"));
+<div class="info" id="downloads"><strong>Windows ${version}</strong> &nbsp; <span data-status>Look for v${version} in the public releases. The installer and checksum appear here once both are available.</span> ${installer()}${checksum}</div>
+<div class="info">Written for <strong>Windows ${version}</strong>. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`);
 
 function photo(image,caption,prime=false){
   return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
@@ -129,7 +133,7 @@ function lesson(l){
 lessons.forEach(lesson);
 const download=(path,label)=>`<a class="primary" href="${path}" download>${icon("download")} ${label}</a>`;
 page("practice.html","Practice files","Two example projects for lighting playback and FOH cable routes.",`<article class="wrap resource"><div class="eyebrow">Practice files</div><h1>Rehearse with a sample show</h1>
-<p class="intro">Download a project, then choose <strong>Open → Show folder</strong> in Event Production Planner. Copy the .tsav file into that folder, choose <strong>Refresh</strong> and open the example. Use <strong>Save as</strong> before editing. Use 5.9.7 for the full tutorial.</p>
+<p class="intro">Download a project, then choose <strong>Open → Show folder</strong> in Event Production Planner. Copy the .tsav file into that folder, choose <strong>Refresh</strong> and open the example. Use <strong>Save as</strong> before editing. Use ${version} for the full tutorial.</p>
 <section id="scenes"><div><h2>Lighting playback</h2><p>In <strong>Quick tools → Light show and scenes</strong>, start <strong>Perimeter → Chase 120 BPM</strong>. Then trigger <strong>Stage → Walk on</strong>. Watch the eight stage lights fade up over half a second and hold for eight seconds. The next look should follow automatically while the perimeter chase continues.</p>
 ${download("Scene-Stack-Practice.tsav","Lighting show · .tsav")}<a href="scenes.html">Follow the scene lesson ${icon("right")}</a></div>${photo("SceneStack.png","Open a stack to see its saved scenes, timing and playback controls.")}</section>
 <section id="cables"><div><h2>Stage-right cable pull</h2><p>Open <strong>Quick tools → Top-down cable map</strong> in this 96-seat example. Trace a DMX cable from FOH along the stage-right wall. Follow a truss pickup to its drop. Compare the route, allowances and selected stock length with the sample schedule before changing one bend.</p>
@@ -139,7 +143,7 @@ const keys=[
  ["Move around the room",["Home","Fit the room"],["F","Focus on the selection"],["Wheel","Zoom"],["Middle drag","Pan"],["Alt + left drag","Orbit"],["Right mouse + W A S D","Move through the room"],["Right mouse + Q / E","Move down or up"],["Esc","Leave presentation view"]],
  ["Edit objects",["W","Move the selection"],["E","Rotate"],["R","Scale"],["Shift after grabbing","Bypass snapping"],["Ctrl or Shift + click","Toggle an object in the room selection"],["Ctrl + D","Duplicate the selection"],["Del","Delete the selection"],["Ctrl + Z / Ctrl + Y","Undo or redo"]],
  ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console (5.9.7)"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
- ["Cable routes",["Shift + click","Add a bend"],["Backspace","Go back one point"],["Enter","Finish the route"],["Esc","Stop routing and keep completed links"]],
+ ["Cable routes",["Ctrl + click","Cycle through overlapping routes in 3D"],["Shift + click","Add a bend"],["Backspace","Go back one point"],["Enter","Finish the route"],["Esc","Stop routing and keep completed links"]],
  ["Projects",["Ctrl + S","Save"],["Ctrl + Shift + S","Save as"],["Ctrl + O","Open a project"]]];
 page("shortcuts.html","Keyboard shortcuts","Room, object, aiming, cable and project controls for Windows.",`<article class="wrap resource"><div class="eyebrow">Windows reference</div><h1>Keyboard shortcuts</h1><p class="intro">Controls depend on the active view. Click the room before moving the camera. Finish typing in fields first.</p><div class="keys">${keys.map(([name,...rows])=>`<section><h2>${name}</h2><dl>${rows.map(([k,v])=>`<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>`).join("")}</div></article>`,"Shortcuts");
 const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
@@ -165,6 +169,7 @@ for(const file of published)if(file.endsWith(".html")){
  for(const [,url] of html.matchAll(/(?:href|src)="([^"]+)"/g)){
    if(url.startsWith("https://"))continue;
    let [target,anchor]=url.split("#");
+   target=target.split("?")[0];
    target=target==="./"?"index.html":target||file;
    assert(published.has(target),file+" → "+target);
    if(anchor)assert(readFileSync(join(out,target),"utf8").includes('id="'+anchor+'"'),url);

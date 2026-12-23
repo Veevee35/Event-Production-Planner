@@ -108,6 +108,9 @@ struct TSAVLEDTOOLS_API FTSAVLEDPanelLink
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Link")
 	int32 LinkIndex = 1;
 
+	/** Rear I/O center, computed from the assembled surface, in wall space. */
+	FVector RearSocket = FVector::ZeroVector;
+
 	/** Sequential power branch, starting at one and skipping disabled slots. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Power")
 	int32 CircuitNumber = 1;
@@ -356,7 +359,7 @@ private:
 	virtual FIntPoint GetNativePixelResolution() const override;
 	friend struct FTSAVLEDShape;
 	void UpdateGeometry();
-	void UpdatePanelLinks(const TArray<FVector2f>& PanelAngles);
+	void UpdatePanelLinks(const TArray<FVector2f>& PanelAngles, const TArray<FVector>& Sockets);
 	void UpdateTowerGeometry();
 	void HandleWallMoved(USceneComponent* Component, EUpdateTransformFlags Flags, ETeleportType Teleport);
 

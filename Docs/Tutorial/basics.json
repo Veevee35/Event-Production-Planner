@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "Choose **Windows download** for the current release. Under **Assets**, download the Win64 MSI and matching SHA-256 file. Compare the checksum before installing. Close the app, choose **Upgrade** if offered, then open **Event Production Planner** from Start."
+        "body": "At the bottom of the page, download the **Windows 5.9.9 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.9**. Compare the checksum, save your show and close the app. Setup blocks upgrades while the app is open. Run the MSI again after closing it, then choose **Upgrade** and launch the planner from Start."
       },
       {
         "title": "Give the show a name",

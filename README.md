@@ -8,15 +8,22 @@ Build a 120-seat conference in 27 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Download the Win64 MSI from [the latest published release](https://github.com/Veevee35/Event-Production-Planner/releases/latest). Save your show, close the app and run setup under the same Windows account. Choose **Upgrade** when an older installation is detected. Start Event Production Planner from the Start menu.
+Get the [Windows 5.9.9 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.9** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
-## Workspace, lighting and video in 5.9.8
+## Cable paths and lighting in 5.9.9
+
+- Follow automatic routes around the room perimeter. Each camera gets a separate SDI and power run.
+- Open **Show planner > Cable paths > Cable colors** to filter by department and cable type. With cables visible in 3D, Ctrl-click repeatedly to cycle through overlapping runs.
+- Choose **LED walls** on **Cable paths** to plan a NovaStar processor, FOH fiber or multi-Cat trunks, per-port data chains and per-panel power jumpers. [Check a wall from FOH to the last cabinet](Docs/Standalone.md#route-an-led-wall).
+- Check a projected gobo from up to 500 ft (152.4 m) away. The distance runs from the viewer to the lit surface. Fixture throw stays separate.
+
+## Workspace and video in 5.9.8
 
 - Right-click a tab to create a group. Drag a tab onto the group name to add it, then click the name to collapse or restore the group. Reordering shows the tab under the pointer and opens a gap where it will land.
 - The Light console has **Downstage**, **Upstage**, **Uplights** and **Patch**. Use the 512-channel map to add a fixture or move a selection. Both the console and patch editor include the **Lighting** menu.
-- Gobo patterns retain full contrast up to 500 ft from the camera to the lit surface. The standard conference podium uses the supplied SketchUp geometry.
+- The standard conference podium uses the supplied SketchUp geometry.
 - In **Video switcher / Inputs**, choose **Start NDI** to send Program at 1080p30 without audio. Closing the tab leaves the sender active. Choose **Stop NDI** when finished.
 
 For future native builds, see [macOS and Linux packaging](Docs/DesktopBuilds.md). Those targets still need native validation.
@@ -70,6 +77,7 @@ Use the view buttons to navigate without 3D experience. Drag selected objects on
 | Move, rotate or scale | W, E or R |
 | Switch local and world axes | X |
 | Add or remove a 3D object from the selection | Shift-click or Ctrl-click |
+| Cycle through overlapping cable runs in 3D | Ctrl-click the same spot |
 | Select only one fixture in the Light console | Ctrl-click the fixture |
 | Select lights in a box | Left drag from open space. Shift-drag adds, Ctrl-drag toggles and Esc cancels. |
 | Undo or redo | Ctrl+Z or Ctrl+Y |

@@ -35,6 +35,7 @@ assert sorted(table('Upgrade'))==sorted([
     [family,'',version,'','1','','OLDERFOUND'],
     [family,version,'','','2','','NEWERFOUND']])
 assert 'Installed OR NOT NEWERFOUND' in dict(table('LaunchCondition'))
+assert ['CheckPlannerClosed','1','UpgradeGuard','CheckPlannerClosed'] in table('CustomAction')
 assert all(not r[2] and r[4]=='2' for r in table('RemoveFile')), 'Only remove empty directories'
 for previous_arg in sys.argv[2:]:
     previous=Path(previous_arg).resolve()
@@ -75,11 +76,14 @@ for table_name in ('InstallUISequence','InstallExecuteSequence'):
     rows=table(table_name)
     assert len(set(r[2] for r in rows))==len(rows)
     order={key:int(seq) for key,condition,seq in rows}
+    conditions={key:condition for key,condition,seq in rows}
     assert order['FindRelatedProducts']<order['LaunchConditions']<order['CostFinalize']
+    assert conditions['CheckPlannerClosed']=='NOT Installed AND OLDERFOUND'
     if table_name=='InstallExecuteSequence':
+        assert order['CostFinalize']<order['CheckPlannerClosed']<order['InstallValidate']<order['InstallInitialize']
         assert order['InstallInitialize']<order['RemoveExistingProducts']<order['ProcessComponents']<order['InstallFiles']<order['InstallFinalize']
     else:
-        conditions={key:condition for key,condition,seq in rows}
+        assert order['CostFinalize']<order['CheckPlannerClosed']<order['Progress']<order['ExecuteAction']
         assert conditions['Welcome']=='NOT Installed AND NOT REMOVE AND NOT OLDERFOUND'
         assert conditions['Upgrade']=='NOT Installed AND NOT REMOVE AND OLDERFOUND'
         assert order['LaunchConditions']<order['Upgrade']<order['CostFinalize']
@@ -135,6 +139,8 @@ assert struct.unpack_from('<II',setup,14)==(len(setup)-22,22)
 assert struct.unpack_from('>II',setup,38)==(128,128) and setup[22:] in shell
 assert embedded_sha256(source,"SELECT `Data` FROM `Binary` WHERE `Name`='Logo'")==hashlib.sha256(setup).digest()
 assert embedded_sha256(source,"SELECT `Data` FROM `Icon` WHERE `Name`='Planner.exe'")==hashlib.sha256(shell).digest()
+guard=stage/'UpgradeGuard.dll'
+assert embedded_sha256(source,"SELECT `Data` FROM `Binary` WHERE `Name`='UpgradeGuard'")==hashlib.sha256(guard.read_bytes()).digest()
 print('Setup artwork verified in all seven dialogs. Original multi-size shell icon preserved.')
 cab_query="SELECT `Data` FROM `_Streams` WHERE `Name`='Runtime.cab'"
 cab_hash=embedded_sha256(source,cab_query)
@@ -152,6 +158,33 @@ with tempfile.TemporaryDirectory(dir=stage) as temp:
     for item in manifest:
         assert hashlib.sha256((extracted/item['id']).read_bytes()).hexdigest()==item['sha256'],item['path']
 print('All embedded payload hashes verified')
+def verify_guard(session):
+    # Call the verified export with a real MSI session and a disposable target.
+    # No installation, service dispatch, process termination or live app access.
+    check=c.WinDLL(str(guard)).CheckPlannerClosed
+    kernel=c.WinDLL('kernel32',use_last_error=True)
+    kernel.CreateFileW.restype=c.c_void_p
+    kernel.CloseHandle.argtypes=[c.c_void_p]
+    with tempfile.TemporaryDirectory(dir=stage) as temp:
+        assert msi.MsiSetTargetPathW(session,'INSTALLDIR',temp+'\\')==0
+        assert check(session)==0
+        for name in ('Event Production Planner.exe','LiveEventTest.exe',
+                     'LiveEventTest/Binaries/Win64/LiveEventTest-Win64-Shipping.exe',
+                     'LiveEventTest/Binaries/Win64/LiveEventTest.exe'):
+            image=Path(temp)/name
+            image.parent.mkdir(parents=True,exist_ok=True)
+            image.write_bytes(b'test image')
+            # Model a loaded executable by denying write sharing.
+            handle=kernel.CreateFileW(str(image),0x80000000,1,None,3,0,None)
+            if handle==c.c_void_p(-1).value:
+                raise c.WinError(c.get_last_error())
+            try:
+                assert check(session)==1603,('Upgrade allowed with locked program',name)
+            finally:
+                kernel.CloseHandle(handle)
+            assert check(session)==0 and image.read_bytes()==b'test image',name
+    print('Upgrade check blocked each busy launcher and runtime, and passed after release.')
+
 msi.MsiSetInternalUI(2,None)
 for desktop in ['1','0','']:
     h=c.c_uint32()
@@ -169,6 +202,8 @@ for desktop in ['1','0','']:
             assert msi.MsiGetComponentStateW(h,k,c.byref(before),c.byref(after))==0
             assert (after.value==3) == (k!='Desktop' or desktop=='1'),(desktop,k,before.value,after.value)
         print('Windows Installer costing and component selection passed. Desktop shortcut:',repr(desktop))
+        if desktop=='1':
+            verify_guard(h)
     finally:
         msi.MsiCloseHandle(h)
 digest=hashlib.sha256(source.read_bytes()).hexdigest()

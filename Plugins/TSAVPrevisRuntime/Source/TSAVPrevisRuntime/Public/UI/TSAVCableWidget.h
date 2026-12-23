@@ -5,6 +5,14 @@
 #include "TSAVCableWidget.generated.h"
 
 UCLASS()
+class TSAVPREVISRUNTIME_API UTSAVCableLegend final : public UUserWidget
+{
+    GENERATED_BODY()
+protected:
+    virtual TSharedRef<SWidget> RebuildWidget() override;
+};
+
+UCLASS()
 class TSAVPREVISRUNTIME_API UTSAVCableWidget final : public UUserWidget
 {
     GENERATED_BODY()

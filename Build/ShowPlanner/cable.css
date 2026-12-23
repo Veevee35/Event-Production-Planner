@@ -110,3 +110,16 @@
 .cb-chain{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
 .cb-chain .field{flex:1 1 170px;min-width:0}
 .cb-chain select{max-width:100%}
+.cb-overlay{width:min(850px,94vw);max-height:88vh;overflow:auto}
+.cb-overlay h3{font-size:14px;margin:18px 0 7px}
+.cb-panel .cb-overlay p{margin:12px 0}
+.cb-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,222px),1fr));gap:6px;margin:6px 0 18px}
+.cb-legend label,.cb-stack button{display:flex;gap:8px;align-items:center;background:#142b3d;padding:9px;border:1px solid #294256;border-radius:6px;font-size:13px;cursor:pointer}
+.cb-legend label:hover,.cb-stack button:hover{border-color:var(--accent)}
+.cb-legend i,.cb-stack i{display:inline-block;width:18px;height:5px;border-radius:3px;flex:none}
+.cb-stack{display:grid;gap:5px;margin-top:10px;max-height:52vh;overflow:auto}
+.cb-stack button{text-align:left;justify-content:start;white-space:normal}
+.cb-stack button[hidden]{display:none}
+.cb-stack small{display:block;margin-top:5px;color:var(--muted)}
+.cb-overlay input[type=search]{width:100%}
+.cb-key-actions{position:sticky;bottom:-22px;padding:12px 0;background:var(--card,#102233);border-top:1px solid #294256}

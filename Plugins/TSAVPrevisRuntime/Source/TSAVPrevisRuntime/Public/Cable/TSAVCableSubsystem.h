@@ -17,6 +17,16 @@ class TSAVPREVISRUNTIME_API UTSAVCableSubsystem final : public UGameInstanceSubs
 {
     GENERATED_BODY()
 public:
+    static void Catalog(const TSharedPtr<FJsonObject>& Result);
+    void PlanWall(const TSharedPtr<FJsonObject>& Request,const TSharedPtr<FJsonObject>& Scene,const TSharedPtr<FJsonObject>& Result);
+    static FString Category(const FString& Profile);
+    bool IsHidden(const FString& Group);
+    void Filter(const FString& Group,bool Hide);
+    FString Focused,FocusName;
+    TSet<FString> Hidden;
+    bool ShowRun(const TSharedPtr<FJsonObject>& Run) const;
+    bool PickRoute(class APlayerController* Viewer);
+    bool HasRuns();
     bool IsRouting() const {return bDrawing;}
     void Click(AActor* Endpoint,FVector HitCm,bool bForceBend);
     void Hover(AActor* Endpoint,FVector HitCm);

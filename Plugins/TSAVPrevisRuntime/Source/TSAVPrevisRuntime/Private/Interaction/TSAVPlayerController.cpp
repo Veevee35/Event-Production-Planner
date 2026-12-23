@@ -761,6 +761,7 @@ void ATSAVPlayerController::SelectAtCursor(const FInputActionValue& Value)
 		return;
 	}
 	const bool bAdd=IsShiftDown(),bToggle=IsControlDown();
+	if(bToggle && !bAdd && GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>()->PickRoute(this))return;
 	const FVector2D Position(MouseX,MouseY);
 	if (!bAdd && !bToggle)
 	{

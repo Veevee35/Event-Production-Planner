@@ -11,7 +11,7 @@ When updating the fixture catalog, run `python Build/Pack-FixtureModels.py` afte
 The development Production checks generate the demonstration shows under `Saved/GeneratedPractice`. The Shipping build takes its two examples from there. Saved projects and imported models stay outside the repository.
 
 1. Increment the three-part version in `Build/Installer/version.txt` and `Config/DefaultGame.ini`. Never replace the bytes of a published version.
-2. On Windows with Unreal Engine 5.9, matching C++ tools and 64-bit Python 3.10, run the following in PowerShell. Supply earlier MSIs to verify upgrade compatibility. The optional TSAV_VC_REDIST variable selects the Visual C++ x64 redistributable.
+2. On Windows with Unreal Engine 5.9, matching C++ tools and 64-bit Python 3.10 and Node.js 22 or newer, run the following in PowerShell. Supply earlier MSIs to verify upgrade compatibility. The optional TSAV_VC_REDIST variable selects the Visual C++ x64 redistributable.
 
    ```powershell
    .\Build\New-TSAVRelease.ps1 -UnrealRoot D:\UE_5.9 -PreviousInstaller 'D:\Releases\previous.msi'

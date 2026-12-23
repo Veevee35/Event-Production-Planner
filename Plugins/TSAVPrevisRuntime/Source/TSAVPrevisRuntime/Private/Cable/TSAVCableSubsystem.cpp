@@ -13,11 +13,18 @@
 #include "Serialization/JsonSerializer.h"
 
 #include "TSAVCableData.h"
+#include "GameFramework/PlayerController.h"
+#include "TSAVCableFilters.inl"
 
 const TArray<FTSAVWirePreset>& UTSAVCableSubsystem::Presets()
 {
     static const TArray<FTSAVWirePreset> Profiles={
         {TEXT("cat6"),TEXT("Data  /  Cat6 - Dante, sACN"),TEXT("RJ45"),TEXT("#45d9c7")},
+        {TEXT("cat5"),TEXT("Data  /  Cat5e"),TEXT("RJ45"),TEXT("#45d9c7")},
+        {TEXT("loom"),TEXT("Data  /  Multi-Cat trunk"),TEXT("Multi-Cat"),TEXT("#00b5a5")},
+        {TEXT("nova5"),TEXT("Data  /  LED 5G Cat6A"),TEXT("Cat6A S/FTP"),TEXT("#36dcca")},
+        {TEXT("nova"),TEXT("Data  /  LED panel"),TEXT("etherCON"),TEXT("#36dcca")},
+        {TEXT("opt"),TEXT("Fiber  /  LED transport"),TEXT("Optical trunk"),TEXT("#56e1ff")},
         {TEXT("dmx"),TEXT("Lighting  /  DMX 5 pin"),TEXT("XLR 5"),TEXT("#ce91ff")},
         {TEXT("dmx3"),TEXT("Lighting  /  DMX 3 pin"),TEXT("XLR 3"),TEXT("#c88bff")},
         {TEXT("true1"),TEXT("Power  /  TRUE1"),TEXT("TRUE1"),TEXT("#ffb253")},
@@ -34,6 +41,7 @@ const TArray<FTSAVWirePreset>& UTSAVCableSubsystem::Presets()
         {TEXT("sdi3"),TEXT("Video  /  3G-SDI 1694A"),TEXT("BNC"),TEXT("#75b7ff")},
         {TEXT("sdi3b"),TEXT("Video  /  3G-SDI 4794R"),TEXT("BNC"),TEXT("#75b7ff")},
         {TEXT("sdihd"),TEXT("Video  /  HD-SDI 1694A"),TEXT("BNC"),TEXT("#75b7ff")},
+        {TEXT("can12"),TEXT("Video  /  12G-SDI Canare"),TEXT("BNC"),TEXT("#75b7ff")},
         {TEXT("hdmi"),TEXT("Video  /  HDMI"),TEXT("HDMI A"),TEXT("#75b7ff")},
         {TEXT("dp"),TEXT("Video  /  DisplayPort"),TEXT("DisplayPort"),TEXT("#75b7ff")},
         {TEXT("om3"),TEXT("Fiber  /  OM3"),TEXT("LC duplex"),TEXT("#56e1ff")},
@@ -71,6 +79,12 @@ bool UTSAVCableSubsystem::Sync()
     else if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Doc->PlanJson),Plan)||!Plan)
     {Note=TEXT("Cannot read this event's plan. Reopen the saved event.");return false;}
     Cable=TSAVWire::Ensure(TSAVWire::Ensure(Plan,TEXT("state")),TEXT("cable"));
+    Hidden.Reset();Focused.Reset();
+    for(const auto& V:TSAVWire::List(Cable,TEXT("hidden")))
+    {
+        FString Group;
+        if(V&&V->TryGetString(Group))Hidden.Add(Group);
+    }
     Version=Doc->PlanRevision;++Serial;
     return true;
 }
@@ -79,7 +93,7 @@ bool UTSAVCableSubsystem::Write()
     auto* Doc=GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
     if(!Doc || Doc->PlanSession!=Session || Doc->PlanRevision!=Version || !Plan)return false;
     FString Body;
-    if(!FJsonSerializer::Serialize(Plan.ToSharedRef(),TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Body))||FTCHARToUTF8(*Body).Length()>7900000)
+    if(!FJsonSerializer::Serialize(Plan.ToSharedRef(),TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Body))||FTCHARToUTF8(*Body).Length()>95*1024*1024)
     {
         Note=TEXT("Plan size limit reached. Change was not saved.");Version=-1;return false;
     }
@@ -364,7 +378,7 @@ void UTSAVCableSubsystem::Render(bool Visible)
     if(!Sync()||(!Visible&&!bDrawing)||!FApp::CanEverRender())return;
     auto* Lines=GetWorld()->GetLineBatcher(UWorld::ELineBatcherType::Foreground);
     if(!Lines)return;
-    int32 Budget=16384;
+    int32 Budget=131072;
     auto Trace=[&](FVector Start,FVector End,const FLinearColor& Color,float Size)
     {
         if(--Budget<0||Start.Equals(End,.001)||Start.ContainsNaN()||End.ContainsNaN())return;
@@ -375,10 +389,15 @@ void UTSAVCableSubsystem::Render(bool Visible)
     {
         // Read actual actor transforms every frame. The wire follows moves and undo even
         // while the planner is closed. Only the editable route data is persisted.
-        for(const auto& Value:List(Cable,TEXT("runs")))
+        const auto& Runs=List(Cable,TEXT("runs"));
+        const FString Active=Focused.IsEmpty()?Text(Cable,TEXT("activeId")):Focused;
+        int32 Selected=INDEX_NONE;
+        for(int32 I=0; I<Runs.Num() || (I==Runs.Num() && Selected>=0); ++I)
         {
             if(Budget<=0)break;
-            auto Run=AsObj(Value);
+            auto Run=AsObj(Runs[I==Runs.Num()?Selected:I]);
+            if(!ShowRun(Run))continue;
+            if(I<Runs.Num() && !Active.IsEmpty() && Text(Run,TEXT("id"))==Active){Selected=I;continue;}
             FVector Start=FVector::ZeroVector,End=FVector::ZeroVector;
             const auto From=Child(Run,TEXT("from")),To=Child(Run,TEXT("to"));
             if(!Resolve(From,Start)||!Resolve(To,End))continue;
@@ -387,7 +406,7 @@ void UTSAVCableSubsystem::Render(bool Visible)
             FLinearColor Color=Hue.Len()==7?FLinearColor::FromSRGBColor(FColor::FromHex(Hue)):FLinearColor(.1f,.8f,.9f);
             const bool Direct=Yes(Run,TEXT("direct"));
             const double H=Number(Run,TEXT("height"));
-            const bool Focus=bDrawing&&Text(Cable,TEXT("activeId"))==Text(Run,TEXT("id"));
+            const bool Focus=I==Runs.Num();
             Lines->DrawPoint(Start,Color,Focus?11.f:7.f,SDPG_Foreground);
             Lines->DrawPoint(End,Color,Focus?11.f:7.f,SDPG_Foreground);
             auto Next=[&](const FVector& Pos){Trace(Start,Pos,FLinearColor(.007f,.016f,.025f),Focus?7.f:5.f);Trace(Start,Pos,Color,Focus?5.f:3.5f);Start=Pos;};

@@ -651,7 +651,16 @@ void UTSAVMainWidget::BuildLayout()
 	TipBar->SetVisibility(ESlateVisibility::HitTestInvisible);
 	AddCanvasPanel(*RootCanvas, *TipBar, FAnchors(0.5f, 1.0f), FMargin(0.0f, -48.0f, 580.0f, 32.0f), FVector2D(0.5f, 1.0f), 2);
 
+	auto* Legend=CreateWidget<UTSAVCableLegend>(GetOwningPlayer());
+	if(Legend)
+	{
+		auto* LegendSlot=RootCanvas->AddChildToCanvas(Legend);
+		LegendSlot->SetPosition(FVector2D(262,96));
+		LegendSlot->SetAutoSize(true);
+		LegendSlot->SetZOrder(7);
+	}
 	EditingWidgets={TopBar,LeftPanel,RightPanel,BottomBar,ViewBar,TipBar};
+	if(Legend)EditingWidgets.Insert(Legend,0);
 	ExitPresentation=ActionButton(TEXT("Return to design"),ETSAVMenuAction::Presentation);
 	AddCanvasPanel(*RootCanvas,*ExitPresentation,FAnchors(1,0),FMargin(-174,12,160,36),FVector2D::ZeroVector,12);
 	ExitPresentation->SetVisibility(ESlateVisibility::Collapsed);

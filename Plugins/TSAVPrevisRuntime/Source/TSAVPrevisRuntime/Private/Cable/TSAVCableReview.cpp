@@ -123,7 +123,7 @@ namespace TSAVCableReview
             auto Scene=API->Snapshot();
             for(const auto& Device:List(Scene,TEXT("devices")))Devices.Add(Text(AsObj(Device),TEXT("id")));
             for(const auto& Port:List(Data,TEXT("ports")))
-                Ports.Add(Text(AsObj(Port),TEXT("id")),Text(AsObj(Port),TEXT("deviceId")));
+                if(!Yes(AsObj(Port),TEXT("spare")))Ports.Add(Text(AsObj(Port),TEXT("id")),Text(AsObj(Port),TEXT("deviceId")));
             const double Wall=Layout.StageDepthCm*.5+Layout.UpstageCm-8;
             const double Right=-Layout.RoomWidthCm*.5+8;
             int32 Motors=0,DMX=0,PAFeeds=0;
@@ -165,7 +165,7 @@ namespace TSAVCableReview
                 for(int32 I=1;I<Points.Num();++I)
                 {
                     const auto Delta=(Points[I]-Points[I-1]).GetAbs();
-                    if((Delta.X>.001)+(Delta.Y>.001)+(Delta.Z>.001)!=1)return false;
+                    if(!Yes(Run,TEXT("jumper")) && (Delta.X>.001)+(Delta.Y>.001)+(Delta.Z>.001)!=1)return false;
                     if(Profile==TEXT("cat6")&&FMath::Abs(Points[I].Y-Right)<.01&&Delta.X>Layout.RoomDepthCm-20)Trunk=true;
                 }
                 if(Profile==TEXT("custom"))

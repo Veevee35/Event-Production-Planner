@@ -15,6 +15,7 @@ From the repository root with Node.js 22 or newer, run
 ```sh
 node Docs/Tutorial/build.mjs
 node --check Docs/Tutorial/guide.js
+node Docs/Tutorial/test-downloads.mjs
 python -m http.server 8732 --bind 127.0.0.1 --directory Saved/TutorialSite
 ```
 
@@ -22,6 +23,6 @@ Open http://127.0.0.1:8732/ and check the lesson navigation, search, progress, i
 
 ## Publish
 
-The site takes its guide version from `Build/Installer/version.txt`. Windows links fall back to the latest public GitHub release. When GitHub reports a public release with both the versioned MSI and its SHA-256 file, the home page shows direct links to that pair. Draft releases stay private. After publishing, verify both links in a fresh browser session.
+The site takes its guide version from `Build/Installer/version.txt`. Each page checks the public GitHub tag for that exact version. Once the MSI and SHA-256 file have both finished uploading to a public, stable release, the page enables direct links to that pair. A draft, an incomplete upload or an unavailable API leaves **Windows releases** pointing to the release list. Check both links in a fresh browser session after publishing.
 
 Keep the editable source on `main`. Publish only the files in the generated manifest, preserving their paths relative to `Saved/TutorialSite`, at the root of the dedicated `gh-pages` branch. Include the empty `.nojekyll` file. Check for independent changes on the remote first and fast-forward without forcing. In **Settings → Pages**, use **Deploy from a branch** with **gh-pages** and **/ (root)**. Check the deployment and open the public site after it completes.

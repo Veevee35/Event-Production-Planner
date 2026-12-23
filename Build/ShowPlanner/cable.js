@@ -35,6 +35,10 @@ const profiles = [
   ['pc','Power','AC extension','powerCON',0],
   ['true1','Power','AC extension','TRUE1',0],
   ['soc','Power','Multicable','Socapex 19-pin',0],
+  ['nova','Data','LED panel 1G','etherCON Cat6',100,YAMAHA,network],
+  ['nova5','Data','LED panel 5G','Cat6A S/FTP',0],
+  ['opt','Fiber','LED / optical transport','Fiber trunk',0],
+  ['loom','Data','Parallel Ethernet','Multi-Cat trunk',100,YAMAHA,network],
   ['custom','Other','Custom signal','Custom cable',0]
 ].map(([id,group,signal,media,limit,url,detail])=>({id,group,signal,media,limit,url,detail}));
 const stockFt = [3,6,10,15,25,35,50,75,100,125,150,200,250,300,400,500,1000];
@@ -114,7 +118,7 @@ function geometry(d,r) {
 }
 function evaluate(d,g,c) {
   const p=getProfile(c), amount=Math.trunc(clamp(c.qty,1,10000));
-  const media=p.id==='custom' ? text(c.media)||'Custom cable' : p.media;
+  const media=['loom','opt'].includes(p.id)&&text(c.media)?text(c.media):p.id==='custom' ? text(c.media)||'Custom cable' : p.media;
   const signal=p.id==='custom' ? text(c.signal)||'Custom signal' : p.signal;
   const manual=clamp(c.packed,0,100000);
   const stock=manual||d.stock.find(n=>n+1e-8>=g.need)||0;
@@ -141,7 +145,7 @@ const acProfiles=new Set(['ac','pc','true1']);
 // The preset names match the native 3D picker. Arbitrary adapters and
 // custom assemblies remain editable even if the operator needs a reminder.
 const connectorTypes=new Map(Object.entries({
-  cat6:'RJ45',cat5:'RJ45',aes50:'etherCON',xlr:'XLR 3',aes3:'XLR 3',nl4:'NL4',nl8:'NL8',dmx:'XLR 5',dmx3:'XLR 3',
+  nova:'etherCON',nova5:'Cat6A S/FTP',opt:'Optical trunk',loom:'Multi-Cat',cat6:'RJ45',cat5:'RJ45',aes50:'etherCON',xlr:'XLR 3',aes3:'XLR 3',nl4:'NL4',nl8:'NL8',dmx:'XLR 5',dmx3:'XLR 3',
   sdihd:'BNC',sdi3:'BNC',sdi3b:'BNC',sdi6:'BNC',sdi12:'BNC',can12:'BNC',hdmi:'HDMI A',dp:'DisplayPort',
   om3:'LC duplex',om4:'LC duplex',sm:'LC duplex',usb:'USB-C',ac:'Edison',pc:'powerCON',true1:'TRUE1',soc:'Socapex 19'
 }));
@@ -174,7 +178,8 @@ function checkConnectors(d,runs){
           flag(line,'Check '+side+' socket position or split bundle');
         if(port.direction===(side==='from'?'in':'out'))flag(line,port.name+' has the wrong direction','error');
         if(!used.has(k))used.set(k,{port,lines:new Set(),count:0});
-        const slot=used.get(k);slot.lines.add(line);slot.count+=line.qty;
+        const slot=used.get(k);slot.lines.add(line);// Each optical group has one named socket and may use multiple physical fibers.
+        slot.count+=r.ledWall&&c.profile==='opt'?1:line.qty;
       }
       const expected=connectorTypes.get(c.profile);
       const sockets=[line.fromPortType,line.toPortType].filter(Boolean).map(connectorKey);
@@ -304,14 +309,14 @@ function newRun(ctx,d,template) {
   const {cx,cy,depth}=d.room;
   const foh=d.devices.find(a=>a.category==='FOH') || d.devices.find(a=>/\bFOH\b/i.test(a.name));
   const stage=d.devices.find(a=>a.category==='Stage'&&/main stage/i.test(a.name))||d.devices.find(a=>a.category==='Stage');
-  const r={id:ctx.uid(),color:rgb('',d.runs.length),name:template?'FOH to stage':`Route ${d.runs.length+1}`,
+  const r={id:ctx.uid(),color:swatch('cat6'),name:template?'FOH to stage':`Route ${d.runs.length+1}`,
     from:attach(d,foh?.id,{x:cx-depth*.38,y:cy,z:.76,name:'FOH point'}),
     to:attach(d,stage?.id,{x:cx+depth*.32,y:cy,z:0,name:'Stage point'}),
     via:[],height:0,slack:10,loop:1,
     cables:template?[newCable('cat6',2),newCable('sdi3',2),newCable('dmx')]:[newCable()]};
   if(!foh)r.from.provisional=true;
   if(!stage)r.to.provisional=true;
-  if(template) aisle(d,r,-1);
+  if(template) aisle(d,r,(r.from.y+r.to.y)>2*cy?1:-1);
   return r;
 }
 const categoryColor = category=>({
@@ -432,6 +437,114 @@ function nextRun(ctx,d,prior,actor){
   }
   return r;
 }
+const departments=['Audio','Video','Lighting','Rigging','General'];
+const typeColors={'Power':'#ffd358','DMX':'#ce91ff','SDI':'#75b7ff','Display':'#75b7ff','Audio cable':'#6fdf95','Fiber':'#56e1ff','Data':'#45d9c7','Custom':'#ff92ca'};
+function kind(id=''){
+  if(['pc','true1','ac','soc'].includes(id))return 'Power';
+  if(id.startsWith('dmx'))return 'DMX';
+  if(id==='can12'||id.startsWith('sdi'))return 'SDI';
+  if(id==='dp'||id==='hdmi')return 'Display';
+  if(['om3','om4','sm','opt'].includes(id))return 'Fiber';
+  if(/^(xlr|aes|nl)/.test(id))return 'Audio cable';
+  return id==='custom'?'Custom':'Data';
+}
+const swatch=id=>({pc:'#ff9955',true1:'#ffb253',soc:'#f78838',dmx3:'#c88bff',loom:'#00b5a5',nova:'#36dcca',nova5:'#36dcca'}[id]||typeColors[kind(id)]);
+function area(r,id){
+  if(r.department)return r.department;
+  const name=label(r)+' '+text(r.to?.name),type=kind(id);
+  if(type==='DMX'||/light|dmx/i.test(name))return 'Lighting';
+  if(type==='Audio cable'||/speaker|audio/i.test(name))return 'Audio';
+  if(type==='SDI'||type==='Display'||/camera|led|video/i.test(name))return 'Video';
+  return /hoist/i.test(name)?'Rigging':'General';
+}
+function visible(r,hidden){
+  if(!hidden?.length)return true;
+  const cables=list(r.cables);
+  return !cables.length?!hidden.includes('General'):cables.some(c=>![kind(c.profile),area(r,c.profile),'profile:'+c.profile].some(key=>hidden.includes(key)));
+}
+// Distance in the map plane includes vertical drops, even when the projection is a single point.
+function hits(rows,p,tolerance){
+  const found=[];
+  for(const row of rows){
+    const v=row.g.vertices;
+    if(row.g.invalid)continue;
+    let best=Infinity;
+    for(let i=1;i<v.length;i++){
+      const a=v[i-1],b=v[i],dx=b.x-a.x,dy=b.y-a.y;
+      const u=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);
+      best=Math.min(best,Math.hypot(a.x+dx*u-p.x,a.y+dy*u-p.y));
+    }
+    if(best<=tolerance)found.push({row,best});
+  }
+  return found.sort((a,b)=>a.best-b.best).map(h=>h.row);
+}
+// Existing shows can acquire new camera heads after the initial room build.
+// Patch only missing services. Never overwrite a hand-routed lead.
+function patchCameras(ctx,d){
+  const desk=d.devices.find(a=>a.category==='FOH');
+  const vision=d.devices.find(a=>a.key==='switcher');
+  const newPorts=[],newRuns=[],missing=[];
+  const port=(end,name,type,direction)=>{
+    const used=new Set([...d.ports,...newPorts].filter(p=>p.deviceId===end.id).map(p=>p.name));
+    let label=name,n=1;
+    while(used.has(label))label=name+' '+(++n);
+    const record={id:ctx.uid(),name:label,deviceId:end.id,direction,type,dx:0,dy:0,dz:end.dz};
+    newPorts.push(record);return record;
+  };
+  for(const camera of d.devices.filter(a=>['camera','ptz-camera'].includes(a.key))){
+    for(const power of [false,true]){
+      if(d.runs.some(r=>(power?r.to:r.from)?.id===camera.id&&list(r.cables).some(c=>power?['ac','true1','pc'].includes(c.profile):kind(c.profile)==='SDI')))continue;
+      const target=power?desk:vision;
+      if(!target){missing.push(power?'FOH desk':'video switcher');continue;}
+      const head=attach(d,camera.id),other=attach(d,target.id);
+      if(camera.key==='ptz-camera'){head.dz=-.2;head.z-=.2;}
+      const [from,to]=power?[other,head]:[head,other];
+      const profile=power?'ac':'sdi3',type=power?'Edison':'BNC';
+      const a=port(from,power?camera.name+' AC':'SDI out',type,'out');
+      const b=port(to,power?'Power in':camera.name+' SDI',type,'in');
+      const via=[{x:head.x,y:head.y,z:0,follow:head.id,dx:0,dy:0},
+        {x:other.x,y:head.y,z:0,follow:head.id,dy:0},{x:other.x,y:other.y,z:0}];
+      newRuns.push({id:ctx.uid(),name:camera.name+(power?' | power':' | SDI'),color:swatch(profile),department:'Video',
+        direct:true,height:0,from,to,via:power?via.reverse():via,slack:10,loop:.5,
+        cables:[{profile,qty:1,fromPortId:a.id,fromPort:a.name,toPortId:b.id,toPort:b.name}]});
+    }
+  }
+  return {newPorts,newRuns,missing:[...new Set(missing)]};
+}
+function replaceWall(s,id,reply){
+  // Preserve manually patched leads and any sockets they reference.
+  const legacy=new Set();
+  const keep=s.runs.filter(run=>{
+    if(run.ledWall===id)return false;
+    // Only migrate the three untagged wall drops generated by earlier releases.
+    const c=run.cables?.[0];
+    if(!run.ledWall&&run.to?.id===id&&run.notes?.startsWith('Pre-run.')&&run.cables?.length===1&&
+       ['Processor SDI','Processor LAN','Wall distribution'].includes(c?.toPort)){
+      legacy.add(c.fromPortId);legacy.add(c.toPortId);return false;
+    }
+    return true;
+  });
+  const used=new Set(keep.flatMap(r=>list(r.cables).flatMap(c=>[c.fromPortId,c.toPortId])).filter(Boolean));
+  s.ports=s.ports.filter(port=>(port.ledWall!==id&&!legacy.has(port.id))||used.has(port.id)).concat(reply.ports);
+  s.runs=keep.concat(reply.runs);
+  return keep.length;
+}
+function trunk(ctx,d,mode,ways){
+  const r=newRun(ctx,d,false),{cx,cy,width,depth}=d.room;
+  const rear=cx-depth/2+.08,up=cx+depth/2-.08;
+  const start=endpoint(d,r.from);
+  r.to={name:'Backstage patch',x:up,y:cy,z:0,provisional:true};
+  const y=cy+(start.y>cy?1:-1)*(width/2-.08);
+  r.via=[{x:rear,y:start.y},{x:rear,y},{x:up,y}];
+  r.department='Video';
+  const wire=mode==='opt'?'opt':'loom';
+  const title=wire==='opt'?'Fiber trunk':clamp(Math.trunc(ways),1,48,8)+'-way Cat trunk';
+  r.name='FOH to backstage | '+title;
+  r.cables=[{profile:wire,media:title,qty:1,fromPort:'FOH trunk',toPort:'Backstage patch'}];
+  r.color=swatch(wire);
+  return r;
+}
+
 function render(root,ctx){
   const esc=ctx.esc;
   const first=read(ctx), unit=first.unit, u=Units.forScene(ctx);
@@ -457,11 +570,64 @@ function render(root,ctx){
   };
   const measure=(v,p=2)=>`${fmt(v,unit,p)} ${unit}`;
   const metric=(title,v,css='')=>`<div><span>${title}</span><strong class="${css}">${v}</strong></div>`;
+  function modal(title,content){
+    const box=root.ownerDocument.createElement('dialog');
+    box.className='cb-ports cb-overlay';
+    box.innerHTML='<div class="spread"><h2>'+title+'</h2><button type="button" data-close>Close</button></div>'+content;
+    root.append(box);
+    box.querySelector('[data-close]').onclick=()=>box.close();
+    box.onclose=()=>box.remove();
+    box.showModal();
+    return box;
+  }
+  function colorKey(){
+    const entry=(key,title,color)=>'<label><input type="checkbox" data-filter="'+esc(key)+'" '+(s.hidden?.includes(key)?'':'checked')+'>'+
+      (color?'<i style="background:'+color+'"></i>':'')+esc(title)+'</label>';
+    const body=(title,items)=>'<h3>'+title+'</h3><div class="cb-legend">'+items.join('')+'</div>';
+    const box=modal('Cable colors & filters','<p class="muted">Choose what appears here and in 3D. Exports and inventory keep every run. Custom route colors override the key.</p>'+
+      body('Departments',departments.map(key=>entry(key,key)))+
+      body('Cable types',Object.entries(typeColors).map(([k,v])=>entry(k,k,v)))+
+      body('Signals and connectors',profiles.map(p=>entry('profile:'+p.id,p.signal+' / '+p.media,swatch(p.id))))+
+      '<div class="row cb-key-actions"><button data-reset>Show all</button><button class="primary" data-accept>Apply filters</button></div>');
+    const options=[...box.querySelectorAll('[data-filter]')];
+    box.querySelector('[data-reset]').onclick=()=>options.forEach(ctrl=>ctrl.checked=true);
+    box.querySelector('[data-accept]').onclick=()=>{
+      s.hidden=options.filter(ctrl=>!ctrl.checked).map(ctrl=>ctrl.dataset.filter);
+      box.close();ctx.save();repaint();
+    };
+  }
+  function chooseRun(matches){
+    const box=modal('Choose a cable','<p class="muted">'+matches.length+' routes share this spot</p><input type="search" placeholder="Filter by device, name or port" aria-label="Filter overlapping cables">'+
+      '<div class="cb-stack">'+matches.map(({r:row,i,lines})=>'<button data-choice="'+i+'"><i style="background:'+rgb(row.color,i)+'"></i><span>'+esc(label(row))+
+      '<small>'+esc(lines.map(c=>[c.media,c.fromPort,c.toPort].filter(Boolean).join(' / ')).join(' + '))+'</small></span></button>').join('')+'</div>');
+    const search=box.querySelector('input');
+    search.oninput=()=>box.querySelectorAll('[data-choice]').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(search.value.toLowerCase()));
+    box.querySelector('.cb-stack').onclick=e=>{
+      const item=e.target.closest('[data-choice]');if(!item)return;
+      box.close();moveTo(+item.dataset.choice);
+    };
+    search.focus();
+  }
+  function insertTrunk(){
+    const box=modal('FOH to backstage','<p>Follow the nearer side wall to a backstage patch point. Confirm its position on the plan.</p>'+
+      '<div class="row"><label>Cable <select data-mode><option value="opt">Fiber trunk</option><option value="loom">Multi-Cat trunk</option></select></label>'+
+      '<label hidden data-count>Ways <input type="number" min="1" max="48" step="1" value="8"></label>'+
+      '<button class="primary" data-build>Add trunk</button></div>');
+    const mode=box.querySelector('select'),ways=box.querySelector('input');
+    mode.onchange=()=>box.querySelector('[data-count]').hidden=mode.value!=='loom';
+    box.querySelector('[data-build]').onclick=()=>{
+      if(mode.value==='loom'&&(!ways.value||!ways.reportValidity()))return;
+      remember();s.runs.push(trunk(ctx,d,mode.value,+ways.value));index=s.runs.length-1;
+      box.close();commit(false);
+    };
+  }
   function refresh(){
     d=read(ctx);
     d.ports=s.ports;
-    all=compute(d);
-    current=all[index];
+    const rows=compute(d);
+    all=rows.filter(t=>visible(t.r,s.hidden));
+    current=all.find(t=>t.i===index)||all[0];
+    if(current)index=current.i;
     r=current?.r;
     frame=makeFrame(d,all);
   }
@@ -486,7 +652,7 @@ function render(root,ctx){
     if(!r)return 'Draw in 3D, start a route, or click any equipment marker to add a connector.';
     if(pick==='chain')return 'Click equipment to continue from B. Each click adds a leg. Press Esc to finish.';
     if(pick)return `Click a point or equipment marker to set ${pick==='from'?'A':'B'}. Press Esc to cancel.`;
-    return 'Click to add a bend. Drag numbered points to reroute. Moving A or B makes it a custom point.';
+    return 'Click overlapping cables to choose a run. Shift-drag to bend the selected run. Moving A or B makes it a custom point.';
   }
   function routeKey() {
     if(!r)return '';
@@ -530,6 +696,7 @@ function render(root,ctx){
     return `<section class="card cb-config">
       <div class="cb-title">${field('Route name',input('name',r.name,64))}
         ${field('Color',`<input type="color" data-prop="color" value="${rgb(r.color,index)}">`)}</div>
+      ${field('Department',`<select data-prop="department">${option('','Automatic',!r.department)}${departments.map(k=>option(k,k,r.department===k)).join('')}</select>`)}
       ${endpointUI('from')}${endpointUI('to')}
       ${field('How the cable runs',`<select data-prop="direct">
          ${option('drop','Vertical drops to route height',!r.direct)}
@@ -746,13 +913,18 @@ function render(root,ctx){
       <div class="cb-top">
         <div><h1>Cable paths</h1><p class="muted">Routes follow the 3D room. Set connectors and check each leg before pulling stock.</p></div>
         <div class="row">
-          ${button('csv','Export CSV','',all.length?'':'disabled')}
+          ${button('colors','Cable colors'+(s.hidden?.length?' ('+all.length+' / '+s.runs.length+')':''),'primary')}
+          ${button('walls','LED walls','',ctx.nova?'':'disabled')}
+          ${button('csv','Export CSV','',s.runs.length?'':'disabled')}
         </div>
       </div>
       <div class="row cb-bar">
         ${all.length?`<select aria-label="Selected route" data-prop="route">${choices()}</select>`:''}
         ${button('new','+ New route',r?'primary':'')}
         ${button('trunk','+ FOH to stage',r?'':'primary')}
+        ${button('backstage','+ Fiber / multi-Cat')}
+        ${d.devices.some(a=>['camera','ptz-camera'].includes(a.key))?button('cameras','Patch cameras'):''}
+        ${s.hidden?.length?button('show-all','Show all cables'):''}
         ${button('ports','Object connectors','small',d.devices.length?'':'disabled')}
         ${button('inventory','View inventory →')}
         ${button('undo','Undo route edit','small',undo?'':'disabled')}
@@ -776,7 +948,7 @@ function render(root,ctx){
             ${button('clear','Straight line')}${button('add-bend','+ Bend')}${button('markers',showDevices?'Hide equipment':'Show equipment')}</div>
             <div data-alert>${routeAlert()}</div>${bends()}`:''}
         </section>
-        ${r?settings():`<section class="card cb-empty"><h2>Run your first trunk</h2>
+        ${r?settings():`<section class="card cb-empty"><h2>${s.runs.length?'All routes hidden by filters':'Run your first trunk'}</h2>
           <p>Start at front of house, run along the left wall and finish on stage.</p>
           <p class="muted">The editable example bundles two Cat6 lines, two 3G-SDI lines and one DMX line. The path follows available scene anchors. Replace any example points with real locations.</p>
           ${button('trunk','Build FOH trunk','primary')}
@@ -793,7 +965,7 @@ function render(root,ctx){
         </details>
         <p class="cb-info">Reference limits apply only to the specified combinations. Check the full channel, including adapters, patching and terminations. A length check cannot validate signal quality or electrical safety.</p>
       </section>
-      <section class="card cb-list"><div class="cb-top"><h2>All routes</h2>${button('csv','Export cable schedule')}</div>
+      <section class="card cb-list"><div class="cb-top"><h2>${all.length===s.runs.length?'All routes':'Visible routes'}</h2>${button('csv','Export cable schedule')}</div>
         <div class="scroll" data-routes>${schedule()}</div></section>`:''}
       </div>`;
     view=root.firstElementChild;
@@ -860,7 +1032,7 @@ function render(root,ctx){
     r[side]=next;
   }
   function moveTo(i){
-    if(i>=0&&i<s.runs.length){ index=i; s.activeId=s.runs[index].id; pick=''; repaint(false); }
+    if(i>=0&&i<s.runs.length){ index=i; s.activeId=s.runs[index].id; ctx.save(); pick=''; repaint(false); }
   }
   let undo=null;
   function remember(control){
@@ -896,10 +1068,12 @@ function render(root,ctx){
           replaceEnd(end,existing?{...existing}:attach(d,value,p));
           break;
         }
+        case 'department':remember();r.department=value;break;
         case 'direct':remember();r.direct=value==='direct';break;
         case 'profile':{
           remember();
           const line=r.cables[target.closest('[data-cable]').dataset.cable];
+          if(r.cables.length===1&&!value.startsWith('type:'))r.color=swatch(value);
           delete line.maxAmps;
           const prior=value.startsWith('type:')&&customLines[+value.slice(5)];
           if(prior) Object.assign(line,{profile:'custom',media:prior.media,signal:prior.signal,limit:prior.limit,kgPerM:prior.kgPerM});
@@ -918,6 +1092,21 @@ function render(root,ctx){
       const el=e.target.closest('[data-action]');
       if(!el)return;
       const action=el.dataset.action;
+      if(action==='colors')return colorKey();
+      if(action==='show-all'){s.hidden=[];ctx.save();repaint();return;}
+      if(action==='backstage')return insertTrunk();
+      if(action==='cameras'){
+        const {newRuns,newPorts,missing}=patchCameras(ctx,d);
+        if(newRuns.length){
+          remember();index=s.runs.length;s.runs.push(...newRuns);s.ports.push(...newPorts);commit();
+        }
+        return ctx.toast((newRuns.length?'Added '+newRuns.length+' camera leads. ':'No missing leads to add. ')+
+          (missing.length?'Place a '+missing.join(' and ')+' to complete patching.':''));
+      }
+      if(action==='walls')return globalThis.TSAVLED.open(ctx,(id,reply)=>{
+        if(ctx.state.cable!==s){ctx.toast('Plan changed. Reopen LED walls and preview again.');return;}
+        remember();index=replaceWall(s,id,reply);commit(false);
+      });
       if(action==='new'||action==='trunk'){
         remember();
         const route=newRun(ctx,d,action==='trunk');
@@ -954,6 +1143,7 @@ function render(root,ctx){
           remember();
           const clone=JSON.parse(JSON.stringify(r));
           clone.id=ctx.uid();clone.name=`${label(r)} copy`;clone.color=rgb('',s.runs.length);
+          delete clone.ledWall;delete clone.wallPlan;
           for(const c of clone.cables)delete c.channel;
           s.runs.push(clone);index=s.runs.length-1;commit(false);return;
         }
@@ -1027,7 +1217,10 @@ function render(root,ctx){
         }
         commit();return;
       }
+      const matches=hits(all,position(e),7/frame.k);
+      if(matches.length>1&&!e.shiftKey){chooseRun(matches);return;}
       if(select!==undefined){moveTo(+select);return;}
+      if(matches.length===1&&matches[0].r!==r){moveTo(matches[0].i);return;}
       const p=position(e);
       // Capture on the stable SVG root. Markers update continuously during drag.
       drag={handle,start:p,old:JSON.stringify(r),moved:false,device};
@@ -1077,5 +1270,5 @@ function render(root,ctx){
 }
 const api={render,requirements,paths,issues,csvRows,ports:ctx=>read(ctx).ports};
 if(typeof window!=='undefined')window.TSAVCable=api;
-if(typeof module!=='undefined'&&module.exports)module.exports={...api,profiles,read,compute,newRun,insert,nextRun,setPort};
+if(typeof module!=='undefined'&&module.exports)module.exports={...api,profiles,read,compute,newRun,insert,nextRun,setPort,visible,hits,replaceWall,trunk,patchCameras};
 })();

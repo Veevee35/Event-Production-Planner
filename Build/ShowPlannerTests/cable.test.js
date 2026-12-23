@@ -201,3 +201,40 @@ test('Template marks an unavailable FOH position for confirmation',()=>{
   assert.ok(C.issues(ctx).some(i=>i.message.includes('example endpoint')));
   assert.equal(C.paths(ctx)[0].fromId,'');
 });
+
+test('Map filters and stacked selection never trim exported lengths or pulls',()=>{
+  const {ctx}=fixture(),s=ctx.state.cable;
+  const fiber=C.trunk(ctx,C.read(ctx),'opt',8),multi=C.trunk(ctx,C.read(ctx),'loom',12);
+  assert.match(multi.cables[0].media,/12-way/);
+  s.runs=[fiber,multi];
+  assert.deepEqual(C.hits(C.compute(C.read(ctx)),fiber.via[1],.01).map(t=>t.i),[0,1]);
+  for(const [hidden,shown] of [[['Fiber'],[multi]],[['profile:loom'],[fiber]],[['Video'],[]]]){
+    s.hidden=hidden;
+    assert.deepEqual(s.runs.filter(r=>C.visible(r,s.hidden)),shown);
+    assert.equal(C.paths(ctx).length,2);
+    assert.equal(C.requirements(ctx).length,2);
+  }
+  ctx.scene.devices[0].y=3;
+  assert(C.trunk(ctx,C.read(ctx),'opt',1).via[1].y>0);
+});
+test('Camera patch fills missing SDI and AC once for each head without replacing a prior lead',()=>{
+  const {ctx}=fixture(),s=ctx.state.cable;
+  ctx.scene.devices[2].key='camera';
+  ctx.scene.devices.push({id:'ptz',key:'ptz-camera',x:-11,y:1,z:2,name:'PTZ'},
+    {id:'switch',key:'switcher',x:-12,y:1,z:1,name:'Vision'});
+  const existing={id:'old',from:{id:'d'},to:{id:'switch'},cables:[{profile:'sdi12'}]};
+  s.runs=[existing];
+  const patch=C.patchCameras(ctx,C.read(ctx));
+  assert.equal(patch.newRuns.length,3);
+  s.ports=patch.newPorts;s.runs.push(...patch.newRuns);
+  assert.equal(C.patchCameras(ctx,C.read(ctx)).newRuns.length,0);
+  assert.equal(s.runs[0],existing);
+  assert.equal(C.paths(ctx).length,4);
+});
+test('Wall replanning preserves other walls and manually reused sockets',()=>{
+  const shared={id:'a',ledWall:'left'},manual={cables:[{fromPortId:shared.id}]};
+  const s={ports:[shared,{id:'b',ledWall:'left'}],runs:[manual,{ledWall:'left'},{ledWall:'right'}]};
+  C.replaceWall(s,'left',{runs:[{ledWall:'left',id:'replacement'}],ports:[]});
+  assert.deepEqual(s.ports,[shared]);
+  assert.deepEqual(s.runs,[manual,{ledWall:'right'},{ledWall:'left',id:'replacement'}]);
+});

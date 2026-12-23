@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const cable=require('../ShowPlanner/cable.js');
-const guide=path.resolve(__dirname,'../../Docs/Guide');
+const guide=process.env.TSAV_GENERATED_GUIDE||path.resolve(__dirname,'../../Docs/Guide');
 
 // Reconstruct the static planner device origins for the two bundled shows.
 // Motor center locations are validated against the live scene by -TSAVCableQA.
@@ -44,7 +44,13 @@ for(const name of ['FOH-Cable-Practice','Scene-Stack-Practice']){
     assert.deepEqual(cable.issues(ctx).filter(x=>x.level==='error'||x.message.includes('outside the room')),[]);
     const profiles=new Set(paths.flatMap(p=>p.cables.map(c=>c.profile)));
     for(const p of ['dmx','xlr','sdi3','sdi3b','cat6','ac'])assert.ok(profiles.has(p),p);
+    const jumpers=new Set(runs.filter(r=>r.jumper).map(r=>r.id));
     for(const route of paths){
+      if(jumpers.has(route.id)){
+        assert.equal(route.fromId,route.toId);
+        assert.ok(route.routeM>0);
+        continue;
+      }
       for(let i=1;i<route.points.length;i++){
         const a=route.points[i-1],b=route.points[i];
         assert.equal(['x','y','z'].filter(k=>Math.abs(a[k]-b[k])>1e-5).length,1,route.name);

@@ -1,43 +1,35 @@
 "use strict";
 const $=(s,p=document)=>p.querySelector(s), all=(s,p=document)=>[...p.querySelectorAll(s)];
-// A draft has no public URL. Keep /latest as the no-script or offline fallback.
-// Link to a version only once its installer and checksum are both published.
+// Until GitHub confirms both assets for this exact guide version, every page
+// links to the public release list. Never substitute a different installer.
 async function publicDownloads(){
   const links=all("a[data-release]");
   if(!links.length)return;
-  const {release}=links[0].dataset;
-  const remote="Veevee35/Event-Production-Planner";
-  const base="https://github.com/"+remote+"/releases";
-  const box=$("[data-downloads]");
-  const key="planner-release-"+release;
-  let entry;
-  try{
-    const previous=JSON.parse(sessionStorage.getItem(key));
-    if(previous && Date.now()-previous.checked<60000)entry=previous;
-  }catch{}
-  if(!entry){
-    const response=await fetch("https://api.github.com/repos/"+remote+"/releases/latest",{credentials:"omit"});
+  const version=links[0].dataset.release;
+  if(!/^\d+\.\d+\.\d+$/.test(version))return;
+  const tag="v"+version, key="planner-release-pair-"+tag;
+  let verified;
+  try{verified=Number(sessionStorage.getItem(key))}catch{}
+  if(!(verified>0&&verified<=Date.now()&&Date.now()-verified<60000)){
+    const response=await fetch("https://api.github.com/repos/Veevee35/Event-Production-Planner/releases/tags/"+tag,
+      {credentials:"omit",cache:"no-store"});
     if(!response.ok)return;
     const data=await response.json();
-    if(data.draft || data.prerelease || !/^v\d+\.\d+\.\d+$/.test(data.tag_name))return;
-    entry={version:data.tag_name.slice(1),assets:data.assets.filter(a=>a.state==="uploaded"&&a.size>0).map(a=>a.name),checked:Date.now()};
-    try{sessionStorage.setItem(key,JSON.stringify(entry))}catch{}
+    if(data.tag_name!==tag||data.draft||data.prerelease||!Array.isArray(data.assets))return;
+    const msi="Event-Production-Planner-"+version+"-Win64.msi";
+    if(![msi,msi+".sha256"].every(name=>data.assets.some(a=>a.name===name&&a.state==="uploaded"&&a.size>0)))return;
+    try{sessionStorage.setItem(key,String(Date.now()))}catch{}
   }
-  const version=entry.version;
-  if(!/^\d+\.\d+\.\d+$/.test(version))return;
-  const msi="Event-Production-Planner-"+version+"-Win64.msi";
-  if(![msi,msi+".sha256"].every(f=>entry.assets.includes(f)))return;
-  const current=version.localeCompare(release,"en",{numeric:true})>=0;
-  if(current)for(const a of links)a.href=base+"/tag/v"+version;
-  if(!box)return;
-  box.hidden=false;
-  box.textContent=current?"Windows "+version+"   ·   ":"Windows "+version+" is available. Features marked "+release+" will be available when that release is published. ";
-  for(const [label,file] of [["Download MSI",msi],["SHA-256",msi+".sha256"]]){
-    const a=document.createElement("a");
-    a.textContent=label;
-    a.href=base+"/download/v"+version+"/"+file;
-    box.append(a," ");
+  for(const a of links){
+    a.href=a.dataset.msi;
+    $("span",a).textContent="Windows "+version+" MSI";
   }
+  for(const a of all("a[data-sha]")){
+    a.href=a.dataset.sha;
+    a.hidden=false;
+  }
+  const status=$("[data-status]");
+  if(status)status.textContent="Compare the MSI with its SHA-256 checksum before installing.";
 }
 publicDownloads().catch(()=>{});
 const id=document.body.dataset.lesson;

@@ -301,20 +301,37 @@ namespace TSAVLightValidation
 		}),.1f);
 	}));
 
-	// Isolate a 45 m throw on a neutral wall, beyond the old 30 m cutoff.
-	// A working light alone cannot pass: the rendered image must have several
-	// alternating dark/bright bands, whether the mask's U axis is up or across.
+	// Hold the camera at 500 ft from the wall for two very different throws.
+	// The compact fixture's 4 m bounding sphere falls below UE's stock 3%
+	// light cull and its projected mask below the 32-texel fallback cutoff.
+	// A plain spot cannot pass: require several alternating dark/bright bands.
 	static FDelayedAutoRegisterHelper GoboThrow(EDelayedRegisterRunPhase::EndOfEngineInit,[]()
 	{
 		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboThrow"))) return;
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frames=0](float) mutable
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Frames=0,Target=FVector::ZeroVector](float) mutable
 		{
 			auto* World=Ready();
 			if (!World || FScreenshotRequest::IsScreenshotRequested()) return true;
-			const bool bDistant=FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboObserver"));
-			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/(bDistant ? TEXT("GoboObserver.png") : TEXT("GoboThrow.png")));
+			const bool bFallback=FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboFallback"));
+			const bool bCompact=bFallback || FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboCompact"));
+			const bool bDistant=bCompact || FParse::Param(FCommandLine::Get(),TEXT("TSAVGoboObserver"));
+			const double ThrowCm=bCompact ? 380. : 4500.;
+			const double ViewCm=bDistant ? 500.*30.48 : 1360.;
+			const TCHAR* Case=bFallback ? TEXT("Fallback") : bCompact ? TEXT("Compact") : bDistant ? TEXT("Observer") : TEXT("Throw");
+			const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Gobo%s.png"),Case));
 			if (++Frames==1)
 			{
+				// Simulate rendering without a free atlas slot, in this test process only.
+				if (bFallback)
+				{
+					auto* Deferred=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Deferred.UsesLightFunctionAtlas"));
+					if (Deferred) Deferred->Set(0,ECVF_SetByCode);
+					if (!Deferred || Deferred->GetInt()!=0)
+					{
+						FPlatformMisc::RequestExit(false);
+						return Fail(TEXT("Gobo fallback setup"));
+					}
+				}
 				auto* Fixture=World->SpawnActor<ATSAVDMXFixture>(FVector(0,0,1500),FRotator::ZeroRotator);
 				auto* Wall=World->SpawnActor<AStaticMeshActor>();
 				auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -323,7 +340,12 @@ namespace TSAVLightValidation
 					FPlatformMisc::RequestExit(false);
 					return Fail(TEXT("Gobo throw setup"));
 				}
-				Fixture->MinimumBeamAngleDegrees=Fixture->MaximumBeamAngleDegrees=7.f;
+				Fixture->MinimumBeamAngleDegrees=Fixture->MaximumBeamAngleDegrees=bCompact ? 42.f : 7.f;
+				if (bCompact)
+				{
+					Fixture->AttenuationRadiusCm=600.f;
+					Fixture->MaximumIntensityLumens=15000.f;
+				}
 				FDMXNormalizedAttributeValueMap Values;
 				Values.Map.Add(FDMXAttributeName(TEXT("Gobo")),.25f);
 				Values.Map.Add(FDMXAttributeName(TEXT("Dimmer")),1.f);
@@ -332,12 +354,17 @@ namespace TSAVLightValidation
 				Values.Map.Add(FDMXAttributeName(TEXT("Blue")),.02f);
 				Fixture->ApplyAttributeValues(Values,true);
 				auto* Beam=Fixture->GetBeamLightComponent();
-				const FVector Target=Beam->GetComponentLocation()+FVector(4500,0,0);
+				if (bCompact && Beam->AttenuationRadius!=600.f)
+				{
+					FPlatformMisc::RequestExit(false);
+					return Fail(TEXT("Compact gobo changed custom throw"));
+				}
+				Target=Beam->GetComponentLocation()+FVector(ThrowCm,0,0);
 				Wall->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 				Wall->GetStaticMeshComponent()->SetStaticMesh(Plane);
 				Wall->SetActorTransform(FTransform(FQuat::FindBetweenNormals(FVector::UpVector,-FVector::ForwardVector),Target,FVector(32)));
 				// Offset the far camera slightly to keep the fixture out of the sightline.
-				const FVector Offset=bDistant ? FVector(15240,1200,0) : FVector(1360,0,0);
+				const FVector Offset=bDistant ? FVector(1,.24,0).GetSafeNormal()*ViewCm : FVector(ViewCm,0,0);
 				CastChecked<ATSAVPlayerController>(World->GetFirstPlayerController())->ViewFrom(Target-Offset,Target);
 			}
 			if (Frames==40) FScreenshotRequest::RequestScreenshot(Path,false,false);
@@ -363,7 +390,12 @@ namespace TSAVLightValidation
 				return Count;
 			};
 			const int32 Count=FMath::Max(Edges(true),Edges(false));
-			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_%s_%s meters=45 cameraFeet=%.1f edges=%d"),bDistant?TEXT("OBSERVER"):TEXT("THROW"),Count>=6 ? TEXT("PASS") : TEXT("FAIL"),bDistant?FVector(15240,1200,0).Size()/30.48:1360/30.48,Count);
+			FVector Eye;
+			FRotator Rotation;
+			World->GetFirstPlayerController()->GetPlayerViewPoint(Eye,Rotation);
+			const double Distance=FVector::Dist(Eye,Target);
+			const bool bPass=Count>=6 && FMath::IsNearlyEqual(Distance,ViewCm,1.);
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_GOBO_%s_%s meters=%.1f cameraFeet=%.1f edges=%d"),*FString(Case).ToUpper(),bPass ? TEXT("PASS") : TEXT("FAIL"),ThrowCm/100.,Distance/30.48,Count);
 			FPlatformMisc::RequestExit(false);
 			return false;
 		}));

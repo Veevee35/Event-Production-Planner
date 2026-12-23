@@ -1819,6 +1819,8 @@ void ATSAVLEDWall::UpdateGeometry()
 				if (IsPanelEnabled(C,R)) { BaseRow = R; break; }
 	TArray<FVector2f> PanelAngles;
 	PanelAngles.SetNum(Columns * Rows);
+	TArray<FVector> Sockets;
+	Sockets.SetNumZeroed(Columns * Rows);
 	SupportAnchors.Reset();
 	bNonContiguous = false;
 	TArray<int32> LastRow;
@@ -1877,6 +1879,9 @@ void ATSAVLEDWall::UpdateGeometry()
 			}
 			else if (LastRow[Column]!=Row-1) bNonContiguous = true;
 			LastRow[Column]=Row;
+			FVector Socket, FacingNormal, RightAxis, DownAxis;
+			GetSurfaceFrame(FVector2D(.5,.5),Socket,FacingNormal,RightAxis,DownAxis);
+			Sockets[Row * Columns + Column] = ToWallSpace(Socket-FacingNormal*(EffectiveDepth+.5), bAudienceOrder);
 			const FVector CabinetCenter = FrontCenter - Normal * DisplayFrontDepth;
 			const TArray<FVector2D> Polygon = MakePanelPolygon(GetPanelEdgeStyle(Column, Row), EffectivePanelWidth, EffectivePanelHeight, RoundEdgeRadiusMeters);
 			if (Row == BaseRow)
@@ -1979,7 +1984,7 @@ void ATSAVLEDWall::UpdateGeometry()
 	ShapedWallMesh->SetMaterial(1, ResolveFrameMaterial());
 	ShapedWallMesh->SetVisibility(true);
 
-	UpdatePanelLinks(PanelAngles);
+	UpdatePanelLinks(PanelAngles, Sockets);
 	UpdateTowerGeometry();
 }
 
@@ -1991,7 +1996,7 @@ FIntPoint ATSAVLEDWall::GetNativePixelResolution() const
 		FMath::Clamp(Rows, 1, 64) * PanelResolution.Y);
 }
 
-void ATSAVLEDWall::UpdatePanelLinks(const TArray<FVector2f>& PanelAngles)
+void ATSAVLEDWall::UpdatePanelLinks(const TArray<FVector2f>& PanelAngles, const TArray<FVector>& Sockets)
 {
 	PanelLinks.Reset(Columns * Rows);
 	const FIntPoint PanelResolution = GetEffectivePanelResolution();
@@ -2010,6 +2015,7 @@ void ATSAVLEDWall::UpdatePanelLinks(const TArray<FVector2f>& PanelAngles)
 
 			FTSAVLEDPanelLink& Link = PanelLinks.AddDefaulted_GetRef();
 			Link.LinkIndex = LinkIndex++;
+			Link.RearSocket = Sockets[Row * Columns + Column];
 			Link.CircuitNumber = 1 + (Link.LinkIndex - 1) / PanelsPerCircuit;
 			Link.PanelWatts = PanelWatts;
 			Link.GridPosition = FIntPoint(Column, Row);

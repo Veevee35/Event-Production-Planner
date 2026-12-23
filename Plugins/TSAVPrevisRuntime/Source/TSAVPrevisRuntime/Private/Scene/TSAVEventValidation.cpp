@@ -551,7 +551,7 @@ namespace TSAVEventValidation
 		auto* Screen=Cast<ATSAVProjection>(Wall);
 		auto* Confidence=Cast<ATSAVConfidenceMonitor>(Wall);
 		const FString Destination=Key(Wall)+(Screen ? TEXT(" / lens") : TEXT(""));
-		int32 Signal=0, Data=0, Power=0;
+		int32 Signal=0, Data=0, Power=0, PanelPower=0, PanelData=0;
 		TArray<FVector> Motors;
 		MotorPoints(Wall,Motors);
 		TSet<int32> Routed;
@@ -583,9 +583,13 @@ namespace TSAVEventValidation
 					++Signal;
 				}
 				if (Profile==TEXT("cat6")) ++Data;
+				if (Profile==TEXT("nova") || Profile==TEXT("nova5")) ++PanelData;
+				if (Profile==TEXT("true1")) ++PanelPower;
 				if (Profile==((Screen || Confidence) ? TEXT("ac") : TEXT("soc"))) ++Power;
 			}
 		}
+		if (auto* LED=Cast<ATSAVLEDWall>(Wall))
+			if (PanelData!=LED->PanelLinks.Num() || PanelPower!=PanelData) return false;
 		return Signal==1 && (Confidence || Data==1) && Power==1 && Routed.Num()==Motors.Num();
 	}
 

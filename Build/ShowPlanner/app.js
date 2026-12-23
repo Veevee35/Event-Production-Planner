@@ -39,6 +39,7 @@ const snapshot=state=>Object.fromEntries(Object.keys(state).map(k=>[k,JSON.strin
 let cableBase,readingWires=false,wireQueued=false;
 let session,revision,active='overview',cleanup,pending=false,sending=false,halt=false,loaded=false,scheduled,dirty;
 const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
+  planWall:options=>call("wall",{...options,session}),
   applyCoverage,
   baseItems:()=>TSAVInventory.collect(ctx,false),
   items:()=>TSAVInventory.collect(ctx,true)};
@@ -349,7 +350,7 @@ function overview(el){
 (async()=>{
  try{
  const reply=await call('load');
- ctx.audio=reply.audio||[];ctx.scene=reply.scene;ctx.state=reply.plan.state||{};session=reply.session;revision=reply.revision;dirty=reply.dirty;
+ ctx.nova=reply.nova;ctx.audio=reply.audio||[];ctx.scene=reply.scene;ctx.state=reply.plan.state||{};session=reply.session;revision=reply.revision;dirty=reply.dirty;
  stateBase=snapshot(ctx.state);
  for(const key of reply.detached||[])detached.add(key);
  cableBase=JSON.stringify(ctx.state.cable);

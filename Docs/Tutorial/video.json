@@ -85,9 +85,13 @@
       {
         "title": "Explore flown support",
         "body": "For a suspended version choose **Flown truss** and open **Truss & motors** to set F34 sections, finish, motors, picks and chain. Choose **Back to wall** to set **Lift above deck** and **Extra setback**. For this exercise return to **On stage**."
+      },
+      {
+        "title": "Route the cabinets",
+        "body": "After building the room, go to **Show planner > Cable paths > LED walls**. Select the backdrop and a NovaStar processor. Check the panels per power chain and the pixel limit per output. Compare a backstage processor with one at FOH feeding a fiber or multi-Cat trunk. Choose **Preview routing** and check the port loads before selecting **Apply to this wall**."
       }
     ],
-    "check": "With 12 columns and 6 rows of 128 × 128 pixel cabinets, expect a 1536 × 768 canvas. Blank two cabinets and confirm the other panels keep their pixel positions. Restore them before building if you want a continuous graphic.",
+    "check": "A 12 × 6 wall of 128 × 128 pixel cabinets gives a 1536 × 768 canvas. With all 72 panels active, try a 600,000-pixel port limit on a processor that supports it. Each of two ports should feed 36 panels, or 589,824 pixels. Blank two panels and confirm the signal chain skips those positions.",
     "gallery": [
       {
         "image": "Backdrop.png",
@@ -139,8 +143,8 @@
         "body": "Choose **Return to Editor Camera**, select the riser or operator deck, then **Configure camera riser**. Change the height or stair side and choose **Apply changes**. The linked heads and support move with the deck."
       },
       {
-        "title": "Frame the presenter",
-        "body": "After building, select the camera and check the focal length in the displayed units. Use a longer focal length for tighter framing. Set **Aperture** and **Focus distance** for the subject. Recheck the feed under **Video switcher / Inputs**. Keep VISCA disabled while practicing on simulated PTZ cameras."
+        "title": "Check each camera feed",
+        "body": "With **Pre-run cables** enabled, open **Show planner > Cable paths**. In **Cable colors**, isolate **Video** and trace each head’s SDI lead to the switcher. Check power for each camera separately. A dual PTZ pole needs two SDI runs and two power leads."
       }
     ],
     "check": "Compare both shots from the camera views. The wide shot should show the full stage, and the closer angle should frame the presenter above seated heads. Keep VISCA output disabled during rehearsal to avoid sending moves to a physical camera.",

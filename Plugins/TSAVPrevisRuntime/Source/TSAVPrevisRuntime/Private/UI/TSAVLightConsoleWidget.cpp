@@ -202,8 +202,11 @@ void UTSAVLightConsoleWidget::SetLights(TArray<FLight> Next,bool bFixtureClick)
 		BeforeRange.Reset();
 	}
 	Next.RemoveAll([](const FLight& Light){return !UTSAVLightPanel::CanControl(Light.Get());});
+	// A patch edit can refresh the roster on the first tick after Aim.
+	// Re-selecting identical targets would reset the in-progress gesture.
+	const bool bKeepAim=Controls->IsTargeting() && Picked==Next;
 	Picked=MoveTemp(Next);
-	Controls->SelectConsoleLights(Picked);
+	if(!bKeepAim)Controls->SelectConsoleLights(Picked);
 	bConfirmDelete=false;
 	Feedback.Reset();
 }
@@ -655,6 +658,12 @@ bool UTSAVLightConsoleWidget::CheckConsole()
 		Controls->BeginReviewAim(false,bCross);
 		auto* Aim=PC->GetAimPanel();
 		if (Aim!=Controls || Aim->AimTargets()!=TArray<AActor*>{Original[0].Get(),Original[2].Get()}) return false;
+		// Simulate a stale patch row at the exact point where a roster poll
+		// used to interrupt a selection that had not changed.
+		if(Roster.IsEmpty())return false;
+		Roster[0].Address=TEXT("Stale patch");
+		Refresh();
+		if(PC->GetAimPanel()!=Aim || Roster.IsEmpty() || Roster[0].Address==TEXT("Stale patch"))return false;
 		Aim->AimAtCursor(Right,FVector::DownVector,true);
 		if (!Aim->IsDrawingLine() || !Aim->UpdateAimLine(Left,FVector::DownVector,true) || PC->GetAimPanel() ||
 			!Pose.Equals(Spot->GetActorTransform(),.0001) || !History->Undo()) return false;

@@ -7,15 +7,16 @@
 #include "Dom/JsonObject.h"
 #include "Engine/CollisionProfile.h"
 #include "Materials/Material.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "MediaComponent.h"
 #include "MediaPlayer.h"
+#include "MediaPlaylist.h"
 #include "MediaSource.h"
 #include "MediaTexture.h"
 #include "Engine/World.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "TSAVVideoMaterial.h"
 #include "TSAVVideoSwitcher.h"
 #include "EngineUtils.h"
 #include "UObject/ConstructorHelpers.h"
@@ -203,7 +204,18 @@ void ATSAVMediaSurfaceActor::HandleSwitcherBusChanged(const FName BusName)
 {
 	if (bUseVideoSwitcher && BusName.IsEqual(VideoBusName))
 	{
-		RefreshMedia();
+		// Repeated bus cues repair stale texture bindings without restarting a playing,
+		// paused or still-opening source. Explicit RefreshMedia still forces a reopen.
+		ApplyDisplayMaterial(true);
+		UMediaPlayer* Player = GetMediaPlayer();
+		UMediaSource* Source = ResolveActiveMediaSource();
+		if (Player && Source && !Player->HasError() && !Player->IsClosed()
+			&& Player->GetPlaylist() && Player->GetPlaylist()->Get(Player->GetPlaylistIndex()) == Source
+			&& Player->GetUrl() == Source->GetUrl())
+		{
+			return;
+		}
+		UpdatePlayback(true);
 	}
 }
 
@@ -322,7 +334,7 @@ void ATSAVMediaSurfaceActor::OnDisplayMaterialUpdated(UMaterialInterface* Applie
 {
 }
 
-void ATSAVMediaSurfaceActor::ApplyDisplayMaterial()
+void ATSAVMediaSurfaceActor::ApplyDisplayMaterial(bool bReuseInstance)
 {
 	if (!DisplaySurface)
 	{
@@ -330,7 +342,11 @@ void ATSAVMediaSurfaceActor::ApplyDisplayMaterial()
 	}
 
 	UMaterialInterface* BaseMaterial = ResolveDisplayMaterial();
-	DisplayMaterialInstance = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	if (!bReuseInstance || !IsValid(DisplayMaterialInstance.Get())
+		|| DisplayMaterialInstance->GetOuter() != this || DisplayMaterialInstance->Parent != BaseMaterial)
+	{
+		DisplayMaterialInstance = UTSAVVideoMaterial::CreateForSurface(BaseMaterial, this);
+	}
 	if (!DisplayMaterialInstance)
 	{
 		DisplaySurface->SetMaterial(0, BaseMaterial);

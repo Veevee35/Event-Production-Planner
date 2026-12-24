@@ -66,7 +66,7 @@ ATSAVCameraActor::ATSAVCameraActor()
 	SetBroadcastDimensions();
 	SceneCapture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
 	SceneCapture->bCaptureEveryFrame = false;
-	SceneCapture->bCaptureOnMovement = true;
+	SceneCapture->bCaptureOnMovement = false;
 }
 
 void ATSAVCameraActor::BeginPlay()
@@ -179,8 +179,6 @@ void ATSAVCameraActor::ApplyCameraKey(const FTSAVCameraKey& Key)
 	{
 		// Pan and tilt animate just the head pivots, including on non-PTZ rigs.
 		ApplyPTZPreview();
-		if (bEnableVideoOutput && SceneCapture && SceneCapture->IsRegistered() && !SceneCapture->bCaptureEveryFrame)
-			SceneCapture->CaptureSceneDeferred();
 	}
 }
 
@@ -356,14 +354,15 @@ void ATSAVCameraActor::SetTSAVRealtimeCapture(AActor* Router, bool bActive)
 
 void ATSAVCameraActor::UpdateCaptureMode()
 {
-	// Keep an idle shot's texture and update it on movement or lens edits.
-	// Only the feeds on a live bus need to render the whole room every frame.
-	// The editor's separate camera panel monitors all cameras simultaneously.
+	// Timeline keys still move off-air heads. Movement would enqueue a render
+	// even with ticking disabled. Only the editor previews every camera.
 	const bool bEditorMonitor = GetWorld() && !GetWorld()->IsGameWorld();
 	const bool bLive = bEnableVideoOutput && (bEditorMonitor || !RealtimeRouters.IsEmpty());
 	const bool bStarting = bLive && !SceneCapture->bCaptureEveryFrame;
+	SceneCapture->bCaptureOnMovement = bEditorMonitor;
 	SceneCapture->bCaptureEveryFrame = bLive;
 	SceneCapture->SetComponentTickEnabled(bLive);
+	// A cut may occur after the capture tick. Queue the current shot immediately.
 	if (bStarting && SceneCapture->IsRegistered()) SceneCapture->CaptureSceneDeferred();
 }
 
@@ -431,13 +430,16 @@ void ATSAVCameraActor::ApplyCameraConfiguration()
 	ApplyOpticalPostProcess(CineCamera->PostProcessSettings);
 	CineCamera->PostProcessBlendWeight = 1.0f;
 	SceneCapture->FOVAngle = CineCamera->GetHorizontalFieldOfView();
+	SceneCapture->ShowFlags.SetTemporalAA(false);
+	SceneCapture->ShowFlags.SetMotionBlur(false);
 	ApplyOpticalPostProcess(SceneCapture->PostProcessSettings);
 	SceneCapture->PostProcessBlendWeight = 1.0f;
 	SceneCapture->SetVisibility(bEnableVideoOutput);
 	UpdateRenderTarget();
 	ApplyPTZPreview();
 	UpdateCaptureMode();
-	if (bEnableVideoOutput && SceneCapture->IsRegistered())
+	// Refresh lens edits in non-realtime editor viewports, too.
+	if (bEnableVideoOutput && SceneCapture->bCaptureOnMovement && SceneCapture->IsRegistered())
 	{
 		SceneCapture->CaptureSceneDeferred();
 	}

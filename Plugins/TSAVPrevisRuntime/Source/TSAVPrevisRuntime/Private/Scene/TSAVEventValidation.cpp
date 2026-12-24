@@ -44,6 +44,11 @@
 #include "UI/TSAVSwitcherWidget.h"
 #include "Video/TSAVCameraActor.h"
 #include "Video/TSAVConfidenceMonitor.h"
+#include "Timeline/TSAVTimeline.h"
+#include "Engine/GameViewportClient.h"
+#include "Interaction/TSAVViewerPreferences.h"
+#include "Materials/MaterialInterface.h"
+#include "UnrealClient.h"
 
 namespace TSAVEventValidation
 {
@@ -1114,7 +1119,8 @@ namespace TSAVEventValidation
 			{
 				const auto* Capture=Feeds[I]->GetSceneCaptureComponent();
 				const bool bOnBus=Router->Buses.ContainsByPredicate([&](const FTSAVVideoBus& Bus){return Bus.SelectedInputId==Inputs[I];});
-				if (!Capture || Capture->bCaptureEveryFrame!=bOnBus)
+				if (!Capture || Capture->bCaptureEveryFrame!=bOnBus || Capture->bCaptureOnMovement
+					|| Capture->IsComponentTickEnabled()!=bOnBus || Capture->ShowFlags.MotionBlur || Capture->ShowFlags.TemporalAA)
 					return Failure(FString::Printf(TEXT("Camera %d capture state disagrees with switcher routing"), I+1));
 			}
 			return true;
@@ -1933,6 +1939,62 @@ namespace TSAVEventValidation
 			}), .1f);
 		}));
 
+	// Compare the last moving frame against the same shot after the viewer's history settles.
+	static void TestVideoMotion(UWorld* World, ATSAVPlayerController* Controller)
+	{
+		auto Fail=[](){ Failure(TEXT("Invalid video motion test signal or viewer mode")); FPlatformMisc::RequestExit(false); };
+		TActorIterator<ATSAVVideoSwitcher> Router(World);
+		TActorIterator<ATSAVLEDWall> Wall(World);
+		if (!Router || !Wall) return Fail();
+		auto* Mesh=Wall->FindComponentByClass<UProceduralMeshComponent>();
+		const auto Input=Router->GetBusInputId(TEXT("Preview"));
+		Router->Cut();
+		if (!Mesh || Router->GetBusInputId(TEXT("Program"))!=Input) return Fail();
+		ATSAVCameraActor* Feed=nullptr;
+		for (TActorIterator<ATSAVCameraActor> It(World); It; ++It)
+			if (It->GetTSAVVideoTexture() && It->GetTSAVVideoTexture()==Wall->GetDisplayedVideoTexture()) Feed=*It;
+		auto* Video=Mesh->GetMaterial(0);
+		if (!Feed || !Video || !Video->HasPixelAnimation() || !Feed->GetSceneCaptureComponent()->bCaptureEveryFrame
+			|| !Router->SetBusInput(TEXT("Program"),Input) || Mesh->GetMaterial(0)!=Video) return Fail();
+		const bool bSharp=FParse::Param(FCommandLine::Get(),TEXT("TSAVSharpVideoQA"));
+		if (bSharp)
+		{
+			auto Settings=FTSAVViewerPreferences::Get();
+			Settings.bSharpVideo=true;
+			Settings.Save();
+			Controller->ApplyViewerPreferences(false);
+		}
+		auto* Viewport=World->GetGameViewport();
+		if (!Viewport || Viewport->GetEngineShowFlags()->TemporalAA==bSharp) return Fail();
+		const FVector Center=Mesh->Bounds.Origin;
+		Controller->ViewFrom(Center-FVector(Mesh->Bounds.BoxExtent.Y*1.45,0,0),Center);
+		UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_MOTION_START %s sharp=%d"),*Feed->CameraLabel.ToString(),bSharp);
+		FTSAVCameraKey Shot;
+		Feed->CaptureCameraKey(Shot);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Camera=TWeakObjectPtr<ATSAVCameraActor>(Feed),Shot,Frame=0,Start=0.,Fail](float) mutable
+		{
+			if (!Camera.IsValid()) { Fail(); return false; }
+			if (Frame==50) Start=FPlatformTime::Seconds();
+			if (Frame<=100)
+			{
+				auto Move=Shot;
+				Move.Pan+=FMath::Min(50,100-Frame)*.06;
+				Camera->ApplyCameraKey(Move);
+			}
+			if (Frame==100 || Frame==140)
+			{
+				if (Frame==100) UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_MOTION_FRAME_MS %.2f"),(FPlatformTime::Seconds()-Start)*1000./50.);
+				const auto File=FPaths::ProjectSavedDir()/(Frame==100 ? TEXT("Moving.png") : TEXT("Held.png"));
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File),false,false);
+			}
+			if (++Frame<150) return true;
+			UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_MOTION_PASS"));
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}));
+	}
+
 	// A development package can show an unsaved sample for visual inspection without running the test suite.
 	static FDelayedAutoRegisterHelper Sample(EDelayedRegisterRunPhase::EndOfEngineInit, []()
 	{
@@ -1990,6 +2052,8 @@ namespace TSAVEventValidation
 			}
 			FParse::Value(FCommandLine::Get(),TEXT("TSAVSideOffset="),Options.Video.SideOffsetCm);
 			Options.Video.bProjection=FParse::Param(FCommandLine::Get(),TEXT("TSAVProjectionSides"));
+			const bool bVideoMotion=FParse::Param(FCommandLine::Get(),TEXT("TSAVVideoMotionQA"));
+			if (bVideoMotion) Options.bPreRunCables=false;
 			const bool bConfidenceView=FParse::Param(FCommandLine::Get(),TEXT("TSAVConfidenceView"));
 			if (bConfidenceView)
 			{
@@ -2051,6 +2115,7 @@ namespace TSAVEventValidation
 				}
 				else Controller->ViewFrom(Layout.ViewLocation, Layout.ViewTarget);
 				UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_SAMPLE_READY %s %s"), Names[I], *Message);
+				if (bVideoMotion) TestVideoMotion(World,Controller);
 				return false;
 			}
 			return Failure(TEXT("Unknown TSAVSample name"));

@@ -86,6 +86,7 @@ FTSAVViewerPreferences& FTSAVViewerPreferences::Current()
 		Read(TEXT("Zoom"),S.Scroll,.25f,3);
 		GConfig->GetBool(Section,TEXT("InvertY"),S.bInvert,GGameUserSettingsIni);
 		GConfig->GetBool(Section,TEXT("Builder"),S.bBuilder,GGameUserSettingsIni);
+		GConfig->GetBool(Section,TEXT("SharpVideo"),S.bSharpVideo,GGameUserSettingsIni);
 		for(int32 I=0;I<Count;++I)
 		{
 			FString Value;
@@ -110,6 +111,7 @@ void FTSAVViewerPreferences::Save() const
 	GConfig->SetFloat(Section,TEXT("Zoom"),Scroll,GGameUserSettingsIni);
 	GConfig->SetBool(Section,TEXT("InvertY"),bInvert,GGameUserSettingsIni);
 	GConfig->SetBool(Section,TEXT("Builder"),bBuilder,GGameUserSettingsIni);
+	GConfig->SetBool(Section,TEXT("SharpVideo"),bSharpVideo,GGameUserSettingsIni);
 	for(int32 I=0;I<Count;++I)
 		GConfig->SetString(Section,TSAVViewerConfig::Command(I).Name,*Keys[I].GetFName().ToString(),GGameUserSettingsIni);
 	GConfig->Flush(false,GGameUserSettingsIni);

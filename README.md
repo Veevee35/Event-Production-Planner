@@ -8,7 +8,7 @@ Build a 120-seat conference in 29 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.18 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.18** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.19 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.19** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 

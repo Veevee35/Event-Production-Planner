@@ -16,7 +16,7 @@ struct FTSAVViewerPreferences
 {
 	static constexpr int32 Count=int32(ETSAVViewerKey::Count);
 	float Speed=2400, Fov=90, Mouse=1, Scroll=1;
-	bool bInvert=false, bBuilder=true;
+	bool bInvert=false, bBuilder=true, bSharpVideo=false;
 
 	FTSAVViewerPreferences();
 	static const FTSAVViewerPreferences& Get();

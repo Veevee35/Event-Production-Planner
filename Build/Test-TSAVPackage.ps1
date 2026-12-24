@@ -35,6 +35,32 @@ function Get-TsavHouseBrightness([string] $Path) {
     }
 }
 
+# The Conference detail shot crosses a black curtain. Detect trails behind the
+# lectern, and require a bright subject so a blank feed cannot pass the check.
+function Test-TsavVideoMotion([string] $Directory, [bool] $Sharp) {
+    Add-Type -AssemblyName System.Drawing
+    $Held = [System.Drawing.Bitmap]::new("$Directory\Held.png")
+    try {
+        $Moving = [System.Drawing.Bitmap]::new("$Directory\Moving.png")
+        try {
+            $Trail = $Detail = $Changed = 0
+            for ($Y = 420; $Y -lt 683; $Y += 2) {
+                for ($X = 610; $X -lt 870; $X += 2) {
+                    $A = [int]$Moving.GetPixel($X,$Y).G
+                    $B = [int]$Held.GetPixel($X,$Y).G
+                    if ($X -lt 739 -and $B -lt 5 -and $A -gt 15) { $Trail++ }
+                    if ($A -gt 150 -and $B -gt 150) { $Detail++ }
+                    if ([Math]::Abs($A - $B) -gt 25) { $Changed++ }
+                }
+            }
+            Write-Host "Pan vs held frame in $Directory. Trail $Trail, bright subject $Detail, changed $Changed."
+            if ($Trail -gt 75 -or $Detail -lt 800 -or ($Sharp -and $Changed -gt 120)) {
+                throw "Video motion check failed. Compare Moving.png and Held.png in $Directory."
+            }
+        } finally { $Moving.Dispose() }
+    } finally { $Held.Dispose() }
+}
+
 function Invoke-TsavPackageTest {
     param([string] $Name, [string[]] $Expected, [string[]] $Options, [switch] $UseGPU)
     $TestRoot = Join-Path $TsavReview $Name
@@ -70,6 +96,8 @@ function Invoke-TsavPackageTest {
             'GoboFallback' {'GoboFallback.png'}
             'GoboSVG' {'GoboSVG.png'}
             'ProgramFeed' { $null }
+            'VideoMotion' {'Moving.png'}
+            'SharpVideo' {'Moving.png'}
             'ArtPanel' {'ArtNet.png'}
             'LightBox' {'BoxSelect.png'}
             'Fixtures' {'Fixtures.html'}
@@ -81,6 +109,9 @@ function Invoke-TsavPackageTest {
             default {'Workspace.png'}
         }
         if ($Image -and -not (Get-ChildItem -LiteralPath $TestRoot -Recurse -File -Filter $Image)) { throw "Missing $Image. See $TestLog" }
+        if ($Name -in 'VideoMotion','SharpVideo') {
+            Test-TsavVideoMotion "$TestRoot\Saved" ($Name -eq 'SharpVideo')
+        }
         if ($Name -eq 'HouseGrid') {
             $Split = Get-TsavHouseBrightness "$TestRoot\Saved\Audience.png"
             $Dim = Get-TsavHouseBrightness "$TestRoot\Saved\Master.png"
@@ -147,6 +178,8 @@ if ($Suite -in 'All','Events') {
     Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_EDIT_SHOW_PASS','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_CAMERA_RISER_EDIT_PASS','TSAV_CONFIDENCE_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
     if ($Render) {
         Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_CONFIDENCE_PASS','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
+        Invoke-TsavPackageTest 'VideoMotion' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA') -UseGPU
+        Invoke-TsavPackageTest 'SharpVideo' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA','-TSAVSharpVideoQA') -UseGPU
         Invoke-TsavPackageTest 'EditShow' @('TSAV_SAMPLE_READY Conference','TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1') @('-TSAVSample=Conference','-TSAVScreens','-TSAVTitleQA') -UseGPU
         Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
         Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU

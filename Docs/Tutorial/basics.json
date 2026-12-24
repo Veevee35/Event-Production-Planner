@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "At the bottom of the page, download the **Windows 5.9.18 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.18**. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
+        "body": "At the bottom of the page, download the **Windows 5.9.19 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.19**. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
       },
       {
         "title": "Give the show a name",

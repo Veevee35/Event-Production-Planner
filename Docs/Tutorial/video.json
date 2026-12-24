@@ -191,6 +191,10 @@
         "body": "Connect your controller. Pan and tilt with the right stick. Push the left stick up to zoom in, down to zoom out, left to open the iris or right to close it. LT focuses nearer and RT farther. Click the right stick (R3) to toggle continuous autofocus on the center of the shot. Either trigger returns to manual focus. The timeline records the resulting focus distances. Use Frame stage to recover a wide shot. Choose Auto or a specific XInput number and center both sticks after connecting. **Settings > Camera control** lets you tune the five speeds, swap the left-stick axes, invert tilt or reverse focus."
       },
       {
+        "title": "Check motion on the room screens",
+        "body": "In a private rehearsal, control **CAM 1** on Program. Pan past a bright edge like the lectern and watch the LED wall. **Balanced** is the default. For fast moves, choose **Settings > Graphics > Screen motion > Sharp video** and **Apply & close**. This uses only the current frame across the 3D view. If thin lines shimmer, switch back to **Balanced**. If the shot stays soft when you stop, check focus in the switcher."
+      },
+      {
         "title": "Record and review",
         "body": "Click **Record move** to run the timeline, including armed cues. The take stays on one camera. Choose **Keep move** to save it or **Cancel** to restore the starting shot before selecting another camera. Leaving both the switcher and its Multiview keeps the take and pauses control. Choose **End control**, open **Timeline > Characters + cameras**, select the camera and choose **Play from start**. Save the event. These virtual moves send no VISCA commands."
       },

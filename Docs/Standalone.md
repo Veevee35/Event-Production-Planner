@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.18
+## Upgrade to 5.9.19
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -33,6 +33,12 @@ Turn on **Control camera** in the switcher. Click an available feed in that swit
 With either page active, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. Each press follows the tile order, skips locked or unavailable cameras and wraps at either end. During a take, control stays with the recording camera until you choose **Keep move** or **Cancel**.
 
 ![Multiview camera page](Guide/Multiview.png)
+
+## Check motion on a room screen
+
+During a private rehearsal, send a camera to a screen and pan across the stage. **Balanced** reduces trails on video while smoothing the room over several frames. For fast action, open **Settings > Graphics > Screen motion**, choose **Sharp video** and click **Apply & close**. The 3D view uses only the current frame. Fine edges on truss and railings may shimmer. Return to **Balanced** to smooth those edges.
+
+This preference stays on this PC. Both modes keep your camera focus, iris and timeline moves. If the switcher image is still soft when the camera stops moving, check focus. Close Multiview when you no longer need to monitor every angle to reduce GPU load.
 
 ## Record a camera move
 

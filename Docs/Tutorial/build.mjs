@@ -100,7 +100,7 @@ const notices={
  workspace:"Version 5.9.11 adds Edit show, calculations in numeric fields and window controls in the 3D view. In 5.9.17, open Settings on the top bar or under File to customize controls.",
  fixtures:"In 5.9.10 mixed sliders adjust each fixture from its current level. Type an exact percentage to match the group.",
  aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
- switcher:"Version 5.9.18 adds live camera control in Multiview and D-pad camera selection. Recording requires 5.9.17. Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",
+ switcher:"Version 5.9.19 improves motion on room screens and adds Sharp video in Graphics. Multiview camera control and D-pad selection require 5.9.18. Recording requires 5.9.17. Leave NDI off while you rehearse privately.",
  scenes:"Version 5.9.12 adds Blind edit to the Light console and scene stacks. Earlier versions can send your changes to the rig as you work.",
  timeline:"Version 5.9.13 adds the shared show timeline. Camera tracks require 5.9.17. Verify your controller, receiving app and timecode source in a private rehearsal.",
  blocking:"Version 5.9.15 adds Free cam and shows the Windows XInput slot in Blocking. In 5.9.17, press C or click the left stick to lock your shot and control the performer. Disarm external outputs before an offline rehearsal."

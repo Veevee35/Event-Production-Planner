@@ -332,6 +332,8 @@ void STSAVSettings::DrawGraphics()
 	if(!GEngine->GetGameUserSettings()){Note(TEXT("Graphics settings are unavailable in this session."));return;}
 	Heading(TEXT("DISPLAY"));
 	Switch(TEXT("Vertical sync"),Graphics.Sync);
+	Switch(TEXT("Screen motion"),Viewer.bSharpVideo,TEXT("Balanced"),TEXT("Sharp video"));
+	Note(TEXT("Sharp video keeps fast pans clear by using only the current frame. Fine edges in the 3D room may shimmer."));
 	const TArray<float> Caps={0,30,60,90,120,144};
 	Row(TEXT("Frame limit"),Segments({TEXT("Off"),TEXT("30"),TEXT("60"),TEXT("90"),TEXT("120"),TEXT("144")},
 		[this,Caps]{return Caps.IndexOfByKey(Graphics.Cap);},[this,Caps](int32 I){Graphics.Cap=Caps[I];}),411);
@@ -469,6 +471,7 @@ void STSAVSettings::ResetPage()
 	case Page::Graphics:
 		Graphics.SetPreset(3);
 		Graphics.Sync=false;
+		Viewer.bSharpVideo=false;
 		Graphics.Cap=0;
 		Graphics.Scale=100;
 		break;

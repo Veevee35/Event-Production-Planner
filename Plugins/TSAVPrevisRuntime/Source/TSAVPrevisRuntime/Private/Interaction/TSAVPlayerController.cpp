@@ -350,6 +350,10 @@ void ATSAVPlayerController::ApplyViewerPreferences(bool bSetSpeed)
 {
 	using K = ETSAVViewerKey;
 	const auto& Settings = FTSAVViewerPreferences::Get();
+	// Let the main view fall back to spatial AA for video work. This leaves
+	// scene captures, anti-aliasing quality and the editor's viewports alone.
+	if (auto* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+		Viewport->GetEngineShowFlags()->SetTemporalAA(!Settings.bSharpVideo);
 	if (auto* Editor = Cast<ATSAVEditPawn>(GetPawn()))
 	{
 		Editor->GetCameraComponent()->SetFieldOfView(Settings.Fov);

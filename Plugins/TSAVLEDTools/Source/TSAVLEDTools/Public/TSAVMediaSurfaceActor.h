@@ -209,7 +209,7 @@ private:
 	ATSAVVideoSwitcher* ResolveVideoSwitcher();
 	UMediaSource* ResolveActiveMediaSource();
 	UTexture* ResolveRoutedTexture();
-	void ApplyDisplayMaterial();
+	void ApplyDisplayMaterial(bool bReuseInstance = false);
 	void UpdatePlayback(bool bForceReopen);
 	UMaterialInterface* ResolveDisplayMaterial() const;
 };

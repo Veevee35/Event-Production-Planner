@@ -33,6 +33,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SWindow.h"
 #if !UE_BUILD_SHIPPING
+#include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
 #include "Misc/Paths.h"
@@ -614,7 +615,11 @@ void FTSAVCameraSelection::Select(FGuid Id)
 
 void UTSAVMultiviewWidget::ReleaseFeeds()
 {
-	if (auto Grid=View.Pin()) Grid->ReleaseFeeds();
+	if (auto Grid=View.Pin())
+	{
+		if (Selection && Selection->Multiview.Pin()==Grid) Selection->Multiview.Reset();
+		Grid->ReleaseFeeds();
+	}
 	View.Reset();
 }
 
@@ -637,11 +642,15 @@ TSharedRef<SWidget> UTSAVMultiviewWidget::RebuildWidget()
 		})) Choice->Select(Id);
 	};
 	if (!Choice->Input.IsValid()) Select(Router->GetBusInputId(TEXT("Preview")));
+	const auto Recording=[Choice]{const auto Desk=Choice->Desk.Pin();return Desk && Desk->IsTaking();};
 	auto Grid=SNew(STSAVMultiview).Router(Router.Get()).Owner(GetOwningPlayer())
+		.Controlling_Lambda([Choice]{const auto Desk=Choice->Desk.Pin();return Desk && Desk->IsControlling();})
+		.Recording_Lambda(Recording)
 		.Selected_Lambda([Choice]{return Choice->Input;}).OnSelect(Select);
 	View=Grid;
+	Choice->Multiview=Grid;
 #if !UE_BUILD_SHIPPING
-	if (FApp::IsUnattended())
+	if (FApp::IsUnattended() && !Choice->Desk.IsValid())
 	{
 		const auto Preview=Router->GetBusInputId(TEXT("Preview"));
 		const auto Program=Router->GetBusInputId(TEXT("Program"));
@@ -662,6 +671,12 @@ TSharedRef<SWidget> UTSAVMultiviewWidget::RebuildWidget()
 			check(Preview==Router->GetBusInputId(TEXT("Preview")) && Program==Router->GetBusInputId(TEXT("Program")));
 			Select(Initial);
 			UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_SELECTION_PASS camera=1 buses=1"));
+			// Only the grid is attached to a window. Test input after its first layout.
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Desk,DeskWidget](float){
+				check(DeskWidget->GetVisibility().IsVisible());
+				Desk->VerifyMultiviewControl();
+				return false;
+			}));
 			break;
 		}
 	}
@@ -680,6 +695,12 @@ TSharedRef<SWidget> UTSAVMultiviewWidget::RebuildWidget()
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Multiview"),Text,17)]
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
 					[Label(NameOf(Router.Get()),Muted,11)]
+				+SHorizontalBox::Slot().AutoWidth()
+					[SNew(SBox).Padding(FMargin(0,0,8,0)).Visibility_Lambda([Recording]{
+						return Recording()?EVisibility::Visible:EVisibility::Collapsed;
+					})[ActionButton(TEXT("Keep move"),[Choice]{
+						if (auto Desk=Choice->Desk.Pin()) Desk->KeepMove();
+					})]]
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
 					[ActionButton(TEXT("Video switcher"),[Weak]{
 						if (Weak.IsValid() && Weak->Main.IsValid()) Weak->Main->OpenVideoPanel(Weak->Router.Get(),false);

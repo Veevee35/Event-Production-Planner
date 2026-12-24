@@ -161,7 +161,7 @@ if ($Suite -in 'All','Events') {
         Invoke-TsavPackageTest 'ConfidenceView' @('TSAV_SAMPLE_READY Concert','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVConfidenceView','-TSAVSwitchView') -UseGPU
         Invoke-TsavPackageTest 'CameraControl' @('TSAV_SAMPLE_READY Concert','TSAV_SWITCHER_PAD_PASS','TSAV_CAMERA_MONITOR_PASS','TSAV_CAMERA_FALLBACK_PASS','TSAV_CAMERA_RESUME_PASS','TSAV_AUTOFOCUS_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVConfidenceView','-TSAVSwitchView','-TSAVCameraControlQA') -UseGPU
         Invoke-TsavPackageTest 'CameraLectern' @('TSAV_SAMPLE_READY Conference','TSAV_CAMERA_MONITOR_PASS','TSAV_CAMERA_LECTERN_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Conference','-TSAVScreens','-TSAVSwitchView','-TSAVCameraControlQA','-TSAVLecternQA') -UseGPU
-        Invoke-TsavPackageTest 'Multiview' @('TSAV_SAMPLE_READY Concert','TSAV_MULTIVIEW_ORDER_PASS','TSAV_MULTIVIEW_SELECTION_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVMultiviewQA') -UseGPU
+        Invoke-TsavPackageTest 'Multiview' @('TSAV_SAMPLE_READY Concert','TSAV_MULTIVIEW_ORDER_PASS','TSAV_MULTIVIEW_SELECTION_PASS','TSAV_MULTIVIEW_CONTROL_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVMultiviewQA') -UseGPU
         Invoke-TsavPackageTest 'CameraMap' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVUplights=24','-TSAVCameraMapQA') -UseGPU
         Invoke-TsavPackageTest 'CameraQuick' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVCameraMapQA') -UseGPU
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {

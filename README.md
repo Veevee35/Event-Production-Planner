@@ -8,7 +8,7 @@ Build a 120-seat conference in 29 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.17 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.17** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.18 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.18** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
@@ -20,7 +20,9 @@ Press **F** or click the **right stick** for Free cam. The performer holds posit
 
 ## Monitor every camera
 
-Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Click a tile to select the control target without making a cut. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+
+With **Control camera** active, click an available feed in that switcher's Multiview to control it immediately. The **CTRL** badge follows your selection without changing Program or Preview. In either page, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. The controller follows tile order, skips locked or unavailable cameras and wraps at either end. Finish a recording with **Keep move** or **Cancel** before changing cameras.
 
 ## Record a switcher camera
 

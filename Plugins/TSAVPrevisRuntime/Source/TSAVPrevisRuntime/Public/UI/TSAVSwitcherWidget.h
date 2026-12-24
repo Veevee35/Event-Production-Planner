@@ -17,6 +17,7 @@ struct FTSAVCameraSelection
 {
 	FGuid Input;
 	TWeakPtr<TSAVSwitch::SCameraDesk> Desk;
+	TWeakPtr<STSAVMultiview> Multiview;
 	void Select(FGuid Id);
 };
 

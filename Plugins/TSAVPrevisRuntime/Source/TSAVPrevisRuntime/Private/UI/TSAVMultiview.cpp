@@ -24,6 +24,23 @@ namespace TSAVMultiview
 	static const FLinearColor Live(.64f,.026f,.044f), Next(.02f,.78f,.41f), Selected(.08f,.72f,.98f);
 	static FSlateFontInfo Font(int32 Size) {return FCoreStyle::GetDefaultFontStyle("Bold",Size);}
 
+	TArray<const FTSAVVideoInput*> OrderedInputs(const ATSAVVideoSwitcher& Router)
+	{
+		TArray<const FTSAVVideoInput*> Feeds;
+		for (const auto& Input:Router.Inputs)
+			if (Input.Kind==ETSAVVideoInputKind::CameraFeed && Input.InputId.IsValid() && !Input.NotesOwnerId.IsValid())
+				Feeds.Add(&Input);
+		if (!Router.MultiviewOrder.IsEmpty())
+		{
+			const auto Rank=[&](const FTSAVVideoInput& Input){
+				const int32 Index=Router.MultiviewOrder.IndexOfByKey(Input.InputId);
+				return Index==INDEX_NONE?MAX_int32:Index;
+			};
+			Feeds.StableSort([&](const FTSAVVideoInput& A,const FTSAVVideoInput& B){return Rank(A)<Rank(B);});
+		}
+		return Feeds;
+	}
+
 	struct FTile
 	{
 		FGuid Id;
@@ -64,6 +81,8 @@ public:
 		Router=Args._Router;
 		Owner=Args._Owner;
 		Selection=Args._Selected;
+		Controlling=Args._Controlling;
+		Recording=Args._Recording;
 		Select=Args._OnSelect;
 		SetCanTick(true);
 		SetClipping(EWidgetClipping::ClipToBounds);
@@ -104,6 +123,10 @@ public:
 		if (!Router.IsValid()) return FText::FromString(TEXT("Switcher unavailable"));
 		if (Tiles.IsEmpty()) return FText::FromString(TEXT("Connect camera inputs in the video switcher."));
 		if (bDragging) return FText::FromString(TEXT("Release on another camera to swap positions."));
+		if (Recording.Get(false)) return FText::FromString(TEXT("Recording camera move. Keep or cancel the take before changing cameras."));
+		if (Controlling.Get(false)) return FText::FromString(CanArrange() && Tiles.Num()>1?
+			TEXT("Click to control     /     D-pad up next, down previous     /     Drag to swap positions"):
+			TEXT("Click to control     /     D-pad up next, down previous"));
 		if (!CanArrange()) return FText::FromString(TEXT("Select a camera to control it. Unlock the switcher to arrange tiles."));
 		return FText::FromString(FString::Printf(TEXT("%d %s     /     Click to select%s"),Tiles.Num(),
 			Tiles.Num()==1?TEXT("camera"):TEXT("cameras"),Tiles.Num()>1?TEXT("     /     Drag to swap positions"):TEXT("")));
@@ -130,6 +153,7 @@ public:
 		const auto Program=Router.IsValid()?Router->GetBusInputId(TEXT("Program")):FGuid();
 		const auto Preview=Router.IsValid()?Router->GetBusInputId(TEXT("Preview")):FGuid();
 		const auto Chosen=Selection.Get(FGuid());
+		const bool bControl=Controlling.Get(false), bRecording=Recording.Get(false);
 		const auto* Solid=FCoreStyle::Get().GetBrush("WhiteBrush");
 		auto Rect=[&G](double X,double Y,double W,double H){
 			return G.ToPaintGeometry(FVector2f(W,H),FSlateLayoutTransform(FVector2f(X,Y)));
@@ -180,6 +204,7 @@ public:
 			};
 			if (bProgram) Badge(TEXT("PGM"),Live,FLinearColor::White);
 			if (bPreview) Badge(TEXT("PVW"),Next,TSAVDialog::Chrome);
+			if (bSelected && bControl) Badge(bRecording?TEXT("REC"):TEXT("CTRL"),bRecording?Live:Selected,bRecording?FLinearColor::White:TSAVDialog::Chrome);
 			if (Right>X+35)
 			{
 				Out.PushClip(FSlateClippingZone(Rect(X+32,Bar,Right-X-33,Footer-2)));
@@ -243,6 +268,7 @@ private:
 	TWeakObjectPtr<ATSAVVideoSwitcher> Router;
 	TWeakObjectPtr<APlayerController> Owner;
 	TAttribute<FGuid> Selection;
+	TAttribute<bool> Controlling,Recording;
 	TFunction<void(FGuid)> Select;
 	TArray<TSharedPtr<TSAVMultiview::FTile>> Tiles;
 	TSet<TWeakObjectPtr<ATSAVCameraActor>> Active;
@@ -307,9 +333,9 @@ private:
 	{
 		TArray<TSharedPtr<TSAVMultiview::FTile>> NextTiles;
 		TSet<TWeakObjectPtr<ATSAVCameraActor>> NextCameras;
-		for (const auto& Input:Router->Inputs)
+		for (const auto* Feed:TSAVMultiview::OrderedInputs(*Router.Get()))
 		{
-			if (Input.Kind!=ETSAVVideoInputKind::CameraFeed || !Input.InputId.IsValid()) continue;
+			const auto& Input=*Feed;
 			const auto* Existing=Tiles.FindByPredicate([&](const auto& Tile){return Tile->Id==Input.InputId;});
 			auto Tile=Existing?*Existing:MakeShared<TSAVMultiview::FTile>();
 			Tile->Id=Input.InputId;
@@ -327,15 +353,6 @@ private:
 				Tile->Brush.SetResourceObject(Texture);
 			}
 			NextTiles.Add(Tile);
-		}
-		const auto& Order=Router->MultiviewOrder;
-		if (!Order.IsEmpty())
-		{
-			auto Rank=[&](FGuid Id){
-				const int32 Index=Order.IndexOfByKey(Id);
-				return Index==INDEX_NONE?MAX_int32:Index;
-			};
-			NextTiles.StableSort([&](const auto& A,const auto& B){return Rank(A->Id)<Rank(B->Id);});
 		}
 		for (const auto& Camera:Active)
 			if (Camera.IsValid() && !NextCameras.Contains(Camera)) TSAVMultiview::Monitor(Owner.Get(),Camera.Get(),false);

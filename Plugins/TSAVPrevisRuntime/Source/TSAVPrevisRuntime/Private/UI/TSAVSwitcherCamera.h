@@ -8,6 +8,7 @@
 class ATSAVCameraActor;
 class ATSAVVideoSwitcher;
 class FSlateApplication;
+class SWindow;
 class UTSAVCommandSubsystem;
 class UTSAVSwitcherWidget;
 class UTSAVTimeline;
@@ -27,6 +28,12 @@ namespace TSAVSwitch
 		void Cue(FGuid Input);
 		void SelectInput(FGuid Input);
 		FGuid SelectedInput() const {return InputId;}
+		bool IsControlling() const {return bOperating && !bSuspended;}
+		bool IsTaking() const {return bTake;}
+		void KeepMove() {if (bTake) EndTake(true);}
+#if !UE_BUILD_SHIPPING
+		void VerifyMultiviewControl();
+#endif
 		virtual void Tick(const FGeometry& Geometry,double Time,float Delta) override;
 
 	private:
@@ -56,6 +63,8 @@ namespace TSAVSwitch
 #endif
 
 		bool Ready() const;
+		bool HasInput() const;
+		void StepCamera(int32 Direction);
 		bool OwnsTake() const;
 		void Choose(ATSAVCameraActor* Camera,FGuid Id);
 		void SelectAvailable(ATSAVCameraActor* Preferred=nullptr);
@@ -63,6 +72,7 @@ namespace TSAVSwitch
 		void Operate(bool bEnable);
 		void SetMonitor(bool bEnable);
 		bool Focused(FSlateApplication& App) const;
+		bool VisibleIn(const SWindow& Window) const;
 		void Suspend(bool bPause);
 		bool Connected() const;
 		void StartTake();

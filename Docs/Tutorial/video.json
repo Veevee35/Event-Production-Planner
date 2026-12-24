@@ -172,7 +172,7 @@
       },
       {
         "title": "Arrange the Multiview page",
-        "body": "Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Click a tile to select the control target without making a cut. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout."
+        "body": "Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout."
       },
       {
         "title": "Line up the next shot",
@@ -183,12 +183,16 @@
         "body": "For a rehearsal, disarm any outputs you do not want to trigger. Pause **Timeline**, turn off timecode chase and click the ruler to set the start. Leave Blocking. In the switcher, choose an unlocked camera and click **Control camera**. The private monitor follows that camera without rerouting Preview or Program. Check **ON AIR** before adjusting the live shot."
       },
       {
+        "title": "Change cameras without cutting",
+        "body": "With **Control camera** active, click an available feed in that switcher's **Multiview**, even on a second monitor. The **CTRL** badge marks the camera you can move. In either page, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. The order follows the tiles, skips locked or unavailable cameras and wraps at both ends. Watch **CTRL** move while **PGM** and **PVW** stay put."
+      },
+      {
         "title": "Frame the starting shot",
         "body": "Connect your controller. Pan and tilt with the right stick. Push the left stick up to zoom in, down to zoom out, left to open the iris or right to close it. LT focuses nearer and RT farther. Click the right stick (R3) to toggle continuous autofocus on the center of the shot. Either trigger returns to manual focus. The timeline records the resulting focus distances. Use Frame stage to recover a wide shot. Choose Auto or a specific XInput number and center both sticks after connecting. **Settings > Camera control** lets you tune the five speeds, swap the left-stick axes, invert tilt or reverse focus."
       },
       {
         "title": "Record and review",
-        "body": "Click **Record move** to run the timeline, including armed cues. Move the sticks and triggers, then click **Keep move**. **Cancel** restores the starting shot. Switching windows keeps the take and pauses control. Return to the switcher to resume. Choose **End control**, open **Timeline > Characters + cameras**, select the camera and choose **Play from start**. Save the event. These virtual moves send no VISCA commands."
+        "body": "Click **Record move** to run the timeline, including armed cues. The take stays on one camera. Choose **Keep move** to save it or **Cancel** to restore the starting shot before selecting another camera. Leaving both the switcher and its Multiview keeps the take and pauses control. Choose **End control**, open **Timeline > Characters + cameras**, select the camera and choose **Play from start**. Save the event. These virtual moves send no VISCA commands."
       },
       {
         "title": "Hold the center graphic",
@@ -223,7 +227,7 @@
     "gallery": [
       {
         "image": "Multiview.png",
-        "caption": "Multiview keeps every camera on a separate page. Drag two tiles to exchange their positions without changing Program or Preview."
+        "caption": "Multiview shows all camera feeds together. Drag one tile onto another to change the order the D-pad follows."
       },
       {
         "image": "CameraControl.png",

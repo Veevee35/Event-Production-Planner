@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.17
+## Upgrade to 5.9.18
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -26,7 +26,11 @@ For example, under **Keybinds > Blocking**, find **Camera / performer** in the *
 
 ## Arrange a camera Multiview
 
-Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Click a tile to select the control target without making a cut. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+
+Turn on **Control camera** in the switcher. Click an available feed in that switcher's Multiview to control it immediately, even in a detached window. The **CTRL** badge follows your selection. Program and Preview keep their assigned sources. Moving a camera marked **PGM** changes the live shot.
+
+With either page active, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. Each press follows the tile order, skips locked or unavailable cameras and wraps at either end. During a take, control stays with the recording camera until you choose **Keep move** or **Cancel**.
 
 ![Multiview camera page](Guide/Multiview.png)
 
@@ -35,7 +39,7 @@ Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab
 1. In **Timeline**, pause and click the ruler where the move should start. Turn off timecode chase and leave Blocking. During rehearsal, disarm any outputs you don't intend to trigger. Recording runs the rest of the show, including armed cues.
 2. Open **Video switcher**. Choose an unlocked virtual camera from the list and click **Control camera**. The private monitor follows it without changing any bus. Check for **ON AIR** before moving a Program camera.
 3. Frame the starting shot. Pan and tilt with the right stick. Push the left stick up to zoom in, down to zoom out, left to open the iris or right to close it. Use LT for nearer focus and RT for farther focus. Click the right stick (R3) to toggle continuous autofocus on the center of the shot. Either trigger returns to manual focus. The timeline records the resulting focus distances. Use Frame stage to recover a wide shot. Choose Auto or a specific XInput number and center both sticks after connecting.
-4. Select **Record move**, perform the move, then choose **Keep move**. **Cancel** discards the active take and restores the starting shot. Switching windows keeps the take and pauses camera control until you return. Choose **End control** to return to routing.
+4. Select **Record move**, perform the move, then choose **Keep move**. **Cancel** discards the active take and restores the starting shot. Leaving both the switcher and its Multiview keeps the take and pauses camera control until you return. Choose **End control** to return to routing.
 5. Open **Timeline > Characters + cameras**. Select the camera row and choose **Play from start**. Drag a take or edit **Track start** to shift the whole row. Recording over an existing take replaces only the recorded interval. Save the event to keep the tracks.
 
 If movement stops, check the XInput number on the switcher. With **Auto** selected, center the sticks and release both triggers after reconnecting. Choose a specific slot to ignore other controllers. If the receiver stays unresponsive, power cycle the controller. Raise **Stick dead zone** under **Settings > Camera control** for a stick that drifts near the center.

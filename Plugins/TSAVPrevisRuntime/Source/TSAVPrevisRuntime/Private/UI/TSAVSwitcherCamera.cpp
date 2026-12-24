@@ -19,6 +19,7 @@
 #include "Styling/CoreStyle.h"
 #include "Timeline/TSAVTimeline.h"
 #include "TSAVDialogStyle.h"
+#include "TSAVMultiview.h"
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVSwitcherWidget.h"
 #include "UObject/StrongObjectPtr.h"
@@ -45,6 +46,13 @@ namespace TSAVSwitch
 	{
 		static const FLinearColor Teal(.011f,.225f,.216f), Red(.62f,.034f,.068f), Green(.32f,.96f,.76f);
 		static FSlateFontInfo Typeface(int32 Size=10) {return FCoreStyle::GetDefaultFontStyle("Bold",Size);}
+
+		static bool CanDrive(const ATSAVCameraActor* Cam)
+		{
+			if (!IsValid(Cam) || Cam->IsActorBeingDestroyed() || !Cam->bEnableVideoOutput) return false;
+			const auto* Id=Cam->FindComponentByClass<UTSAVSceneObjectComponent>();
+			return Id && !Id->bLocked;
+		}
 
 		// Bias the sticks toward fine adjustments near the center. Lens motion
 		// is proportional to the current value so telephoto shots are usable.
@@ -129,7 +137,8 @@ namespace TSAVSwitch
 		FInputDeviceId Device;
 		double LastEvent=0;
 		bool bFocusPressed=false;
-		void Clear() {Axes.Reset();LastEvent=0;bFocusPressed=false;}
+		int32 CameraStep=0;
+		void Clear() {Axes.Reset();LastEvent=0;bFocusPressed=false;CameraStep=0;}
 		float Axis(const FKey& Input) const
 		{
 			// Slate normally repeats held axes. Expire each axis independently
@@ -152,8 +161,16 @@ namespace TSAVSwitch
 		virtual bool HandleKeyDownEvent(FSlateApplication& App,const FKeyEvent& Event) override
 		{
 			if(!Consumes(App,Event.GetKey()))return false;
-			if(Event.GetKey()==EKeys::Gamepad_RightThumbstick && !Event.IsRepeat() && !App.AnyMenusVisible() &&
-				Event.GetInputDeviceId()==Device && !Axes.IsEmpty())bFocusPressed=true;
+			const auto Desk=Panel.Pin();
+			if (!Desk || Desk->bSuspended || Desk->Pad.Connected() || FTSAVCameraPreferences::Get().Slot>=0 ||
+				App.AnyMenusVisible() || Event.IsRepeat() || (!Axes.IsEmpty() && Event.GetInputDeviceId()!=Device)) return true;
+			if (Event.GetKey()==EKeys::Gamepad_RightThumbstick && !Axes.IsEmpty()) bFocusPressed=true;
+			// A Slate-only pad can send the first button before any stick event.
+			if (!Desk->bTake)
+			{
+				if (Event.GetKey()==EKeys::Gamepad_DPad_Up) CameraStep=1;
+				if (Event.GetKey()==EKeys::Gamepad_DPad_Down) CameraStep=-1;
+			}
 			return true;
 		}
 		virtual bool HandleKeyUpEvent(FSlateApplication& App,const FKeyEvent& Event) override {return Consumes(App,Event.GetKey());}
@@ -318,9 +335,24 @@ namespace TSAVSwitch
 		for (const auto& Source:Router->Inputs)
 			if (Source.InputId==Input && Source.Kind==ETSAVVideoInputKind::CameraFeed)
 			{
-				if (auto* Cam=Cast<ATSAVCameraActor>(Source.ProviderActor.Get())) Choose(Cam,Input);
+				auto* Cam=Cast<ATSAVCameraActor>(Source.ProviderActor.Get());
+				if (IsValid(Cam) && (!bOperating || Camera::CanDrive(Cam))) Choose(Cam,Input);
 				return;
 			}
+	}
+
+	void SCameraDesk::StepCamera(int32 Direction)
+	{
+		if (!bOperating || bTake || !Router.IsValid()) return;
+		const auto Feeds=TSAVMultiview::OrderedInputs(*Router.Get());
+		const int32 Start=Feeds.IndexOfByPredicate([this](const auto* Feed){return Feed->InputId==InputId;});
+		if (Start==INDEX_NONE) return;
+		for (int32 N=1;N<Feeds.Num();++N)
+		{
+			const auto& Feed=*Feeds[(Start+N*Direction+Feeds.Num())%Feeds.Num()];
+			auto* Cam=Cast<ATSAVCameraActor>(Feed.ProviderActor.Get());
+			if (Cam!=Target.Get() && Camera::CanDrive(Cam)) {Choose(Cam,Feed.InputId);return;}
+		}
 	}
 
 	bool SCameraDesk::OwnsTake() const
@@ -332,10 +364,91 @@ namespace TSAVSwitch
 	bool SCameraDesk::Ready() const
 	{
 		if (!Router.IsValid() || !Target.IsValid() || !Show.IsValid()) return false;
-		const auto* Id=Target->FindComponentByClass<UTSAVSceneObjectComponent>();
-		return Id && !Id->bLocked && Target->bEnableVideoOutput && !Show->Chase() &&
+		return Camera::CanDrive(Target.Get()) && !Show->Chase() &&
 			!Show->ControlledId().IsValid() && ((!Show->Playing() && !Show->RecordingCamera()) || OwnsTake());
 	}
+
+	bool SCameraDesk::HasInput() const
+	{
+		return Target.IsValid() && Router.IsValid() && Router->Inputs.ContainsByPredicate([this](const FTSAVVideoInput& Source){
+			return Source.Kind==ETSAVVideoInputKind::CameraFeed && Source.InputId==InputId && Source.ProviderActor.Get()==Target.Get();
+		});
+	}
+
+#if !UE_BUILD_SHIPPING
+	void SCameraDesk::VerifyMultiviewControl()
+	{
+		check(FApp::IsUnattended() && CameraSelection && !bOperating && Ready());
+		auto& App=FSlateApplication::Get();
+		const auto Page=CameraSelection->Multiview.Pin();
+		check(Page && !App.FindWidgetWindow(SharedThis(this)));
+		const auto Window=App.FindWidgetWindow(Page.ToSharedRef());
+		check(Window && VisibleIn(*Window));
+		CameraSelection->Multiview.Reset();
+		check(!VisibleIn(*Window));
+		CameraSelection->Multiview=Page;
+
+		// The offscreen test window cannot be foreground. Use the same
+		// visibility check as Focused() and a local, unregistered pad guard.
+		ReviewFrame=1;
+		bReviewFocus=VisibleIn(*Window);
+		bOperating=true;
+		SetMonitor(true);
+		Guard=MakeShared<FPadGuard>(SharedThis(this));
+		const auto Initial=InputId;
+		const auto Program=Router->GetBusInputId(TEXT("Program")),Preview=Router->GetBusInputId(TEXT("Preview"));
+		const auto Feeds=TSAVMultiview::OrderedInputs(*Router.Get());
+		check(Feeds.Num()>=2);
+		const FGuid First=Feeds[0]->InputId,Last=Feeds.Last()->InputId;
+		const auto Device=FInputDeviceId::CreateFromInternalId(0);
+		auto Press=[this,&App,Device](FKey Key,bool bRepeat=false){
+			const FKeyEvent Input(Key,FModifierKeysState(),Device,bRepeat,0,0);
+			verify(Guard->HandleKeyDownEvent(App,Input));
+			UpdatePad(App,.05f);
+			verify(Guard->HandleKeyUpEvent(App,Input));
+		};
+		CameraSelection->Select(First);
+		auto* Previous=Target.Get();
+		const float OriginalPan=Previous->PanDegrees;
+		CameraSelection->Select(Last);
+		check(HasInput() && IsControlling() && InputId==Last && Target.Get()!=Previous);
+		FTSAVCameraKey Shot;
+		Target->CaptureCameraKey(Shot);
+		const FAnalogInputEvent Pan(EKeys::Gamepad_RightX,FModifierKeysState(),Device,false,0,0,Shot.Pan>0?-.6f:.6f);
+		verify(Guard->HandleAnalogInputEvent(App,Pan));
+		UpdatePad(App,.05f);
+		check(Target->PanDegrees!=Shot.Pan && Previous->PanDegrees==OriginalPan);
+		Target->ApplyCameraKey(Shot);
+		Before.Reset();
+		Press(EKeys::Gamepad_DPad_Up);
+		check(InputId==First && CameraSelection->Input==First);
+		Press(EKeys::Gamepad_DPad_Up,true);
+		check(InputId==First);
+		Press(EKeys::Gamepad_DPad_Down);
+		check(InputId==Last && CameraSelection->Input==Last);
+		const auto Order=Router->MultiviewOrder;
+		verify(Router->SetMultiviewOrder({Last,First}));
+		check(TSAVMultiview::OrderedInputs(*Router.Get())[0]->InputId==Last);
+		auto* Identity=Previous->FindComponentByClass<UTSAVSceneObjectComponent>();
+		{
+			TGuardValue<bool> Locked(Identity->bLocked,true);
+			CameraSelection->Select(First);
+			Press(EKeys::Gamepad_DPad_Up);
+			check(InputId!=First && IsControlling());
+		}
+		CameraSelection->Select(Last);
+		Press(EKeys::Gamepad_DPad_Up);
+		check(InputId==First);
+		verify(Router->SetMultiviewOrder(Order));
+		CameraSelection->Select(Initial);
+		check(Program==Router->GetBusInputId(TEXT("Program")) && Preview==Router->GetBusInputId(TEXT("Preview")));
+		SetMonitor(false);
+		Guard.Reset();
+		bOperating=false;
+		ReviewFrame=0;
+		UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_CONTROL_PASS click=1 pan=1 wrap=1 repeat=0 locked=1 order=1 buses=1"));
+	}
+#endif
 
 	void SCameraDesk::Tick(const FGeometry& Geometry,double Time,float Delta)
 	{
@@ -391,6 +504,14 @@ namespace TSAVSwitch
 				verify(Guard->HandleAnalogInputEvent(App,Trigger));
 			}
 			if (ReviewFrame==1 || ReviewFrame==6) StartTake();
+			if (ReviewFrame==3)
+			{
+				check(OwnsTake());
+				const auto RecordingInput=InputId;
+				for (const auto* Feed:TSAVMultiview::OrderedInputs(*Router.Get())) SelectInput(Feed->InputId);
+				StepCamera(1);
+				check(OwnsTake() && InputId==RecordingInput);
+			}
 			if (ReviewFrame==9 || ReviewFrame==12)
 			{
 				check(OwnsTake());
@@ -419,9 +540,7 @@ namespace TSAVSwitch
 		if (Time<NextCheck) return;
 		NextCheck=Time+.25;
 		if (!Router.IsValid()) {Operate(false);return;}
-		if (!Target.IsValid() || !Router->Inputs.ContainsByPredicate([this](const FTSAVVideoInput& Source){
-			return Source.InputId==InputId && Source.ProviderActor.Get()==Target.Get();
-		}))
+		if (!HasInput())
 		{
 			Operate(false);
 			SelectAvailable();
@@ -501,15 +620,26 @@ namespace TSAVSwitch
 #endif
 		if (!App.IsActive()) return false;
 		const auto Window=App.GetActiveTopLevelRegularWindow();
-		if (!Window || !Window->IsVisible() || Window->IsWindowMinimized() || !GetVisibility().IsVisible()) return false;
-		// A background workbench tab retains its widgets, but loses its
-		// parent path to the window. A hidden ancestor also suspends input.
-		for (auto Parent=GetParentWidget();Parent;Parent=Parent->GetParentWidget())
-		{
-			if (!Parent->GetVisibility().IsVisible()) return false;
-			if (Parent.Get()==Window.Get()) return true;
-		}
-		return false;
+		return Window && Window->IsVisible() && !Window->IsWindowMinimized() && VisibleIn(*Window);
+	}
+
+	bool SCameraDesk::VisibleIn(const SWindow& Window) const
+	{
+		// Only the active tab has an unbroken visible path to this window.
+		// Keep one input processor across both tools, including detached windows.
+		const auto Visible=[&Window](const SWidget& Widget){
+			if (!Widget.GetVisibility().IsVisible()) return false;
+			for (auto Parent=Widget.GetParentWidget();Parent;Parent=Parent->GetParentWidget())
+			{
+				if (!Parent->GetVisibility().IsVisible()) return false;
+				if (Parent.Get()==&Window) return true;
+			}
+			return false;
+		};
+		if (Visible(*this)) return true;
+		if (!CameraSelection || CameraSelection->Desk.Pin().Get()!=this) return false;
+		const auto Page=CameraSelection->Multiview.Pin();
+		return Page && Visible(*Page);
 	}
 
 	void SCameraDesk::Suspend(bool bPause)
@@ -555,7 +685,8 @@ namespace TSAVSwitch
 	void SCameraDesk::UpdatePad(FSlateApplication& App,float Delta)
 	{
 		if (!bOperating) return;
-		if (!Target.IsValid() || !Router.IsValid() || !Show.IsValid())
+		// The switcher widget stops ticking while its Multiview tab is active.
+		if (!HasInput() || !Show.IsValid())
 		{
 			Operate(false);
 			return;
@@ -566,8 +697,13 @@ namespace TSAVSwitch
 		if (App.AnyMenusVisible()) {Guard->Clear();return;}
 		const auto& Pref=FTSAVCameraPreferences::Get();
 		Pad.PollCamera(Pref.Slot,Pref.Dead);
+		const int32 Step=Pad.Connected()?
+			int32(Pad.Pressed(EKeys::Gamepad_DPad_Up))-int32(Pad.Pressed(EKeys::Gamepad_DPad_Down)):
+			(Pref.Slot<0?Guard->CameraStep:0);
+		Guard->CameraStep=0;
 		if (Pad.Connected() || Pref.Slot>=0 || (FPlatformTime::Seconds()-Guard->LastEvent>1. && !App.IsGamepadAttached()))
 			Guard->Clear();
+		if (Step && !bTake) StepCamera(Step);
 		if (!Connected()) {EndTake(true);return;}
 		const auto Value=[this](const FKey& Input){return Pad.Connected()?Pad.Axis(Input):Guard->Axis(Input);};
 		FTSAVCameraKey Pose;
@@ -704,7 +840,7 @@ namespace TSAVSwitch
 		[SNew(STextBlock).Font(Camera::Typeface()).ColorAndOpacity(TSAVDialog::Muted)
 			.Text_Lambda([]{
 				const auto& P=FTSAVCameraPreferences::Get();
-				return FText::FromString(FString::Printf(TEXT("Right stick   Pan / tilt       Left stick   %s\nLT   %s       RT   %s"),
+				return FText::FromString(FString::Printf(TEXT("Right stick   Pan / tilt       Left stick   %s\nLT   %s       RT   %s\nD-pad   Up next camera, down previous"),
 					P.bSwapLeft?TEXT("Y iris / X zoom"):TEXT("Y zoom / X iris"),P.bReverseFocus?TEXT("Focus far"):TEXT("Focus near"),
 					P.bReverseFocus?TEXT("Focus near"):TEXT("Focus far")));
 			})];
@@ -748,7 +884,7 @@ namespace TSAVSwitch
 				if (bSuspended) return FText::FromString(Ready()?TEXT("Return to this window to resume camera control."):
 					TEXT("Pause playback, leave Blocking and unlock the camera to resume."));
 				if (!Feedback.IsEmpty()) return FText::FromString(Feedback);
-				return FText::FromString(bTake?TEXT("Leaving this window keeps the take. Cancel to discard it."):
+				return FText::FromString(bTake?TEXT("Recording stays on this camera in Multiview. Leaving both pages keeps the take."):
 					TEXT("Record move runs the timeline from the playhead, including armed cues."));
 			})];
 		return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))

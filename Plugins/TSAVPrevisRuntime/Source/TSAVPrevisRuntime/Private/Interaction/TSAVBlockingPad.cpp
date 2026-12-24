@@ -236,6 +236,14 @@ bool FTSAVBlockingPad::Verify()
 	if(!Test.Pressed(EKeys::Gamepad_RightThumbstick))return false;
 	Test.UpdateCamera(Samples,INDEX_NONE,.24f);
 	if(Test.Pressed(EKeys::Gamepad_RightThumbstick))return false;
+	for (const auto& Key:{EKeys::Gamepad_DPad_Up,EKeys::Gamepad_DPad_Down})
+	{
+		Samples[1].Buttons=TSAVBlockingInput::Mask(Key);
+		Test.UpdateCamera(Samples,1,.24f);
+		if (!Test.Pressed(Key)) return false;
+		Test.UpdateCamera(Samples,1,.24f);
+		if (Test.Pressed(Key)) return false;
+	}
 #endif
 	return true;
 }

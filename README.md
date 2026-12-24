@@ -4,15 +4,19 @@ Plan and preview live events in 3D on Windows.
 
 **[Start the interactive tutorial](https://veevee35.github.io/Event-Production-Planner/)** · [Practice shows](https://veevee35.github.io/Event-Production-Planner/practice.html) · [Keyboard shortcuts](https://veevee35.github.io/Event-Production-Planner/shortcuts.html)
 
-Build a 120-seat conference in 27 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power and truck packing. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
+Build a 120-seat conference in 28 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing and show playback. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.12 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.12** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.13 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.13** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
-## Blind lighting edits in 5.9.12
+## Run a show on one timeline
+
+Open **Timeline** to line up local audio, lighting scenes, switcher actions and outgoing MIDI. Use **MIDI setup** to learn a pad for a cue, follow incoming timecode or send triggers to a graphics application. The event stores file paths and MIDI mappings. Ports open disarmed. [Try the timeline lesson](https://veevee35.github.io/Event-Production-Planner/timeline.html).
+
+## Blind lighting edits
 
 Select **Blind edit** in the Light console to hold the current lighting output while you work in 3D. Use **Scenes** to capture a new look or replace an existing one. **Exit Blind** returns to the held output and runs the saved delay and fade for any live scene you updated. [Follow the scene tutorial](https://veevee35.github.io/Event-Production-Planner/scenes.html).
 

@@ -25,6 +25,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ComparisonUtility.h"
 #include "UI/TSAVLightingShowWidget.h"
+#include "UI/TSAVTimelineWidget.h"
 #include "UI/TSAVLightConsoleWidget.h"
 #include "UI/TSAVLightPatchWidget.h"
 #include "UI/TSAVLightingMenu.h"
@@ -561,6 +562,7 @@ void UTSAVMainWidget::BuildLayout()
 	AddTool(Views,TEXT("House dim"),ETSAVMenuAction::HouseDim);
 	AddTool(Views,TEXT(""),ETSAVMenuAction::CableOverlay);
 	AddTool(Views,TEXT("Save image"),ETSAVMenuAction::ExportImage);
+	AddTool(Views,TEXT("Timeline"),ETSAVMenuAction::OpenTimeline,true);
 	AddTool(Views,TEXT("Show planner"),ETSAVMenuAction::ShowPlanner,true);
 
 	UBorder* RightPanel = WidgetTree->ConstructWidget<UBorder>();
@@ -813,6 +815,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
 		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
 		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
+		AddMenuEntry(FText::FromString(TEXT("Show timeline   /   Audio, lighting, video and MIDI")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Speakers, arrays and amps")),ETSAVMenuAction::AudioTool);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(FText::FromString(TEXT("Import room model")),ETSAVMenuAction::ImportRoom);
@@ -833,6 +836,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		break;
 	case ETSAVTopMenu::Video:
 		AddMenuEntry(FText::FromString(TEXT("Video switcher  /  Inputs and outputs")),ETSAVMenuAction::SelectSwitcher);
+		AddMenuEntry(FText::FromString(TEXT("Show timeline")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSwitcher", "Add Video Switcher"), ETSAVMenuAction::AddVideoSwitcher);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSurface", "Add Video Surface"), ETSAVMenuAction::AddVideoSurface);
@@ -1490,6 +1494,9 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		}
 		break;
 	}
+	case ETSAVMenuAction::OpenTimeline:
+		if (auto* Tool=CreateWidget<UTSAVTimelineWidget>(GetOwningPlayer())) OpenTool(Tool);
+		break;
 	case ETSAVMenuAction::OpenLightingShow:
 		SetAppMode(ETSAVAppMode::Lighting);
 		if (UTSAVLightingShowWidget* Console = CreateWidget<UTSAVLightingShowWidget>(GetOwningPlayer())) OpenTool(Console);
@@ -2917,6 +2924,7 @@ void UTSAVMainWidget::AddQuickTools(UVerticalBox* Parent)
 	Console(TEXT("Light console"),ETSAVMenuAction::OpenLightConsole);
 	Row(TEXT("Add light"),ETSAVMenuAction::AddDMXFixture,TEXT("Light show"),ETSAVMenuAction::OpenLightingShow);
 	Console(TEXT("Video switcher"),ETSAVMenuAction::SelectSwitcher);
+	Console(TEXT("Timeline"),ETSAVMenuAction::OpenTimeline);
 	Row(TEXT("LED wall"),ETSAVMenuAction::AddLEDWall,TEXT("Camera"),ETSAVMenuAction::AddCamera);
 	Row(TEXT("Audio"),ETSAVMenuAction::AudioTool,TEXT("Projection"),ETSAVMenuAction::ProjectionTool);
 	Row(TEXT("3D cables"),ETSAVMenuAction::CableTool,TEXT("Cable map"),ETSAVMenuAction::CableMap);

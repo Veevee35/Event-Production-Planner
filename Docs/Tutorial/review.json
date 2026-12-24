@@ -38,5 +38,60 @@
         "caption": "Compare the final room lighting with the opening look before taking a client image."
       }
     ]
+  },
+  {
+    "id": "timeline",
+    "title": "Sync audio, lighting, video and MIDI",
+    "intro": "Rehearse a conference opening on one timeline. Start a count-in, show the wide camera, cue a graphic and bring up the walk-on lights. Then try starting the sequence from a controller.",
+    "image": "Timeline.png",
+    "caption": "At 25 fps the white playhead is at 16 seconds, two seconds after Walk on. The four tracks share one clock. Both MIDI ports are off for this rehearsal.",
+    "steps": [
+      {
+        "title": "Prepare a private rehearsal",
+        "body": "Use a copy of the show with saved lighting scenes and two virtual cameras on the switcher. Turn off network lighting output, NDI Program and camera control. Exit **Blind edit** while offline. Timeline lighting cues are skipped in Blind. Open **Timeline** on the toolbar or choose **Video > Show timeline**. Leave both MIDI ports disarmed."
+      },
+      {
+        "title": "Start with a local recording",
+        "body": "Choose **25 fps** and click **Stop** to return to zero. Choose **+ Audio file** and select a short recording on a local drive. Try WAV, MP3 or a MOV with an audio track. The timeline plays the sound from a movie. Available formats depend on the Windows codecs. If decoding fails, try a PCM WAV. In **Cue details**, name the clip Count-in and enter 80 under **Volume**."
+      },
+      {
+        "title": "Place two lighting cues",
+        "body": "At zero, choose **+ Light scene** and select the stack and opening scene. In **Go to time**, type 00:00:14:00 and press `Enter`. Add the walk-on scene here. Timecode reads hours, minutes, seconds and frames. You can also enter 14 or 00:14. At 25 fps, 00:00:14:12 means 14 seconds plus 12 frames, or 14.48 seconds."
+      },
+      {
+        "title": "Switch cameras on cue",
+        "body": "Go to 2 seconds. Choose **+ Video**, select the switcher and wide camera, then check **Route to > Program**. At 16 seconds, add the closer shot. To rehearse a transition instead, route the closer shot to **Preview** at 15 seconds and add **Cut** or **Auto** at 16. **Aux 1** and **Aux 2** can feed separate displays."
+      },
+      {
+        "title": "Prepare the graphics trigger",
+        "body": "At 6 seconds choose **+ MIDI > Note**. Name it Opening graphic. Set channel 2, note 60, velocity 110 and a gate of 0.25 seconds. The gate controls when Note Off follows Note On. Use **Control change** for a controller number and value or **Program change** for a program number. Output stays silent until you arm it."
+      },
+      {
+        "title": "Run and adjust the opening",
+        "body": "Click **Stop**, then **Play**. **Pause** to edit. Click the ruler to seek, drag a cue to a new frame or edit **Start** for exact timing. Pick overlapping cues in **Cue list**. Scroll to zoom, hold `Shift` while scrolling to pan and choose **Fit** to see the full show. **Next cue** starts playback at a cue. Seeking past a MIDI message skips it, so start before the trigger to test it."
+      },
+      {
+        "title": "Connect Resolume or Companion",
+        "body": "Stop playback. In **MIDI setup**, choose a virtual MIDI port as **Output**. Set the receiving application to listen on that port and map channel 2, note 60 to a test graphic. Use a separate input port to prevent feedback. Choose **Arm output**, play from 5 seconds and check for one trigger at 6. Stop and **Disarm output** before testing the controller."
+      },
+      {
+        "title": "Learn a controller button",
+        "body": "In **MIDI setup**, choose the controller under **Input** and click **Arm input**. Click **Learn** beside **Play**, **Pause**, **Stop** or **Next**, then send a note, control change or program change. For a control change, return the value to zero between presses. Use **Clear** to remove a mapping."
+      },
+      {
+        "title": "Jump directly to Walk on",
+        "body": "Select Walk on in **Cue list**. Under **Cue details**, click **Learn** beside **MIDI / Play from cue** and press a spare pad. Press it again to start playback at 14 seconds. The armed input also accepts standard MIDI Start, Continue and Stop. MIDI Stop pauses in place. Use the timeline's **Stop** button to rewind."
+      },
+      {
+        "title": "Follow an external timecode source",
+        "body": "Match the timecode source at 24, 25, 29.97 drop-frame or 30 fps. Use 60 fps for local timing only. Arm the source under **Input** and choose **Chase MIDI timecode**. A full-frame message locates the playhead. Forward quarter-frame messages start playback. If the timecode stream drops out, playback holds until it returns. Choose **Stop MTC chase** for manual control."
+      },
+      {
+        "title": "Stop, disarm and save",
+        "body": "Closing the timeline leaves playback and armed ports active. Click **Stop**, disarm both ports and save the event. The event stores cues, mappings and file paths. Keep the original audio files with your handoff. If a file moves, select the cue and click its filename under **Audio source** to relink it."
+      }
+    ],
+    "check": "Reopen the event. Confirm that playback is stopped and both MIDI indicators read OFF. Run the opening locally and check the wide shot at 2 seconds, Walk on at 14 and the closer shot at 16. Rehearse each MIDI connection separately with the actual show equipment before going live.",
+    "gallery": []
   }
 ]

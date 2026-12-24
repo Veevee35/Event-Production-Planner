@@ -1,0 +1,648 @@
+// Copyright TSAV. All Rights Reserved.
+#include "Timeline/TSAVTimeline.h"
+#include "Timeline/TSAVTimelineAudio.h"
+#include "Timeline/TSAVTimelineMidi.h"
+#include "EngineUtils.h"
+#include "Lighting/TSAVLightingShow.h"
+#include "TSAVVideoSwitcher.h"
+#include "Misc/App.h"
+
+namespace TSAVTransport
+{
+	static ATSAVVideoSwitcher* Router(UWorld* World,FGuid Id)
+	{
+		for (TActorIterator<ATSAVVideoSwitcher> It(World); It; ++It) if (It->SwitcherId==Id) return *It;
+		return nullptr;
+	}
+
+	static bool IsTake(const FTSAVTimelineCue& Cue)
+	{
+		return Cue.Action==TEXT("Cut") || Cue.Action==TEXT("Auto");
+	}
+
+	static FString MessageName(uint8 Status,int32 Key)
+	{
+		const int32 Kind=Status&0xf0;
+		return FString::Printf(TEXT("Ch %d  %s %d"),(Status&15)+1,Kind==0x90?TEXT("Note"):Kind==0xb0?TEXT("CC"):TEXT("PC"),Key);
+	}
+}
+
+struct UTSAVTimeline::FRun
+{
+	FTSAVTimelineMidi Midi;
+	TMap<FGuid,TSharedPtr<FTSAVTimelineAudio>> Clips;
+	TSet<FGuid> Active, Failed;
+	TMap<int32,double> NoteEnds;
+	TSet<int32> HighControllers;
+	FTSAVTimelineBinding Learning;
+	int32 NextIndex=0;
+	double LastTick=0, LastPacket=0, LastCode=-1;
+	bool bFullLocate=false;
+#if !UE_BUILD_SHIPPING
+	bool bSimulate=false;
+	TArray<FTSAVMidiMessage> Sent;
+#endif
+	bool Send(uint8 Status,uint8 Key,uint8 Value,FString& Error)
+	{
+#if !UE_BUILD_SHIPPING
+		if (bSimulate) { Sent.Add({Status,Key,Value,-1}); return true; }
+#endif
+		return Midi.Send(Status,Key,Value,Error);
+	}
+};
+
+void UTSAVTimeline::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Run=MakeShared<FRun>();
+	Note=TEXT("Add a cue at the playhead. MIDI ports start disarmed.");
+}
+
+void UTSAVTimeline::Deinitialize()
+{
+	Run.Reset();
+	Super::Deinitialize();
+}
+
+TStatId UTSAVTimeline::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UTSAVTimeline,STATGROUP_Tickables);
+}
+
+void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
+{
+	Stop();
+	Run=MakeShared<FRun>();
+	Data=MoveTemp(NextData);
+	Data.Cues.StableSort([](const auto& A,const auto& B){return A.Seconds<B.Seconds;});
+	Note=TEXT("Ready. Arm MIDI ports for this session.");
+	++Generation;
+}
+
+void UTSAVTimeline::ReleaseNotes()
+{
+	Run->Midi.ReleaseNotes();
+	Run->NoteEnds.Reset();
+}
+
+void UTSAVTimeline::Release(bool bStop)
+{
+	ReleaseNotes();
+	Run->Clips.Reset();
+	Run->Active.Reset();
+	Run->Failed.Reset();
+	if (bStop)
+		if (auto* Show=ATSAVLightingShow::Find(GetWorld())) Show->TimelineRelease();
+	bPlaying=false;
+}
+
+void UTSAVTimeline::Stop()
+{
+	Release(true);
+	Cursor=0.;
+	bLocated=true;
+	bChase=false;
+	Run->LastCode=-1.;
+	Note=TEXT("Stopped");
+}
+
+void UTSAVTimeline::Pause()
+{
+	Release(false);
+	bChase=false;
+	Note=TEXT("Paused");
+}
+
+void UTSAVTimeline::Seek(double Seconds)
+{
+	if (!FMath::IsFinite(Seconds)) return;
+	const bool Resume=bPlaying;
+	Release(true);
+	bChase=false;
+	bLocated=true;
+	Cursor=FMath::Clamp(Seconds,0.,86399.999);
+	if (Resume) StartAt(Cursor,true);
+	else Note=TEXT("Located. Press Play to recall audio and scene positions.");
+}
+
+void UTSAVTimeline::Next()
+{
+	for (const auto& C : Data.Cues)
+		if (C.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && C.Seconds==Cursor))
+		{
+			bChase=false;
+			StartAt(C.Seconds,true);
+			return;
+		}
+	Note=TEXT("No later cues.");
+}
+
+void UTSAVTimeline::Play()
+{
+	if (bPlaying) return;
+	bChase=false;
+	StartAt(Cursor,bLocated);
+}
+
+void UTSAVTimeline::StartAt(double Seconds,bool bLocate)
+{
+	if (Data.Cues.IsEmpty()) {Note=TEXT("Add a cue to play this timeline."); return;}
+	if (bLocate) Release(true);
+	Cursor=Seconds;
+	bPlaying=true;
+	Note=bChase?TEXT("Following MIDI timecode"):TEXT("Playing");
+	if (bLocate)
+	{
+		Run->NextIndex=0;
+		while (Data.Cues.IsValidIndex(Run->NextIndex) && Data.Cues[Run->NextIndex].Seconds<Cursor-1.e-6) ++Run->NextIndex;
+		if (Run->NextIndex) LocateTargets(Cursor);
+	}
+	bLocated=false;
+	QueueAudio();
+	ResumeAudio();
+	AdvanceTo(Cursor);
+	Run->LastTick=FPlatformTime::Seconds();
+}
+
+// Scrubbing must not replay one-shot external messages or toggle a switcher for
+// every cut crossed. Recall only the last absolute route and scene per target.
+void UTSAVTimeline::LocateTargets(double Seconds)
+{
+	TMap<FGuid,int32> Scenes;
+	TMap<TPair<FGuid,FString>,int32> Routes;
+	for (int32 I=0; I<Run->NextIndex; ++I)
+	{
+		const auto& C=Data.Cues[I];
+		if (C.Type==ETSAVCueType::Lighting) Scenes.Add(C.StackId,I);
+		else if (C.Type==ETSAVCueType::Video)
+		{
+			if (TSAVTransport::IsTake(C))
+			{
+				const auto P=MakeTuple(C.SwitcherId,FString(TEXT("Program")));
+				const auto V=MakeTuple(C.SwitcherId,FString(TEXT("Preview")));
+				const int32* Preview=Routes.Find(V);
+				if (!Preview) continue;
+				const int32 Taken=*Preview;
+				if (const int32* Prior=Routes.Find(P)) Routes.Add(V,*Prior);
+				else Routes.Remove(V);
+				Routes.Add(P,Taken);
+			}
+			else Routes.Add({C.SwitcherId,C.Action},I);
+		}
+	}
+	TArray<int32> Order;
+	Scenes.GenerateValueArray(Order);
+	Order.Sort();
+	for (int32 I : Order) Trigger(Data.Cues[I],Seconds-Data.Cues[I].Seconds);
+	for (const auto& Entry : Routes)
+	{
+		auto Route=Data.Cues[Entry.Value];
+		Route.Action=Entry.Key.Value;
+		Trigger(Route,0);
+	}
+}
+
+void UTSAVTimeline::QueueAudio()
+{
+	// Open upcoming readers before their downbeat. XAudio queues a bounded
+	// window of PCM per clip, irrespective of the duration of the source file.
+	for (int32 I=Run->NextIndex; I<Data.Cues.Num() && Data.Cues[I].Seconds<=Cursor+2.; ++I)
+	{
+		const auto& C=Data.Cues[I];
+		if (C.Type!=ETSAVCueType::Audio || Run->Clips.Contains(C.Id) || Run->Failed.Contains(C.Id)) continue;
+		if (Run->Clips.Num()>=32) break;
+		auto Clip=MakeShared<FTSAVTimelineAudio>();
+		FString Problem;
+		if (Clip->Open(C.Path,Problem)) Run->Clips.Add(C.Id,Clip);
+		else {Run->Failed.Add(C.Id); Note=C.Name+TEXT(" / ")+Problem;}
+	}
+}
+
+void UTSAVTimeline::ResumeAudio()
+{
+	for (int32 I=0; I<Run->NextIndex; ++I)
+	{
+		const auto& C=Data.Cues[I];
+		if (C.Type==ETSAVCueType::Audio && Cursor<C.Seconds+C.Duration) Trigger(C,Cursor-C.Seconds);
+	}
+}
+
+void UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
+{
+	switch (C.Type)
+	{
+	case ETSAVCueType::Audio:
+	{
+		if (Late>=C.Duration || Run->Failed.Contains(C.Id)) return;
+		if (Run->Active.Num()>=32) {Note=TEXT("Already playing 32 audio clips.");return;}
+		auto& Clip=Run->Clips.FindOrAdd(C.Id);
+		FString Problem;
+		bool Ready=Clip.IsValid();
+		if (!Ready) {Clip=MakeShared<FTSAVTimelineAudio>(); Ready=Clip->Open(C.Path,Problem);}
+		if (Ready && Clip->Play(Late,C.Volume,Problem)) Run->Active.Add(C.Id);
+		else
+		{
+			Note=C.Name+TEXT(" / ")+Problem;
+			Run->Failed.Add(C.Id);
+			Run->Clips.Remove(C.Id);
+		}
+		break;
+	}
+	case ETSAVCueType::Lighting:
+	{
+		auto* Show=ATSAVLightingShow::Find(GetWorld());
+		if (Show && Show->IsBlind()) Note=TEXT("Blind is holding lighting. Timeline lighting cue skipped.");
+		else if (!Show || !Show->TimelineGo(C.StackId,C.SceneId,float(Late))) Note=TEXT("Missing lighting scene / ")+C.Name;
+		break;
+	}
+	case ETSAVCueType::Video:
+	{
+		auto* Desk=TSAVTransport::Router(GetWorld(),C.SwitcherId);
+		if (!Desk) { Note=TEXT("Missing switcher / ")+C.Name; break; }
+		if (TSAVTransport::IsTake(C))
+		{
+			if (!Desk->GetBusInputId(TEXT("Preview")).IsValid()) Note=TEXT("Choose a Preview input before a take.");
+			else if (C.Action==TEXT("Auto")) Desk->AutoTransition();
+			else Desk->Cut();
+		}
+		else if (!Desk->SetBusInput(FName(*C.Action),C.InputId)) Note=TEXT("Missing switcher input / ")+C.Name;
+		break;
+	}
+	case ETSAVCueType::Midi: DispatchMidi(C); break;
+	}
+}
+
+void UTSAVTimeline::Fire(FGuid Id)
+{
+	if (const auto* C=FindCue(Id))
+	{
+		if (C->Type==ETSAVCueType::Audio) { bChase=false; StartAt(C->Seconds,true); }
+		else
+		{
+			Trigger(*C,0);
+			if (!bPlaying && C->Type==ETSAVCueType::Lighting)
+				if (auto* Show=ATSAVLightingShow::Find(GetWorld())) Show->TimelineAdvance(float(C->Duration));
+		}
+	}
+}
+
+void UTSAVTimeline::AdvanceTo(double Seconds)
+{
+	auto* Show=ATSAVLightingShow::Find(GetWorld());
+	auto AdvanceLights=[&](double To){
+		if (Show && To>Cursor) Show->TimelineAdvance(float(To-Cursor));
+		Cursor=To;
+	};
+	// Split a long frame at every event boundary. A cue at zero or at a
+	// resume point must fire once, even when multiple lanes share that time.
+	while (Data.Cues.IsValidIndex(Run->NextIndex) && Data.Cues[Run->NextIndex].Seconds<=Seconds+1.e-6)
+	{
+		const auto& C=Data.Cues[Run->NextIndex++];
+		AdvanceLights(FMath::Max(Cursor,C.Seconds));
+		Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
+	}
+	AdvanceLights(Seconds);
+}
+
+void UTSAVTimeline::Tick(float DeltaSeconds)
+{
+	if (!Run) return;
+	const double Now=FPlatformTime::Seconds();
+	if (Armed(true) || Armed(false))
+	{
+		const bool In=Armed(true), Out=Armed(false);
+		TArray<FTSAVMidiMessage> Messages;
+		Run->Midi.Drain(Messages);
+		if (In!=Armed(true) || Out!=Armed(false))
+		{
+			if (!Armed(true)) {if (bChase) Pause(); Run->Learning={}; Run->HighControllers.Reset();}
+			if (!Armed(false)) Run->NoteEnds.Reset();
+			Note=Run->Midi.LastError();
+			++Generation;
+		}
+		if (Armed(true)) for (const auto& M : Messages) ProcessMidi(M,Now);
+	}
+	for (auto It=Run->NoteEnds.CreateIterator(); It; ++It)
+	{
+		if (Now<It.Value()) continue;
+		FString Error;
+		if (!Run->Send(0x80|(It.Key()>>7),It.Key()&127,0,Error)) Note=Error;
+		It.RemoveCurrent();
+	}
+	if (!bPlaying) return;
+	if (bChase && Now-Run->LastPacket>.35)
+	{
+		Pause();
+		bChase=true;
+		Run->LastCode=-1;
+		Note=TEXT("MIDI timecode lost. Holding until it returns.");
+		return;
+	}
+	double Target=Cursor+FMath::Max(0.,Now-Run->LastTick);
+	Run->LastTick=Now;
+	if (bChase && Run->LastCode>=0.) Target=FMath::Max(Cursor,Run->LastCode+FMath::Max(0.,Now-Run->LastPacket));
+	bool bClockFound=false;
+	for (auto It=Run->Active.CreateIterator(); It; ++It)
+	{
+		auto& Clip=*Run->Clips.FindChecked(*It);
+		Clip.Tick();
+		const double Time=Clip.Position();
+		const auto* C=FindCue(*It);
+		if (Time<0 || !C || Time>=C->Duration)
+		{
+			if (C && Cursor<C->Seconds+C->Duration-.2) Note=TEXT("Audio ended early / ")+C->Name;
+			Run->Clips.Remove(*It);
+			It.RemoveCurrent();
+			continue;
+		}
+		if (bChase)
+		{
+			// The audio device and external timecode can have different clock drift.
+			// Leave small quarter-frame fluctuations alone to avoid audible restarts.
+			const double Offset=Target-C->Seconds;
+			if (Offset>=0. && Offset<C->Duration && FMath::Abs(Offset-Time)>.12)
+			{
+				FString Error;
+				if (!Clip.Play(Offset,C->Volume,Error)) Note=C->Name+TEXT(" / ")+Error;
+			}
+		}
+		else if (!bClockFound)
+		{
+			// Use samples consumed by the output voice instead of accumulating game time.
+			Target=FMath::Max(Cursor,C->Seconds+Time);
+			bClockFound=true;
+		}
+	}
+	AdvanceTo(FMath::Min(86400.,Target));
+	QueueAudio();
+	if (Cursor>=86400. || (!bChase && Run->NextIndex>=Data.Cues.Num() && Run->Active.IsEmpty() &&
+		Run->NoteEnds.IsEmpty() && Cursor>=Length())) {Stop();Note=TEXT("End of timeline");}
+}
+
+TArray<FString> UTSAVTimeline::MidiPorts(bool bInput) const
+{
+	return bInput?FTSAVTimelineMidi::Inputs():FTSAVTimelineMidi::Outputs();
+}
+
+void UTSAVTimeline::SelectPort(bool bInput,const FString& Name)
+{
+	FString& Value=bInput?Data.Input:Data.Output;
+	if (Value==Name) return;
+	Arm(bInput,false);
+	Value=Name;
+	Changed();
+}
+
+bool UTSAVTimeline::Armed(bool bInput) const
+{
+#if !UE_BUILD_SHIPPING
+	if (Run && Run->bSimulate) return true;
+#endif
+	return Run && (bInput?Run->Midi.IsInputOpen():Run->Midi.IsOutputOpen());
+}
+
+void UTSAVTimeline::Arm(bool bInput,bool bEnable)
+{
+	if (bEnable==Armed(bInput)) return;
+	if (!bEnable)
+	{
+		if (bInput)
+		{
+			if (bChase) Pause();
+			Run->Learning={};
+			Run->HighControllers.Reset();
+			Run->Midi.CloseInput();
+		}
+		else { ReleaseNotes(); Run->Midi.CloseOutput(); }
+		Note=bInput?TEXT("MIDI input disarmed."):TEXT("MIDI output disarmed.");
+	}
+	else
+	{
+		if (FApp::IsUnattended()) { Note=TEXT("MIDI is disabled in unattended mode."); return; }
+		if (Port(bInput).IsEmpty()) { Note=TEXT("Choose a MIDI port first."); return; }
+		// The same virtual bus in both directions can retrigger its own cues.
+		if (Armed(!bInput) && Data.Input==Data.Output)
+		{
+			Note=TEXT("Choose separate MIDI ports to avoid a feedback loop.");
+			return;
+		}
+		FString Error;
+		const bool Ready=bInput?Run->Midi.OpenInput(Data.Input,Error):Run->Midi.OpenOutput(Data.Output,Error);
+		Note=Ready?(bInput?TEXT("MIDI input armed."):TEXT("MIDI output armed.")):Error;
+	}
+	++Generation;
+}
+
+void UTSAVTimeline::SetChase(bool bEnable)
+{
+	if (bEnable && !Armed(true)) {Note=TEXT("Arm MIDI input to follow timecode."); return;}
+	Pause();
+	bChase=bEnable;
+	Run->LastCode=-1;
+	Run->bFullLocate=false;
+	Run->Learning={};
+	Note=bEnable?TEXT("Waiting for MIDI timecode."):TEXT("MIDI timecode chase off.");
+}
+
+void UTSAVTimeline::Learn(const FString& Action,FGuid Id)
+{
+	if (!Armed(true)) {Note=TEXT("Arm MIDI input to learn a control."); return;}
+	if (Action==TEXT("Cue") && !FindCue(Id)) return;
+	auto& B=Run->Learning;
+	const bool Cancel=B.Action==Action && B.Id==Id;
+	B={};
+	if (Cancel) {Note=TEXT("MIDI Learn cancelled.");return;}
+	B.Action=Action;
+	B.Id=Id;
+	Note=TEXT("Send a MIDI Note, CC or Program Change to assign the control.");
+}
+
+FString UTSAVTimeline::Binding(const FString& Action,FGuid Id) const
+{
+	if (Run->Learning.Action==Action && Run->Learning.Id==Id) return TEXT("Listening...");
+	for (const auto& B : Data.Bindings)
+		if (B.Action==Action && B.Id==Id) return TSAVTransport::MessageName(B.Status,B.Key);
+	return TEXT("Learn");
+}
+
+void UTSAVTimeline::Forget(const FString& Action,FGuid Id)
+{
+	if (Run->Learning.Action==Action && Run->Learning.Id==Id) Run->Learning={};
+	if (Data.Bindings.RemoveAll([&](const auto& B){return B.Action==Action && B.Id==Id;})) Changed();
+	Note=TEXT("MIDI assignment cleared.");
+}
+
+void UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
+{
+	if (!Armed(false)) {Note=TEXT("MIDI output disarmed. Skipped / ")+Cue.Name; return;}
+	const int32 Channel=Cue.Channel-1;
+	const int32 Key=(Channel<<7)|Cue.Data1;
+	const uint8 Kind=Cue.Action==TEXT("Note")?0x90:Cue.Action==TEXT("CC")?0xb0:0xc0;
+	FString Error;
+	if (Kind==0x90 && Run->NoteEnds.Contains(Key))
+	{
+		if (!Run->Send(0x80|Channel,Cue.Data1,0,Error)) {Note=Error;return;}
+		Run->NoteEnds.Remove(Key);
+	}
+	if (!Run->Send(Kind|Channel,Cue.Data1,Kind==0xc0?0:Cue.Data2,Error)) {Note=Error;return;}
+	if (Kind==0x90) Run->NoteEnds.Add(Key,FPlatformTime::Seconds()+Cue.Gate);
+}
+
+void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
+{
+	if (M.Timecode>=0.)
+	{
+		if (!bChase) return;
+		Run->LastPacket=Now;
+		if (M.Status==0xf0)
+		{
+			// A full frame locates a stopped transport. Wait for running quarter frames.
+			Release(true);
+			Cursor=M.Timecode;
+			bLocated=true;
+			Run->LastCode=-1;
+			Run->bFullLocate=true;
+			Note=TEXT("MIDI locate. Waiting for running timecode.");
+			return;
+		}
+		if (M.Status==0xf1 && (M.Data1>>4)==0)
+		{
+			if (bPlaying) Release(true);
+			bLocated=true;
+			Cursor=M.Timecode;
+			Note=TEXT("Reverse timecode. Waiting for forward playback.");
+		}
+		else if (Run->bFullLocate && M.Timecode>=Cursor && M.Timecode-Cursor<.12)
+		{
+			// A complete running quarter-frame set arrives two frames after locate.
+			// Include the downbeat at the locate, without replaying a skipped section.
+			StartAt(Cursor,true);
+		}
+		else if (!bPlaying || FMath::Abs(M.Timecode-Cursor)>.25) StartAt(M.Timecode,true);
+		Run->bFullLocate=false;
+		Run->LastCode=M.Timecode;
+		return;
+	}
+	if (M.Status==0xfc) {Pause();return;}
+	if (M.Status==0xfa) {bChase=false;StartAt(0,true);return;}
+	if (M.Status==0xfb) {Play();return;}
+	const int32 Kind=M.Status&0xf0;
+	const int32 Identity=(M.Status<<7)|M.Data1;
+	if (Kind==0xb0)
+	{
+		if (!M.Data2) { Run->HighControllers.Remove(Identity); return; }
+		if (Run->HighControllers.Contains(Identity)) return;
+		Run->HighControllers.Add(Identity);
+	}
+	else if (Kind!=0xc0 && (Kind!=0x90 || !M.Data2)) return;
+	const auto Matches=[&](const auto& B){return B.Status==M.Status && B.Key==M.Data1;};
+	if (!Run->Learning.Action.IsEmpty())
+	{
+		auto Assign=Run->Learning;
+		Run->Learning={};
+		if (Assign.Action==TEXT("Cue") && !FindCue(Assign.Id)) return;
+		Data.Bindings.RemoveAll([&](const auto& B){return Matches(B) || (B.Action==Assign.Action && B.Id==Assign.Id);});
+		Assign.Status=M.Status;
+		Assign.Key=M.Data1;
+		Data.Bindings.Add(Assign);
+		Note=TEXT("Assigned ")+TSAVTransport::MessageName(M.Status,M.Data1);
+		Changed();
+		return;
+	}
+	const auto* B=Data.Bindings.FindByPredicate(Matches);
+	if (!B) return;
+	if (B->Action==TEXT("Stop")) Stop();
+	else if (B->Action==TEXT("Play")) Play();
+	else if (B->Action==TEXT("Pause")) Pause();
+	else if (B->Action==TEXT("Next")) Next();
+	else if (const auto* C=FindCue(B->Id)) { bChase=false; StartAt(C->Seconds,true); }
+}
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVTimeline::VerifyTimeline(FString& Error)
+{
+	auto Fail=[&](const TCHAR* Reason){Error=FString(Reason)+TEXT(" / ")+Note; Restore({});return false;};
+	if (!Data.Cues.IsEmpty() || !FApp::IsUnattended()) return false;
+	double At=0.;
+	SetRate(2997);
+	if (Parse(TEXT("00:01:00;00"),At) || Parse(TEXT("00:01:00;01"),At) ||
+		!Parse(TEXT("00:01:00;02"),At) || FMath::Abs(At-60.06)>.00001 || Format(At)!=TEXT("00:01:00;02") ||
+		!Parse(TEXT("00:10:00;00"),At) || Format(At)!=TEXT("00:10:00;00")) return Fail(TEXT("Drop-frame position"));
+	SetRate(25);
+	if (!Parse(TEXT("01:20:40:12"),At) || Format(At)!=TEXT("01:20:40:12") || Parse(TEXT("00:00:00:25"),At))
+		return Fail(TEXT("Frame entry"));
+	auto Scenes=LightingChoices();
+	auto Video=VideoChoices();
+	auto* Show=ATSAVLightingShow::Find(GetWorld());
+	if (!Show || Scenes.Num()!=3 || Video.Num()<2) return Fail(TEXT("Target discovery"));
+	auto* Switcher=TSAVTransport::Router(GetWorld(),Video[0].SwitcherId);
+	Scenes[1].Seconds=.5;
+	Video[1].Seconds=.2;
+	Video[1].Action=TEXT("Preview");
+	auto Take=Video[1];
+	Take.Id=FGuid::NewGuid();
+	Take.Seconds=.4;
+	Take.Action=TEXT("Cut");
+	FTSAVTimelineCue Pulse;
+	Pulse.Type=ETSAVCueType::Midi; Pulse.Action=TEXT("Note"); Pulse.Channel=4;
+	auto CC=Pulse;
+	CC.Id=FGuid::NewGuid(); CC.Seconds=.5; CC.Action=TEXT("CC"); CC.Data1=12; CC.Data2=64;
+	auto Program=Pulse;
+	Program.Id=FGuid::NewGuid(); Program.Seconds=1.; Program.Action=TEXT("Program");
+	if (!Switcher || !SaveCue(Scenes[0]) || !SaveCue(Scenes[1]) || !SaveCue(Video[0]) || !SaveCue(Video[1]) ||
+		!SaveCue(Take) || !SaveCue(Pulse) || !SaveCue(CC) || !SaveCue(Program)) return Fail(TEXT("Store cues"));
+	Fire(Pulse.Id);
+	if (!Run->Sent.IsEmpty() || !Run->NoteEnds.IsEmpty()) return Fail(TEXT("Disarmed output"));
+	Run->bSimulate=true;
+	Play();
+	if (Show->GetCurrentCue()!=1 || Switcher->GetBusInputId(TEXT("Program"))!=Video[0].InputId ||
+		Run->Sent.Num()!=1 || Run->Sent[0].Status!=0x93) return Fail(TEXT("Time zero"));
+	AdvanceTo(.55);
+	if (Show->GetCurrentCue()!=2 || Switcher->GetBusInputId(TEXT("Program"))!=Video[1].InputId ||
+		Run->Sent.Num()!=2 || Run->Sent[1].Status!=0xb3 || Run->Sent[1].Data2!=64) return Fail(TEXT("Grouped cues"));
+	Pause();
+	if (!Run->NoteEnds.IsEmpty()) return Fail(TEXT("Pending note on pause"));
+	Play();
+	AdvanceTo(1.1);
+	if (Run->Sent.Num()!=3 || Run->Sent.Last().Status!=0xc3) return Fail(TEXT("Resume once"));
+	Stop();
+	Seek(.8);
+	Play();
+	if (Run->Sent.Num()!=3 || Show->GetCurrentCue()!=2 || Switcher->GetBusInputId(TEXT("Program"))!=Video[1].InputId)
+		return Fail(TEXT("Seek without replay"));
+	Stop();
+	const double Now=FPlatformTime::Seconds();
+	Learn(TEXT("Cue"),Program.Id);
+	ProcessMidi({0x91,42,120},Now);
+	ProcessMidi({0x91,42,0},Now);
+	if (bPlaying || Data.Bindings.Num()!=1) return Fail(TEXT("MIDI Learn"));
+	ProcessMidi({0x91,42,120},Now);
+	if (!bPlaying || Cursor!=1. || Run->Sent.Num()!=4) return Fail(TEXT("MIDI cue start"));
+	Learn(TEXT("Pause"));
+	ProcessMidi({0xb2,14,100},Now);
+	ProcessMidi({0xb2,14,127},Now);
+	if (!bPlaying) return Fail(TEXT("CC repeat"));
+	ProcessMidi({0xb2,14,0},Now);
+	ProcessMidi({0xb2,14,90},Now);
+	if (bPlaying || !Data.Validate()) return Fail(TEXT("CC pause"));
+	SetChase(true);
+	ProcessMidi({0xf0,0,0,.75},Now);
+	if (bPlaying || Cursor!=.75) return Fail(TEXT("Full-frame locate"));
+	ProcessMidi({0xf1,0x70,0,.83},Now);
+	if (!bPlaying || !bChase || Run->Sent.Num()!=4) return Fail(TEXT("Timecode follow"));
+	ProcessMidi({0xf1,0,0,.75},Now);
+	if (bPlaying || Run->Sent.Num()!=4) return Fail(TEXT("Reverse timecode"));
+	ProcessMidi({0xf0,0,0,1.},Now);
+	ProcessMidi({0xf1,0x70,0,1.08},Now);
+	if (!bPlaying || Run->Sent.Num()!=5 || Run->Sent.Last().Status!=0xc3) return Fail(TEXT("MTC downbeat"));
+	Run->LastPacket=Now-1.;
+	Tick(0.f);
+	if (bPlaying || !bChase || Run->Sent.Num()!=5) return Fail(TEXT("Lost timecode hold"));
+	ProcessMidi({0xf1,0x70,0,1.20},Now);
+	if (!bPlaying || !bChase || Run->Sent.Num()!=5) return Fail(TEXT("Timecode recovery"));
+	ProcessMidi({0xfc},Now);
+	if (bPlaying || bChase) return Fail(TEXT("MIDI Stop"));
+	Restore({});
+	return true;
+}
+#endif

@@ -1,0 +1,181 @@
+// Copyright TSAV. All Rights Reserved.
+#include "Timeline/TSAVTimeline.h"
+#if !UE_BUILD_SHIPPING
+#include "TSAVPrevisRuntime.h"
+#include "Timeline/TSAVTimelineMidi.h"
+#include "UI/TSAVTimelineWidget.h"
+#include "UI/TSAVSwitcherWidget.h"
+#include "Lighting/TSAVLightingShow.h"
+#include "Project/TSAVProjectSubsystem.h"
+#include "Scene/TSAVEventBuilder.h"
+#include "TSAVDMXFixture.h"
+#include "TSAVVideoSwitcher.h"
+#include "Containers/Ticker.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/DelayedAutoRegister.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+bool TSAVVerifyTimelineMedia(FString& Error);
+
+namespace TSAVTimelineReview
+{
+	static bool Fail(const FString& Detail)
+	{
+		UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_TIMELINE_FAIL %s"),*Detail);
+		FPlatformMisc::RequestExit(false);
+		return false;
+	}
+
+	static bool Setup(UWorld* World)
+	{
+		auto* Timeline=World->GetSubsystem<UTSAVTimeline>();
+		auto* Project=World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+		if (!Timeline || !Project) return Fail(TEXT("Timeline services unavailable"));
+		FString Error;
+		FTSAVEventOptions Options;
+		Options.Guests=96;
+		Options.bAdvanced=true;
+		Options.bLighting=true;
+		Options.bVideo=true;
+		Options.Video.Cameras=3;
+		Options.Rig.bPerimeter=true;
+		Options.Rig.UplightCount=8;
+		FTSAVEventLayout Layout;
+		if (!FTSAVEventBuilder::Build(World,Options,Layout,Error)) return Fail(TEXT("Build venue / ")+Error);
+		if (!FTSAVTimelineMidi::VerifyDecoder()) return Fail(TEXT("Offline MIDI parser"));
+		if (!TSAVVerifyTimelineMedia(Error)) return Fail(TEXT("Media / ")+Error);
+
+		auto* Show=ATSAVLightingShow::Find(World,true);
+		auto* Router=UTSAVSwitcherWidget::FindRouter(World);
+		if (!Show || !Router || Show->bNetworkOutput || Router->IsNDIProgramActive())
+			return Fail(TEXT("Offline stage setup"));
+		TArray<ATSAVDMXFixture*> Rig;
+		for (TActorIterator<ATSAVDMXFixture> It(World); It; ++It) if (!It->IsShowAccessory()) Rig.Add(*It);
+		if (Rig.IsEmpty()) return Fail(TEXT("No fixtures"));
+		const TCHAR* Looks[]={TEXT("Doors open"),TEXT("Walk on"),TEXT("Keynote")};
+		const FLinearColor Tints[]={FLinearColor(.02f,.16f,1.f),FLinearColor(.18f,.78f,1.f),FLinearColor(1.f,.78f,.52f)};
+		const TCHAR* Shots[]={TEXT("Wide shot"),TEXT("Stage left"),TEXT("Lectern")};
+		TArray<FGuid> Cameras;
+		for (const auto& Source : Router->Inputs)
+			if (Source.Kind==ETSAVVideoInputKind::CameraFeed) Cameras.Add(Source.InputId);
+		if (Cameras.Num()<3) return Fail(TEXT("Missing camera inputs"));
+
+		for (int32 I=0; I<3; ++I)
+		{
+			for (auto* Light : Rig)
+				Light->ApplyNormalizedDMX(.5f,.56f,.35f+.25f*I,Tints[I],.5f);
+			if (!Show->CaptureScene(I+1,Looks[I],I==1 ? .75f : 2.f))
+				return Fail(TEXT("Capture lighting scene"));
+		}
+		if (!Timeline->GetCues().IsEmpty() || !Timeline->VerifyTimeline(Error) || !Timeline->GetCues().IsEmpty())
+			return Fail(TEXT("Transport / ")+Error);
+
+		Timeline->SetRate(25);
+		const auto Store=[Timeline](const FTSAVTimelineCue& Cue)
+		{
+			if (Timeline->SaveCue(Cue)) return true;
+			return Fail(Cue.Name+TEXT(" / ")+Timeline->Status());
+		};
+		FTSAVTimelineCue Audio;
+		Audio.Type=ETSAVCueType::Audio;
+		Audio.Name=TEXT("Count-in");
+		Audio.Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("TimelineQA/Count-in.wav"));
+		Audio.Duration=1;
+		Audio.Volume=.8f;
+		if (!Store(Audio)) return false;
+
+		const auto Scenes=Timeline->LightingChoices();
+		const auto Sources=Timeline->VideoChoices();
+		if (Scenes.Num()!=3 || Sources.Num()<3) return Fail(TEXT("Source menus"));
+		const double Starts[]={0.,14.,36.};
+		FGuid Keynote;
+		for (int32 I=0; I<3; ++I)
+		{
+			auto Scene=Scenes[I];
+			Scene.Seconds=Starts[I];
+			Scene.Name=Looks[I];
+			if (!Store(Scene)) return false;
+			if (I==2) Keynote=Scene.Id;
+			const auto* Source=Sources.FindByPredicate([&](const auto& Item){
+				return Item.SwitcherId==Router->SwitcherId && Item.InputId==Cameras[I];});
+			if (!Source) return Fail(TEXT("Missing switcher input"));
+			auto Video=*Source;
+			Video.Seconds=Starts[I]+2.;
+			Video.Name=Shots[I];
+			Video.Action=TEXT("Program");
+			if (!Store(Video)) return false;
+		}
+		for (int32 I=0; I<2; ++I)
+		{
+			FTSAVTimelineCue Note;
+			Note.Type=ETSAVCueType::Midi;
+			Note.Name=I==0 ? TEXT("Opening graphic") : TEXT("Lower third");
+			Note.Seconds=I==0 ? 6. : 43.;
+			Note.Action=TEXT("Note");
+			Note.Channel=2; Note.Data1=60+I; Note.Data2=110; Note.Gate=.25;
+			if (!Store(Note)) return false;
+		}
+
+		// Exercise saved mappings without opening a physical device or sending any notes.
+		auto Expected=Timeline->GetData();
+		Expected.Input=TEXT("Show controller");
+		Expected.Output=TEXT("Graphics control");
+		auto& Binding=Expected.Bindings.AddDefaulted_GetRef();
+		Binding.Action=TEXT("Cue"); Binding.Id=Keynote; Binding.Status=0x90; Binding.Key=48;
+		if (!Expected.Validate()) return Fail(TEXT("Demo cue list"));
+		Timeline->Restore(Expected);
+		const auto Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("TimelineQA/Conference.tsav"));
+		if (!Project->SaveProject(Path)) return Fail(TEXT("Save timeline project"));
+		Timeline->Restore({});
+		if (!Project->LoadProject(Path)) return Fail(TEXT("Reopen timeline project"));
+		if (Timeline->Playing() || Timeline->Chase() || Timeline->Armed(true) || Timeline->Armed(false))
+			return Fail(TEXT("Loading armed a device or started playback"));
+		if (!FTSAVTimelineData::StaticStruct()->CompareScriptStruct(&Expected,&Timeline->GetData(),0))
+			return Fail(TEXT("Timeline data changed on reload"));
+		const auto ReloadedScenes=Timeline->LightingChoices();
+		const auto ReloadedSources=Timeline->VideoChoices();
+		for (const auto& Cue : Timeline->GetCues())
+		{
+			if (Cue.Type==ETSAVCueType::Lighting && !ReloadedScenes.ContainsByPredicate([&](const auto& Item){
+				return Item.StackId==Cue.StackId && Item.SceneId==Cue.SceneId;}))
+				return Fail(TEXT("Scene link lost / ")+Cue.Name);
+			if (Cue.Type==ETSAVCueType::Video && !ReloadedSources.ContainsByPredicate([&](const auto& Item){
+				return Item.SwitcherId==Cue.SwitcherId && Item.InputId==Cue.InputId;}))
+				return Fail(TEXT("Camera link lost / ")+Cue.Name);
+		}
+		Timeline->Seek(16.);
+		return true;
+	}
+
+	static FDelayedAutoRegisterHelper Check(EDelayedRegisterRunPhase::EndOfEngineInit,[]{
+		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVTimelineQA"))) return;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Step=0](float) mutable
+		{
+			auto* World=GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
+			auto* Controller=World ? World->GetFirstPlayerController() : nullptr;
+			if (!World || !World->HasBegunPlay() || !Controller || !Controller->GetLocalPlayer()) return true;
+			if (FScreenshotRequest::IsScreenshotRequested()) return true;
+			if (Step==0)
+			{
+				if (!Setup(World)) return false;
+				auto* Tool=CreateWidget<UTSAVTimelineWidget>(Controller);
+				if (!Tool) return Fail(TEXT("Create timeline widget"));
+				Tool->AddToViewport(400);
+			}
+			if (Step==14)
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Timeline.png")),true,false);
+			if (++Step<22) return true;
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_TIMELINE_PASS media=1 midi=1 lighting=3 cameras=3 cues=9 project=1 disarmed=1"));
+			FPlatformMisc::RequestExit(false);
+			return false;
+		}));
+	});
+}
+#endif

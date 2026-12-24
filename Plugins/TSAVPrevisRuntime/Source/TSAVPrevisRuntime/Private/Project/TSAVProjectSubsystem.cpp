@@ -2,6 +2,7 @@
 
 #include "Project/TSAVProjectSubsystem.h"
 #include "Lighting/TSAVArtNetOutput.h"
+#include "Timeline/TSAVTimeline.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "Laser/TSAVLaserPreview.h"
@@ -144,6 +145,7 @@ void UTSAVProjectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 {
+	if (auto* CurrentWorld=GetWorld()) if (auto* Timeline=CurrentWorld->GetSubsystem<UTSAVTimeline>()) Timeline->Restore({});
 	if(auto* ActiveWorld=GetWorld()) if(auto* Art=ActiveWorld->GetSubsystem<UTSAVArtNetOutput>()) Art->Stop();
 	TSAVProject::Private::ClearSelections(GetGameInstance());
 	if (UWorld* World = GetWorld())
@@ -325,6 +327,12 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	if(!FJsonObjectConverter::UStructToJsonObject(FTSAVHouseSettings::StaticStruct(),&Lighting,House,0,0))return false;
 	Settings->SetObjectField(TEXT("houseLights"),House);
 	Root->SetObjectField(TEXT("settings"),Settings);
+	if (auto* Timeline=World->GetSubsystem<UTSAVTimeline>())
+	{
+		auto TimelineJson=FJsonObjectConverter::UStructToJsonObject(Timeline->GetData());
+		if (!TimelineJson) return false;
+		Root->SetObjectField(TEXT("timeline"),TimelineJson);
+	}
 
 	FString Output;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Output);
@@ -439,6 +447,13 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 		if(!(*Settings)->TryGetObjectField(TEXT("houseLights"),House) ||
 			!FJsonObjectConverter::JsonObjectToUStruct(House->ToSharedRef(),&Lighting,0,0) || !Lighting.IsValid())return false;
 	}
+	FTSAVTimelineData Schedule;
+	if (Root->HasField(TEXT("timeline")))
+	{
+		const TSharedPtr<FJsonObject>* TimelineJson=nullptr;
+		if (!Root->TryGetObjectField(TEXT("timeline"),TimelineJson) ||
+			!FJsonObjectConverter::JsonObjectToUStruct(TimelineJson->ToSharedRef(),&Schedule,0,0) || !Schedule.Validate()) return false;
+	}
 	// Stage and validate every replacement before destroying the current scene.
 	TArray<AActor*> StagedActors;
 	TSet<FGuid> SeenIds;
@@ -521,6 +536,7 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 
 	if(auto* ActiveWorld=GetWorld()) if(auto* Art=ActiveWorld->GetSubsystem<UTSAVArtNetOutput>()) Art->Stop();
 	TSAVProject::Private::ClearSelections(GetGameInstance());
+	if (auto* Timeline=World->GetSubsystem<UTSAVTimeline>()) Timeline->Restore(MoveTemp(Schedule));
 	for (AActor* Actor : ActorsToDestroy) Actor->Destroy();
 	bCommitted = true;
 	World->GetSubsystem<UTSAVHouseLights>()->Restore(Lighting);

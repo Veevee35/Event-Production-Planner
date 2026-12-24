@@ -7,7 +7,8 @@ public class TSAVPrevisRuntime : ModuleRules
 	public TSAVPrevisRuntime(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
-		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("Comdlg32.lib");
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+			PublicSystemLibraries.AddRange(new[] { "Comdlg32.lib", "Winmm.lib", "mfuuid.lib", "ole32.lib" });
 		if (Target.bBuildEditor) PrivateDependencyModuleNames.Add("UnrealEd");
 
 		PublicDependencyModuleNames.AddRange(

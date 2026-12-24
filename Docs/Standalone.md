@@ -1,8 +1,21 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.12
+## Upgrade to 5.9.13
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
+## Sync sound, lighting, video and MIDI
+
+1. Save your lighting scenes and add the switcher inputs. Open **Timeline**, choose a frame rate and click the ruler or enter a time in **Go to time**. Enter seconds, minutes and seconds, or `HH:MM:SS:FF`. The 29.97 setting uses drop-frame numbering.
+2. Click **+ Audio file** to link a local recording. Windows Media Foundation reads the audio track of a MOV or MP4 file. MP3 and WAV work too. Other formats depend on the codecs installed on this PC. Use a PCM WAV if a source will not decode. To replace a missing file, click its name in **Cue details**. Keep a copy with the event when moving to a different PC.
+3. Add **+ Light scene** and **+ Video** cues where you want the changes. Select a switcher input for Program, Preview or an Aux bus. A Cut takes the current Preview. Auto uses the switcher's existing Auto action. Lighting uses each scene's delay and fade. Exit Blind before running lighting cues. Any lighting cue crossed while Blind is holding the output is skipped.
+4. Click **Play**. Pause to drag cues or set exact start times. Use **Cue list** to select overlapping events. A jump recalls the latest saved scenes and routes and seeks the audio. It skips earlier MIDI triggers. **Stop** returns to zero. Closing the timeline window leaves the transport and armed devices running.
+5. In **MIDI setup**, choose an input and **Arm input**. Use **Learn** beside a transport action or the selected cue, then press the desired pad. A control change triggers once until it returns to zero. MIDI Start restarts at zero, Stop pauses and Continue resumes. Choose **Chase MIDI timecode** to follow 24, 25, 29.97 drop or 30 fps. Match the display rate to the sender. A full-frame message locates, forward quarter frames run the show, and timecode loss holds playback. The local clock also offers 60 fps.
+6. To trigger Resolume or Companion, select a separate physical or virtual MIDI output. Configure that port as an input in the receiving application and map a test action there. Add **+ MIDI** at the desired frame and match the channel (1–16) and Note, Control change or Program change number (0–127). Notes send a release after the gate time. Arm the output and rehearse on a test target. Use different port names for input and output to avoid feedback.
+
+Save the event to keep the timeline, device choices and assignments. Every load starts stopped with both ports disarmed. Verify the actual media and MIDI connections before a show.
+
+![Timeline with a count-in, three lighting scenes, camera changes and graphics triggers](Guide/Timeline.png)
 
 ## Edit lights in Blind
 

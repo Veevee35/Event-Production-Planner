@@ -32,6 +32,23 @@ struct ATSAVLightingShow::FBlindSession
 	float Master=1;
 };
 
+void ATSAVLightingShow::TimelineRelease()
+{
+	if (Blind)
+	{
+		for (auto& Held : Blind->States) if (Held.bShowClock)
+		{
+			Held.bShowClock=false;
+			Held.bPaused=true;
+		}
+	}
+	for (int32 I=0; I<Players.Num(); ++I)
+	{
+		const TGuardValue<int32> Guard(EvaluatingStack,I);
+		if (Player().bShowClock) ReleaseStack();
+	}
+}
+
 int32 ATSAVLightingShow::GetLiveCue() const
 {
 	if (!Blind) return GetCurrentCue();

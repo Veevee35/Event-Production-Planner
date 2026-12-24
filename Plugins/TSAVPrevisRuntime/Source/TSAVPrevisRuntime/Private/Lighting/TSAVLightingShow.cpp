@@ -724,7 +724,38 @@ bool ATSAVLightingShow::Go(int32 Number)
 	if (!DispatchCue(Number)) return false;
 	// The operator just took control from any external timecode or timeline.
 	Player().bTimeline=false;
+	Player().bShowClock=false;
 	return true;
+}
+
+bool ATSAVLightingShow::TimelineGo(FGuid StackId,FGuid SceneId,float Elapsed)
+{
+	if (IsBlind()) return false;
+	for (int32 I=0; I<Players.Num(); ++I)
+	{
+		const TGuardValue<int32> Guard(EvaluatingStack,I);
+		if (Stack().StackId!=StackId) continue;
+		const auto* Cue=Stack().Cues.FindByPredicate([SceneId](const auto& Item){return Item.SceneId==SceneId;});
+		if (!Cue || !Go(Cue->Number)) return false;
+		if (Elapsed>0.f && AdvanceStack(Elapsed)) Flush();
+		Player().bShowClock=true;
+		return true;
+	}
+	return false;
+}
+
+void ATSAVLightingShow::TimelineAdvance(float Seconds)
+{
+	if (IsBlind() || Seconds<=0.f) return;
+	bool bRefresh=false;
+	for (int32 I=0; I<Players.Num(); ++I)
+	{
+		const TGuardValue<int32> Guard(EvaluatingStack,I);
+		if (!Player().bShowClock) continue;
+		bRefresh|=AdvanceStack(Seconds);
+		Player().bShowClock=true; // An automatic follow calls GO internally.
+	}
+	if (bRefresh) Flush();
 }
 
 bool ATSAVLightingShow::DispatchCue(int32 Number)
@@ -924,6 +955,7 @@ void ATSAVLightingShow::AdvancePlayers(float DeltaSeconds,bool bEngineTick)
 	for (int32 Index=0; Index<Players.Num(); ++Index)
 	{
 		const TGuardValue<int32> Guard(EvaluatingStack,Index);
+		if (Player().bShowClock && !IsBlind()) continue;
 		if (bEngineTick && Player().bTimeline && Stack().bFollowEngineTimecode)
 		{
 			if (!Player().bPaused && IsExternalTimecodeReady())
@@ -1289,7 +1321,7 @@ bool ATSAVLightingShow::DeleteTimecodeEvent(float Seconds)
 	Modify(); const int32 Count=Data.Timecode.RemoveAll([&](const auto& Event) { return FMath::IsNearlyEqual(Event.Seconds,Seconds); });
 	if (Count) Changed(); return Count>0;
 }
-void ATSAVLightingShow::StartTimeline() { SeekTimeline(0); Player().bTimeline=!Stack().Timecode.IsEmpty(); Player().bPaused=false; }
+void ATSAVLightingShow::StartTimeline() { Player().bShowClock=false; SeekTimeline(0); Player().bTimeline=!Stack().Timecode.IsEmpty(); Player().bPaused=false; }
 void ATSAVLightingShow::SeekTimeline(float Seconds)
 {
 	if (!FMath::IsFinite(Seconds) || Seconds<0) return;

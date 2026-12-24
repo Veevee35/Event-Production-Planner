@@ -18,6 +18,7 @@ namespace TSAVLightingMenu
 		Add(NSLOCTEXT("TSAVPreVis","MenuRigTools","Fixture Arrays and MVR / GDTF"),A::OpenRigTools);
 		Add(NSLOCTEXT("TSAVPreVis","MenuDMXConnections","DMX Connections and Monitor"),A::OpenDMXConnections);
 		Add(NSLOCTEXT("TSAVPreVis","MenuLightingShow","Light show   /   scenes and playback"),A::OpenLightingShow);
+		Add(NSLOCTEXT("TSAVPreVis","MenuTimeline","Show timeline   /   MIDI and timecode"),A::OpenTimeline);
 		Add(NSLOCTEXT("TSAVPreVis","MenuDMXFixture","Add DMX Fixture"),A::AddDMXFixture);
 		Add(NSLOCTEXT("TSAVPreVis","MenuPointLight","Add Point Light"),A::AddPointLight);
 		Add(NSLOCTEXT("TSAVPreVis","MenuSpotLight","Add Spot Light"),A::AddSpotLight);

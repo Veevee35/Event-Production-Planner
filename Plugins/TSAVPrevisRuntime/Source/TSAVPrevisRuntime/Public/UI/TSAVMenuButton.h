@@ -99,6 +99,7 @@ enum class ETSAVMenuAction : uint8
 	EditCameraRiser,
 	OpenLightPatch,
 	EditShow,
+	OpenTimeline,
 
 };
 

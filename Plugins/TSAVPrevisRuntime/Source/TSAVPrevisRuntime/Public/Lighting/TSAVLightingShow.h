@@ -216,6 +216,10 @@ public:
 	void StopEffects();
 	void Seek(float Seconds);
 	void Advance(float DeltaSeconds);
+	/** The show timeline owns only stacks it has explicitly triggered. */
+	bool TimelineGo(FGuid StackId,FGuid SceneId,float Elapsed);
+	void TimelineAdvance(float Seconds);
+	void TimelineRelease();
 	void Flush();
 	bool BeginRecording(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures, int32 SamplesPerSecond = 30);
 	void EndRecording();
@@ -316,7 +320,7 @@ private:
 	{
 		int32 CurrentCue = INDEX_NONE, PlayingRecording = INDEX_NONE;
 		float CueTime = 0, TimelineTime = 0, RecordingPlaybackTime = 0;
-		bool bPaused = false, bTimeline = false, bRecordingPlayback = false;
+		bool bPaused = false, bTimeline = false, bRecordingPlayback = false, bShowClock = false;
 		bool bSceneActive = false, bScenePlaced = false, bSceneAtTarget = false;
 		TMap<FGuid, FTSAVFixtureLook> Playback, FadeFrom, FadeTo, RecordedPlayback;
 		TArray<FTSAVLightingEffect> RunningSceneEffects;

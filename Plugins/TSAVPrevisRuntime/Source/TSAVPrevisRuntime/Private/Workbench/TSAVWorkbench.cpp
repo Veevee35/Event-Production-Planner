@@ -21,6 +21,7 @@
 #include "UI/TSAVLightConsoleWidget.h"
 #include "UI/TSAVLightPatchWidget.h"
 #include "UI/TSAVLightingShowWidget.h"
+#include "UI/TSAVTimelineWidget.h"
 #include "UI/TSAVSwitcherWidget.h"
 #include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVCableWidget.h"
@@ -145,7 +146,7 @@ namespace TSAVDesk
             if(auto* Switch=Cast<UTSAVSwitcherWidget>(Other))
                 return Switch->Router==CastChecked<UTSAVSwitcherWidget>(Tool.Get())->Router;
             return Other->IsA<UTSAVLightConsoleWidget>() || Other->IsA<UTSAVLightPatchWidget>() ||
-                Other->IsA<UTSAVLightingShowWidget>() || Other->IsA<UTSAVCableWidget>();
+                Other->IsA<UTSAVLightingShowWidget>() || Other->IsA<UTSAVTimelineWidget>() || Other->IsA<UTSAVCableWidget>();
         }
         bool Open() const
         {
@@ -280,6 +281,7 @@ namespace TSAVDesk
         if(Class.Contains(TEXT("LightConsole")))return TEXT("Light console");
         if(Class.Contains(TEXT("LightPatch")))return TEXT("DMX patch");
         if(Class.Contains(TEXT("LightingShow")))return TEXT("Show console");
+        if(Class.Contains(TEXT("Timeline")))return TEXT("Timeline");
         if(Class.Contains(TEXT("Cable")))return TEXT("Cable paths");
         if(Class.Contains(TEXT("Model")))return TEXT("Import model");
         FString Name=Class;
@@ -1161,6 +1163,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
             {TEXT("Video switcher  /  Inputs"),Action::SelectSwitcher},{TEXT("Camera"),Action::AddCamera},
             {TEXT("LED wall"),Action::AddLEDWall},{TEXT("Screen and projector"),Action::ProjectionTool}}));
     Row(Group(TEXT("Audio & control"),{
+            {TEXT("Timeline  /  Audio, video, lights & MIDI"),Action::OpenTimeline},
             {TEXT("Speakers and amplifiers"),Action::AudioTool},{TEXT("PA coverage and splay"),Action::CoveragePlan},{TEXT("PA load estimates"),Action::LoadPlan},{TEXT("FOH stage"),Action::AddFOH},
             {TEXT("DMX connections"),Action::OpenDMXConnections}}),
         Group(TEXT("Connect equipment"),{

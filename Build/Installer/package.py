@@ -1,7 +1,7 @@
 """Build a native, per-user Windows Installer database with embedded cabinet.
 Use Python 3.10 x64 on Windows. Run stage.py on a clean Shipping build first.
 """
-import json,uuid,hashlib,struct,os,re
+import json,uuid,hashlib,struct,os,re,ctypes as c
 from pathlib import Path
 import msilib as m
 from msilib import schema,sequence,text
@@ -56,12 +56,17 @@ add('LaunchCondition',('Installed OR (VersionNT64 AND VersionNT >= 603)','This a
 m.add_tables(db,text)
 add('Binary',('UpgradeGuard',m.Binary(str(guard))))
 add('CustomAction',('CheckPlannerClosed',1,'UpgradeGuard','CheckPlannerClosed'))
+# The UE runtime can change while keeping the same engine file version. Apply
+# Repair's overwrite policy to the new product's private payload before costing.
+# REINSTALL itself stays unset so Windows still installs new components.
+add('CustomAction',('ReplaceUpgradeFiles',51,'REINSTALLMODE','amus'))
 for t in sequence.tables:
     rows=list(getattr(sequence,t))
     if t in ['InstallUISequence','InstallExecuteSequence']:
         # Detect downgrades before validating launch conditions. Remove the old
         # package inside the transaction, before writing any new program files.
         rows=[(key,cond,{'RemoveExistingProducts':1501,'LaunchConditions':250}.get(key,num)) for key,cond,num in rows]
+        rows.append(('ReplaceUpgradeFiles','NOT Installed AND OLDERFOUND AND NOT REMOVE',300))
         # Resolve INSTALLDIR first. Repeat before InstallValidate for silent
         # upgrades and for an app reopened while setup was on screen.
         rows.append(('CheckPlannerClosed','NOT Installed AND OLDERFOUND',
@@ -126,12 +131,20 @@ for key,did in dirs.items():
     component('C'+did,did)
     cleanup('C'+did,did)
 cleanup('CINSTALLDIR','VendorDir')
+def file_version(path):
+    if path.suffix.lower() not in ('.exe','.dll'): return None
+    buf=c.create_unicode_buffer(64)
+    result=c.windll.msi.MsiGetFileVersionW(str(path),buf,c.byref(c.c_uint32(len(buf))),None,None)
+    if result==1006: return None  # ERROR_FILE_INVALID, no version resource
+    if result: raise OSError(result,str(path))
+    return buf.value or None
 for i,item in enumerate(data,1):
     folder,_,basename=item['path'].rpartition('/')
     safe='P%07d'%i
     if '.' in basename and basename.rsplit('.',1)[1].isalnum():
         safe+='.'+basename.rsplit('.',1)[1].upper()[:3]
-    add('File',(item['id'],'C'+dirs[folder],safe+'|'+basename,item['size'],None,None,512,i))
+    add('File',(item['id'],'C'+dirs[folder],safe+'|'+basename,item['size'],
+                file_version(stage/'Payload'/item['path']),None,512,i))
 ids={i['path']:i['id'] for i in data}
 assert len(ids)==len(data)
 component('Menu','MenuDir')

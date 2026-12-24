@@ -1,8 +1,10 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.14
+## Upgrade to 5.9.15
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
+Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start and check for the **Free cam** control in Blocking.
 
 ## Record a performer's blocking
 
@@ -13,7 +15,12 @@ Click the ruler to set your start time, select a character and choose **Enter Bl
 | Action | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
 | Walk and strafe | W, A, S, D | Left stick |
-| Turn and look up or down | Mouse | Right stick |
+| Turn and look in Follow | Mouse | Right stick |
+| Toggle Free cam and Follow | F | Click the right stick |
+| Turn performer in Free cam | Q / E | LB / RB |
+| Aim the free camera | Mouse | Right stick |
+| Fly the camera | Arrow keys | D-pad |
+| Raise or lower the camera | Page Up / Down | LT + D-pad up / down |
 | Walk faster | Hold Shift | Right trigger |
 | Start recording or keep a take | R | A |
 | Discard the current take | Backspace | X |
@@ -23,6 +30,12 @@ Click the ruler to set your start time, select a character and choose **Enter Bl
 Only recorded movement is saved. A new take replaces the time you recorded on the selected row. A character holds the last mark between takes. Drag a take or edit **Track start** to shift that character's entire row. Use **Go to start** and **Preview in 3D** to check timing. Choose another character to record the next part. Save the event to keep the cast, names and movement.
 
 ![The follow view while recording a character](Guide/Blocking.png)
+
+Switch to **Free cam** mid-take for a different angle. Walking stays relative to the performer. Switching back smoothly restores the follow view. Only the performer's movement goes on the timeline.
+
+For an 8BitDo Ultimate 2C Wireless, select 2.4G, plug in the USB receiver and turn the controller on. Wait for a steady light. Activate the 3D view. The top bar shows the active XInput slot. If **No XInput** persists, check the pad in Windows Game Controllers (joy.cpl) and reconnect. The view checks for newly connected pads automatically.
+
+![Controlling the performer from Free cam](Guide/FreeCamera.png)
 
 ## Sync sound, lighting, video and MIDI
 

@@ -29,6 +29,7 @@ public:
 	bool BeginBlocking(FGuid Id);
 	void EndBlocking(bool bReopen=true);
 	bool IsBlocking() const { return Blocking.IsValid(); }
+	bool IsBlockingFreeCamera() const;
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden) override;
 
 	/** Menu-callable transform and viewport controls. */

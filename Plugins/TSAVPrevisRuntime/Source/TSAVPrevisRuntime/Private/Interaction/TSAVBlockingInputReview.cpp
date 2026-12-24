@@ -7,22 +7,24 @@
 #include "GameFramework/Pawn.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/App.h"
+#include "TSAVBlockingPad.h"
 #include "TSAVPrevisRuntime.h"
 #include "Timeline/TSAVTimeline.h"
 
 // Exercise the same PlayerInput queue and subsequent PlayerTick as live devices.
 // The isolated timeline review runs unattended, with all MIDI endpoints disarmed.
-bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error)
+bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error,bool& bFinished)
 {
 	struct FSession
 	{
 		FTSAVTimelineData Original;
 		TWeakObjectPtr<AActor> View;
-		FTransform Editor, Initial, Mark;
-		double Start=0;
+		FTransform Editor, Initial, Mark, Camera;
+		double Start=0, FollowTime=0;
 		bool bCursor=true;
 	};
 	static FSession Test;
+	bFinished=false;
 	auto* Show=Player && Player->GetWorld()?Player->GetWorld()->GetSubsystem<UTSAVTimeline>():nullptr;
 	auto Fail=[&](const TCHAR* Problem){
 		Error=FString::Printf(TEXT("Blocking input step %d / %s"),Step,Problem);
@@ -41,6 +43,7 @@ bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString&
 
 	if (Step==0)
 	{
+		if (!FTSAVBlockingPad::Verify()) return Fail(TEXT("Controller reader failed simulated input verification"));
 		Test.Original=Show->GetData();
 		Test.View=Player->GetViewTarget();
 		Test.Start=Show->Position();
@@ -53,10 +56,12 @@ bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString&
 	}
 	if (!Player->IsBlocking() || Player->bShowMouseCursor || Show->ControlledId()!=Test.Original.Performers[0].Id ||
 		!Cast<ACameraActor>(Player->GetViewTarget()) || !Test.Editor.Equals(Player->GetPawn()->GetActorTransform(),.01))
-		return Fail(TEXT("Lost follow camera, cursor capture or editor position"));
-	const double CameraDistance=FVector::Distance(Player->GetViewTarget()->GetActorLocation(),
+		return Fail(TEXT("Lost blocking camera, cursor capture or editor position"));
+	const FTransform View=Player->GetViewTarget()->GetActorTransform();
+	const double CameraDistance=FVector::Distance(View.GetLocation(),
 		Show->PerformerPose().GetLocation()+FVector(0,0,94));
-	if (CameraDistance<299. || CameraDistance>391.) return Fail(TEXT("Invalid chase camera framing"));
+	if (Step<=68 && (Player->IsBlockingFreeCamera() || CameraDistance<299. || CameraDistance>391.))
+		return Fail(TEXT("Invalid chase camera framing"));
 	if (Step==3 || Step==5) Button(EKeys::R,Step==3);
 	if (Step>=7 && Step<=39 && (!Show->RecordingMovement() || !Show->Playing()))
 		return Fail(TEXT("R did not start a sustained take"));
@@ -117,17 +122,98 @@ bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString&
 			return Fail(TEXT("Controller punch out"));
 	}
 	if (Step==60 || Step==62) Button(EKeys::Home,Step==60);
-	if (Step==64)
+	if (Step==64 && (FMath::Abs(Show->Position()-Test.Start)>.001 || !Show->PerformerPose().Equals(Test.Initial,.01)))
+		return Fail(TEXT("Rewind failed"));
+
+	// Switch views in one continuous take. Exercise each input independently
+	// before operating the camera and performer together.
+	if (Step==64 || Step==66) Button(EKeys::R,Step==64);
+	if (Step>=68 && (!Show->RecordingMovement() || !Show->Playing() || Show->TakeStart()!=Test.Start))
+		return Fail(TEXT("Changing camera interrupted or restarted the take"));
+	if (Step==68 || Step==70) Button(EKeys::F,Step==68);
+	if (Step>=71 && Step<=94 && !Player->IsBlockingFreeCamera())
+		return Fail(TEXT("F did not engage and hold free camera"));
+	if (Step==71)
 	{
-		if (FMath::Abs(Show->Position()-Test.Start)>.001 || !Show->PerformerPose().Equals(Test.Initial,.01))
-			return Fail(TEXT("Rewind failed"));
+		Test.Mark=Show->PerformerPose();
+		Test.Camera=View;
+	}
+	if (Step==71 || Step==75)
+	{
+		Button(EKeys::W,Step==71);
+		Button(EKeys::E,Step==71);
+	}
+	if (Step==77)
+	{
+		if (!View.Equals(Test.Camera,.001)) return Fail(TEXT("Free camera followed the performer"));
+		if (Test.Mark.GetLocation().Equals(Show->PerformerPose().GetLocation(),.01) ||
+			Test.Mark.Rotator().Equals(Show->PerformerPose().Rotator(),.001))
+			return Fail(TEXT("W and E did not walk and turn the performer in free camera"));
+		Test.Mark=Show->PerformerPose();
+	}
+	if (Step==77 || Step==80)
+	{
+		Button(EKeys::Right,Step==77);
+		Button(EKeys::PageUp,Step==77);
+		Axis(EKeys::MouseX,Step==77?-22.f:0.f);
+	}
+	if (Step==82)
+	{
+		if (!Test.Mark.Equals(Show->PerformerPose(),.001)) return Fail(TEXT("Camera controls moved the performer"));
+		if (View.GetLocation().Z<=Test.Camera.GetLocation().Z ||
+			FVector::Dist2D(View.GetLocation(),Test.Camera.GetLocation())<.01 ||
+			View.Rotator().Equals(Test.Camera.Rotator(),.001))
+			return Fail(TEXT("Arrow, Page Up or mouse failed to move the free camera"));
+		Test.Camera=View;
+	}
+	if (Step==84 || Step==88) Button(EKeys::Gamepad_DPad_Left,Step==84);
+	if (Step>=84 && Step<=88)
+	{
+		Axis(EKeys::Gamepad_LeftY,Step<88?-.8f:0.f);
+		Axis(EKeys::Gamepad_RightX,Step<88?.5f:0.f);
+	}
+	if (Step==90)
+	{
+		if (View.GetLocation().Equals(Test.Camera.GetLocation(),.01) || View.Rotator().Equals(Test.Camera.Rotator(),.001))
+			return Fail(TEXT("D-pad and right stick did not move and turn the free camera"));
+		const FVector Walk=Test.Mark.InverseTransformPosition(Show->PerformerPose().GetLocation());
+		if (Walk.X>=-.001 || !Test.Mark.Rotator().Equals(Show->PerformerPose().Rotator(),.001))
+			return Fail(TEXT("Left stick did not walk independently of right-stick look"));
+		Test.Camera=View;
+	}
+	if (Step==90 || Step==93) Button(EKeys::Gamepad_RightShoulder,Step==90);
+	if (Step==94)
+	{
+		if (!View.Equals(Test.Camera,.001) || Test.Mark.Rotator().Equals(Show->PerformerPose().Rotator(),.001))
+			return Fail(TEXT("Right bumper did not turn only the performer"));
+		Test.Mark=Show->PerformerPose();
+		Test.FollowTime=0.;
+	}
+	if (Step==94 || Step==96) Button(EKeys::Gamepad_RightThumbstick,Step==94);
+	if (Step>=98)
+	{
+		if (Player->IsBlockingFreeCamera()) return Fail(TEXT("Right stick click did not restore follow mode"));
+		if (!Show->PerformerPose().Equals(Test.Mark,.001)) return Fail(TEXT("Returning to follow moved the performer"));
+		// Use the same clamped time base as the follow blend, independent of render speed.
+		Test.FollowTime+=FMath::Clamp(double(Player->GetWorld()->GetDeltaSeconds()),0.,.1);
+		if (Test.FollowTime<.35) return true;
+		const FVector Target=Test.Mark.GetLocation()+FVector(0,0,94);
+		if (CameraDistance<299. || CameraDistance>391. || !View.Rotator().Equals((Target-View.GetLocation()).Rotation(),.01) ||
+			FMath::Abs(FMath::FindDeltaAngleDegrees(View.Rotator().Yaw,Test.Mark.Rotator().Yaw))>.01)
+			return Fail(TEXT("Follow camera did not return to the performer"));
+		Show->EndMovement();
+		Show->Seek(Show->Position());
+		if (!Show->GetData().Validate() || !Show->PerformerPose().Equals(Test.Mark,.01))
+			return Fail(TEXT("Free camera take did not replay the recorded performer pose"));
 		Player->EndBlocking(false);
-		if (Player->IsBlocking() || Show->ControlledId().IsValid() || Show->RecordingMovement() ||
+		if (Player->IsBlocking() || Player->IsBlockingFreeCamera() || Show->ControlledId().IsValid() || Show->RecordingMovement() ||
 			Player->bShowMouseCursor!=Test.bCursor || Player->GetViewTarget()!=Test.View.Get() ||
 			!Test.Editor.Equals(Player->GetPawn()->GetActorTransform(),.01)) return Fail(TEXT("Editor view restoration"));
 		Show->Restore(MoveTemp(Test.Original));
 		Show->Seek(Test.Start);
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_FREE_CAMERA_PASS independent=1 keyboard=1 gamepad=1 follow=1 recording=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_BLOCKING_INPUT_PASS wasd=1 mouse=1 gamepad=1 record=1 discard=1 rewind=1 camera=1"));
+		bFinished=true;
 	}
 	return true;
 }

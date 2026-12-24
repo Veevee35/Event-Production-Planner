@@ -25,7 +25,7 @@
 #include "UnrealClient.h"
 
 bool TSAVVerifyTimelineMedia(FString& Error);
-bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error);
+bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error,bool& bFinished);
 
 bool UTSAVTimeline::VerifyBlocking(FString& Error)
 {
@@ -268,15 +268,19 @@ namespace TSAVTimelineReview
 			if (Step==14)
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Timeline.png")),true,false);
 			if (Step==22 && Tool.IsValid()) Tool->RemoveFromParent();
-			if (Step>=23 && Step<=87)
+			const int32 InputStep=Step-23;
+			++Step;
+			if (InputStep<0) return true;
+			FString Error;
+			bool bFinished=false;
+			if (!TSAVCheckBlockingControls(Cast<ATSAVPlayerController>(Controller),InputStep,Error,bFinished))
+				return Fail(TEXT("Blocking input / ")+Error);
+			if (InputStep==35 || InputStep==76)
 			{
-				FString Error;
-				if (!TSAVCheckBlockingControls(Cast<ATSAVPlayerController>(Controller),Step-23,Error))
-					return Fail(TEXT("Blocking input / ")+Error);
-				if (Step==58)
-					FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Blocking.png")),true,false);
+				const TCHAR* File=InputStep==35 ? TEXT("Blocking.png") : TEXT("FreeCamera.png");
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/File),true,false);
 			}
-			if (++Step<90) return true;
+			if (!bFinished) return true;
 			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_BLOCKING_PASS cast=3 punch=1 cancel=1 keyboard=1 controller=1 restore=1"));
 			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_TIMELINE_PASS media=1 midi=1 lighting=3 cameras=3 cues=9 project=1 disarmed=1"));
 			FPlatformMisc::RequestExit(false);

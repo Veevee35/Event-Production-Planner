@@ -116,8 +116,9 @@ if ($Suite -in 'All','Production') {
         Invoke-TsavPackageTest 'GoboSVG' @('TSAV_GOBO_SVG_PASS meters=45.0 cameraFeet=500.0') @('-TSAVGoboThrow','-TSAVGoboSVG') -UseGPU
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
         Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS','TSAV_PROGRAMMER_FADERS_PASS','TSAV_BLIND_PANEL_PASS') @('-TSAVStackPanelQA') -UseGPU
-        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS') @('-TSAVTimelineQA') -UseGPU
+        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS','TSAV_FREE_CAMERA_PASS') @('-TSAVTimelineQA') -UseGPU
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Blocking.png'))) { throw 'Missing Blocking review image' }
+        if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCamera.png'))) { throw 'Missing free camera review image' }
         Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
         Invoke-TsavPackageTest 'LightBox' @('TSAV_BOX_PASS') @('-TSAVBoxQA') -UseGPU
         Invoke-TsavPackageTest 'WizardUnits' @('TSAV_WIZARD_UNITS_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Audio','-TSAVWizardUnitsQA') -UseGPU
@@ -220,6 +221,7 @@ if ($Render) {
         Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\SceneStack.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Timeline.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Blocking.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCamera.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\BlindEdit.png') -Destination $Guide -Force
     }
     if ($Suite -in 'Events','All') {

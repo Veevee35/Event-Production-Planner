@@ -110,8 +110,16 @@
         "body": "Select Host, click the ruler at 1 second and choose **Enter Blocking**. The 3D view follows the host. Rehearse the starting mark before recording. Use a clear route on the deck and the modeled steps to change levels. Check for scenery and other performers along the way."
       },
       {
+        "title": "Connect a controller",
+        "body": "Blocking checks all four Windows XInput slots. For an 8BitDo Ultimate 2C Wireless, set the switch to **2.4G**, plug in the USB receiver and turn on the controller. Wait for a steady status light. Click the 3D view and look for **XInput 1** through **XInput 4** at the top. With multiple pads, move the left stick on the one you want. If **No XInput** stays on screen, check the controller in Windows Game Controllers (joy.cpl), then reconnect the receiver. You can do this without leaving Blocking."
+      },
+      {
         "title": "Move and look around",
         "body": "Use **W** and **S** to move forward and back, **A** and **D** to move sideways, and the mouse to turn and tilt the view. Hold **Shift** for a faster walk. On a gamepad, use the left stick to walk, the right stick to look and the right trigger to speed up."
+      },
+      {
+        "title": "Watch the entrance from another angle",
+        "body": "Press **F** or click the **right stick** for **Free cam**. Walk the host with WASD or the left stick and turn them with Q/E or LB/RB. Aim the camera with the mouse or right stick. Fly with the arrows or D-pad. Use Page Up/Down or hold LT and tap D-pad up/down to change height. Toggle again to return to **Follow**. The same take keeps recording the performer through both views. The camera move stays out of the take."
       },
       {
         "title": "Record the host",
@@ -136,6 +144,10 @@
     ],
     "check": "Reopen the event, select the host and preview the opening. Check that both people move on the correct cues and that editing one row leaves the other performance intact.",
     "gallery": [
+      {
+        "image": "FreeCamera.png",
+        "caption": "FREE CAM lets you frame the room while the Host keeps moving. The red recording indicator stays on until you finish the take."
+      },
       {
         "image": "Timeline.png",
         "caption": "The host has two recorded sections. Guest speaker and Moderator have their own rows. All three use the same playhead as the lighting, switcher and MIDI cues."

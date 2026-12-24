@@ -36,6 +36,8 @@ assert sorted(table('Upgrade'))==sorted([
     [family,version,'','','2','','NEWERFOUND']])
 assert 'Installed OR NOT NEWERFOUND' in dict(table('LaunchCondition'))
 assert ['CheckPlannerClosed','1','UpgradeGuard','CheckPlannerClosed'] in table('CustomAction')
+assert ['ReplaceUpgradeFiles','51','REINSTALLMODE','amus'] in table('CustomAction')
+assert 'REINSTALL' not in props and 'REINSTALLMODE' not in props
 assert all(not r[2] and r[4]=='2' for r in table('RemoveFile')), 'Only remove empty directories'
 for previous_arg in sys.argv[2:]:
     previous=Path(previous_arg).resolve()
@@ -65,6 +67,10 @@ for key,comp,filename,size,v,l,attr,order in table('File'):
     row=manifest[int(order)-1]
     path=folder(comps[comp][2])+filename.split('|')[-1]
     assert (path,int(size),key)==(row['path'],row['size'],row['id'])
+    if path in ('Event Production Planner.exe','LiveEventTest.exe'):
+        assert v==version+'.0',(path,v)
+    if path.endswith('LiveEventTest-Win64-Shipping.exe'):
+        assert v,(path,'Missing engine file version')
     files[key]=path
 assert len(files)==len(manifest)==int(table('Media')[0][1])
 for r in table('Shortcut'):
@@ -78,6 +84,8 @@ for table_name in ('InstallUISequence','InstallExecuteSequence'):
     order={key:int(seq) for key,condition,seq in rows}
     conditions={key:condition for key,condition,seq in rows}
     assert order['FindRelatedProducts']<order['LaunchConditions']<order['CostFinalize']
+    assert order['LaunchConditions']<order['ReplaceUpgradeFiles']<order['CostInitialize']
+    assert conditions['ReplaceUpgradeFiles']=='NOT Installed AND OLDERFOUND AND NOT REMOVE'
     assert conditions['CheckPlannerClosed']=='NOT Installed AND OLDERFOUND'
     if table_name=='InstallExecuteSequence':
         assert order['CostFinalize']<order['CheckPlannerClosed']<order['InstallValidate']<order['InstallInitialize']
@@ -186,12 +194,35 @@ def verify_guard(session):
     print('Upgrade check blocked each busy launcher and runtime, and passed after release.')
 
 msi.MsiSetInternalUI(2,None)
+def property_value(handle,name):
+    value=c.create_unicode_buffer(256)
+    assert msi.MsiGetPropertyW(handle,name,value,c.byref(c.c_uint32(len(value))))==0
+    return value.value
+
+def check_upgrade_policy(handle,upgrade):
+    # Exercise the actual MSI condition and property action on a read-only
+    # session. Never call ExecuteAction or install onto the build machine.
+    previous_code=oldprops['ProductCode'] if len(sys.argv)>2 else '{'+str(uuid.uuid4()).upper()+'}'
+    for installed,older,remove,expected in [
+        ('','','',False), ('1',previous_code,'',False), ('',previous_code,'ALL',False),
+        ('',previous_code if upgrade else '','',upgrade)
+    ]:
+        for name,value in [('Installed',installed),('OLDERFOUND',older),('REMOVE',remove)]:
+            assert msi.MsiSetPropertyW(handle,name,value)==0
+        result=msi.MsiEvaluateConditionW(handle,conditions['ReplaceUpgradeFiles'])
+        assert result==int(expected),(installed,older,remove,result)
+        if result:
+            assert msi.MsiDoActionW(handle,'ReplaceUpgradeFiles')==0
+        assert property_value(handle,'REINSTALLMODE')==('amus' if expected else '')
+        assert not property_value(handle,'REINSTALL')
+
 for desktop in ['1','0','']:
     h=c.c_uint32()
     assert msi.MsiOpenPackageExW(str(source),1,c.byref(h))==0
     try:
         assert msi.MsiSetPropertyW(h,'DESKTOPSHORTCUT',desktop)==0
         for a in ['FindRelatedProducts','LaunchConditions','CostInitialize','FileCost','CostFinalize']:
+            if a=='CostInitialize': check_upgrade_policy(h,desktop!='')
             rc=msi.MsiDoActionW(h,a)
             assert rc==0,(a,rc)
         for k,end in [('INSTALLDIR','Programs\\Tenth Son\\Event Production Planner\\'),('MenuDir','Tenth Son\\'),('DesktopFolder','\\')]:
@@ -206,6 +237,7 @@ for desktop in ['1','0','']:
             verify_guard(h)
     finally:
         msi.MsiCloseHandle(h)
+print('First-pass upgrade overwrite policy verified. Clean install, repair and removal unaffected.')
 digest=hashlib.sha256(source.read_bytes()).hexdigest()
 (source.parent/(source.name+'.sha256')).write_bytes((digest+'  '+source.name+'\n').encode('ascii'))
 print('SHA256',digest)

@@ -1,27 +1,67 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.15
+## Upgrade to 5.9.17
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
-Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start and check for the **Free cam** control in Blocking.
+Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Set up the workspace
+
+Choose **Settings** on the top bar or **File > Settings**. The controls in this guide use the default assignments.
+
+| Tab | What to change |
+| --- | --- |
+| **Project** | Set the show name and working units. Choose whether the builder opens at startup. Use **Edit show** to revisit the current layout and equipment. |
+| **Graphics** | Choose a quality level, frame limit, VSync and render scale. If the room feels slow, try a lower scale and compare the same view. |
+| **3D viewer** | Set the field of view, flight speed, mouse sensitivity, zoom speed and vertical look direction for the room. |
+| **Blocking** | Adjust walking speed and Free cam speed separately. Tune the mouse and right stick or invert vertical look. |
+| **Camera control** | Select a controller, adjust the stick dead zone and set pan, tilt, zoom, iris and focus speed. Swap the left-stick axes, invert tilt or reverse focus direction. |
+| **Keybinds** | Switch between **3D viewer & editing** and **Blocking**. Change room navigation and editing shortcuts, or assign keyboard keys and gamepad buttons for Blocking. |
+| **Show control** | Set the timeline frame rate, select MIDI input and output ports and follow the links to the output controls. |
+
+For example, under **Keybinds > Blocking**, find **Camera / performer** in the **Controller** column. Choose a D-pad button if you prefer it to clicking the left stick. Choosing a button already in use swaps the two actions. Apply the changes, then enter Blocking and check the hints along the bottom.
+
+![Settings for the show, viewer, controls and playback](Guide/Settings.png)
+
+## Arrange a camera Multiview
+
+Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Click a tile to select the control target without making a cut. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+
+![Multiview camera page](Guide/Multiview.png)
+
+## Record a camera move
+
+1. In **Timeline**, pause and click the ruler where the move should start. Turn off timecode chase and leave Blocking. During rehearsal, disarm any outputs you don't intend to trigger. Recording runs the rest of the show, including armed cues.
+2. Open **Video switcher**. Choose an unlocked virtual camera from the list and click **Control camera**. The private monitor follows it without changing any bus. Check for **ON AIR** before moving a Program camera.
+3. Frame the starting shot. Pan and tilt with the right stick. Push the left stick up to zoom in, down to zoom out, left to open the iris or right to close it. Use LT for nearer focus and RT for farther focus. Click the right stick (R3) to toggle continuous autofocus on the center of the shot. Either trigger returns to manual focus. The timeline records the resulting focus distances. Use Frame stage to recover a wide shot. Choose Auto or a specific XInput number and center both sticks after connecting.
+4. Select **Record move**, perform the move, then choose **Keep move**. **Cancel** discards the active take and restores the starting shot. Switching windows keeps the take and pauses camera control until you return. Choose **End control** to return to routing.
+5. Open **Timeline > Characters + cameras**. Select the camera row and choose **Play from start**. Drag a take or edit **Track start** to shift the whole row. Recording over an existing take replaces only the recorded interval. Save the event to keep the tracks.
+
+If movement stops, check the XInput number on the switcher. With **Auto** selected, center the sticks and release both triggers after reconnecting. Choose a specific slot to ignore other controllers. If the receiver stays unresponsive, power cycle the controller. Raise **Stick dead zone** under **Settings > Camera control** for a stick that drifts near the center.
+
+**R3** toggles autofocus in the switcher and Free cam in Blocking. Autofocus holds its last distance when the center is empty. The camera samples visible surfaces around the center of the feed. Use the triggers to focus through foreground objects.
+
+Camera tracks operate the simulated cameras locally. Use separate Video cues for switcher cuts. Recorded movement sends no VISCA commands.
+
+![Control camera in the video switcher](Guide/CameraControl.png)
+
+![Two independent camera tracks on the show timeline](Guide/CameraMoves.png)
 
 ## Record a performer's blocking
 
-Open **Timeline** and pause the show. Choose **+ Character** and type a role or name in **Character name**. A performer appears near the center of the main stage, or on the floor in an empty room. Each character gets an independent color and row. Choose **Characters** to see the whole cast. The arrows beside the cast range show additional rows.
+Open **Timeline** and pause the show. Choose **+ Character** and type a role or name in **Character name**. A performer appears near the center of the main stage, or on the floor in an empty room. Each character gets an independent color and row. Choose **Characters + cameras** to see the whole cast. The arrows beside the cast range show additional rows.
 
 Click the ruler to set your start time, select a character and choose **Enter Blocking**. The 3D view follows that performer. Rehearse the starting position, then start recording. Audio, lighting, video, other performers and armed MIDI cues run from the playhead. Disarm external outputs for an offline rehearsal.
 
 | Action | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
-| Walk and strafe | W, A, S, D | Left stick |
-| Turn and look in Follow | Mouse | Right stick |
-| Toggle Free cam and Follow | F | Click the right stick |
-| Turn performer in Free cam | Q / E | LB / RB |
-| Aim the free camera | Mouse | Right stick |
-| Fly the camera | Arrow keys | D-pad |
-| Raise or lower the camera | Page Up / Down | LT + D-pad up / down |
-| Walk faster | Hold Shift | Right trigger |
+| Enter Free cam or return to Follow | F | Click the right stick (R3) |
+| Lock the camera and control the performer, or release the lock | C | Click the left stick (L3) |
+| Walk in Follow or Locked cam, fly in Free cam | W, A, S, D | Left stick |
+| Turn the performer or aim the free camera | Mouse | Right stick |
+| Lower or raise the free camera | Q / E | LB / RB |
+| Walk or fly faster | Hold Shift | Right trigger |
 | Start recording or keep a take | R | A |
 | Discard the current take | Backspace | X |
 | Rewind to the take start while stopped | Home | Y |
@@ -31,11 +71,17 @@ Only recorded movement is saved. A new take replaces the time you recorded on th
 
 ![The follow view while recording a character](Guide/Blocking.png)
 
-Switch to **Free cam** mid-take for a different angle. Walking stays relative to the performer. Switching back smoothly restores the follow view. Only the performer's movement goes on the timeline.
+### Record from a fixed angle
+
+1. In **Follow**, walk the performer to the starting mark. Press **F** or click **R3**. In **Free cam / Camera control**, the performer holds position while you fly to the audience and aim at the stage.
+2. Press **C** or click **L3**. Check for **Locked cam / Character control**. The view stays fixed. Press **R** or gamepad **A** and walk the performer toward the lectern. Forward follows the direction the performer faces.
+3. Press **C** or click **L3** again to reframe the shot. From either view, **F** or **R3** returns to **Follow**. Switching views during a take keeps the clock running. The timeline records the performer's movement only.
+
+![Free cam with the performer holding position](Guide/FreeCamera.png)
+
+![Locked cam with the performer walking through the fixed shot](Guide/FreeCameraLocked.png)
 
 For an 8BitDo Ultimate 2C Wireless, select 2.4G, plug in the USB receiver and turn the controller on. Wait for a steady light. Activate the 3D view. The top bar shows the active XInput slot. If **No XInput** persists, check the pad in Windows Game Controllers (joy.cpl) and reconnect. The view checks for newly connected pads automatically.
-
-![Controlling the performer from Free cam](Guide/FreeCamera.png)
 
 ## Sync sound, lighting, video and MIDI
 
@@ -66,7 +112,7 @@ Choose **Edit show** in the main view or **Build > Edit show in builder**. Revie
 
 New shows save their builder settings with the project. For earlier files, the builder estimates settings from the objects it recognizes. Review that preview before applying, especially if you renamed or removed generated pieces. A hand-built scene with no recognizable layout keeps its objects and adds the requested layout alongside them.
 
-In windowed mode, drag the app title to move the main view between monitors. The three buttons at the top right minimize, maximize or restore, and close this window. Closing a modified show offers to save it first. **Present** hides the title bar. Press **Esc** or choose **Return to design** to bring it back.
+In windowed mode, drag the app title to move the main view between monitors. Drag an edge or corner to resize it. The restored window can be taller or wider to match the available space. The three buttons at the top right minimize, maximize or restore, and close this window. Closing a modified show offers to save it first. **Present** hides the title bar. Press **Esc** or choose **Return to design** to bring it back.
 
 ### Calculate in numeric fields
 

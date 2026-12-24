@@ -47,12 +47,15 @@ class TSAVPREVISRUNTIME_API UTSAVMainWidget final : public UUserWidget
 
 public:
 	bool IsModalOpen() const;
+	bool IsSettingsOpen() const {return SettingsOverlay.IsValid();}
 	class FTSAVWorkbench* GetWorkbench() const { return Workbench.Get(); }
 #if !UE_BUILD_SHIPPING
 	bool ValidateWorkspace();
 	void CaptureFixturePicker() { OpenFixtureBrowser(); }
 	bool ReviewLightPatch();
+	bool ReviewSettings(int32 Step);
 	void CaptureVideoSwitcher() { ExecuteMenuAction(ETSAVMenuAction::SelectSwitcher); }
+	void CaptureMultiview() { ExecuteMenuAction(ETSAVMenuAction::Multiview); }
 	void CaptureShowLook(bool bSave) { ExecuteMenuAction(bSave ? ETSAVMenuAction::ExportImage : ETSAVMenuAction::HouseDim); }
 #endif
 	bool IsPresenting() const { return bPresenting; }
@@ -60,6 +63,7 @@ public:
 	void ShowEventSetup();
 	void SetPresentation(bool bEnabled);
 	void LightingAction(ETSAVMenuAction Action) { HideMenu(); ExecuteMenuAction(Action); }
+	void OpenVideoPanel(ATSAVVideoSwitcher* Router,bool bMultiview);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -68,6 +72,12 @@ protected:
 	virtual void NativeDestruct() override;
 
 private:
+	TMap<TWeakObjectPtr<ATSAVVideoSwitcher>,TSharedPtr<struct FTSAVCameraSelection>> VideoSelections;
+	friend class STSAVSettings;
+	TSharedPtr<class STSAVSettings> SettingsOverlay;
+	void ShowSettings();
+	void CloseSettings();
+	void RefreshShortcutLabels();
 	friend class UTSAVLightPatchWidget;
 	TWeakObjectPtr<class UTSAVLightConsoleWidget> LightDesk;
 	TWeakObjectPtr<class UTSAVLightPatchWidget> LightPatch;

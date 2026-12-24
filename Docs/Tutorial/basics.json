@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "At the bottom of the page, download the **Windows 5.9.15 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.15**. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
+        "body": "At the bottom of the page, download the **Windows 5.9.17 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.17**. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
       },
       {
         "title": "Give the show a name",
@@ -54,13 +54,29 @@
   {
     "id": "workspace",
     "title": "Move between the room and tools",
-    "intro": "Keep the 3D room on one display and arrange controls on another. Practice with the stage, its inspector and the Light console.",
+    "intro": "Set up the viewer and shortcuts for your workstation. Then arrange the 3D room, inspector and Light console across displays.",
     "image": "QuickTools.png",
     "caption": "Quick tools groups equipment and planning tools. The top bar holds object tabs, Tabs, New window and Planner.",
     "steps": [
       {
         "title": "Arrange the main view",
-        "body": "Use the controls at the top right to minimize, maximize or restore, and close the 3D view. In windowed mode drag the title to move it. Choose **Present** to hide the top bar and press `Esc` to return to design."
+        "body": "Use the controls at the top right to minimize, maximize or restore, and close the 3D view. In windowed mode drag the title to move it. Drag an edge or corner to resize the window freely. Choose **Present** to hide the top bar and press `Esc` to return to design."
+      },
+      {
+        "title": "Set project preferences",
+        "body": "Choose **Settings** on the top bar or **File > Settings**. In **Project**, check the name and working units. Choose whether the builder opens at startup. **Edit show** takes you back to the current layout and equipment choices."
+      },
+      {
+        "title": "Tune the view",
+        "body": "In **Graphics**, set quality, frame limit, VSync and render scale. Try a lower scale if movement feels slow. In **3D viewer**, choose field of view, flight speed and mouse controls. Use **Blocking** to tune walking speed, camera speed and mouse or right-stick sensitivity separately. In **Camera control**, select a controller, adjust the stick dead zone, set switcher camera speeds, swap the left-stick axes, invert tilt or reverse focus direction."
+      },
+      {
+        "title": "Customize the shortcuts",
+        "body": "In **Keybinds**, switch between **3D viewer & editing** and **Blocking**. Try assigning a D-pad button to **Camera / performer** in the Blocking controller column. Picking a button already in use swaps the two actions. The rest of this guide uses the default assignments."
+      },
+      {
+        "title": "Check playback settings",
+        "body": "In **Show control**, select the timeline frame rate and MIDI input and output ports. Use the links to review output controls. Leave external outputs off while practicing. Apply your changes before returning to the room."
       },
       {
         "title": "Find an object",
@@ -97,6 +113,10 @@
     ],
     "check": "Put the Light console and a planner department in the same window. Switch between them, then bring the inspector back into view without rebuilding the event.",
     "gallery": [
+      {
+        "image": "Settings.png",
+        "caption": "Open Settings from the top bar or File menu. Keybinds keeps room editing and Blocking controls separate."
+      },
       {
         "image": "Inspector.png",
         "caption": "The active tab identifies the primary object for a group edit."

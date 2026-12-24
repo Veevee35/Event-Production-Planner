@@ -8,7 +8,7 @@ Build a 120-seat conference in 29 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.15 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.15** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.17 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.17** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
@@ -16,7 +16,17 @@ See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set
 
 Choose **Timeline > + Character**, give the performer a name and click **Enter Blocking**. Walk with WASD and the mouse or both controller sticks. Press **R** or gamepad **A** to start and stop a take. Press **Esc** or gamepad **B** to return to the timeline. Each character has a separate row. [Rehearse a walk-on](https://veevee35.github.io/Event-Production-Planner/blocking.html).
 
-In Blocking, check the active XInput slot at the top. Press **F** or click the **right stick** to toggle Free cam while walking or recording. Use **Q/E** or **LB/RB** to turn the performer, the mouse or right stick to look around, and the arrows or D-pad to fly the camera.
+Press **F** or click the **right stick** for Free cam. The performer holds position while you fly with WASD or the left stick, aim with the mouse or right stick, and change height with Q/E or LB/RB. Press **C** or click the **left stick** to lock the shot and control the performer. Press it again to reframe, or press **F** or the right stick to return to Follow.
+
+## Monitor every camera
+
+Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Click a tile to select the control target without making a cut. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+
+## Record a switcher camera
+
+Pause **Timeline**, set the playhead and open **Video switcher**. Pick a virtual camera and choose **Control camera**. The right stick pans and tilts. Left stick up/down controls zoom and left/right controls iris. LT focuses nearer and RT farther. Click the right stick (R3) to toggle continuous autofocus on the center of the shot. Either trigger returns to manual focus. The timeline records the resulting focus distances. Click **Record move**, then **Keep move** or **Cancel**. Recording plays the show, including armed cues. Review the camera row under **Characters + cameras** and save the event. [Camera walkthrough](https://veevee35.github.io/Event-Production-Planner/switcher.html).
+
+Use **Settings** on the top bar to change the project, graphics, viewer, Blocking, camera controls, keybinds and show control. Choose **Apply & close** to keep your changes.
 
 ## Run a show on one timeline
 

@@ -16,6 +16,9 @@
 #include "TSAVMediaSurfaceActor.h"
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVDialogStyle.h"
+#include "TSAVSwitcherCamera.h"
+#include "TSAVMultiview.h"
+#include "UI/TSAVMainWidget.h"
 #include "Video/TSAVConfidenceMonitor.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Input/SButton.h"
@@ -160,6 +163,10 @@ namespace TSAVSwitch
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
 					[Label(NameOf(Router.Get()), Text, 18)]
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
+					[Button(TEXT("Multiview"),[this]{
+						if (Owner.IsValid() && Owner->Main.IsValid()) Owner->Main->OpenVideoPanel(Router.Get(),true);
+					},Aux)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
 					[Button(TEXT("Load still..."),[this]{LoadStill();})]
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Button(TEXT("Refresh inputs"),[this]
 				{
@@ -189,27 +196,29 @@ namespace TSAVSwitch
 							+SHorizontalBox::Slot().FillWidth(1).Padding(4,0,0,0)[AuxMonitor(3)]]]
 				+SHorizontalBox::Slot().AutoWidth()[Monitor(1)]];
 			Root->AddSlot().AutoHeight()[SAssignNew(CameraKeys,SHorizontalBox)];
-			Root->AddSlot().AutoHeight().Padding(0,14,0,7)
+			auto Patch=SNew(SVerticalBox);
+			Patch->AddSlot().AutoHeight().Padding(0,10,0,7)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.52f).VAlign(VAlign_Center)[Label(TEXT("Inputs"), Text, 13)]
 				+SHorizontalBox::Slot().FillWidth(.48f).Padding(12,0,0,0).VAlign(VAlign_Center)
 					[SNew(STextBlock).Font(Font(12,true)).ColorAndOpacity_Lambda([this]{return ProgramCount+PreviewCount+AuxCount+DirectCount ? Text : FLinearColor(1.f,.63f,.27f);})
 						.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("Screens    %d PGM    %d PVW    %d Aux    %d Direct"),ProgramCount,PreviewCount,AuxCount,DirectCount));})]];
-			Root->AddSlot().FillHeight(1)
+			Patch->AddSlot().FillHeight(1)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.52f).Padding(0,0,10,0)[SAssignNew(Inputs,SScrollBox)]
 				+SHorizontalBox::Slot().FillWidth(.48f).Padding(12,0,0,0)[SAssignNew(Outputs,SScrollBox)]];
-			Root->AddSlot().AutoHeight().Padding(0,10,0,10)
+			Patch->AddSlot().AutoHeight().Padding(0,10,0,10)
 			[SNew(STextBlock).ColorAndOpacity(Muted).Font(Font(10)).AutoWrapText(true)
 				.Text_Lambda([this]{return FText::FromString(!Router.IsValid() ? TEXT("This switcher was removed. Reopen Video switcher from Quick tools.") :
 					Message.IsEmpty() ? TEXT("Choose a bus beside each screen, then press the same key beside an input. CUT swaps PVW and PGM. AUX stays independent.") : Message);})];
-			Root->AddSlot().AutoHeight()
+			Patch->AddSlot().AutoHeight()
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.27f).Padding(0,0,6,0)
 					[SAssignNew(SourceName,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Input name")))]
 				+SHorizontalBox::Slot().FillWidth(.73f).Padding(0,0,8,0)
 					[SAssignNew(Address,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Stream URL or NDI sender name")))]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Add input"),[this]{AddStream();},Next)]];
+			Root->AddSlot().FillHeight(1)[SAssignNew(CameraDesk,SCameraDesk).Owner(Owner.Get())[Patch]];
 			ChildSlot[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(0)
 				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
 					[SNew(SBox).WidthOverride(990).HeightOverride(722)
@@ -228,6 +237,7 @@ namespace TSAVSwitch
 		TWeakObjectPtr<UTSAVCommandSubsystem> History;
 		TSharedPtr<SScrollBox> Inputs, Outputs;
 		TSharedPtr<SHorizontalBox> CameraKeys;
+		TSharedPtr<SCameraDesk> CameraDesk;
 		TSharedPtr<SEditableTextBox> SourceName, Address;
 		FString Message;
 		uint32 ListHash = 0;
@@ -408,6 +418,7 @@ namespace TSAVSwitch
 		{
 			Edit(TEXT("Route video input"),[this,Bus,Input](ATSAVVideoSwitcher* R) {
 				if (!R->SetBusInput(Bus,Input)) Message=TEXT("Input unavailable. Refresh inputs to find active sources.");
+				else if (Bus==Buses[0] && CameraDesk) CameraDesk->Cue(Input);
 			});
 		}
 		// Keep all twelve camera choices visible above the scrolling patch list.
@@ -593,6 +604,91 @@ namespace TSAVSwitch
 TSharedRef<SWidget> UTSAVSwitcherWidget::RebuildWidget()
 {
 	return SNew(TSAVSwitch::SPanel).Owner(this);
+}
+
+void FTSAVCameraSelection::Select(FGuid Id)
+{
+	if (auto LiveDesk=Desk.Pin()) LiveDesk->SelectInput(Id);
+	else Input=Id;
+}
+
+void UTSAVMultiviewWidget::ReleaseFeeds()
+{
+	if (auto Grid=View.Pin()) Grid->ReleaseFeeds();
+	View.Reset();
+}
+
+void UTSAVMultiviewWidget::NativeDestruct()
+{
+	ReleaseFeeds();
+	Super::NativeDestruct();
+}
+
+TSharedRef<SWidget> UTSAVMultiviewWidget::RebuildWidget()
+{
+	using namespace TSAVSwitch;
+	if (!Router.IsValid() || !Selection) return SNullWidget::NullWidget;
+	const auto Choice=Selection;
+	const auto Device=Router;
+	const auto Select=[Choice,Device](FGuid Id)
+	{
+		if (Device.IsValid() && Device->Inputs.ContainsByPredicate([Id](const auto& Source){
+			return Source.InputId==Id && Source.Kind==ETSAVVideoInputKind::CameraFeed && IsValid(Source.ProviderActor.Get());
+		})) Choice->Select(Id);
+	};
+	if (!Choice->Input.IsValid()) Select(Router->GetBusInputId(TEXT("Preview")));
+	auto Grid=SNew(STSAVMultiview).Router(Router.Get()).Owner(GetOwningPlayer())
+		.Selected_Lambda([Choice]{return Choice->Input;}).OnSelect(Select);
+	View=Grid;
+#if !UE_BUILD_SHIPPING
+	if (FApp::IsUnattended())
+	{
+		const auto Preview=Router->GetBusInputId(TEXT("Preview"));
+		const auto Program=Router->GetBusInputId(TEXT("Program"));
+		const auto Initial=Choice->Input;
+		// Exercise both tools together without opening a second window.
+		auto* TestDesk=CreateWidget<UTSAVSwitcherWidget>(GetOwningPlayer());
+		TestDesk->Router=Router;
+		TestDesk->Selection=Choice;
+		const auto DeskWidget=TestDesk->TakeWidget();
+		check(DeskWidget->GetVisibility().IsVisible());
+		const auto Desk=Choice->Desk.Pin();
+		check(Desk);
+		for (const auto& Source:Router->Inputs)
+		{
+			if (Source.Kind!=ETSAVVideoInputKind::CameraFeed || Source.InputId==Initial) continue;
+			Select(Source.InputId);
+			check(Desk->SelectedInput()==Source.InputId && Choice->Input==Source.InputId);
+			check(Preview==Router->GetBusInputId(TEXT("Preview")) && Program==Router->GetBusInputId(TEXT("Program")));
+			Select(Initial);
+			UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_SELECTION_PASS camera=1 buses=1"));
+			break;
+		}
+	}
+#endif
+	const TWeakObjectPtr<UTSAVMultiviewWidget> Weak=this;
+	const auto ActionButton=[](const TCHAR* Caption,TFunction<void()> Run)
+	{
+		return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
+			.ButtonColorAndOpacity(TSAVDialog::Surface).ContentPadding(FMargin(14,8))
+			.OnClicked_Lambda([Run]{Run();return FReply::Handled();})[Label(Caption,Text,11)];
+	};
+	return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(14)
+		[SNew(SVerticalBox)
+			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
+			[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Multiview"),Text,17)]
+				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
+					[Label(NameOf(Router.Get()),Muted,11)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
+					[ActionButton(TEXT("Video switcher"),[Weak]{
+						if (Weak.IsValid() && Weak->Main.IsValid()) Weak->Main->OpenVideoPanel(Weak->Router.Get(),false);
+					})]
+				+SHorizontalBox::Slot().AutoWidth()
+					[ActionButton(TEXT("Close"),[Weak]{
+						if (Weak.IsValid()) {Weak->ReleaseFeeds();Weak->RemoveFromParent();}
+					})]]
+			+SVerticalBox::Slot().FillHeight(1)[Grid]];
 }
 
 bool UTSAVSwitcherWidget::RouteConfidenceInput(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor, FGuid InputId)

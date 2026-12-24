@@ -100,6 +100,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Inputs")
 	TArray<FTSAVVideoInput> Inputs;
 
+	/** Camera input IDs in tile order. Unlisted cameras follow in input order. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Multiview")
+	TArray<FGuid> MultiviewOrder;
+
+	/** Empty resets to automatic order. This never changes an input or bus. */
+	bool SetMultiviewOrder(const TArray<FGuid>& Order);
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Buses")
 	TArray<FTSAVVideoBus> Buses;
 
@@ -164,6 +171,7 @@ public:
 	const FString& GetNDIProgramName() const { return NDIProgramName; }
 #if !UE_BUILD_SHIPPING
 	bool ValidateNDIProgramOffline();
+	bool ValidateMultiviewOrderOffline();
 #endif
 
 	virtual FString CaptureTSAVState() const override;

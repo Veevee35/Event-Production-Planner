@@ -10,6 +10,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TSAVVideoSwitcher.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Interaction/TSAVPlayerController.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -27,6 +28,32 @@
 
 namespace TSAVWorkspaceCapture
 {
+	// Windows asks Slate for these same non-client zones on WM_NCHITTEST.
+	static bool CheckResizeZones(SWindow& Window,bool bResizable)
+	{
+		using namespace EWindowZone;
+		const Type Expected[3][3]={
+			{TopLeftBorder,TopBorder,TopRightBorder},
+			{LeftBorder,ClientArea,RightBorder},
+			{BottomLeftBorder,BottomBorder,BottomRightBorder}};
+		const auto Size=Window.GetSizeInScreen();
+		const float X[]={2.f,float(Size.X)*.5f,float(Size.X)-2.f};
+		const float Y[]={2.f,float(Size.Y)*.5f,float(Size.Y)-2.f};
+		for (int32 Row=0;Row<3;++Row)
+			for (int32 Col=0;Col<3;++Col)
+			{
+				if (Row==1 && Col==1) continue;
+				const auto Zone=Window.GetCurrentWindowZone(FVector2f(X[Col],Y[Row]));
+				if (bResizable ? Zone!=Expected[Row][Col] : IsBorder(Zone))
+				{
+					UE_LOG(LogTSAVPrevisRuntime,Warning,TEXT("Unexpected resize zone %d at %d,%d (resizable=%d)"),
+						int32(Zone),Col,Row,int32(bResizable));
+					return false;
+				}
+			}
+		return true;
+	}
+
 	static FDelayedAutoRegisterHelper AutoCapture(EDelayedRegisterRunPhase::EndOfEngineInit, []()
 	{
 		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(), TEXT("TSAVScreens"))) return;
@@ -39,6 +66,30 @@ namespace TSAVWorkspaceCapture
 				auto* Player=Cast<ATSAVPlayerController>(World->GetFirstPlayerController());
 				if (!Player || FScreenshotRequest::IsScreenshotRequested() || ++Frames<24) return true;
 				Frames=0;
+				if (FParse::Param(FCommandLine::Get(), TEXT("TSAVSettingsQA")))
+				{
+					TArray<UUserWidget*> Widgets;
+					UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
+					auto* Main=Widgets.IsEmpty()?nullptr:CastChecked<UTSAVMainWidget>(Widgets[0]);
+					if (!Main || !Main->ReviewSettings(Step))
+					{
+						UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_SETTINGS_FAIL step=%d"),Step);
+						FPlatformMisc::RequestExit(false);return false;
+					}
+					if (Step==9)
+					{
+						UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SETTINGS_PASS tabs=7 bind=1 cancel=1 apply=1 reset=1"));
+						FPlatformMisc::RequestExit(false);return false;
+					}
+					if (Step>0)
+					{
+						const TCHAR* Shots[]={TEXT("Settings.png"),TEXT("Graphics.png"),TEXT("Viewer.png"),TEXT("BlockingSettings.png"),
+							TEXT("CameraControl.png"),TEXT("Keybinds.png"),TEXT("ViewerKeys.png"),TEXT("ShowControl.png")};
+						FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Shots[Step-1]),true,false);
+					}
+					++Step;
+					return true;
+				}
 				// A separate disposable sample exercises the actual title buttons. Offscreen
 				// rendering can check the save prompt, but has no OS window state to test.
 				if (FParse::Param(FCommandLine::Get(), TEXT("TSAVTitleQA")))
@@ -60,8 +111,12 @@ namespace TSAVWorkspaceCapture
 							if (W->IsWindowMaximized()) Click(1);
 							Click(1);
 							const bool Maximized=W->IsWindowMaximized();
+							const bool Fixed=Maximized && CheckResizeZones(*W,false);
 							Click(1);
 							const bool Restored=!W->IsWindowMaximized();
+							if (Restored && Fixed && W->IsUserSized() && W->HasSizingFrame() &&
+								!W->ShouldPreserveAspectRatio() && CheckResizeZones(*W,true))
+								UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_WINDOW_RESIZE_PASS edges=4 corners=4 freeAspect=1 maximized=1"));
 							Click(0);
 							const bool Minimized=W->IsWindowMinimized();
 							W->Restore();
@@ -122,12 +177,28 @@ namespace TSAVWorkspaceCapture
 					++HouseStep;
 					return true;
 				}
-				const bool bSwitcher=FParse::Param(FCommandLine::Get(),TEXT("TSAVSwitchView"));
+				const bool bGrid=FParse::Param(FCommandLine::Get(),TEXT("TSAVMultiviewQA"));
+				const bool bSwitcher=bGrid || FParse::Param(FCommandLine::Get(),TEXT("TSAVSwitchView"));
 				if(Step==1 && bSwitcher)
 				{
 					TArray<UUserWidget*> Widgets;
 					UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
-					if(Widgets.Num()) CastChecked<UTSAVMainWidget>(Widgets[0])->CaptureVideoSwitcher();
+					if(Widgets.Num())
+					{
+						auto* Main=CastChecked<UTSAVMainWidget>(Widgets[0]);
+						if(bGrid)
+						{
+							TActorIterator<ATSAVVideoSwitcher> Router(World);
+							if(!Router || !Router->ValidateMultiviewOrderOffline())
+							{
+								UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_MULTIVIEW_ORDER_FAIL"));
+								FPlatformMisc::RequestExit(false);
+								return false;
+							}
+							Main->CaptureMultiview();
+						}
+						else Main->CaptureVideoSwitcher();
+					}
 				}
 				else if (Step==1 && FParse::Param(FCommandLine::Get(),TEXT("TSAVPicker")))
 				{
@@ -172,7 +243,7 @@ namespace TSAVWorkspaceCapture
 				else if (Step==0 || Step==2 || Step==6)
 				{
 					const TCHAR* Name=Step==0?TEXT("Workspace.png"):bSwitcher?TEXT("Switcher.png"):Step==2?(FParse::Param(FCommandLine::Get(),TEXT("TSAVPicker"))?TEXT("Picker.png"):TEXT("Audience.png")):TEXT("Plan.png");
-					auto Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Name);
+					auto Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/(bGrid && Step==2?TEXT("Multiview.png"):Name));
 					FScreenshotRequest::RequestScreenshot(Path,true,false);
 					UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_WORKSPACE_SCREEN %s"),*Path);
 				}

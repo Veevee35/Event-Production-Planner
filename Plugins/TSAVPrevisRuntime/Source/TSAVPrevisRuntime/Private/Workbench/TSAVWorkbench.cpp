@@ -145,6 +145,8 @@ namespace TSAVDesk
             if(Other->GetClass()!=Tool->GetClass())return false;
             if(auto* Switch=Cast<UTSAVSwitcherWidget>(Other))
                 return Switch->Router==CastChecked<UTSAVSwitcherWidget>(Tool.Get())->Router;
+            if(auto* Multi=Cast<UTSAVMultiviewWidget>(Other))
+                return Multi->Router==CastChecked<UTSAVMultiviewWidget>(Tool.Get())->Router;
             return Other->IsA<UTSAVLightConsoleWidget>() || Other->IsA<UTSAVLightPatchWidget>() ||
                 Other->IsA<UTSAVLightingShowWidget>() || Other->IsA<UTSAVTimelineWidget>() || Other->IsA<UTSAVCableWidget>();
         }
@@ -158,6 +160,7 @@ namespace TSAVDesk
         }
         void Release()
         {
+            if(auto* Multi=Cast<UTSAVMultiviewWidget>(Tool.Get()))Multi->ReleaseFeeds();
             if(auto* Light=Cast<UTSAVLightPanel>(Tool.Get()))Light->Dismiss();
             if(auto* Console=Cast<UTSAVLightConsoleWidget>(Tool.Get()))Console->CancelAim();
             if(Host.IsValid())Host->ClearChildren();
@@ -166,6 +169,7 @@ namespace TSAVDesk
         TSharedRef<SWidget> Frame() const
         {
             if(Kind==EKind::Page)return Content.ToSharedRef();
+            if(Tool.IsValid() && Tool->IsA<UTSAVMultiviewWidget>())return Content.ToSharedRef();
             const bool Large=Title.Contains(TEXT("LED")) || Title.Contains(TEXT("console")) || Title==TEXT("DMX patch");
             const bool Projected=Tool.IsValid() && Tool->IsA<UTSAVCableWidget>();
             if(Projected||Large||!Host.IsValid())
@@ -276,6 +280,7 @@ namespace TSAVDesk
         if(Class.Contains(TEXT("Drape")))return TEXT("Pipe & drape");
         if(Class.Contains(TEXT("FOH")))return TEXT("FOH platform");
         if(Class.Contains(TEXT("Switcher")))return TEXT("Video switcher");
+        if(Class.Contains(TEXT("Multiview")))return TEXT("Multiview");
         if(Class.Contains(TEXT("Equipment")))return TEXT("Equipment setup");
         if(Class.Contains(TEXT("LightPanel")))return TEXT("Light options");
         if(Class.Contains(TEXT("LightConsole")))return TEXT("Light console");
@@ -1160,7 +1165,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
             {TEXT("Light console"),Action::OpenLightConsole},{TEXT("Light show and scenes"),Action::OpenLightingShow},
             {TEXT("Export patch CSV"),Action::ExportLightPatch}}),
         Group(TEXT("Video"),{
-            {TEXT("Video switcher  /  Inputs"),Action::SelectSwitcher},{TEXT("Camera"),Action::AddCamera},
+            {TEXT("Video switcher  /  Inputs"),Action::SelectSwitcher},{TEXT("Multiview"),Action::Multiview},{TEXT("Camera"),Action::AddCamera},
             {TEXT("LED wall"),Action::AddLEDWall},{TEXT("Screen and projector"),Action::ProjectionTool}}));
     Row(Group(TEXT("Audio & control"),{
             {TEXT("Timeline  /  Blocking, audio, video, lights & MIDI"),Action::OpenTimeline},

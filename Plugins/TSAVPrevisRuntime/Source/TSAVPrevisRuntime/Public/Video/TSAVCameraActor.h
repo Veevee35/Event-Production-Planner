@@ -16,6 +16,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UTexture;
 class UTextureRenderTarget2D;
+struct FTSAVCameraKey;
 
 UENUM(BlueprintType)
 enum class ETSAVCameraType : uint8
@@ -112,6 +113,14 @@ public:
 	void SetPTZ(bool bEnabled);
 	bool IsPTZ() const { return CameraType == ETSAVCameraType::PTZ; }
 
+	/** Local head and lens movement. Leaves the mount, gain and VISCA transport untouched. */
+	void CaptureCameraKey(FTSAVCameraKey& Key) const;
+	void ApplyCameraKey(const FTSAVCameraKey& Key);
+	/** Recover a wide shot of the largest visible stage. No change if none is available. */
+	bool FrameStageForOperator();
+	/** Sample the center of the simulated feed. A miss leaves the last focus distance intact. */
+	bool ResolveCenterFocus(float& DistanceCm);
+
 	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Camera|Lens")
 	void SetLensPreset(ETSAVLensPreset NewPreset);
 
@@ -205,6 +214,9 @@ private:
 	/** Per-camera scene-capture target. Transient so runtime texture internals are never serialized into a level. */
 	UPROPERTY(Transient, DuplicateTransient, VisibleAnywhere, Category = "Event Production Planner|Camera|Components")
 	TObjectPtr<UTextureRenderTarget2D> VideoRenderTarget;
+	UPROPERTY(Transient, DuplicateTransient)
+	TObjectPtr<USceneCaptureComponent2D> FocusSensor;
+	TSharedPtr<struct FTSAVFocusReadback,ESPMode::ThreadSafe> FocusReadback;
 
 	FSocket* ViscaSocket = nullptr;
 	uint32 ViscaSequenceNumber = 1;

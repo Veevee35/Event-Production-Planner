@@ -9,6 +9,8 @@ class FTSAVBlockingPad
 {
 public:
 	void Poll();
+	void PollCamera(int32 Slot,float Dead);
+	bool Centered() const {return Connected() && Neutral[Active]>=3;}
 	void Reset() { *this=FTSAVBlockingPad(); }
 	bool Connected() const { return Active!=INDEX_NONE; }
 	FString DeviceName() const;
@@ -32,5 +34,9 @@ private:
 	int32 Active=INDEX_NONE;
 	uint16 Edges=0;
 	double NextScan=0;
+	uint8 Neutral[Slots]{};
+	int32 CameraSlot=INDEX_NONE;
+	void Read(FSample (&Samples)[Slots]);
+	void UpdateCamera(const FSample (&Samples)[Slots],int32 Slot,float Dead);
 	void Update(const FSample (&Samples)[Slots]);
 };

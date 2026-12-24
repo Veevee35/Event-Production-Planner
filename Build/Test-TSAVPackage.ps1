@@ -60,6 +60,10 @@ function Invoke-TsavPackageTest {
         $Image = switch ($Name) {
             'SceneStack' {'SceneStack.png'}
             'Timeline' {'Timeline.png'}
+            'Settings' {'Settings.png'}
+            'CameraControl' {'Switcher.png'}
+            'CameraLectern' {'Switcher.png'}
+            'Multiview' {'Multiview.png'}
             'GoboThrow' {'GoboThrow.png'}
             'GoboObserver' {'GoboObserver.png'}
             'GoboCompact' {'GoboCompact.png'}
@@ -116,9 +120,12 @@ if ($Suite -in 'All','Production') {
         Invoke-TsavPackageTest 'GoboSVG' @('TSAV_GOBO_SVG_PASS meters=45.0 cameraFeet=500.0') @('-TSAVGoboThrow','-TSAVGoboSVG') -UseGPU
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
         Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS','TSAV_PROGRAMMER_FADERS_PASS','TSAV_BLIND_PANEL_PASS') @('-TSAVStackPanelQA') -UseGPU
-        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS','TSAV_FREE_CAMERA_PASS') @('-TSAVTimelineQA') -UseGPU
+        Invoke-TsavPackageTest 'Settings' @('TSAV_SAMPLE_READY Conference','TSAV_SETTINGS_PASS') @('-TSAVSample=Conference','-TSAVScreens','-TSAVSettingsQA') -UseGPU
+        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS','TSAV_FREE_CAMERA_PASS','TSAV_FREE_CAMERA_LOCK_PASS','TSAV_CAMERA_MOVES_PASS') @('-TSAVTimelineQA') -UseGPU
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Blocking.png'))) { throw 'Missing Blocking review image' }
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCamera.png'))) { throw 'Missing free camera review image' }
+        if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCameraLocked.png'))) { throw 'Missing locked camera review image' }
+        if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\CameraMoves.png'))) { throw 'Missing camera moves review image' }
         Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
         Invoke-TsavPackageTest 'LightBox' @('TSAV_BOX_PASS') @('-TSAVBoxQA') -UseGPU
         Invoke-TsavPackageTest 'WizardUnits' @('TSAV_WIZARD_UNITS_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Audio','-TSAVWizardUnitsQA') -UseGPU
@@ -152,6 +159,9 @@ if ($Suite -in 'All','Events') {
         Invoke-TsavPackageTest 'ProjectionSides' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVProjectionSides') -UseGPU
         Invoke-TsavPackageTest 'ConfidenceMap' @('TSAV_WORKSPACE_SCREEN','TSAV_CONFIDENCE_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVConfidenceMapQA') -UseGPU
         Invoke-TsavPackageTest 'ConfidenceView' @('TSAV_SAMPLE_READY Concert','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVConfidenceView','-TSAVSwitchView') -UseGPU
+        Invoke-TsavPackageTest 'CameraControl' @('TSAV_SAMPLE_READY Concert','TSAV_SWITCHER_PAD_PASS','TSAV_CAMERA_MONITOR_PASS','TSAV_CAMERA_FALLBACK_PASS','TSAV_CAMERA_RESUME_PASS','TSAV_AUTOFOCUS_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVConfidenceView','-TSAVSwitchView','-TSAVCameraControlQA') -UseGPU
+        Invoke-TsavPackageTest 'CameraLectern' @('TSAV_SAMPLE_READY Conference','TSAV_CAMERA_MONITOR_PASS','TSAV_CAMERA_LECTERN_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Conference','-TSAVScreens','-TSAVSwitchView','-TSAVCameraControlQA','-TSAVLecternQA') -UseGPU
+        Invoke-TsavPackageTest 'Multiview' @('TSAV_SAMPLE_READY Concert','TSAV_MULTIVIEW_ORDER_PASS','TSAV_MULTIVIEW_SELECTION_PASS','TSAV_WORKSPACE_SCREEN') @('-TSAVSample=Concert','-TSAVScreens','-TSAVMultiviewQA') -UseGPU
         Invoke-TsavPackageTest 'CameraMap' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Video','-TSAVUplights=24','-TSAVCameraMapQA') -UseGPU
         Invoke-TsavPackageTest 'CameraQuick' @('TSAV_WORKSPACE_SCREEN','TSAV_CAMERA_MAP_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVCameraMapQA') -UseGPU
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
@@ -222,9 +232,15 @@ if ($Render) {
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Timeline.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Blocking.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCamera.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCameraLocked.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\CameraMoves.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Settings\Saved\Settings.png') -Destination $Guide -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\BlindEdit.png') -Destination $Guide -Force
     }
     if ($Suite -in 'Events','All') {
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'CameraControl\Saved\Switcher.png') -Destination (Join-Path $Guide 'CameraControl.png') -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Multiview\Saved\Multiview.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'ConfidenceView\Saved\Switcher.png') -Destination $Guide -Force
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {
             $ImageFolder = Join-Path $TsavReview "$Example\Saved\TSAV Projects\Images"
             $Images = @(Get-ChildItem -LiteralPath $ImageFolder -Filter '*.png' -File)

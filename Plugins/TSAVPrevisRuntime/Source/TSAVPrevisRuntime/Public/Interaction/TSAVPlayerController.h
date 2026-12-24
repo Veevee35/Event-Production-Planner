@@ -24,12 +24,16 @@ class TSAVPREVISRUNTIME_API ATSAVPlayerController final : public APlayerControll
 public:
 	ATSAVPlayerController();
 	virtual void PlayerTick(float DeltaTime) override;
+	/** Rebind the viewport without resetting the current fly speed on unrelated changes. */
+	void ApplyViewerPreferences(bool bSetSpeed=true);
 
 	/** Take over one timeline performer without moving the editor pawn or any live camera. */
 	bool BeginBlocking(FGuid Id);
 	void EndBlocking(bool bReopen=true);
 	bool IsBlocking() const { return Blocking.IsValid(); }
+	/** Both flying and locking the shot keep the camera detached from the performer. */
 	bool IsBlockingFreeCamera() const;
+	bool IsBlockingControllingCamera() const;
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden) override;
 
 	/** Menu-callable transform and viewport controls. */
@@ -65,7 +69,6 @@ private:
 	TSharedPtr<struct FTSAVBlockingControl> Blocking;
 	void UpdateBlocking(float DeltaTime);
 	void CreateRuntimeInputAssets();
-	void ApplyMappingContexts();
 	void MoveForward(const FInputActionValue& Value);
 	void MoveRight(const FInputActionValue& Value);
 	void MoveUp(const FInputActionValue& Value);

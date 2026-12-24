@@ -63,6 +63,10 @@
         "body": "Go to 2 seconds. Choose **+ Video**, select the switcher and wide camera, then check **Route to > Program**. At 16 seconds, add the closer shot. To rehearse a transition instead, route the closer shot to **Preview** at 15 seconds and add **Cut** or **Auto** at 16. **Aux 1** and **Aux 2** can feed separate displays."
       },
       {
+        "title": "Record a move for the closer shot",
+        "body": "Pause at 14 seconds. In the switcher, choose the close camera and click **Control camera**. Click **Record move**. Use the right stick to pan, the left stick to zoom and adjust iris, and the triggers for focus. Choose **Keep move** after the cut. Go to **Characters + cameras**, select the camera row and choose **Play from start**. Drag a take or edit **Track start** to retime the row. A new take replaces only its recorded interval. Video cues still determine which feed is on Program."
+      },
+      {
         "title": "Prepare the graphics trigger",
         "body": "At 6 seconds choose **+ MIDI > Note**. Name it Opening graphic. Set channel 2, note 60, velocity 110 and a gate of 0.25 seconds. The gate controls when Note Off follows Note On. Use **Control change** for a controller number and value or **Program change** for a program number. Output stays silent until you arm it."
       },
@@ -92,7 +96,12 @@
       }
     ],
     "check": "Reopen the event. Confirm that playback is stopped and both MIDI indicators read OFF. Run the opening locally and check the wide shot at 2 seconds, Walk on at 14 and the closer shot at 16. Rehearse each MIDI connection separately with the actual show equipment before going live.",
-    "gallery": []
+    "gallery": [
+      {
+        "image": "CameraMoves.png",
+        "caption": "Each recorded camera has its own track. Preview the movement before assigning a switcher cut."
+      }
+    ]
   },
   {
     "id": "blocking",
@@ -103,7 +112,7 @@
     "steps": [
       {
         "title": "Create the cast",
-        "body": "Pause the **Timeline** and turn off timecode chase. Choose **+ Character**. Under **Blocking**, change **Character name** to Host and press Enter. Add a second character called Guest speaker. Each performer gets a color and an independent row. Use **Characters** to select any role, or page through the rows using the cast arrows."
+        "body": "Pause the **Timeline** and turn off timecode chase. Choose **+ Character**. Under **Blocking**, change **Character name** to Host and press Enter. Add a second character called Guest speaker. Each performer gets a color and an independent row. Use **Characters + cameras** to select any role, or page through the rows using the cast arrows."
       },
       {
         "title": "Set an entrance",
@@ -118,12 +127,16 @@
         "body": "Use **W** and **S** to move forward and back, **A** and **D** to move sideways, and the mouse to turn and tilt the view. Hold **Shift** for a faster walk. On a gamepad, use the left stick to walk, the right stick to look and the right trigger to speed up."
       },
       {
-        "title": "Watch the entrance from another angle",
-        "body": "Press **F** or click the **right stick** for **Free cam**. Walk the host with WASD or the left stick and turn them with Q/E or LB/RB. Aim the camera with the mouse or right stick. Fly with the arrows or D-pad. Use Page Up/Down or hold LT and tap D-pad up/down to change height. Toggle again to return to **Follow**. The same take keeps recording the performer through both views. The camera move stays out of the take."
+        "title": "Frame the entrance from the audience",
+        "body": "Press **F** or click the **right stick (R3)**. In **Free cam / Camera control**, the host waits while you position the camera. Fly with WASD or the left stick, aim with the mouse or right stick and lower or raise the camera with Q/E or LB/RB. Hold Shift or the right trigger to fly faster."
+      },
+      {
+        "title": "Lock the shot and walk into frame",
+        "body": "Press **C** or click the **left stick (L3)**. Check for **Locked cam / Character control**. Walk the host with WASD or the left stick and turn with the mouse or right stick. The shot stays fixed. Press C or click L3 again to adjust the framing. Lock the shot again before recording."
       },
       {
         "title": "Record the host",
-        "body": "Press **R** or gamepad **A**. Check for the red recording indicator. Walk to your mark, turn toward the audience and pause. Press the same button again to keep the take. Use **Esc** or gamepad **B** to return to the timeline. Returning during a recording also keeps it."
+        "body": "Press **R** or gamepad **A**. Check for the red recording indicator. Walk to your mark, turn toward the audience and pause. Press **F** or click **R3** from either camera mode to return to **Follow**. The take continues through view changes and records only the performer. Press R or A again to keep the take. Esc or gamepad B keeps it and returns to the timeline."
       },
       {
         "title": "Bring in the guest",
@@ -146,7 +159,11 @@
     "gallery": [
       {
         "image": "FreeCamera.png",
-        "caption": "FREE CAM lets you frame the room while the Host keeps moving. The red recording indicator stays on until you finish the take."
+        "caption": "In Free cam, the Host holds position while you frame the entrance. The control hints reflect your choices under Settings > Keybinds > Blocking."
+      },
+      {
+        "image": "FreeCameraLocked.png",
+        "caption": "Locked cam holds the shot while you walk the Host into frame. The recording clock keeps running."
       },
       {
         "image": "Timeline.png",

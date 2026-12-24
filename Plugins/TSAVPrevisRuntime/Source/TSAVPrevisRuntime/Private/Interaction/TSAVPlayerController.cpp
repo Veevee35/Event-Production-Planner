@@ -3,6 +3,7 @@
 #include "Interaction/TSAVPlayerController.h"
 
 #include "TSAVPrevisRuntime.h"
+#include "TSAVViewerPreferences.h"
 #include "Cable/TSAVCableSubsystem.h"
 #include "Components/LineBatchComponent.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -156,7 +157,7 @@ void ATSAVPlayerController::BeginPlay()
 		TransformGizmo->SetTargetActor(nullptr);
 	}
 
-	ApplyMappingContexts();
+	ApplyViewerPreferences();
 }
 
 void ATSAVPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -341,59 +342,61 @@ void ATSAVPlayerController::CreateRuntimeInputAssets()
 	LoadAction = CreateAction(TEXT("IA_TSAV_Load"), EInputActionValueType::Boolean);
 	SpawnCubeAction = CreateAction(TEXT("IA_TSAV_SpawnCube"), EInputActionValueType::Boolean);
 
-	EditMappingContext->MapKey(MoveForwardAction, EKeys::W);
-	FEnhancedActionKeyMapping& MoveBackward = EditMappingContext->MapKey(MoveForwardAction, EKeys::S);
-	MoveBackward.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-
-	EditMappingContext->MapKey(MoveRightAction, EKeys::D);
-	FEnhancedActionKeyMapping& MoveLeft = EditMappingContext->MapKey(MoveRightAction, EKeys::A);
-	MoveLeft.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-
-	EditMappingContext->MapKey(MoveUpAction, EKeys::E);
-	FEnhancedActionKeyMapping& MoveDown = EditMappingContext->MapKey(MoveUpAction, EKeys::Q);
-	MoveDown.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-
-	EditMappingContext->MapKey(LookYawAction, EKeys::MouseX);
-	FEnhancedActionKeyMapping& PitchMapping = EditMappingContext->MapKey(LookPitchAction, EKeys::MouseY);
-	PitchMapping.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-	EditMappingContext->MapKey(AdjustSpeedAction, EKeys::MouseWheelAxis);
-	EditMappingContext->MapKey(PanAction, EKeys::MiddleMouseButton);
-	EditMappingContext->MapKey(FrameAction, EKeys::F);
-	EditMappingContext->MapKey(HomeAction, EKeys::Home);
-	EditMappingContext->MapKey(SelectAction, EKeys::LeftMouseButton);
-	EditMappingContext->MapKey(TranslateModeAction, EKeys::W);
-	EditMappingContext->MapKey(RotateModeAction, EKeys::E);
-	EditMappingContext->MapKey(ScaleModeAction, EKeys::R);
-	EditMappingContext->MapKey(ToggleCoordinateSpaceAction, EKeys::X);
-	EditMappingContext->MapKey(DeleteAction, EKeys::Delete);
-	EditMappingContext->MapKey(DuplicateAction, EKeys::D);
-	EditMappingContext->MapKey(UndoAction, EKeys::Z);
-	EditMappingContext->MapKey(RedoAction, EKeys::Y);
-	EditMappingContext->MapKey(SaveAction, EKeys::S);
-	EditMappingContext->MapKey(LoadAction, EKeys::O);
-	EditMappingContext->MapKey(SpawnCubeAction, EKeys::Insert);
-
 	CommonMappingContext->MapKey(ReturnToEditAction, EKeys::Escape);
 	CommonMappingContext->MapKey(ReturnToEditAction, EKeys::F1);
 }
 
-void ATSAVPlayerController::ApplyMappingContexts()
+void ATSAVPlayerController::ApplyViewerPreferences(bool bSetSpeed)
 {
+	using K = ETSAVViewerKey;
+	const auto& Settings = FTSAVViewerPreferences::Get();
+	if (auto* Editor = Cast<ATSAVEditPawn>(GetPawn()))
+	{
+		Editor->GetCameraComponent()->SetFieldOfView(Settings.Fov);
+		if (bSetSpeed) Editor->SetMoveSpeed(Settings.Speed);
+	}
+
+	auto* LocalPlayer = GetLocalPlayer();
+	auto* InputSubsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	if (!InputSubsystem) return;
+
+	// InputComponent retains its bound actions. Only replace their key mappings.
 	CreateRuntimeInputAssets();
-	if (!GetLocalPlayer())
+	InputSubsystem->RemoveMappingContext(CommonMappingContext);
+	InputSubsystem->RemoveMappingContext(EditMappingContext);
+	EditMappingContext->UnmapAll();
+	const auto MapAxis = [this,&Settings](UInputAction* Action, K Positive, K Negative)
 	{
-		return;
-	}
+		EditMappingContext->MapKey(Action, Settings.Key(Positive));
+		auto& Reverse = EditMappingContext->MapKey(Action, Settings.Key(Negative));
+		Reverse.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+	};
+	MapAxis(MoveForwardAction, K::Forward, K::Back);
+	MapAxis(MoveRightAction, K::Right, K::Left);
+	MapAxis(MoveUpAction, K::Raise, K::Lower);
 
-	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-	{
-		InputSubsystem->RemoveMappingContext(CommonMappingContext);
-		InputSubsystem->RemoveMappingContext(EditMappingContext);
-		InputSubsystem->AddMappingContext(CommonMappingContext, 0);
+	EditMappingContext->MapKey(LookYawAction, EKeys::MouseX);
+	EditMappingContext->MapKey(LookPitchAction, EKeys::MouseY);
+	EditMappingContext->MapKey(AdjustSpeedAction, EKeys::MouseWheelAxis);
+	EditMappingContext->MapKey(PanAction, EKeys::MiddleMouseButton);
+	EditMappingContext->MapKey(SelectAction, EKeys::LeftMouseButton);
+	EditMappingContext->MapKey(FrameAction, Settings.Key(K::Frame));
+	EditMappingContext->MapKey(HomeAction, Settings.Key(K::Home));
+	EditMappingContext->MapKey(TranslateModeAction, Settings.Key(K::Translate));
+	EditMappingContext->MapKey(RotateModeAction, Settings.Key(K::Rotate));
+	EditMappingContext->MapKey(ScaleModeAction, Settings.Key(K::Scale));
+	EditMappingContext->MapKey(ToggleCoordinateSpaceAction, Settings.Key(K::Space));
+	EditMappingContext->MapKey(DeleteAction, Settings.Key(K::DeleteObject));
+	EditMappingContext->MapKey(SpawnCubeAction, Settings.Key(K::InsertObject));
+	EditMappingContext->MapKey(DuplicateAction, Settings.Key(K::Duplicate));
+	EditMappingContext->MapKey(UndoAction, Settings.Key(K::Undo));
+	EditMappingContext->MapKey(RedoAction, Settings.Key(K::Redo));
+	EditMappingContext->MapKey(SaveAction, Settings.Key(K::Save));
+	EditMappingContext->MapKey(LoadAction, Settings.Key(K::Open));
 
-		// Walkthrough uses the same navigation keys, with edits gated by CanEditScene.
-		InputSubsystem->AddMappingContext(EditMappingContext, 10);
-	}
+	// Walkthrough shares navigation keys. Edit shortcuts check CanEditScene.
+	InputSubsystem->AddMappingContext(CommonMappingContext, 0);
+	InputSubsystem->AddMappingContext(EditMappingContext, 10);
 }
 
 bool ATSAVPlayerController::IsWalkthrough() const
@@ -516,7 +519,7 @@ void ATSAVPlayerController::LookYaw(const FInputActionValue& Value)
 {
 	if (IsInputKeyDown(EKeys::RightMouseButton) && CanNavigate())
 	{
-		AddYawInput(Value.Get<float>());
+		AddYawInput(Value.Get<float>() * FTSAVViewerPreferences::Get().Mouse);
 	}
 }
 
@@ -524,7 +527,8 @@ void ATSAVPlayerController::LookPitch(const FInputActionValue& Value)
 {
 	if (IsInputKeyDown(EKeys::RightMouseButton) && CanNavigate())
 	{
-		AddPitchInput(Value.Get<float>());
+		const auto& Settings = FTSAVViewerPreferences::Get();
+		AddPitchInput(Value.Get<float>() * (Settings.bInvert ? Settings.Mouse : -Settings.Mouse));
 	}
 }
 
@@ -546,7 +550,8 @@ void ATSAVPlayerController::AdjustMoveSpeed(const FInputActionValue& Value)
 	if (GetCursorRay(Origin, Ray))
 	{
 		const FRotator Direction = GetControlRotation();
-		const double Depth = FMath::Clamp(FocusDistance * FMath::Pow(0.84, double(Value.Get<float>())), 40.0, 1000000.0);
+		const double Zoom = double(Value.Get<float>()) * FTSAVViewerPreferences::Get().Scroll;
+		const double Depth = FMath::Clamp(FocusDistance * FMath::Pow(0.84, Zoom), 40.0, 1000000.0);
 		const double Advance = (FocusDistance - Depth) / FMath::Max(0.1, FVector::DotProduct(Direction.Vector(), Ray));
 		PlaceView(EditPawn->GetActorLocation() + Ray * Advance, Direction, Depth);
 	}
@@ -585,7 +590,10 @@ void ATSAVPlayerController::UpdateNavigationDrag()
 	if (bOrbit)
 	{
 		const FVector Pivot = Eye + Direction.Vector() * FocusDistance;
-		const FRotator NewDirection(FMath::Clamp(Direction.Pitch - Delta.Y * 0.3, -89.9, 89.9), Direction.Yaw + Delta.X * 0.3, 0);
+		const auto& Settings = FTSAVViewerPreferences::Get();
+		const double Rate = 0.3 * Settings.Mouse;
+		const double Pitch = Direction.Pitch + Delta.Y * (Settings.bInvert ? Rate : -Rate);
+		const FRotator NewDirection(FMath::Clamp(Pitch, -89.9, 89.9), Direction.Yaw + Delta.X * Rate, 0);
 		PlaceView(Pivot - NewDirection.Vector() * FocusDistance, NewDirection, FocusDistance);
 	}
 	else
@@ -924,7 +932,7 @@ void ATSAVPlayerController::ToggleTransformCoordinateSpace()
 
 void ATSAVPlayerController::FrameShortcut(const FInputActionValue& Value)
 {
-	if (!IsControlDown() && !bDraggingGizmo && CanUseShortcuts())
+	if (!IsControlDown() && !IsInputKeyDown(EKeys::RightMouseButton) && !bDraggingGizmo && CanUseShortcuts())
 	{
 		FrameSelection();
 	}
@@ -932,7 +940,7 @@ void ATSAVPlayerController::FrameShortcut(const FInputActionValue& Value)
 
 void ATSAVPlayerController::HomeShortcut(const FInputActionValue& Value)
 {
-	if (!IsControlDown() && !bDraggingGizmo && CanUseShortcuts())
+	if (!IsControlDown() && !IsInputKeyDown(EKeys::RightMouseButton) && !bDraggingGizmo && CanUseShortcuts())
 	{
 		FrameAll();
 	}
@@ -1131,7 +1139,7 @@ bool ATSAVPlayerController::DuplicateSelected()
 
 void ATSAVPlayerController::DeleteSelection(const FInputActionValue& Value)
 {
-	if(CanEditScene()) DeleteSelected();
+	if (!IsControlDown() && CanEditScene()) DeleteSelected();
 }
 
 void ATSAVPlayerController::DuplicateSelection(const FInputActionValue& Value)
@@ -1157,7 +1165,7 @@ void ATSAVPlayerController::RedoCommand(const FInputActionValue& Value)
 
 void ATSAVPlayerController::SaveProject(const FInputActionValue& Value)
 {
-	if (IsControlDown() && !IsPresenting() && !bDraggingGizmo && CanUseShortcuts())
+	if (IsControlDown() && !IsInputKeyDown(EKeys::RightMouseButton) && !IsPresenting() && !bDraggingGizmo && CanUseShortcuts())
 	{
 		UTSAVProjectBrowserWidget::Open(this, IsShiftDown() ? ETSAVProjectAction::SaveAs : ETSAVProjectAction::Save);
 	}
@@ -1165,7 +1173,7 @@ void ATSAVPlayerController::SaveProject(const FInputActionValue& Value)
 
 void ATSAVPlayerController::LoadProject(const FInputActionValue& Value)
 {
-	if (IsControlDown() && !IsPresenting() && !bDraggingGizmo && CanUseShortcuts())
+	if (IsControlDown() && !IsInputKeyDown(EKeys::RightMouseButton) && !IsPresenting() && !bDraggingGizmo && CanUseShortcuts())
 	{
 		UTSAVProjectBrowserWidget::Open(this, ETSAVProjectAction::Browse);
 	}
@@ -1173,7 +1181,7 @@ void ATSAVPlayerController::LoadProject(const FInputActionValue& Value)
 
 void ATSAVPlayerController::SpawnCube(const FInputActionValue& Value)
 {
-	if (!CanEditScene() || !GetGameInstance() || !GetWorld())
+	if (IsControlDown() || !CanEditScene() || !GetGameInstance() || !GetWorld())
 	{
 		return;
 	}

@@ -4,6 +4,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "TSAVTimeline.generated.h"
 
+class ATSAVCameraActor;
+
 UENUM()
 enum class ETSAVCueType : uint8 { Audio, Lighting, Video, Midi };
 
@@ -64,6 +66,30 @@ struct FTSAVPerformerTrack
 	UPROPERTY() TArray<FTSAVBlockingKey> Keys;
 };
 
+/** A virtual camera pose. Focal length is in mm and focus distance is in cm. */
+USTRUCT()
+struct FTSAVCameraKey
+{
+	GENERATED_BODY()
+	UPROPERTY() double Seconds=0;
+	UPROPERTY() bool bCut=false;
+	UPROPERTY() double Pan=0;
+	UPROPERTY() double Tilt=0;
+	UPROPERTY() double Focal=35;
+	UPROPERTY() double Zoom=0;
+	UPROPERTY() double Aperture=2.8;
+	UPROPERTY() double Focus=1000;
+};
+
+USTRUCT()
+struct FTSAVCameraTrack
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid Id;
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<FTSAVCameraKey> Keys;
+};
+
 USTRUCT()
 struct FTSAVTimelineData
 {
@@ -71,11 +97,13 @@ struct FTSAVTimelineData
 	UPROPERTY() TArray<FTSAVTimelineCue> Cues;
 	UPROPERTY() TArray<FTSAVTimelineBinding> Bindings;
 	UPROPERTY() TArray<FTSAVPerformerTrack> Performers;
+	UPROPERTY() TArray<FTSAVCameraTrack> CameraTracks;
 	UPROPERTY() int32 FrameRate=30;
 	UPROPERTY() FString Input;
 	UPROPERTY() FString Output;
 	bool Validate() const;
 	bool ValidateBlocking() const;
+	bool ValidateCameraMoves() const;
 };
 
 /** One transport per event, independent of any open or detached desks. */
@@ -131,6 +159,13 @@ public:
 	FString PerformerName() const;
 	double TakeStart() const;
 
+	bool BeginCameraMove(ATSAVCameraActor* Camera);
+	void EndCameraMove(bool bKeep=true);
+	bool RecordingCamera() const { return CameraRecording.IsValid(); }
+	FGuid RecordingCameraId() const;
+	bool ClearCameraMoves(FGuid Id);
+	bool ShiftCameraMoves(FGuid Id,double NewStart);
+
 	TArray<FString> MidiPorts(bool bInput) const;
 	FString Port(bool bInput) const {return bInput?Data.Input:Data.Output;}
 	void SelectPort(bool bInput,const FString& Name);
@@ -144,10 +179,15 @@ public:
 #if !UE_BUILD_SHIPPING
 	bool VerifyTimeline(FString& Error);
 	bool VerifyBlocking(FString& Error);
+	bool VerifyCameraMoves(FString& Error);
 #endif
 private:
 	struct FRun;
 	TSharedPtr<FRun> Run;
+	struct FCameraRun;
+	TSharedPtr<FCameraRun> CameraRecording;
+	void EvaluateCameraMoves();
+	bool CaptureCameraMove(bool bForce);
 	struct FBlockingRun;
 	TSharedPtr<FBlockingRun> CastState;
 	void ResetBlocking();

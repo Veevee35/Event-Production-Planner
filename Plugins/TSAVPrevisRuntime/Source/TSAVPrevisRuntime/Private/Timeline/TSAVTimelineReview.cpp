@@ -12,6 +12,7 @@
 #include "Scene/TSAVEventBuilder.h"
 #include "TSAVDMXFixture.h"
 #include "TSAVVideoSwitcher.h"
+#include "Video/TSAVCameraActor.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -26,6 +27,98 @@
 
 bool TSAVVerifyTimelineMedia(FString& Error);
 bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error,bool& bFinished);
+
+bool UTSAVTimeline::VerifyCameraMoves(FString& Error)
+{
+	auto Fail=[&](const TCHAR* Reason){Error=FString(Reason)+TEXT(" / ")+Note;return false;};
+	if (!FApp::IsUnattended() || Armed(true) || Armed(false) || !Data.Cues.IsEmpty() ||
+		!Data.Performers.IsEmpty() || !Data.CameraTracks.IsEmpty()) return Fail(TEXT("Expected an empty offline timeline"));
+	TArray<ATSAVCameraActor*> Heads;
+	for (TActorIterator<ATSAVCameraActor> It(GetWorld()); It; ++It)
+	{
+		if (It->bEnableViscaOverIp) return Fail(TEXT("External camera output enabled"));
+		Heads.Add(*It);
+	}
+	if (Heads.Num()<2) return Fail(TEXT("Expected two cameras"));
+	auto* A=Heads[0];
+	auto* B=Heads[1];
+	const auto Pose=[](ATSAVCameraActor* Camera,double Pan,double Tilt,double Focal,double Iris,double Focus){
+		FTSAVCameraKey Key;
+		Key.Pan=Pan; Key.Tilt=Tilt; Key.Focal=Focal; Key.Aperture=Iris; Key.Focus=Focus;
+		Camera->ApplyCameraKey(Key);
+	};
+	const auto PanAt=[this](ATSAVCameraActor* Camera,double Time,double Pan){
+		Seek(Time);
+		return FMath::Abs(Camera->PanDegrees-Pan)<.01;
+	};
+	Seek(1.);
+	Pose(A,0.,0.,24.,2.,1000.);
+	if (!BeginCameraMove(A) || !Playing() || RecordingCameraId()!=A->CameraId || BeginCameraMove(B))
+		return Fail(TEXT("Recording on an otherwise empty timeline"));
+	Seek(12.);
+	Next();
+	if (Position()!=1.) return Fail(TEXT("Located during a camera take"));
+	Pose(A,12.,6.,48.,6.,3000.);
+	AdvanceTo(7.);
+	Pause();
+	if (Playing() || RecordingCamera() || !Data.Validate() || !PanAt(A,4.,6.) || A->TiltDegrees!=3.f ||
+		A->FocalLengthMm!=36.f || A->Aperture!=4.f || A->FocusDistanceCm!=2000.f)
+		return Fail(TEXT("Camera and lens interpolation"));
+	Seek(3.);
+	Pose(B,-12.,-4.,50.,4.,1200.);
+	if (!BeginCameraMove(B) || ClearCameraMoves(A->CameraId) || ShiftCameraMoves(A->CameraId,2.))
+		return Fail(TEXT("Camera track edit gates"));
+	Pose(B,0.,0.,35.,2.8,1400.);
+	AdvanceTo(9.);
+	if (A->PanDegrees!=12.f || B->PanDegrees!=0.f) return Fail(TEXT("Other head playback while recording"));
+	EndCameraMove();
+	if (Data.CameraTracks.Num()!=2 || !Data.Validate() || !PanAt(A,6.,10.) || B->PanDegrees!=-6.f)
+		return Fail(TEXT("Simultaneous camera tracks"));
+	const auto Original=Data;
+	Seek(4.);
+	const FString OriginalCamera=A->CaptureTSAVState();
+	A->SetPTZ(false);
+	A->SetLensPreset(ETSAVLensPreset::Standard35);
+	if (!BeginCameraMove(A)) return Fail(TEXT("Retake"));
+	Pose(A,30.,0.,30.,2.,900.);
+	if (A->LensPreset!=ETSAVLensPreset::Custom) return Fail(TEXT("Zoom away from prime lens"));
+	AdvanceTo(4.5);
+	EndCameraMove(false);
+	if (Position()!=4. || A->PanDegrees!=6.f || A->LensPreset!=ETSAVLensPreset::Standard35 || A->FocalLengthMm!=35.f ||
+		!FTSAVTimelineData::StaticStruct()->CompareScriptStruct(&Data,&Original,0))
+		return Fail(TEXT("Discard failed to restore the original take, pose and lens"));
+	if (!BeginCameraMove(A)) return Fail(TEXT("Short camera take"));
+	Pose(A,30.,0.,50.,2.,900.);
+	EndCameraMove();
+	if (A->LensPreset!=ETSAVLensPreset::Standard35 || A->FocalLengthMm!=35.f ||
+		!FTSAVTimelineData::StaticStruct()->CompareScriptStruct(&Data,&Original,0))
+		return Fail(TEXT("A take shorter than one frame changed the lens or timeline"));
+	if (!A->RestoreTSAVState(OriginalCamera)) return Fail(TEXT("Restore camera after prime lens check"));
+	Seek(3.);
+	if (!BeginCameraMove(A)) return Fail(TEXT("Punch in"));
+	Pose(A,10.,0.,40.,3.,1100.);
+	AdvanceTo(5.);
+	EndCameraMove();
+	if (!PanAt(A,2.,2.) || !PanAt(A,4.,7.) || !PanAt(A,6.,10.) || !Data.Validate())
+		return Fail(TEXT("Camera punch boundaries"));
+	if (!ClearCameraMoves(B->CameraId) || !ShiftCameraMoves(A->CameraId,70.) || Length()<76. ||
+		ShiftCameraMoves(A->CameraId,86399.) || !PanAt(A,73.,7.)) return Fail(TEXT("Clear, retime and duration"));
+	Stop();
+	Next();
+	if (!Playing() || Position()!=70.) return Fail(TEXT("Next camera take"));
+	Stop();
+	auto Invalid=Original;
+	Invalid.CameraTracks[0].Keys[1].Seconds=Invalid.CameraTracks[0].Keys[0].Seconds;
+	if (Invalid.Validate()) return Fail(TEXT("Duplicate camera times accepted"));
+	Invalid=Original;
+	Invalid.CameraTracks[1].Id=Invalid.CameraTracks[0].Id;
+	if (Invalid.Validate()) return Fail(TEXT("Duplicate camera IDs accepted"));
+	Invalid=Original;
+	Invalid.CameraTracks[0].Keys[0].Focal=-1.;
+	if (Invalid.Validate()) return Fail(TEXT("Invalid lens accepted"));
+	Restore(Original);
+	return true;
+}
 
 bool UTSAVTimeline::VerifyBlocking(FString& Error)
 {
@@ -173,6 +266,7 @@ namespace TSAVTimelineReview
 			return Fail(TEXT("Transport / ")+Error);
 
 		Timeline->SetRate(25);
+		if (!Timeline->VerifyCameraMoves(Error)) return Fail(TEXT("Camera moves / ")+Error);
 		if (!Timeline->VerifyBlocking(Error)) return Fail(TEXT("Blocking / ")+Error);
 		const auto Store=[Timeline](const FTSAVTimelineCue& Cue)
 		{
@@ -235,6 +329,15 @@ namespace TSAVTimelineReview
 			return Fail(TEXT("Loading armed a device or started playback"));
 		if (!FTSAVTimelineData::StaticStruct()->CompareScriptStruct(&Expected,&Timeline->GetData(),0))
 			return Fail(TEXT("Timeline data changed on reload"));
+		Timeline->Seek(4.);
+		int32 Recalled=0;
+		for (TActorIterator<ATSAVCameraActor> It(World); It; ++It)
+		{
+			if (It->CameraId==Expected.CameraTracks[0].Id && It->PanDegrees==6.f && It->FocalLengthMm==36.f) ++Recalled;
+			if (It->CameraId==Expected.CameraTracks[1].Id && It->PanDegrees==-10.f) ++Recalled;
+		}
+		if (Recalled!=2) return Fail(TEXT("Saved camera moves did not reconnect to the restored heads"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_MOVES_PASS cameras=2 lens=1 punch=1 cancel=1 scrub=1 reload=1"));
 		const auto ReloadedScenes=Timeline->LightingChoices();
 		const auto ReloadedSources=Timeline->VideoChoices();
 		for (const auto& Cue : Timeline->GetCues())
@@ -252,32 +355,53 @@ namespace TSAVTimelineReview
 
 	static FDelayedAutoRegisterHelper Check(EDelayedRegisterRunPhase::EndOfEngineInit,[]{
 		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVTimelineQA"))) return;
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Step=0,Tool=TWeakObjectPtr<UTSAVTimelineWidget>()](float) mutable
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Step=0,Tool=TWeakObjectPtr<UTSAVTimelineWidget>(),FullShow=FTSAVTimelineData()](float) mutable
 		{
 			auto* World=GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
 			auto* Controller=World ? World->GetFirstPlayerController() : nullptr;
 			if (!World || !World->HasBegunPlay() || !Controller || !Controller->GetLocalPlayer()) return true;
 			if (FScreenshotRequest::IsScreenshotRequested()) return true;
-			if (Step==0)
+			if (Step==0 || Step==18)
 			{
-				if (!Setup(World)) return false;
+				auto* Timeline=World->GetSubsystem<UTSAVTimeline>();
+				if (!Timeline) return Fail(TEXT("Missing timeline for review"));
+				if (Step==0)
+				{
+					if (!Setup(World)) return false;
+					// Give each group the first visible motion lane in its screenshot.
+					FullShow=Timeline->GetData();
+					auto Moves=FullShow;
+					Moves.Performers.Reset();
+					Timeline->Restore(MoveTemp(Moves));
+					Timeline->Seek(4.);
+				}
+				else
+				{
+					if (Tool.IsValid()) Tool->RemoveFromParent();
+					Timeline->Restore(MoveTemp(FullShow));
+					Timeline->Seek(16.);
+				}
 				Tool=CreateWidget<UTSAVTimelineWidget>(Controller);
 				if (!Tool.IsValid()) return Fail(TEXT("Create timeline widget"));
 				Tool->AddToViewport(400);
 			}
 			if (Step==14)
+				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("CameraMoves.png")),true,false);
+			if (Step==32)
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Timeline.png")),true,false);
-			if (Step==22 && Tool.IsValid()) Tool->RemoveFromParent();
-			const int32 InputStep=Step-23;
+			if (Step==40 && Tool.IsValid()) Tool->RemoveFromParent();
+			const int32 InputStep=Step-41;
 			++Step;
 			if (InputStep<0) return true;
 			FString Error;
 			bool bFinished=false;
 			if (!TSAVCheckBlockingControls(Cast<ATSAVPlayerController>(Controller),InputStep,Error,bFinished))
 				return Fail(TEXT("Blocking input / ")+Error);
-			if (InputStep==35 || InputStep==76)
+			if (InputStep==35 || InputStep==76 || InputStep==86)
 			{
-				const TCHAR* File=InputStep==35 ? TEXT("Blocking.png") : TEXT("FreeCamera.png");
+				const TCHAR* File=InputStep==35 ? TEXT("Blocking.png") :
+					InputStep==76 ? TEXT("FreeCamera.png") : TEXT("FreeCameraLocked.png");
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/File),true,false);
 			}
 			if (!bFinished) return true;

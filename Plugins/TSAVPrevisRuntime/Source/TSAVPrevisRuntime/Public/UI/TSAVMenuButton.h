@@ -100,6 +100,8 @@ enum class ETSAVMenuAction : uint8
 	OpenLightPatch,
 	EditShow,
 	OpenTimeline,
+	Settings,
+	Multiview,
 
 };
 

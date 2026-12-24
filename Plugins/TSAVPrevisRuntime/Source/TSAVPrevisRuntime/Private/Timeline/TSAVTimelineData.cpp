@@ -52,7 +52,7 @@ namespace TSAVSchedule
 bool FTSAVTimelineData::Validate() const
 {
 	if (Cues.Num()>20000 || Bindings.Num()>20004 || Input.Len()>512 || Output.Len()>512 ||
-		!TSAVSchedule::ValidRate(FrameRate) || !ValidateBlocking()) return false;
+		!TSAVSchedule::ValidRate(FrameRate) || !ValidateBlocking() || !ValidateCameraMoves()) return false;
 	TSet<FGuid> Ids;
 	for (const auto& C : Cues)
 	{
@@ -90,6 +90,7 @@ bool UTSAVTimeline::SaveCue(FTSAVTimelineCue Cue)
 {
 	if (bPlaying || bChase) { Note=TEXT("Pause playback and timecode chase before editing cues."); return false; }
 	if (!Cue.Id.IsValid()) Cue.Id=FGuid::NewGuid();
+	if (Data.CameraTracks.ContainsByPredicate([&Cue](const auto& Track){return Track.Id==Cue.Id;})) return false;
 	Cue.Name=Cue.Name.TrimStartAndEnd().Left(200);
 	if (!TSAVSchedule::ValidCue(Cue)) { Note=TEXT("Check the cue target, time, volume and MIDI values."); return false; }
 	auto* Prior=Data.Cues.FindByPredicate([&](const auto& C){return C.Id==Cue.Id;});
@@ -203,6 +204,8 @@ double UTSAVTimeline::Length() const
 	double End=60.;
 	for (const auto& Cue : Data.Cues) End=FMath::Max(End,Cue.Seconds+FMath::Max(0.,Cue.Duration)+10.);
 	for (const auto& Track : Data.Performers)
+		if (!Track.Keys.IsEmpty()) End=FMath::Max(End,Track.Keys.Last().Seconds+5.);
+	for (const auto& Track : Data.CameraTracks)
 		if (!Track.Keys.IsEmpty()) End=FMath::Max(End,Track.Keys.Last().Seconds+5.);
 	return FMath::Min(86400.,End);
 }

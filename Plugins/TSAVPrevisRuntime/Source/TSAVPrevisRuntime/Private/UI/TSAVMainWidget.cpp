@@ -43,6 +43,7 @@
 #include "Cable/TSAVCableSubsystem.h"
 #include "UI/TSAVLightPanel.h"
 #include "Workbench/TSAVWorkbench.h"
+#include "Interaction/TSAVViewerPreferences.h"
 #include "Cable/TSAVCableSubsystem.h"
 #include "Stage/TSAVStage.h"
 #include "UI/TSAVStageWidget.h"
@@ -331,7 +332,8 @@ void UTSAVMainWidget::NativeConstruct()
 	}
 	RefreshOutliner();
 	RefreshProjectStatus();
-	if (!FApp::IsUnattended() || FParse::Param(FCommandLine::Get(),TEXT("TSAVWelcome")))
+	RefreshShortcutLabels();
+	if ((!FApp::IsUnattended() && FTSAVViewerPreferences::Get().bBuilder) || FParse::Param(FCommandLine::Get(),TEXT("TSAVWelcome")))
 	{
 		ShowEventSetup();
 	}
@@ -339,6 +341,7 @@ void UTSAVMainWidget::NativeConstruct()
 
 void UTSAVMainWidget::NativeDestruct()
 {
+	CloseSettings();
 	TSAVUnits::OnChanged().RemoveAll(this);
 	Workbench.Reset();
 	FScreenshotRequest::OnScreenshotRequestProcessed().RemoveAll(this);
@@ -489,6 +492,7 @@ void UTSAVMainWidget::BuildLayout()
 	AddTool(TopActions,TEXT("Save"),ETSAVMenuAction::SaveProject);
 	AddTool(TopActions,TEXT("Undo"),ETSAVMenuAction::Undo);
 	AddTool(TopActions,TEXT("Redo"),ETSAVMenuAction::Redo);
+	AddTool(TopActions,TEXT("Settings"),ETSAVMenuAction::Settings);
 	AddTool(TopActions,TEXT("Present"),ETSAVMenuAction::Presentation);
 	MenuDismiss=WidgetTree->ConstructWidget<UButton>();
 	MenuDismiss->SetBackgroundColor(FLinearColor::Transparent);
@@ -594,18 +598,17 @@ void UTSAVMainWidget::BuildLayout()
 	auto* Tools=WidgetTree->ConstructWidget<UHorizontalBox>();
 	TransformPanel->AddChildToVerticalBox(Tools)->SetPadding(FMargin(0,6,0,8));
 	TransformButtons.Reset();
-	auto TransformTool=[&](const TCHAR* Label, ETSAVMenuAction Action, const TCHAR* Shortcut)
+	auto TransformTool=[&](const TCHAR* Label, ETSAVMenuAction Action)
 	{
 		auto* Button=ActionButton(Label,Action);
-		Button->SetToolTipText(FText::FromString(Shortcut));
 		TSAVPanel::Button(*Button,TSAVDialog::Surface,FMargin(2,7));
 		AddCell(*Tools,Button);
-		if(Action!=ETSAVMenuAction::DuplicateSelection)TransformButtons.Add(Action,Button);
+		TransformButtons.Add(Action,Button);
 	};
-	TransformTool(TEXT("Move"),ETSAVMenuAction::TranslateTool,TEXT("Move (W)"));
-	TransformTool(TEXT("Rotate"),ETSAVMenuAction::RotateTool,TEXT("Rotate (E)"));
-	TransformTool(TEXT("Scale"),ETSAVMenuAction::ScaleTool,TEXT("Scale (R)"));
-	TransformTool(TEXT("Copy"),ETSAVMenuAction::DuplicateSelection,TEXT("Duplicate selection (Ctrl+D)"));
+	TransformTool(TEXT("Move"),ETSAVMenuAction::TranslateTool);
+	TransformTool(TEXT("Rotate"),ETSAVMenuAction::RotateTool);
+	TransformTool(TEXT("Scale"),ETSAVMenuAction::ScaleTool);
+	TransformTool(TEXT("Copy"),ETSAVMenuAction::DuplicateSelection);
 	RefreshTransformButtons();
 	NameField = CreateEditField(*WidgetTree, NSLOCTEXT("TSAVPreVis", "NameHint", "Object name"));
 	NameField->OnTextCommitted.AddDynamic(this, &UTSAVMainWidget::NameCommitted);
@@ -789,24 +792,28 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 
 	OpenMenu = Menu;
 	MenuPopupEntries->ClearChildren();
+	auto Bound=[](const TCHAR* Text,ETSAVViewerKey Id){
+		return FText::FromString(FString(Text)+FTSAVViewerPreferences::Get().Label(Id));
+	};
 	const AActor* Selection = TSAVMainWidget::Private::GetSelectedActor(*this);
 	const UTSAVCommandSubsystem* Commands = GetGameInstance() ? GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>() : nullptr;
 
 	switch (Menu)
 	{
 	case ETSAVTopMenu::File:
+		AddMenuEntry(FText::FromString(TEXT("Settings")),ETSAVMenuAction::Settings);
 		AddMenuEntry(FText::FromString(TEXT("Build a new event")),ETSAVMenuAction::GuidedEvent);
-		AddMenuEntry(FText::FromString(TEXT("Save as    Ctrl+Shift+S")),ETSAVMenuAction::SaveAs);
+		AddMenuEntry(Bound(TEXT("Save as    Ctrl+Shift+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveAs);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuNew", "Empty project"), ETSAVMenuAction::NewProject);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSave", "Save Project    Ctrl+S"), ETSAVMenuAction::SaveProject);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLoad", "Open project    Ctrl+O"), ETSAVMenuAction::LoadProject);
+		AddMenuEntry(Bound(TEXT("Save project    Ctrl+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveProject);
+		AddMenuEntry(Bound(TEXT("Open project    Ctrl+"),ETSAVViewerKey::Open), ETSAVMenuAction::LoadProject);
 		AddMenuEntry(FText::FromString(TEXT("Quit")), ETSAVMenuAction::Quit);
 		break;
 	case ETSAVTopMenu::Edit:
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuUndo", "Undo    Ctrl+Z"), ETSAVMenuAction::Undo, Commands && Commands->CanUndo());
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRedo", "Redo    Ctrl+Y"), ETSAVMenuAction::Redo, Commands && Commands->CanRedo());
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDuplicate", "Duplicate Selection    Ctrl+D"), ETSAVMenuAction::DuplicateSelection, Selection != nullptr);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuDelete", "Delete Selection    Del"), ETSAVMenuAction::DeleteSelection, Selection != nullptr);
+		AddMenuEntry(Bound(TEXT("Undo    Ctrl+"),ETSAVViewerKey::Undo), ETSAVMenuAction::Undo, Commands && Commands->CanUndo());
+		AddMenuEntry(Bound(TEXT("Redo    Ctrl+"),ETSAVViewerKey::Redo), ETSAVMenuAction::Redo, Commands && Commands->CanRedo());
+		AddMenuEntry(Bound(TEXT("Duplicate selection    Ctrl+"),ETSAVViewerKey::Duplicate), ETSAVMenuAction::DuplicateSelection, Selection != nullptr);
+		AddMenuEntry(Bound(TEXT("Delete selection    "),ETSAVViewerKey::DeleteObject), ETSAVMenuAction::DeleteSelection, Selection != nullptr);
 		break;
 	case ETSAVTopMenu::Build:
 		AddMenuEntry(FText::FromString(TEXT("Edit show in builder")),ETSAVMenuAction::EditShow);
@@ -836,6 +843,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		break;
 	case ETSAVTopMenu::Video:
 		AddMenuEntry(FText::FromString(TEXT("Video switcher  /  Inputs and outputs")),ETSAVMenuAction::SelectSwitcher);
+		AddMenuEntry(FText::FromString(TEXT("Multiview  /  Camera feeds")),ETSAVMenuAction::Multiview);
 		AddMenuEntry(FText::FromString(TEXT("Show timeline")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSwitcher", "Add Video Switcher"), ETSAVMenuAction::AddVideoSwitcher);
@@ -850,11 +858,11 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Open image folder")),ETSAVMenuAction::ImageFolder);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSelectView", "Edit View"), ETSAVMenuAction::SelectView);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuWalkthrough", "Walkthrough View"), ETSAVMenuAction::WalkthroughView);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuFrameSelection", "Frame Selection"), ETSAVMenuAction::FrameSelection, Selection != nullptr);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuTranslate", "Translate Tool    W"), ETSAVMenuAction::TranslateTool);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuRotate", "Rotate Tool    E"), ETSAVMenuAction::RotateTool);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuScale", "Scale Tool    R"), ETSAVMenuAction::ScaleTool);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuCoordinates", "Toggle World / Local    X"), ETSAVMenuAction::ToggleCoordinateSpace);
+		AddMenuEntry(Bound(TEXT("Frame selection    "),ETSAVViewerKey::Frame), ETSAVMenuAction::FrameSelection, Selection != nullptr);
+		AddMenuEntry(Bound(TEXT("Move tool    "),ETSAVViewerKey::Translate), ETSAVMenuAction::TranslateTool);
+		AddMenuEntry(Bound(TEXT("Rotate tool    "),ETSAVViewerKey::Rotate), ETSAVMenuAction::RotateTool);
+		AddMenuEntry(Bound(TEXT("Scale tool    "),ETSAVViewerKey::Scale), ETSAVMenuAction::ScaleTool);
+		AddMenuEntry(Bound(TEXT("World / local    "),ETSAVViewerKey::Space), ETSAVMenuAction::ToggleCoordinateSpace);
 		break;
 	default:
 		break;
@@ -1222,8 +1230,12 @@ void UTSAVMainWidget::HandleMenuActionClicked(const ETSAVMenuAction Action)
 
 void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 {
+	if (SettingsOverlay) return;
 	switch (Action)
 	{
+	case ETSAVMenuAction::Settings:
+		ShowSettings();
+		break;
 	case ETSAVMenuAction::ToggleUnits:
         TSAVUnits::SetFeet(!TSAVUnits::Feet());
         break;
@@ -1522,27 +1534,21 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 			NSLOCTEXT("TSAVPreVis", "NewVideoSurface", "Video Surface"), ETSAVObjectType::Video);
 		break;
 	case ETSAVMenuAction::SelectSwitcher:
+	case ETSAVMenuAction::Multiview:
 	case ETSAVMenuAction::AddVideoSwitcher:
 	{
 		SetAppMode(ETSAVAppMode::Video);
 		// Quick Tools opens the existing router driving the show. Only the
 		// explicit Add command requests an additional desk.
 		auto* Selected = TSAVMainWidget::Private::GetSelectedActor(*this);
-		auto* Router = Action == ETSAVMenuAction::SelectSwitcher ? UTSAVSwitcherWidget::FindRouter(GetWorld(),Selected) : nullptr;
+		auto* Router = Action != ETSAVMenuAction::AddVideoSwitcher ? UTSAVSwitcherWidget::FindRouter(GetWorld(),Selected) : nullptr;
 		if (!Router)
 		{
 			const auto Placement = UTSAVSwitcherWidget::DeskPlacement(GetWorld(),MakePlacementTransform(FVector::OneVector,350.0f));
 			Router = Cast<ATSAVVideoSwitcher>(SpawnAndSelect(ATSAVVideoSwitcher::StaticClass(), Placement,
 				NSLOCTEXT("TSAVPreVis", "NewVideoSwitcher", "Video Switcher"), ETSAVObjectType::Video));
 		}
-		if (Router)
-		{
-			if (auto* Panel = CreateWidget<UTSAVSwitcherWidget>(GetOwningPlayer()))
-			{
-				Panel->Router = Router;
-				OpenTool(Panel);
-			}
-		}
+		OpenVideoPanel(Router,Action==ETSAVMenuAction::Multiview);
 		break;
 	}
 	case ETSAVMenuAction::AddCamera:
@@ -2544,10 +2550,13 @@ void UTSAVMainWidget::RefreshOutliner()
 		Row->AddChildToHorizontalBox(Description)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		WelcomeTools->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,5));
 	};
-	Shortcut(TEXT("Home"),TEXT("Fit the whole room"));
-	Shortcut(TEXT("F"),TEXT("Focus on selection"));
+	const auto& Keys=FTSAVViewerPreferences::Get();
+	using K=ETSAVViewerKey;
+	Shortcut(*Keys.Label(K::Home),TEXT("Fit the whole room"));
+	Shortcut(*Keys.Label(K::Frame),TEXT("Focus on selection"));
 	Shortcut(TEXT("Shift + drag"),TEXT("Add lights to the selection"));
-	Shortcut(TEXT("Right mouse"),TEXT("Hold to walk with WASD. Use Q and E for height."));
+	Shortcut(TEXT("Right mouse"),*FString::Printf(TEXT("Fly with %s %s %s %s. Use %s and %s for height."),
+		*Keys.Label(K::Forward),*Keys.Label(K::Left),*Keys.Label(K::Back),*Keys.Label(K::Right),*Keys.Label(K::Lower),*Keys.Label(K::Raise)));
 	Objects.StableSort([](const UTSAVSceneObjectComponent& A,const UTSAVSceneObjectComponent& B)
 	{
 		if (A.ObjectType==ETSAVObjectType::Camera && B.ObjectType==A.ObjectType)
@@ -2730,10 +2739,34 @@ void UTSAVMainWidget::FilterScene(const FText&) { RefreshOutliner(); }
 
 bool UTSAVMainWidget::IsModalOpen() const
 {
-	return (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
+	return SettingsOverlay.IsValid() || (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
 		(LEDWallConfiguratorScreen && LEDWallConfiguratorScreen->IsInViewport()) ||
 		(!bFloatingPicker && FixtureBrowserLayer && FixtureBrowserLayer->GetVisibility()==ESlateVisibility::Visible) ||
 		OpenMenu!=ETSAVTopMenu::None || UTSAVProjectBrowserWidget::IsOpen(GetOwningPlayer());
+}
+
+void UTSAVMainWidget::OpenVideoPanel(ATSAVVideoSwitcher* Router,bool bMultiview)
+{
+	if (!IsValid(Router) || IsSettingsOpen()) return;
+	for (auto It=VideoSelections.CreateIterator();It;++It)
+		if (!It.Key().IsValid()) It.RemoveCurrent();
+	auto& Selection=VideoSelections.FindOrAdd(Router);
+	if (!Selection) Selection=MakeShared<FTSAVCameraSelection>();
+	auto Open=[this,Router,&Selection](auto* Panel)
+	{
+		if (!Panel) return;
+		Panel->Router=Router;
+		Panel->Main=this;
+		Panel->Selection=Selection;
+		// In a single viewport replace the current video page. Workbench
+		// windows retain each page in its own detachable tab.
+		if (auto* Old=CurrentTool.Get(); Old && Old->IsInViewport() &&
+			(Old->IsA<UTSAVSwitcherWidget>() || Old->IsA<UTSAVMultiviewWidget>()))
+			Old->RemoveFromParent();
+		OpenTool(Panel);
+	};
+	if (bMultiview) Open(CreateWidget<UTSAVMultiviewWidget>(GetOwningPlayer()));
+	else Open(CreateWidget<UTSAVSwitcherWidget>(GetOwningPlayer()));
 }
 
 void UTSAVMainWidget::OpenTool(UUserWidget* Tool)
@@ -2752,6 +2785,23 @@ void UTSAVMainWidget::ShowEventSetup()
 	SetAppMode(ETSAVAppMode::Select);
 	if(ObjectSearch) ObjectSearch->SetText(FText::GetEmpty());
 	OpenTool(CreateWidget<UTSAVEventWidget>(GetOwningPlayer()));
+}
+
+void UTSAVMainWidget::RefreshShortcutLabels()
+{
+	const auto& Keys=FTSAVViewerPreferences::Get();
+	using K=ETSAVViewerKey;
+	if(ViewportHint) ViewportHint->SetText(FText::FromString(FString::Printf(
+		TEXT("Wheel to zoom    |    Middle drag to pan    |    Alt + drag to orbit    |    %s to focus"),*Keys.Label(K::Frame))));
+	auto Tip=[&](ETSAVMenuAction Action,K Id){
+		if(auto* B=TransformButtons.FindRef(Action).Get())
+			B->SetToolTipText(FText::FromString(FString::Printf(TEXT("%s (%s%s)"),Keys.Title(Id),
+				Id==K::Duplicate?TEXT("Ctrl+"):TEXT(""),*Keys.Label(Id))));
+	};
+	Tip(ETSAVMenuAction::TranslateTool,K::Translate);
+	Tip(ETSAVMenuAction::RotateTool,K::Rotate);
+	Tip(ETSAVMenuAction::ScaleTool,K::Scale);
+	Tip(ETSAVMenuAction::DuplicateSelection,K::Duplicate);
 }
 
 void UTSAVMainWidget::RefreshTransformButtons()
@@ -3075,7 +3125,9 @@ bool UTSAVMainWidget::ValidateWorkspace()
 	auto GetLight=[this]() { return Cast<ATSAVDMXFixture>(TSAVMainWidget::Private::GetSelectedActor(*this)); };
 	auto* First=GetLight();
 	if(!First || !First->GetFixturePatch() || IsModalOpen() || LightFields.Num()!=4) return false;
-	if(!QuickToolsBox || !QuickToolsBox->GetContent() || TransformButtons.Num()!=3) return false;
+	// Copy shares the configurable shortcut strip but never latches as a transform mode.
+	if(!QuickToolsBox || !QuickToolsBox->GetContent() || TransformButtons.Num()!=4 ||
+		!TransformButtons.FindRef(ETSAVMenuAction::DuplicateSelection).IsValid()) return false;
 	for (auto Action:{ETSAVMenuAction::RotateTool,ETSAVMenuAction::ScaleTool,ETSAVMenuAction::TranslateTool})
 	{
 		auto* Tool=TransformButtons.FindRef(Action).Get();

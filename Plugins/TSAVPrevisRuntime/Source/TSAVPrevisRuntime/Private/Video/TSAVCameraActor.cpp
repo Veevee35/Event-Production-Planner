@@ -1,8 +1,10 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Video/TSAVCameraActor.h"
+#include "Timeline/TSAVTimeline.h"
 #include "Scene/TSAVPreviewExposure.h"
 #include "Scene/TSAVScenerySurface.h"
+#include "Stage/TSAVStage.h"
 
 #include "Camera/CameraComponent.h"
 #include "CineCameraComponent.h"
@@ -129,6 +131,97 @@ void ATSAVCameraActor::SetPTZ(bool bEnabled)
 {
 	if (IsPTZ()!=bEnabled)
 		SetCameraType(bEnabled ? ETSAVCameraType::PTZ : ETSAVCameraType::Broadcast);
+}
+
+void ATSAVCameraActor::CaptureCameraKey(FTSAVCameraKey& Key) const
+{
+	// The timeline supplies Seconds and bCut.
+	Key.Pan = PanDegrees;
+	Key.Tilt = TiltDegrees;
+	Key.Focal = FocalLengthMm;
+	Key.Zoom = ZoomNormalized;
+	Key.Aperture = FMath::Clamp(double(Aperture), 0.7, 64.);
+	Key.Focus = FMath::Clamp(double(FocusDistanceCm), 1., 1000000.);
+}
+
+void ATSAVCameraActor::ApplyCameraKey(const FTSAVCameraKey& Key)
+{
+	if (!FMath::IsFinite(Key.Pan) || !FMath::IsFinite(Key.Tilt) || !FMath::IsFinite(Key.Focal) ||
+		!FMath::IsFinite(Key.Zoom) || !FMath::IsFinite(Key.Aperture) || !FMath::IsFinite(Key.Focus)) return;
+	const bool bPtz = IsPTZ();
+	const float Pan = bPtz ? FMath::Clamp(Key.Pan,-170.,170.) : FRotator::NormalizeAxis(Key.Pan);
+	const float Tilt = FMath::Clamp(Key.Tilt,bPtz?-30.:-90.,90.);
+	const float Focal = bPtz ? FMath::Clamp(Key.Focal,4.,80.) : FMath::Clamp(Key.Focal,1.,2000.);
+	const float Iris = FMath::Clamp(Key.Aperture,.7,64.);
+	const float Focus = FMath::Clamp(Key.Focus,1.,1000000.);
+
+	// Focal length is authoritative. Preserve an existing zoom lens while it
+	// covers the shot, including a broadcast head with an 8-120 mm lens.
+	const bool bShortLens = bPtz || LensPreset==ETSAVLensPreset::PTZZoom;
+	const float Min = bShortLens?4.f:8.f, Max = bShortLens?80.f:120.f;
+	const bool bZoomLens = (bShortLens || LensPreset==ETSAVLensPreset::BroadcastZoom) && Focal>=Min && Focal<=Max;
+	const float Zoom = bZoomLens ? (Focal-Min)/(Max-Min) : FMath::Clamp(float(Key.Zoom),0.f,1.f);
+	const bool bLensChanged = !FMath::IsNearlyEqual(FocalLengthMm,Focal) ||
+		!FMath::IsNearlyEqual(ZoomNormalized,Zoom) || Aperture!=Iris || FocusDistanceCm!=Focus;
+	if (!bLensChanged && PanDegrees==Pan && TiltDegrees==Tilt) return;
+	PanDegrees = Pan;
+	TiltDegrees = Tilt;
+	if (bLensChanged)
+	{
+		if (!bZoomLens && FocalLengthMm!=Focal) LensPreset=ETSAVLensPreset::Custom;
+		FocalLengthMm = Focal;
+		ZoomNormalized = Zoom;
+		Aperture = Iris;
+		FocusDistanceCm = Focus;
+		ApplyCameraConfiguration();
+	}
+	else
+	{
+		// Pan and tilt animate just the head pivots, including on non-PTZ rigs.
+		ApplyPTZPreview();
+		if (bEnableVideoOutput && SceneCapture && SceneCapture->IsRegistered() && !SceneCapture->bCaptureEveryFrame)
+			SceneCapture->CaptureSceneDeferred();
+	}
+}
+
+bool ATSAVCameraActor::FrameStageForOperator()
+{
+	FTransform Stage;
+	FVector Size;
+	if (!CineCamera || !PanPivot || !FTSAVStagePlan::FindLargest(GetWorld(),Stage,Size)) return false;
+
+	// Match the show builder's wide-shot height, measured above the finished deck.
+	const FVector Up=Stage.GetUnitAxis(EAxis::Z);
+	const FVector Target=Stage.TransformPosition(FVector(0.,0.,Size.Z))+Up*135.;
+	const FVector Pivot=PanPivot->GetComponentLocation();
+	const FQuat Mount=SceneRoot->GetComponentQuat();
+	const FRotator Aim=Mount.UnrotateVector(Target-Pivot).Rotation();
+	FTSAVCameraKey Shot;
+	Shot.Pan=IsPTZ()?FMath::Clamp(Aim.Yaw,-170.,170.):Aim.Yaw;
+	Shot.Tilt=IsPTZ()?FMath::Clamp(Aim.Pitch,-30.,90.):Aim.Pitch;
+	const FQuat View=Mount*FRotator(Shot.Tilt,Shot.Pan,0.).Quaternion();
+	const double LensOffset=FVector::Distance(Pivot,CineCamera->GetComponentLocation());
+	const FVector Eye=Pivot+View.GetForwardVector()*LensOffset;
+
+	// Fit the deck and standing performers to the actual output aspect ratio.
+	// Project all corners so a side camera also accounts for perspective.
+	const double Aspect=double(FMath::Clamp(OutputResolution.X,160,3840))/FMath::Clamp(OutputResolution.Y,90,2160);
+	double HalfWidthRatio=0.;
+	for (double X : {-.5,.5})
+		for (double Y : {-.5,.5})
+			for (double Height : {0.,210.})
+			{
+				const FVector Corner=Stage.TransformPosition(FVector(X*Size.X,Y*Size.Y,Size.Z))+Up*Height;
+				const FVector Point=View.UnrotateVector(Corner-Eye);
+				const double Radius=FMath::Max(FMath::Abs(Point.Y),FMath::Abs(Point.Z)*Aspect);
+				HalfWidthRatio=FMath::Max(HalfWidthRatio,Radius/FMath::Max(1.,Point.X));
+			}
+	// Leave 4% on each side. ApplyCameraKey enforces the physical lens limits.
+	Shot.Focal=.46*CineCamera->Filmback.SensorWidth/FMath::Max(.0001,HalfWidthRatio);
+	Shot.Aperture=2.8;
+	Shot.Focus=FVector::Distance(Eye,Target);
+	ApplyCameraKey(Shot);
+	return true;
 }
 
 void ATSAVCameraActor::SetCameraType(const ETSAVCameraType NewType)

@@ -23,6 +23,7 @@ namespace TSAVBlockingInput
 		if (Key==EKeys::Gamepad_FaceButton_Right) return XINPUT_GAMEPAD_B;
 		if (Key==EKeys::Gamepad_FaceButton_Left) return XINPUT_GAMEPAD_X;
 		if (Key==EKeys::Gamepad_FaceButton_Top) return XINPUT_GAMEPAD_Y;
+		if (Key==EKeys::Gamepad_LeftThumbstick) return XINPUT_GAMEPAD_LEFT_THUMB;
 		if (Key==EKeys::Gamepad_RightThumbstick) return XINPUT_GAMEPAD_RIGHT_THUMB;
 		if (Key==EKeys::Gamepad_LeftShoulder) return XINPUT_GAMEPAD_LEFT_SHOULDER;
 		if (Key==EKeys::Gamepad_RightShoulder) return XINPUT_GAMEPAD_RIGHT_SHOULDER;
@@ -68,12 +69,11 @@ void FTSAVBlockingPad::Update(const FSample (&Samples)[Slots])
 	Edges=Connected()?NewButtons[Active]:0;
 }
 
-void FTSAVBlockingPad::Poll()
+void FTSAVBlockingPad::Read(FSample (&Samples)[Slots])
 {
 #if PLATFORM_WINDOWS
 	if (FApp::IsUnattended()) return;
 	static_assert(Slots==XUSER_MAX_COUNT);
-	FSample Samples[Slots];
 	const double Now=FPlatformTime::Seconds();
 	const bool bScan=Now>=NextScan;
 	if (bScan) NextScan=Now+.75;
@@ -88,8 +88,61 @@ void FTSAVBlockingPad::Poll()
 		Samples[I]={G.wButtons,AxisValue(G.sThumbLX),AxisValue(G.sThumbLY),
 			AxisValue(G.sThumbRX),AxisValue(G.sThumbRY),G.bLeftTrigger/255.f,G.bRightTrigger/255.f,true};
 	}
-	Update(Samples);
 #endif
+}
+
+void FTSAVBlockingPad::Poll()
+{
+	FSample Samples[Slots]{};
+	Read(Samples);
+	Update(Samples);
+}
+
+void FTSAVBlockingPad::PollCamera(int32 Slot,float Dead)
+{
+	if(Slot!=CameraSlot)
+	{
+		Reset();
+		CameraSlot=Slot;
+	}
+	FSample Samples[Slots]{};
+	Read(Samples);
+	UpdateCamera(Samples,Slot,Dead);
+}
+
+void FTSAVBlockingPad::UpdateCamera(const FSample (&Samples)[Slots],int32 Slot,float Dead)
+{
+	// A wireless receiver can reconnect on a new index or briefly report a
+	// held stick. Require three neutral samples from that exact slot first.
+	auto AtRest=[Dead](const FSample& S)
+	{
+		return FMath::Abs(S.RX)<=Dead && FMath::Abs(S.RY)<=Dead &&
+			FMath::Abs(S.LX)<=Dead && FMath::Abs(S.LY)<=Dead && S.LT<=.07f && S.RT<=.07f;
+	};
+	int32 First=INDEX_NONE,Idle=INDEX_NONE,Gesture=INDEX_NONE;
+	uint16 Presses[Slots]{};
+	for(int32 I=0;I<Slots;++I)
+	{
+		const auto& S=Samples[I];
+		const auto& Old=Previous[I];
+		if(!S.bPresent) Neutral[I]=0;
+		else if(Neutral[I]<3) Neutral[I]=AtRest(S)?Neutral[I]+1:0;
+		if(S.bPresent && (Slot==INDEX_NONE || Slot==I))
+		{
+			if(First==INDEX_NONE)First=I;
+			if(Neutral[I]>=3)
+			{
+				if(Old.bPresent) Presses[I]=S.Buttons & ~Old.Buttons;
+				if(Idle==INDEX_NONE)Idle=I;
+				if(Old.bPresent && (Presses[I] || (AtRest(Old) && !AtRest(S))))Gesture=I;
+			}
+		}
+		Previous[I]=S;
+	}
+	if(Slot!=INDEX_NONE)Active=First;
+	else if(Gesture!=INDEX_NONE && (!Centered() || AtRest(Previous[Active])))Active=Gesture;
+	else if(!Centered())Active=Idle!=INDEX_NONE?Idle:First;
+	Edges=Centered()?Presses[Active]:0;
 }
 
 FString FTSAVBlockingPad::DeviceName() const
@@ -138,8 +191,10 @@ bool FTSAVBlockingPad::Verify()
 	if (Test.Active!=3 || Test.Axis(EKeys::Gamepad_LeftX)!=-1.f || Test.Axis(EKeys::Gamepad_LeftY)!=1.f ||
 		Test.Axis(EKeys::Gamepad_RightX)!=.25f || Test.Axis(EKeys::Gamepad_RightY)!=-.6f ||
 		Test.Axis(EKeys::Gamepad_LeftTriggerAxis)!=.75f || Test.Axis(EKeys::Gamepad_RightTriggerAxis)!=1.f) return false;
+	if (TSAVBlockingInput::Mask(EKeys::Gamepad_LeftThumbstick)!=XINPUT_GAMEPAD_LEFT_THUMB ||
+		TSAVBlockingInput::Mask(EKeys::Gamepad_RightThumbstick)!=XINPUT_GAMEPAD_RIGHT_THUMB) return false;
 	for (auto Key : {EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,EKeys::Gamepad_FaceButton_Left,
-		EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_RightThumbstick,EKeys::Gamepad_LeftShoulder,
+		EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_LeftThumbstick,EKeys::Gamepad_RightThumbstick,EKeys::Gamepad_LeftShoulder,
 		EKeys::Gamepad_RightShoulder,EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right,
 		EKeys::Gamepad_DPad_Up,EKeys::Gamepad_DPad_Down})
 	{
@@ -154,6 +209,33 @@ bool FTSAVBlockingPad::Verify()
 	if (Test.Active!=0 || Test.Axis(EKeys::Gamepad_LeftX)!=0 || Test.Down(EKeys::Gamepad_DPad_Down)) return false;
 	Test.Reset();
 	if (Test.Connected()) return false;
+	// A second slot pinned hard right must not hijack the working pad.
+	Samples[1].bPresent=true;
+	Samples[1].RX=1.f;
+	for(int32 I=0;I<4;++I)Test.UpdateCamera(Samples,INDEX_NONE,.24f);
+	if(!Test.Centered() || Test.Active!=0)return false;
+	Test.UpdateCamera(Samples,1,.24f);
+	if(Test.Active!=1 || Test.Centered())return false;
+	Samples[1].RX=.05f;
+	for(int32 I=0;I<3;++I)Test.UpdateCamera(Samples,1,.24f);
+	if(!Test.Centered())return false;
+	Samples[1].bPresent=false;
+	Test.UpdateCamera(Samples,1,.24f);
+	if(Test.Connected())return false;
+	Samples[1].bPresent=true;
+	Samples[1].RX=.8f;
+	Test.UpdateCamera(Samples,1,.24f);
+	if(Test.Centered())return false;
+	Samples[1].RX=0;
+	for(int32 I=0;I<3;++I)Test.UpdateCamera(Samples,INDEX_NONE,.24f);
+	Samples[1].RX=.8f;
+	Test.UpdateCamera(Samples,INDEX_NONE,.24f);
+	if(!Test.Centered() || Test.Active!=1)return false;
+	Samples[1].Buttons=XINPUT_GAMEPAD_RIGHT_THUMB;
+	Test.UpdateCamera(Samples,INDEX_NONE,.24f);
+	if(!Test.Pressed(EKeys::Gamepad_RightThumbstick))return false;
+	Test.UpdateCamera(Samples,INDEX_NONE,.24f);
+	if(Test.Pressed(EKeys::Gamepad_RightThumbstick))return false;
 #endif
 	return true;
 }

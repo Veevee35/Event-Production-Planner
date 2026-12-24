@@ -35,6 +35,8 @@ public class TSAVPrevisRuntime : ModuleRules
 			new string[]
 			{
 				"WebBrowser",
+				"RenderCore",
+				"RHI",
 				"AssetRegistry",
 				"Projects",
 				"DMXRuntime",

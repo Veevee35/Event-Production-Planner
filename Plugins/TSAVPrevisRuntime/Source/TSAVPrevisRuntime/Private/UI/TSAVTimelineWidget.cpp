@@ -42,7 +42,50 @@ namespace TSAVTimelineUI
 	{
 		return Show->GetData().Performers.FindByPredicate([Id](const FTrack& Track){return Track.Id==Id;});
 	}
-	static FString TakeLength(const FTrack& Track)
+	static const FTSAVCameraTrack* CameraTrack(const UTSAVTimeline* Show,FGuid Id)
+	{
+		return Show->GetData().CameraTracks.FindByPredicate([Id](const FTSAVCameraTrack& Track){return Track.Id==Id;});
+	}
+	// A single page of movement lanes can include both performers and cameras.
+	// The painter needs only bounds and labels, never copies of the key arrays.
+	static int32 MotionCount(const UTSAVTimeline* Show)
+	{
+		const auto& Data=Show->GetData();
+		return Data.Performers.Num()+Data.CameraTracks.Num();
+	}
+	static int32 MotionIndex(const UTSAVTimeline* Show,FGuid Id)
+	{
+		const auto& Data=Show->GetData();
+		const auto Match=[Id](const auto& Track){return Track.Id==Id;};
+		const int32 Actor=Data.Performers.IndexOfByPredicate(Match);
+		if(Actor!=INDEX_NONE)return Actor;
+		const int32 Camera=Data.CameraTracks.IndexOfByPredicate(Match);
+		return Camera==INDEX_NONE?INDEX_NONE:Data.Performers.Num()+Camera;
+	}
+	struct FMotionRow
+	{
+		FGuid Id;
+		const FString& Name;
+		FLinearColor Tint;
+		bool bCamera, bRecorded;
+		double Begin, End;
+		template<class T>
+		FMotionRow(const T& Track,FLinearColor Color,bool Camera)
+			: Id(Track.Id),Name(Track.Name),Tint(Color),bCamera(Camera),bRecorded(!Track.Keys.IsEmpty()),
+			  Begin(bRecorded?Track.Keys[0].Seconds:0.),End(bRecorded?Track.Keys.Last().Seconds:0.) {}
+	};
+	static FMotionRow MotionAt(const UTSAVTimeline* Show,int32 Index)
+	{
+		const auto& Data=Show->GetData();
+		if(Data.Performers.IsValidIndex(Index))
+		{
+			const auto& Track=Data.Performers[Index];
+			return FMotionRow(Track,ATSAVPerformer::TrackColor(Track.ColorIndex),false);
+		}
+		return FMotionRow(Data.CameraTracks[Index-Data.Performers.Num()],Blue,true);
+	}
+	template<class T>
+	static FString TakeLength(const T& Track)
 	{
 		if(Track.Keys.IsEmpty())return TEXT("No take");
 		int32 Takes=0;
@@ -104,18 +147,18 @@ namespace TSAVTimelineUI
 			Selection=Id;
 			if(Show.IsValid())
 			{
-				const auto& Tracks=Show->GetData().Performers;
-				const int32 Index=Tracks.IndexOfByPredicate([Id](const FTrack& Track){return Track.Id==Id;});
+				const int32 Index=MotionIndex(Show.Get(),Id);
 				if(Index!=INDEX_NONE)
 				{
 					CastPage=Index/CastPageSize;
-					if(bReveal && !Tracks[Index].Keys.IsEmpty())Reveal(Tracks[Index].Keys[0].Seconds);
+					const auto Track=MotionAt(Show.Get(),Index);
+					if(bReveal && Track.bRecorded)Reveal(Track.Begin);
 				}
 				else if(bReveal)
 				{
 					if(const auto* Item=Show->FindCue(Id)) Reveal(Item->Seconds);
 				}
-				CastPage=FMath::Clamp(CastPage,0,FMath::Max(0,Tracks.Num()-1)/CastPageSize);
+				CastPage=FMath::Clamp(CastPage,0,FMath::Max(0,MotionCount(Show.Get())-1)/CastPageSize);
 				CacheTakes();
 			}
 			Invalidate(EInvalidateWidgetReason::Paint);
@@ -123,14 +166,13 @@ namespace TSAVTimelineUI
 		int32 FirstTrack() const {return CastPage*CastPageSize;}
 		int32 TrackCount() const
 		{
-			return Show.IsValid()?FMath::Clamp(Show->GetData().Performers.Num()-FirstTrack(),0,CastPageSize):0;
+			return Show.IsValid()?FMath::Clamp(MotionCount(Show.Get())-FirstTrack(),0,CastPageSize):0;
 		}
 		void Browse(int32 Step)
 		{
 			if(!Show.IsValid() || HasMouseCapture())return;
-			const auto& Tracks=Show->GetData().Performers;
 			const int32 Index=(CastPage+Step)*CastPageSize;
-			if(Tracks.IsValidIndex(Index))Select(Tracks[Index].Id);
+			if(Index>=0 && Index<MotionCount(Show.Get()))Select(MotionAt(Show.Get(),Index).Id);
 		}
 		void Reveal(double Seconds)
 		{
@@ -141,7 +183,7 @@ namespace TSAVTimelineUI
 		}
 		void Follow(){bFollow=true;if(Show.IsValid())Reveal(Show->Position());}
 		virtual bool SupportsKeyboardFocus() const override {return true;}
-		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(720,Show.IsValid()&&!Show->GetData().Performers.IsEmpty()?268:214);}
+		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(720,Show.IsValid()&&MotionCount(Show.Get())?268:214);}
 		virtual void Tick(const FGeometry& G,double Time,float Delta) override
 		{
 			SLeafWidget::Tick(G,Time,Delta);
@@ -187,17 +229,17 @@ namespace TSAVTimelineUI
 				Box(2,0,Y,3,Row-2,Colors[I]);
 				Text(3,13,Y+Row*.5f-9,Titles[I],Colors[I],11);
 			}
-			const auto& Tracks=Show->GetData().Performers;
 			for(int32 I=0;I<TrackCount();++I)
 			{
-				const auto& Track=Tracks[FirstTrack()+I];
+				const auto Track=MotionAt(Show.Get(),FirstTrack()+I);
 				const float Y=Ruler+(CueLanes+I)*Row;
-				const auto Tint=ATSAVPerformer::TrackColor(Track.ColorIndex);
+				const auto Tint=Track.Tint;
 				Box(1,0,Y,Width,Row-2,I%2==0?Surface:Pane);
 				Box(2,0,Y,3,Row-2,Tint);
 				if(Track.Id==Selection)Box(2,3,Y,Gutter-3,Row-2,FMath::Lerp(Surface,Tint,.25f));
 				Out.PushClip(FSlateClippingZone(Rect(6,Y,Gutter-12,Row-2)));
-				Text(3,13,Y+Row*.5f-9,Track.Name,Track.Id==Selection?White:Tint,10);
+				if(Track.bCamera)Text(3,10,Y+Row*.5f-8,TEXT("CAM"),Blue,8);
+				Text(3,Track.bCamera?43:13,Y+Row*.5f-9,Track.Name,Track.Id==Selection?White:Tint,10);
 				Out.PopClip();
 			}
 			Out.PushClip(FSlateClippingZone(Rect(Gutter,0,Width-Gutter,Height)));
@@ -247,21 +289,21 @@ namespace TSAVTimelineUI
 			if(const auto* Item=Show->FindCue(Selection))DrawCue(*Item,true);
 			for(int32 I=0;I<TrackCount();++I)
 			{
-				const auto& Track=Tracks[FirstTrack()+I];
+				const auto Track=MotionAt(Show.Get(),FirstTrack()+I);
 				const float Y=Ruler+(CueLanes+I)*Row+4;
-				if(Track.Keys.IsEmpty())
+				if(!Track.bRecorded)
 				{
-					Text(4,Gutter+8,Y+Row*.5f-13,TEXT("Select to record blocking"),Muted,9);
+					Text(4,Gutter+8,Y+Row*.5f-13,Track.bCamera?TEXT("Record in the video switcher"):TEXT("Select to record blocking"),Muted,9);
 					continue;
 				}
 				const bool Active=Track.Id==Selection;
-				const double At=Dragged==Track.Id?Ghost:Track.Keys[0].Seconds;
-				const double Offset=At-Track.Keys[0].Seconds;
-				const auto Tint=ATSAVPerformer::TrackColor(Track.ColorIndex);
+				const double At=Dragged==Track.Id?Ghost:Track.Begin;
+				const double Offset=At-Track.Begin;
+				const auto Tint=Track.Tint;
 				const float H=Row-10;
 				// A thin line between takes means the last pose is held there.
 				const float Begin=FMath::Max(Gutter,Gutter+float((At-Start)*Scale));
-				const float End=FMath::Min(Width,Gutter+float((Track.Keys.Last().Seconds+Offset-Start)*Scale));
+				const float End=FMath::Min(Width,Gutter+float((Track.End+Offset-Start)*Scale));
 				Box(3,Begin,Y+H*.5f,End-Begin,1,Tint);
 				const auto& Intervals=Takes[I];
 				for(int32 Segment=0;Segment<Intervals.Num();++Segment)
@@ -294,7 +336,7 @@ namespace TSAVTimelineUI
 		virtual FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& E) override
 		{
 			if(!Show.IsValid() || HasMouseCapture())return FReply::Unhandled();
-			if(G.AbsoluteToLocal(E.GetScreenSpacePosition()).X<Gutter && Show->GetData().Performers.Num()>CastPageSize)
+			if(G.AbsoluteToLocal(E.GetScreenSpacePosition()).X<Gutter && MotionCount(Show.Get())>CastPageSize)
 				Browse(E.GetWheelDelta()>0?-1:1);
 			else if(E.IsShiftDown())
 			{
@@ -313,12 +355,12 @@ namespace TSAVTimelineUI
 			const double Point=ToSeconds(G,E), Scale=(G.GetLocalSize().X-Gutter)/Window();
 			if(Lane>=CueLanes && Lane<CueLanes+TrackCount())
 			{
-				const auto& Track=Show->GetData().Performers[FirstTrack()+Lane-CueLanes];
+				const auto Track=MotionAt(Show.Get(),FirstTrack()+Lane-CueLanes);
 				Select(Track.Id);
-				if(P.X<Gutter || Show->Playing() || Show->Chase() || Track.Keys.IsEmpty())return FReply::Handled();
-				Ghost=Track.Keys[0].Seconds;
+				if(P.X<Gutter || Show->Playing() || Show->Chase() || !Track.bRecorded)return FReply::Handled();
+				Ghost=Track.Begin;
 				Grab=Point-Ghost;
-				if(Grab<0 || Grab*Scale>FMath::Max(6.,(Track.Keys.Last().Seconds-Ghost)*Scale))return FReply::Handled();
+				if(Grab<0 || Grab*Scale>FMath::Max(6.,(Track.End-Ghost)*Scale))return FReply::Handled();
 				Dragged=Track.Id;
 				OriginX=P.X;
 				bMoved=false;
@@ -346,7 +388,7 @@ namespace TSAVTimelineUI
 			}
 			else
 			{
-				if(Show->Chase())return FReply::Handled();
+				if(Show->Chase() || Show->RecordingCamera())return FReply::Handled();
 				bSeek=true;
 				Ghost=Snap(Point);
 			}
@@ -368,7 +410,7 @@ namespace TSAVTimelineUI
 			if(E.GetEffectingButton()!=EKeys::LeftMouseButton || !HasMouseCapture())return FReply::Unhandled();
 			if(Show.IsValid())
 			{
-				if(bSeek && !Show->Chase()){Show->Seek(Snap(ToSeconds(G,E)));bFollow=true;}
+				if(bSeek && !Show->Chase() && !Show->RecordingCamera()){Show->Seek(Snap(ToSeconds(G,E)));bFollow=true;}
 				else if(bMoved && !Show->Playing() && !Show->Chase())
 				{
 					if(const auto* Current=Show->FindCue(Dragged))
@@ -378,6 +420,7 @@ namespace TSAVTimelineUI
 						Show->SaveCue(Moved);
 					}
 					else if(Performer(Show.Get(),Dragged))Show->ShiftMovement(Dragged,Snap(ToSeconds(G,E)-Grab));
+					else if(CameraTrack(Show.Get(),Dragged))Show->ShiftCameraMoves(Dragged,Snap(ToSeconds(G,E)-Grab));
 				}
 			}
 			return FReply::Handled().ReleaseMouseCapture();
@@ -403,14 +446,19 @@ namespace TSAVTimelineUI
 			CachedRevision=Show->Revision();
 			for(int32 I=0;I<TrackCount();++I)
 			{
-				const auto& Track=Show->GetData().Performers[FirstTrack()+I];
 				auto& Intervals=Takes[I];
 				Intervals.Reset();
-				for(const auto& Sample:Track.Keys)
-				{
-					if(Sample.bCut || Intervals.IsEmpty())Intervals.Add(FTake{Sample.Seconds,Sample.Seconds});
-					else Intervals.Last().End=Sample.Seconds;
-				}
+				const auto Collect=[&Intervals](const auto& Track){
+					for(const auto& Sample:Track.Keys)
+					{
+						if(Sample.bCut || Intervals.IsEmpty())Intervals.Add(FTake{Sample.Seconds,Sample.Seconds});
+						else Intervals.Last().End=Sample.Seconds;
+					}
+				};
+				const int32 Index=FirstTrack()+I;
+				const auto& Data=Show->GetData();
+				if(Data.Performers.IsValidIndex(Index))Collect(Data.Performers[Index]);
+				else Collect(Data.CameraTracks[Index-Data.Performers.Num()]);
 			}
 		}
 		TWeakObjectPtr<UTSAVTimeline> Show;
@@ -445,11 +493,10 @@ namespace TSAVTimelineUI
 			Show=Args._Timeline;
 			Host=Args._Owner;
 			if(!Show.IsValid())return;
-			const auto& Tracks=Show->GetData().Performers;
-			if(!Tracks.IsEmpty())
+			if(MotionCount(Show.Get()))
 			{
 				bCast=true;
-				Selected=Performer(Show.Get(),Show->LastPerformer())?Show->LastPerformer():Tracks[0].Id;
+				Selected=Performer(Show.Get(),Show->LastPerformer())?Show->LastPerformer():MotionAt(Show.Get(),0).Id;
 			}
 			// A detached desk stays open during rehearsal, but only the 3D viewport
 			// may change the transport until control returns to this page.
@@ -547,7 +594,10 @@ namespace TSAVTimelineUI
 				.ButtonColorAndOpacity_Lambda([this,Midi]{return FSlateColor(bMidi==Midi?TSAVDialog::Action:Pane);})
 				.OnClicked_Lambda([this,Midi]{bMidi=Midi; Prompt=EPrompt::None; bDirty=true; Inspector->ScrollToStart(); return FReply::Handled();})
 				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(White)
-					.Text_Lambda([this,Midi,Title]{return Txt(!Midi&&bCast?FString(TEXT("Blocking")):Title);})];
+					.Text_Lambda([this,Midi,Title]{
+						if(Midi || !bCast)return Txt(Title);
+						return Txt(Show.IsValid()&&CameraTrack(Show.Get(),Selected)?TEXT("Camera moves"):TEXT("Blocking"));
+					})];
 		}
 		TSharedRef<SWidget> ListTab(bool Cast)
 		{
@@ -559,24 +609,29 @@ namespace TSAVTimelineUI
 					return FReply::Handled();
 				})
 				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(White).Text_Lambda([this,Cast]{
-					const int32 Count=Show.IsValid()?(Cast?Show->GetData().Performers.Num():Show->GetCues().Num()):0;
-					return Txt(FString::Printf(TEXT("%s   /   %d"),Cast?TEXT("Characters"):TEXT("Cue list"),Count));
+					const int32 Count=Show.IsValid()?(Cast?MotionCount(Show.Get()):Show->GetCues().Num()):0;
+					const bool Cameras=Show.IsValid()&&!Show->GetData().CameraTracks.IsEmpty();
+					const TCHAR* Title=Cast?(Cameras?TEXT("Characters + cameras"):TEXT("Characters")):TEXT("Cue list");
+					return Txt(FString::Printf(TEXT("%s   /   %d"),Title,Count));
 				})];
 		}
 		TSharedRef<SWidget> CastPages()
 		{
 			auto Arrow=[this](int32 Step){
 				return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key).ContentPadding(FMargin(8,2))
-					.ToolTipText(Txt(Step<0?TEXT("Previous character rows"):TEXT("Next character rows")))
-					.IsEnabled_Lambda([this,Step]{return Show.IsValid()&&Show->GetData().Performers.IsValidIndex(Lanes->FirstTrack()+Step*CastPageSize);})
+					.ToolTipText(Txt(Step<0?TEXT("Previous movement tracks"):TEXT("Next movement tracks")))
+					.IsEnabled_Lambda([this,Step]{
+						const int32 Index=Lanes->FirstTrack()+Step*CastPageSize;
+						return Show.IsValid() && Index>=0 && Index<MotionCount(Show.Get());
+					})
 					.OnClicked_Lambda([this,Step]{Lanes->Browse(Step);return FReply::Handled();})[Label(Step<0?TEXT("<"):TEXT(">"),White,9)];
 			};
-			return SNew(SHorizontalBox).Visibility_Lambda([this]{return Show.IsValid()&&Show->GetData().Performers.Num()>CastPageSize?EVisibility::Visible:EVisibility::Collapsed;})
+			return SNew(SHorizontalBox).Visibility_Lambda([this]{return Show.IsValid()&&MotionCount(Show.Get())>CastPageSize?EVisibility::Visible:EVisibility::Collapsed;})
 				+SHorizontalBox::Slot().AutoWidth()[Arrow(-1)]
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)
 				[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Muted).Text_Lambda([this]{
 					if(!Show.IsValid())return FText::GetEmpty();
-					return Txt(FString::Printf(TEXT("Cast  %d-%d of %d"),Lanes->FirstTrack()+1,Lanes->FirstTrack()+Lanes->TrackCount(),Show->GetData().Performers.Num()));
+					return Txt(FString::Printf(TEXT("Tracks  %d-%d of %d"),Lanes->FirstTrack()+1,Lanes->FirstTrack()+Lanes->TrackCount(),MotionCount(Show.Get())));
 				})]
 				+SHorizontalBox::Slot().AutoWidth()[Arrow(1)];
 		}
@@ -627,12 +682,13 @@ namespace TSAVTimelineUI
 		TSharedRef<SWidget> Transport()
 		{
 			auto Manual=[this]{return Show.IsValid()&&!Show->Chase();};
+			auto CanSeek=[this,Manual]{return Manual()&&!Show->RecordingCamera();};
 			auto PlayKey=Button(TEXT("Play"),[this]{Lanes->Follow(); Show->Play();},Mint);
 			PlayKey->SetEnabled(TAttribute<bool>::CreateLambda([this,Manual]{return Manual()&&!Show->Playing();}));
 			auto PauseKey=Button(TEXT("Pause"),[this]{Show->Pause();});
 			PauseKey->SetEnabled(TAttribute<bool>::CreateLambda([this,Manual]{return Manual()&&Show->Playing();}));
 			auto NextKey=Button(TEXT("Next cue"),[this]{Show->Next();Lanes->Follow();});
-			NextKey->SetEnabled(TAttribute<bool>::CreateLambda(Manual));
+			NextKey->SetEnabled(TAttribute<bool>::CreateLambda(CanSeek));
 			return SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,15,0)[Label(TEXT("Timeline"),White,18)]
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,18,0)
@@ -643,7 +699,7 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Stop"),[this]{Show->Stop();Lanes->Follow();},TSAVDialog::Danger)]
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[NextKey]
 				+SHorizontalBox::Slot().AutoWidth().Padding(10,0,5,0)
-					[SNew(SBox).WidthOverride(140).IsEnabled_Lambda(Manual)
+					[SNew(SBox).WidthOverride(140).IsEnabled_Lambda(CanSeek)
 						[SNew(SEditableTextBox).Padding(FMargin(9,8)).HintText(Txt(TEXT("Go to time…")))
 							.ToolTipText(Txt(TEXT("Type HH:MM:SS:FF or seconds and press Enter. Use +=5 to advance five seconds.")))
 							.SelectAllTextWhenFocused(true).ClearKeyboardFocusOnCommit(true)
@@ -660,13 +716,16 @@ namespace TSAVTimelineUI
 							return Popup(Menu,130);
 						})]]
 				+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
-					[SNew(STextBlock).ColorAndOpacity(Mint).Font(Font(10)).Text_Lambda([this]{
+					[SNew(STextBlock).ColorAndOpacity_Lambda([this]{
+						return FSlateColor(Show.IsValid()&&Show->RecordingCamera()?Amber:Mint);
+					}).Font(Font(10)).Text_Lambda([this]{
+						if(Show.IsValid()&&Show->RecordingCamera())return Txt(TEXT("REC CAM"));
 						return Txt(Show.IsValid()&&Show->Chase()?TEXT("MTC"):Show.IsValid()&&Show->Playing()?TEXT("PLAYING"):TEXT("READY"));
 					})]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this]{if(Host.IsValid())Host->RemoveFromParent();},Key,
 					TEXT("Close the timeline. Playback and armed MIDI ports stay active."))];
 		}
-		bool Editable() const {return Show.IsValid()&&!Show->Playing()&&!Show->Chase()&&!Show->ControlledId().IsValid();}
+		bool Editable() const {return Show.IsValid()&&!Show->Playing()&&!Show->Chase()&&!Show->ControlledId().IsValid()&&!Show->RecordingCamera();}
 		TSharedRef<SWidget> Tools()
 		{
 			return SNew(SHorizontalBox)
@@ -700,10 +759,9 @@ namespace TSAVTimelineUI
 		}
 		void FocusList(bool Cast)
 		{
-			const auto& Tracks=Show->GetData().Performers;
 			const auto& Cues=Show->GetCues();
 			bCast=Cast;
-			const FGuid Track=Performer(Show.Get(),LastTrack)?LastTrack:Tracks.IsEmpty()?FGuid():Tracks[0].Id;
+			const FGuid Track=MotionIndex(Show.Get(),LastTrack)!=INDEX_NONE?LastTrack:MotionCount(Show.Get())?MotionAt(Show.Get(),0).Id:FGuid();
 			const FGuid Cue=Show->FindCue(LastCue)?LastCue:Cues.IsEmpty()?FGuid():Cues[0].Id;
 			Choose(Cast?Track:Cue,false);
 		}
@@ -713,7 +771,7 @@ namespace TSAVTimelineUI
 			bMidi=false;
 			bDirty=true;
 			WarningUntil=0;
-			if(Id.IsValid())bCast=Performer(Show.Get(),Id)!=nullptr;
+			if(Id.IsValid())bCast=MotionIndex(Show.Get(),Id)!=INDEX_NONE;
 			Selected=Id;
 			(bCast?LastTrack:LastCue)=Id;
 			Lanes->Choose(Id,bReveal);
@@ -813,8 +871,8 @@ namespace TSAVTimelineUI
 			Revision=Show->Revision();
 			if(bCast)
 			{
-				const auto& Tracks=Show->GetData().Performers;
-				if(!Performer(Show.Get(),Selected))Selected=Tracks.IsEmpty()?FGuid():Tracks[0].Id;
+				if(MotionIndex(Show.Get(),Selected)==INDEX_NONE)
+					Selected=MotionCount(Show.Get())?MotionAt(Show.Get(),0).Id:FGuid();
 				LastTrack=Selected;
 			}
 			else
@@ -830,6 +888,7 @@ namespace TSAVTimelineUI
 				CastRows();
 				if(bMidi)MidiSetup();
 				else if(const auto* Track=Performer(Show.Get(),Selected))Blocking(*Track);
+				else if(const auto* Camera=CameraTrack(Show.Get(),Selected))CameraMoves(*Camera);
 				else
 				{
 					Inspector->AddSlot().Padding(0,18,0,8)[Label(TEXT("Rehearse one person at a time"),White,12)];
@@ -904,33 +963,34 @@ namespace TSAVTimelineUI
 		}
 		void CastRows()
 		{
-			const auto& Tracks=Show->GetData().Performers;
-			if(Tracks.IsEmpty())
+			const auto& Data=Show->GetData();
+			if(!MotionCount(Show.Get()))
 			{
-				Rows->AddSlot().Padding(0,24,0,10).HAlign(HAlign_Center)[Label(TEXT("No characters yet"),Muted,12)];
+				Rows->AddSlot().Padding(0,12,0,10).HAlign(HAlign_Center)[Label(TEXT("No movement tracks yet"),Muted,12)];
 				auto Add=Button(TEXT("+ Character"),[this]{NewCharacter();},TSAVDialog::Action);
 				Add->SetEnabled(TAttribute<bool>::CreateLambda([this]{return Editable();}));
 				Rows->AddSlot().HAlign(HAlign_Center)[Add];
+				Rows->AddSlot().Padding(0,10,0,0)[Hint(TEXT("Record camera moves in the video switcher to add a camera track here."))];
+				return;
 			}
-			for(const auto& Track:Tracks)
-			{
+			const auto AddRow=[this](const auto& Track,FLinearColor Color,bool bCamera){
 				const FGuid Id=Track.Id;
-				const auto Color=ATSAVPerformer::TrackColor(Track.ColorIndex);
 				auto Row=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,10))
 					.ButtonColorAndOpacity(Selected==Id?TSAVDialog::Action:Pane)
 					.OnClicked_Lambda([this,Id]{Choose(Id);return FReply::Handled();})
 					[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)
 						[SNew(SBox).WidthOverride(6)[SNew(SBorder).BorderImage(Solid()).Padding(0).BorderBackgroundColor(Color)]]
-						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Label(Track.Name)]
+						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Label(bCamera?TEXT("Camera   /   ")+Track.Name:Track.Name)]
 						+SHorizontalBox::Slot().AutoWidth()[Label(Track.Keys.IsEmpty()?FString(TEXT("Ready to record")):Show->Format(Track.Keys[0].Seconds),Muted,10,false)]
 						+SHorizontalBox::Slot().AutoWidth().HAlign(HAlign_Right)
 						[SNew(SBox).WidthOverride(82).HAlign(HAlign_Right)[Label(TakeLength(Track),Color,10)]]];
 				Rows->AddSlot().Padding(0,0,0,4)[Row];
 				if(Selected==Id)Rows->ScrollDescendantIntoView(Row,false);
-			}
-			if(!Tracks.IsEmpty())
-				Rows->AddSlot().Padding(0,6,10,0)[Hint(TEXT("Select a character here or click their track. Drag a take to shift the whole row."))];
+			};
+			for(const auto& Track:Data.Performers)AddRow(Track,ATSAVPerformer::TrackColor(Track.ColorIndex),false);
+			for(const auto& Track:Data.CameraTracks)AddRow(Track,Blue,true);
+			Rows->AddSlot().Padding(0,6,10,0)[Hint(TEXT("Select a track here or on the timeline. Drag a take to shift the whole row."))];
 		}
 		TSharedRef<SWidget> TrackEdit(const FString& Caption,const FString& Value,TFunction<void(const FString&)> Commit)
 		{
@@ -958,16 +1018,20 @@ namespace TSAVTimelineUI
 		}
 		void Preview(FGuid Id)
 		{
-			const auto* Track=Performer(Show.Get(),Id);
-			if(!Track || Track->Keys.IsEmpty() || !Editable())return;
+			if(!Editable())return;
+			const int32 Index=MotionIndex(Show.Get(),Id);
+			if(Index==INDEX_NONE)return;
+			const auto Track=MotionAt(Show.Get(),Index);
+			if(!Track.bRecorded)return;
 			if(Show->Armed(false) && Prompt!=EPrompt::Preview){Prompt=EPrompt::Preview;bDirty=true;return;}
 			Prompt=EPrompt::None;
 			WarningUntil=0;
 			bDirty=true;
-			Show->Seek(Track->Keys[0].Seconds);
+			Show->Seek(Track.Begin);
 			Lanes->Follow();
 			Show->Play();
-			if(!Show->Playing())return;
+			// Camera playback leaves the timeline and switcher monitoring in place.
+			if(Track.bCamera || !Show->Playing())return;
 			if(!FApp::IsUnattended() && FSlateApplication::IsInitialized())
 			{
 				if(auto* Viewport=Show->GetWorld()->GetGameViewport())
@@ -980,6 +1044,27 @@ namespace TSAVTimelineUI
 				}
 			}
 			if(Host.IsValid() && Host->IsInViewport())Host->RemoveFromParent();
+		}
+		void CameraMoves(const FTSAVCameraTrack& Track)
+		{
+			if(Track.Keys.IsEmpty())return;
+			const FGuid Id=Track.Id;
+			const double Start=Track.Keys[0].Seconds;
+			auto Form=SNew(SVerticalBox).IsEnabled_Lambda([this]{return Editable();});
+			Inspector->AddSlot()[Form];
+			auto Time=TrackEdit(TEXT("Track start   /   time or seconds"),Show->Format(Start),[this,Id,Start](const FString& Value){
+				double At=0;
+				if(TimeValue(Value,Start,At) && Show->ShiftCameraMoves(Id,At))Lanes->Reveal(At);
+			});
+			Form->AddSlot().AutoHeight()[Pair(Field(TEXT("Camera"),Label(Track.Name,Blue,11)),Time,.48f)];
+			Form->AddSlot().AutoHeight().Padding(0,9,0,7)[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Go to start"),[this,Start]{Show->Seek(Start);Lanes->Follow();})]
+				+SHorizontalBox::Slot().AutoWidth().Padding(6,0)[Button(TEXT("Play from start"),[this,Id]{Preview(Id);},Mint,
+					TEXT("Play the full show from this camera's first recorded frame, including armed outputs."))]
+				+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Clear takes"),[this]{Prompt=EPrompt::Clear;bDirty=true;},TSAVDialog::Danger)]];
+			if(Prompt!=EPrompt::None){ConfirmMovement(Form,Id,true);return;}
+			Form->AddSlot().AutoHeight()[Hint(TEXT("Watch the camera feed in the video switcher. Drag a take to move this entire track, or enter a new start time."))];
+			Form->AddSlot().AutoHeight().Padding(0,5,0,0)[Hint(TEXT("Recording again replaces only the time you record. Playback moves the virtual camera only."))];
 		}
 		void Blocking(const FTrack& Track)
 		{
@@ -1007,32 +1092,34 @@ namespace TSAVTimelineUI
 					TEXT("Play the full show from this character's first recorded frame, including armed outputs."))];
 			}
 			Form->AddSlot().AutoHeight().Padding(0,9,0,7)[Actions];
-			if(Prompt!=EPrompt::None)
-			{
-				const EPrompt Action=Prompt;
-				Form->AddSlot().AutoHeight()[Hint(Action==EPrompt::Delete?TEXT("Remove this character and all their recorded movement?"):
-					Action==EPrompt::Clear?TEXT("Clear all takes on this row and keep the character?"):
-					TEXT("MIDI output is armed. Playback will send MIDI cues."))];
-				Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Pair(
-					Button(TEXT("Cancel"),[this]{Prompt=EPrompt::None;bDirty=true;}),
-					Button(Action==EPrompt::Delete?TEXT("Remove character"):Action==EPrompt::Clear?TEXT("Clear all takes"):TEXT("Play with MIDI"),
-						[this,Id,Action]{
-							if(Prompt!=Action || !Editable())return;
-							if(Action==EPrompt::Preview){Preview(Id);return;}
-							Prompt=EPrompt::None;
-							WarningUntil=0;
-							if(Action==EPrompt::Delete)Show->RemovePerformer(Id);
-							else Show->ClearMovement(Id);
-							bDirty=true;
-						},TSAVDialog::Danger))];
-				return;
-			}
+			if(Prompt!=EPrompt::None){ConfirmMovement(Form,Id,false);return;}
 			Form->AddSlot().AutoHeight()[Hint(TEXT("Walk with WASD and the mouse or both sticks. Record with R or gamepad A. Return with Esc or gamepad B."))];
 			if(Recorded)Form->AddSlot().AutoHeight().Padding(0,4,0,0)[Hint(TEXT("A new take replaces only the time you record on this row."))];
 			auto Manage=SNew(SHorizontalBox);
 			if(Recorded)Manage->AddSlot().AutoWidth()[Button(TEXT("Clear takes"),[this]{Prompt=EPrompt::Clear;bDirty=true;})];
 			Manage->AddSlot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Remove character"),[this]{Prompt=EPrompt::Delete;bDirty=true;},TSAVDialog::Danger)];
 			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Manage];
+		}
+		void ConfirmMovement(TSharedRef<SVerticalBox> Form,FGuid Id,bool bCamera)
+		{
+			const EPrompt Action=Prompt;
+			const TCHAR* Clear=bCamera?TEXT("Clear all recorded takes on this row and keep the camera?"):
+				TEXT("Clear all takes on this row and keep the character?");
+			Form->AddSlot().AutoHeight()[Hint(Action==EPrompt::Delete?TEXT("Remove this character and all their recorded movement?"):
+				Action==EPrompt::Clear?Clear:TEXT("MIDI output is armed. Playback will send MIDI cues."))];
+			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Pair(
+				Button(TEXT("Cancel"),[this]{Prompt=EPrompt::None;bDirty=true;}),
+				Button(Action==EPrompt::Delete?TEXT("Remove character"):Action==EPrompt::Clear?TEXT("Clear all takes"):TEXT("Play with MIDI"),
+					[this,Id,Action,bCamera]{
+						if(Prompt!=Action || !Editable())return;
+						if(Action==EPrompt::Preview){Preview(Id);return;}
+						Prompt=EPrompt::None;
+						WarningUntil=0;
+						if(bCamera)Show->ClearCameraMoves(Id);
+						else if(Action==EPrompt::Delete)Show->RemovePerformer(Id);
+						else Show->ClearMovement(Id);
+						bDirty=true;
+					},TSAVDialog::Danger))];
 		}
 		void Details(const FCue& Item)
 		{

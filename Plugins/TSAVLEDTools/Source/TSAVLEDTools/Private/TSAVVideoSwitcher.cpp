@@ -280,6 +280,31 @@ void ATSAVVideoSwitcher::NormalizeConfiguration()
 	}
 }
 
+// Keep display preferences independent of the switcher's routing order. Filter
+// stale IDs on load or removal without discarding the remaining camera layout.
+static void FilterMultiviewOrder(const TArray<FTSAVVideoInput>& Inputs,TArray<FGuid>& Order)
+{
+	if (Order.IsEmpty()) return;
+	TSet<FGuid> Available;
+	for (const auto& Input : Inputs)
+		if (Input.Kind==ETSAVVideoInputKind::CameraFeed && Input.InputId.IsValid() && !Input.NotesOwnerId.IsValid())
+			Available.Add(Input.InputId);
+	Order.RemoveAll([&Available](FGuid Id){return Available.Remove(Id)==0;});
+}
+
+bool ATSAVVideoSwitcher::SetMultiviewOrder(const TArray<FGuid>& Order)
+{
+	if (Order.Num()>Inputs.Num()) return false;
+	auto Valid=Order;
+	FilterMultiviewOrder(Inputs,Valid);
+	if (Valid.Num()!=Order.Num()) return false;
+	if (MultiviewOrder==Order) return true;
+	Modify();
+	MultiviewOrder=MoveTemp(Valid);
+	OnInputsChanged.Broadcast();
+	return true;
+}
+
 void ATSAVVideoSwitcher::RegisterCameraInput(AActor* Actor)
 {
 	if (!bAutoDiscoverSources || !IsValid(Actor) || Actor->GetWorld()!=GetWorld()) return;
@@ -743,6 +768,7 @@ void ATSAVVideoSwitcher::BroadcastBusChanged(const FName BusName)
 
 void ATSAVVideoSwitcher::NormalizeBusSelections()
 {
+	FilterMultiviewOrder(Inputs,MultiviewOrder);
 	// Actor discovery order can change on reload. Keep CAM 10 after CAM 9
 	// in both routing panels, without disturbing the order of media and stills.
 	Inputs.StableSort([](const FTSAVVideoInput& A, const FTSAVVideoInput& B)
@@ -896,6 +922,13 @@ FString ATSAVVideoSwitcher::CaptureTSAVState() const
 		InputValues.Add(MakeShared<FJsonValueObject>(Json));
 	}
 	Root->SetArrayField(TEXT("inputs"), InputValues);
+	if (!MultiviewOrder.IsEmpty())
+	{
+		TArray<TSharedPtr<FJsonValue>> Tiles;
+		for (const FGuid Id : MultiviewOrder)
+			Tiles.Add(MakeShared<FJsonValueString>(Id.ToString(EGuidFormats::DigitsWithHyphens)));
+		Root->SetArrayField(TEXT("multiviewOrder"),Tiles);
+	}
 	TArray<TSharedPtr<FJsonValue>> BusValues;
 	for (const FTSAVVideoBus& Bus : Buses)
 	{
@@ -948,6 +981,17 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 			Input.ProviderId = TSAVVideoSwitcher::Private::ParseGuid(Json->GetStringField(TEXT("providerId")));
 		}
 	}
+	MultiviewOrder.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* Tiles=nullptr;
+	if (Root->TryGetArrayField(TEXT("multiviewOrder"),Tiles) && Tiles)
+	{
+		for (const auto& Tile : *Tiles)
+		{
+			FString Text;
+			FGuid Id;
+			if (Tile && Tile->TryGetString(Text) && FGuid::Parse(Text,Id)) MultiviewOrder.Add(Id);
+		}
+	}
 	Buses.Reset();
 	const TArray<TSharedPtr<FJsonValue>>* BusValues = nullptr;
 	if (Root->TryGetArrayField(TEXT("buses"), BusValues) && BusValues)
@@ -967,3 +1011,33 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 	RefreshOutputs();
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+bool ATSAVVideoSwitcher::ValidateMultiviewOrderOffline()
+{
+	if (!FApp::IsUnattended() || IsNDIProgramActive()) return false;
+	TArray<FGuid> Cameras;
+	for (const auto& Input : Inputs)
+		if (Input.Kind==ETSAVVideoInputKind::CameraFeed && !Input.NotesOwnerId.IsValid())
+			Cameras.Insert(Input.InputId,0);
+	if (Cameras.Num()<2) return false;
+	const auto Original=CaptureTSAVState();
+	const auto Routes=Buses;
+	const auto SameRoutes=[this,&Routes]{
+		for (const auto& Bus : Routes)
+			if (GetBusInputId(Bus.Name)!=Bus.SelectedInputId) return false;
+		return Buses.Num()==Routes.Num();
+	};
+	const bool bSet=SetMultiviewOrder(Cameras) && MultiviewOrder==Cameras && SameRoutes() &&
+		!SetMultiviewOrder({Cameras[0],Cameras[0]}) && !SetMultiviewOrder({FGuid()}) && MultiviewOrder==Cameras;
+	const auto Custom=CaptureTSAVState();
+	const bool bReset=SetMultiviewOrder({}) && MultiviewOrder.IsEmpty() && SameRoutes();
+	const auto Legacy=CaptureTSAVState();
+	const bool bRoundTrip=RestoreTSAVState(Custom) && MultiviewOrder==Cameras && SameRoutes() &&
+		RestoreTSAVState(Legacy) && MultiviewOrder.IsEmpty() && SameRoutes();
+	const bool bRestored=RestoreTSAVState(Original) && SameRoutes();
+	if (!bSet || !bReset || !bRoundTrip || !bRestored) return false;
+	UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_ORDER_PASS cameras=%d reset=1 routes=1 reload=1"),Cameras.Num());
+	return true;
+}
+#endif

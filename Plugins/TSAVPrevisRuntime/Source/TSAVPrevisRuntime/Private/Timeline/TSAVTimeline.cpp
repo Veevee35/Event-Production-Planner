@@ -61,6 +61,7 @@ void UTSAVTimeline::Initialize(FSubsystemCollectionBase& Collection)
 
 void UTSAVTimeline::Deinitialize()
 {
+	CameraRecording.Reset();
 	CastState.Reset();
 	Run.Reset();
 	Super::Deinitialize();
@@ -73,6 +74,8 @@ TStatId UTSAVTimeline::GetStatId() const
 
 void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
 {
+	CameraRecording.Reset();
+	Data.CameraTracks.Reset();
 	ResetBlocking();
 	Data.Performers.Reset();
 	Stop();
@@ -80,6 +83,7 @@ void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
 	Data=MoveTemp(NextData);
 	Data.Cues.StableSort([](const auto& A,const auto& B){return A.Seconds<B.Seconds;});
 	EvaluateBlocking(true);
+	EvaluateCameraMoves();
 	Note=TEXT("Ready. Arm MIDI ports for this session.");
 	++Generation;
 }
@@ -103,6 +107,7 @@ void UTSAVTimeline::Release(bool bStop)
 
 void UTSAVTimeline::Stop()
 {
+	if (RecordingCamera()) EndCameraMove();
 	if (RecordingMovement()) EndMovement();
 	Release(true);
 	Cursor=0.;
@@ -110,11 +115,13 @@ void UTSAVTimeline::Stop()
 	bChase=false;
 	Run->LastCode=-1.;
 	EvaluateBlocking(true);
+	EvaluateCameraMoves();
 	Note=TEXT("Stopped");
 }
 
 void UTSAVTimeline::Pause()
 {
+	if (RecordingCamera()) { EndCameraMove(); return; }
 	if (RecordingMovement()) { EndMovement(); return; }
 	Release(false);
 	bChase=false;
@@ -123,20 +130,21 @@ void UTSAVTimeline::Pause()
 
 void UTSAVTimeline::Seek(double Seconds)
 {
-	if (!FMath::IsFinite(Seconds) || RecordingMovement()) return;
+	if (!FMath::IsFinite(Seconds) || RecordingMovement() || RecordingCamera()) return;
 	const bool Resume=bPlaying;
 	Release(true);
 	bChase=false;
 	bLocated=true;
 	Cursor=FMath::Clamp(Seconds,0.,86399.999);
 	EvaluateBlocking(true);
+	EvaluateCameraMoves();
 	if (Resume) StartAt(Cursor,true);
 	else Note=TEXT("Located. Press Play to recall audio and scene positions.");
 }
 
 void UTSAVTimeline::Next()
 {
-	if (ControlledId().IsValid()) return;
+	if (ControlledId().IsValid() || RecordingCamera()) return;
 	double Earliest=86400.;
 	for (const auto& C : Data.Cues)
 		if (C.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && C.Seconds==Cursor))
@@ -144,13 +152,17 @@ void UTSAVTimeline::Next()
 			Earliest=C.Seconds;
 			break;
 		}
-	for (const auto& P : Data.Performers)
-		for (const auto& K : P.Keys)
-		{
-			if (K.Seconds>=Earliest) break;
-			if (K.bCut && (K.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && K.Seconds==Cursor)))
-			{ Earliest=K.Seconds; break; }
-		}
+	const auto FindTake=[&](const auto& Tracks){
+		for (const auto& Row : Tracks)
+			for (const auto& K : Row.Keys)
+			{
+				if (K.Seconds>=Earliest) break;
+				if (K.bCut && (K.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && K.Seconds==Cursor)))
+				{ Earliest=K.Seconds; break; }
+			}
+	};
+	FindTake(Data.Performers);
+	FindTake(Data.CameraTracks);
 	if (Earliest<86400.) { bChase=false; StartAt(Earliest,true); return; }
 	Note=TEXT("No later cues.");
 }
@@ -165,7 +177,8 @@ void UTSAVTimeline::Play()
 void UTSAVTimeline::StartAt(double Seconds,bool bLocate)
 {
 	if (ControlledId().IsValid() && !RecordingMovement()) return;
-	if (Data.Cues.IsEmpty() && Data.Performers.IsEmpty()) {Note=TEXT("Add a cue to play this timeline."); return;}
+	if (Data.Cues.IsEmpty() && Data.Performers.IsEmpty() && Data.CameraTracks.IsEmpty() && !RecordingCamera())
+	{Note=TEXT("Add a cue or record a take to play this timeline."); return;}
 	if (bLocate) Release(true);
 	Cursor=Seconds;
 	bPlaying=true;
@@ -293,6 +306,7 @@ void UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
 
 void UTSAVTimeline::Fire(FGuid Id)
 {
+	if (RecordingCamera()) return;
 	if (const auto* C=FindCue(Id))
 	{
 		if (C->Type==ETSAVCueType::Audio) { bChase=false; StartAt(C->Seconds,true); }
@@ -322,6 +336,12 @@ void UTSAVTimeline::AdvanceTo(double Seconds)
 	}
 	AdvanceLights(Seconds);
 	EvaluateBlocking();
+	EvaluateCameraMoves();
+	if (RecordingCamera() && !CaptureCameraMove(false))
+	{
+		EndCameraMove(false);
+		Note=TEXT("Camera or recording capacity unavailable. Previous take preserved.");
+	}
 	if (RecordingMovement()) CaptureMovement(false);
 }
 
@@ -395,8 +415,9 @@ void UTSAVTimeline::Tick(float DeltaSeconds)
 		}
 	}
 	AdvanceTo(FMath::Min(86400.,Target));
+	if (!bPlaying) return;
 	QueueAudio();
-	if (Cursor>=86400. || (!bChase && !RecordingMovement() && Run->NextIndex>=Data.Cues.Num() && Run->Active.IsEmpty() &&
+	if (Cursor>=86400. || (!bChase && !RecordingMovement() && !RecordingCamera() && Run->NextIndex>=Data.Cues.Num() && Run->Active.IsEmpty() &&
 		Run->NoteEnds.IsEmpty() && Cursor>=Length())) {Stop();Note=TEXT("End of timeline");}
 }
 
@@ -456,7 +477,7 @@ void UTSAVTimeline::Arm(bool bInput,bool bEnable)
 
 void UTSAVTimeline::SetChase(bool bEnable)
 {
-	if (ControlledId().IsValid()) return;
+	if (ControlledId().IsValid() || RecordingCamera()) return;
 	if (bEnable && !Armed(true)) {Note=TEXT("Arm MIDI input to follow timecode."); return;}
 	Pause();
 	bChase=bEnable;
@@ -513,6 +534,11 @@ void UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
 void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 {
 	// A remote locate must never splice two unrelated time ranges into a take.
+	if (RecordingCamera())
+	{
+		if (M.Status==0xfc) EndCameraMove();
+		return;
+	}
 	if (ControlledId().IsValid())
 	{
 		if (M.Status==0xfc && RecordingMovement()) EndMovement();
@@ -527,6 +553,7 @@ void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 			// A full frame locates a stopped transport. Wait for running quarter frames.
 			Release(true);
 			Cursor=M.Timecode;
+			EvaluateCameraMoves();
 			bLocated=true;
 			Run->LastCode=-1;
 			Run->bFullLocate=true;
@@ -538,6 +565,7 @@ void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 			if (bPlaying) Release(true);
 			bLocated=true;
 			Cursor=M.Timecode;
+			EvaluateCameraMoves();
 			Note=TEXT("Reverse timecode. Waiting for forward playback.");
 		}
 		else if (Run->bFullLocate && M.Timecode>=Cursor && M.Timecode-Cursor<.12)

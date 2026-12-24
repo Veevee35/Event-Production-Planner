@@ -4,13 +4,17 @@ Plan and preview live events in 3D on Windows.
 
 **[Start the interactive tutorial](https://veevee35.github.io/Event-Production-Planner/)** · [Practice shows](https://veevee35.github.io/Event-Production-Planner/practice.html) · [Keyboard shortcuts](https://veevee35.github.io/Event-Production-Planner/shortcuts.html)
 
-Build a 120-seat conference in 28 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing and show playback. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
+Build a 120-seat conference in 29 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing, show playback and blocking. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.13 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.13** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.14 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.14** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
+
+## Record stage blocking
+
+Choose **Timeline > + Character**, give the performer a name and click **Enter Blocking**. Walk with WASD and the mouse or both controller sticks. Press **R** or gamepad **A** to start and stop a take. Press **Esc** or gamepad **B** to return to the timeline. Each character has a separate row. [Rehearse a walk-on](https://veevee35.github.io/Event-Production-Planner/blocking.html).
 
 ## Run a show on one timeline
 

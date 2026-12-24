@@ -815,7 +815,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
 		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
 		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
-		AddMenuEntry(FText::FromString(TEXT("Show timeline   /   Audio, lighting, video and MIDI")),ETSAVMenuAction::OpenTimeline);
+		AddMenuEntry(FText::FromString(TEXT("Show timeline   /   Blocking, audio, lights, video and MIDI")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Speakers, arrays and amps")),ETSAVMenuAction::AudioTool);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(FText::FromString(TEXT("Import room model")),ETSAVMenuAction::ImportRoom);
@@ -2924,7 +2924,7 @@ void UTSAVMainWidget::AddQuickTools(UVerticalBox* Parent)
 	Console(TEXT("Light console"),ETSAVMenuAction::OpenLightConsole);
 	Row(TEXT("Add light"),ETSAVMenuAction::AddDMXFixture,TEXT("Light show"),ETSAVMenuAction::OpenLightingShow);
 	Console(TEXT("Video switcher"),ETSAVMenuAction::SelectSwitcher);
-	Console(TEXT("Timeline"),ETSAVMenuAction::OpenTimeline);
+	Console(TEXT("Timeline  /  Blocking"),ETSAVMenuAction::OpenTimeline);
 	Row(TEXT("LED wall"),ETSAVMenuAction::AddLEDWall,TEXT("Camera"),ETSAVMenuAction::AddCamera);
 	Row(TEXT("Audio"),ETSAVMenuAction::AudioTool,TEXT("Projection"),ETSAVMenuAction::ProjectionTool);
 	Row(TEXT("3D cables"),ETSAVMenuAction::CableTool,TEXT("Cable map"),ETSAVMenuAction::CableMap);

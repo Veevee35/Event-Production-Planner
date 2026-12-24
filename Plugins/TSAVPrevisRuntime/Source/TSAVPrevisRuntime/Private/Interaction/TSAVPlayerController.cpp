@@ -161,6 +161,7 @@ void ATSAVPlayerController::BeginPlay()
 
 void ATSAVPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	EndBlocking(false);
 	UpdateAimFeedback(nullptr);
 	EndLightBox(true);
 	if (LightPanel)
@@ -203,6 +204,11 @@ void ATSAVPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ATSAVPlayerController::PlayerTick(const float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (IsBlocking())
+	{
+		UpdateBlocking(DeltaTime);
+		return;
+	}
 	UpdateNavigationDrag();
 	const bool bRouting=IsRoutingCable();
 	if (bBoxPending)
@@ -416,7 +422,7 @@ AActor* ATSAVPlayerController::EditableSelection(AActor* SelectedActor) const
 
 bool ATSAVPlayerController::CanUseShortcuts() const
 {
-	if (MainWidget && MainWidget->IsModalOpen())
+	if (IsBlocking() || (MainWidget && MainWidget->IsModalOpen()))
 	{
 		return false;
 	}
@@ -1437,6 +1443,7 @@ FString ATSAVPlayerController::ExportLightingPatch()
 
 EMouseCursor::Type ATSAVPlayerController::GetMouseCursor() const
 {
+	if (IsBlocking()) return EMouseCursor::None;
 	if (BoxOverlay || IsRoutingCable() || GetAimPanel()) return EMouseCursor::Crosshairs;
 	return Super::GetMouseCursor();
 }

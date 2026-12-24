@@ -55,11 +55,13 @@ void UTSAVTimeline::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Run=MakeShared<FRun>();
+	ResetBlocking();
 	Note=TEXT("Add a cue at the playhead. MIDI ports start disarmed.");
 }
 
 void UTSAVTimeline::Deinitialize()
 {
+	CastState.Reset();
 	Run.Reset();
 	Super::Deinitialize();
 }
@@ -71,10 +73,13 @@ TStatId UTSAVTimeline::GetStatId() const
 
 void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
 {
+	ResetBlocking();
+	Data.Performers.Reset();
 	Stop();
 	Run=MakeShared<FRun>();
 	Data=MoveTemp(NextData);
 	Data.Cues.StableSort([](const auto& A,const auto& B){return A.Seconds<B.Seconds;});
+	EvaluateBlocking(true);
 	Note=TEXT("Ready. Arm MIDI ports for this session.");
 	++Generation;
 }
@@ -98,16 +103,19 @@ void UTSAVTimeline::Release(bool bStop)
 
 void UTSAVTimeline::Stop()
 {
+	if (RecordingMovement()) EndMovement();
 	Release(true);
 	Cursor=0.;
 	bLocated=true;
 	bChase=false;
 	Run->LastCode=-1.;
+	EvaluateBlocking(true);
 	Note=TEXT("Stopped");
 }
 
 void UTSAVTimeline::Pause()
 {
+	if (RecordingMovement()) { EndMovement(); return; }
 	Release(false);
 	bChase=false;
 	Note=TEXT("Paused");
@@ -115,25 +123,35 @@ void UTSAVTimeline::Pause()
 
 void UTSAVTimeline::Seek(double Seconds)
 {
-	if (!FMath::IsFinite(Seconds)) return;
+	if (!FMath::IsFinite(Seconds) || RecordingMovement()) return;
 	const bool Resume=bPlaying;
 	Release(true);
 	bChase=false;
 	bLocated=true;
 	Cursor=FMath::Clamp(Seconds,0.,86399.999);
+	EvaluateBlocking(true);
 	if (Resume) StartAt(Cursor,true);
 	else Note=TEXT("Located. Press Play to recall audio and scene positions.");
 }
 
 void UTSAVTimeline::Next()
 {
+	if (ControlledId().IsValid()) return;
+	double Earliest=86400.;
 	for (const auto& C : Data.Cues)
 		if (C.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && C.Seconds==Cursor))
 		{
-			bChase=false;
-			StartAt(C.Seconds,true);
-			return;
+			Earliest=C.Seconds;
+			break;
 		}
+	for (const auto& P : Data.Performers)
+		for (const auto& K : P.Keys)
+		{
+			if (K.Seconds>=Earliest) break;
+			if (K.bCut && (K.Seconds>Cursor+1.e-6 || (!bPlaying && bLocated && K.Seconds==Cursor)))
+			{ Earliest=K.Seconds; break; }
+		}
+	if (Earliest<86400.) { bChase=false; StartAt(Earliest,true); return; }
 	Note=TEXT("No later cues.");
 }
 
@@ -146,7 +164,8 @@ void UTSAVTimeline::Play()
 
 void UTSAVTimeline::StartAt(double Seconds,bool bLocate)
 {
-	if (Data.Cues.IsEmpty()) {Note=TEXT("Add a cue to play this timeline."); return;}
+	if (ControlledId().IsValid() && !RecordingMovement()) return;
+	if (Data.Cues.IsEmpty() && Data.Performers.IsEmpty()) {Note=TEXT("Add a cue to play this timeline."); return;}
 	if (bLocate) Release(true);
 	Cursor=Seconds;
 	bPlaying=true;
@@ -302,6 +321,8 @@ void UTSAVTimeline::AdvanceTo(double Seconds)
 		Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
 	}
 	AdvanceLights(Seconds);
+	EvaluateBlocking();
+	if (RecordingMovement()) CaptureMovement(false);
 }
 
 void UTSAVTimeline::Tick(float DeltaSeconds)
@@ -375,7 +396,7 @@ void UTSAVTimeline::Tick(float DeltaSeconds)
 	}
 	AdvanceTo(FMath::Min(86400.,Target));
 	QueueAudio();
-	if (Cursor>=86400. || (!bChase && Run->NextIndex>=Data.Cues.Num() && Run->Active.IsEmpty() &&
+	if (Cursor>=86400. || (!bChase && !RecordingMovement() && Run->NextIndex>=Data.Cues.Num() && Run->Active.IsEmpty() &&
 		Run->NoteEnds.IsEmpty() && Cursor>=Length())) {Stop();Note=TEXT("End of timeline");}
 }
 
@@ -435,6 +456,7 @@ void UTSAVTimeline::Arm(bool bInput,bool bEnable)
 
 void UTSAVTimeline::SetChase(bool bEnable)
 {
+	if (ControlledId().IsValid()) return;
 	if (bEnable && !Armed(true)) {Note=TEXT("Arm MIDI input to follow timecode."); return;}
 	Pause();
 	bChase=bEnable;
@@ -490,6 +512,12 @@ void UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
 
 void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 {
+	// A remote locate must never splice two unrelated time ranges into a take.
+	if (ControlledId().IsValid())
+	{
+		if (M.Status==0xfc && RecordingMovement()) EndMovement();
+		return;
+	}
 	if (M.Timecode>=0.)
 	{
 		if (!bChase) return;

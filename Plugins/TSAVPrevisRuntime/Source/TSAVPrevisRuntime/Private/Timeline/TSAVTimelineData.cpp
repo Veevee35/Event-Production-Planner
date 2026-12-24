@@ -52,7 +52,7 @@ namespace TSAVSchedule
 bool FTSAVTimelineData::Validate() const
 {
 	if (Cues.Num()>20000 || Bindings.Num()>20004 || Input.Len()>512 || Output.Len()>512 ||
-		!TSAVSchedule::ValidRate(FrameRate)) return false;
+		!TSAVSchedule::ValidRate(FrameRate) || !ValidateBlocking()) return false;
 	TSet<FGuid> Ids;
 	for (const auto& C : Cues)
 	{
@@ -202,6 +202,8 @@ double UTSAVTimeline::Length() const
 {
 	double End=60.;
 	for (const auto& Cue : Data.Cues) End=FMath::Max(End,Cue.Seconds+FMath::Max(0.,Cue.Duration)+10.);
+	for (const auto& Track : Data.Performers)
+		if (!Track.Keys.IsEmpty()) End=FMath::Max(End,Track.Keys.Last().Seconds+5.);
 	return FMath::Min(86400.,End);
 }
 

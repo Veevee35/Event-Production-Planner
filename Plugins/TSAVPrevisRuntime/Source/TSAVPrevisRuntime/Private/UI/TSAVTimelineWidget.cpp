@@ -1,10 +1,14 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVTimelineWidget.h"
+#include "Blocking/TSAVPerformer.h"
+#include "Interaction/TSAVPlayerController.h"
 #include "Timeline/TSAVTimeline.h"
 #include "UI/TSAVCalculation.h"
 #include "UI/TSAVDialogStyle.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -17,6 +21,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(TSAVTimelineWidget)
@@ -30,6 +35,21 @@ namespace TSAVTimelineUI
 		Amber(1.f,.57f,.16f), Blue(.2f,.66f,1.f), Lilac(.74f,.47f,1.f);
 	static const FLinearColor Colors[]={Mint,Amber,Blue,Lilac};
 	static const TCHAR* Titles[]={TEXT("Audio"),TEXT("Lighting"),TEXT("Video"),TEXT("MIDI out")};
+	static constexpr int32 CueLanes=UE_ARRAY_COUNT(Titles), CastPageSize=3;
+	using FTrack=FTSAVPerformerTrack;
+
+	static const FTrack* Performer(const UTSAVTimeline* Show,FGuid Id)
+	{
+		return Show->GetData().Performers.FindByPredicate([Id](const FTrack& Track){return Track.Id==Id;});
+	}
+	static FString TakeLength(const FTrack& Track)
+	{
+		if(Track.Keys.IsEmpty())return TEXT("No take");
+		int32 Takes=0;
+		for(const auto& Sample:Track.Keys)if(Sample.bCut)++Takes;
+		if(Takes>1)return FString::Printf(TEXT("%d takes"),Takes);
+		return FString::Printf(TEXT("%.1f s"),Track.Keys.Last().Seconds-Track.Keys[0].Seconds);
+	}
 
 	static const FSlateBrush* Solid() {return FCoreStyle::Get().GetBrush("WhiteBrush");}
 	static FSlateFontInfo Font(int32 Points,bool bBold=true){return FCoreStyle::GetDefaultFontStyle(bBold?"Bold":"Regular",Points);}
@@ -82,9 +102,35 @@ namespace TSAVTimelineUI
 		void Choose(FGuid Id,bool bReveal)
 		{
 			Selection=Id;
-			if(bReveal && Show.IsValid())
-				if(const auto* Item=Show->FindCue(Id)) Reveal(Item->Seconds);
+			if(Show.IsValid())
+			{
+				const auto& Tracks=Show->GetData().Performers;
+				const int32 Index=Tracks.IndexOfByPredicate([Id](const FTrack& Track){return Track.Id==Id;});
+				if(Index!=INDEX_NONE)
+				{
+					CastPage=Index/CastPageSize;
+					if(bReveal && !Tracks[Index].Keys.IsEmpty())Reveal(Tracks[Index].Keys[0].Seconds);
+				}
+				else if(bReveal)
+				{
+					if(const auto* Item=Show->FindCue(Id)) Reveal(Item->Seconds);
+				}
+				CastPage=FMath::Clamp(CastPage,0,FMath::Max(0,Tracks.Num()-1)/CastPageSize);
+				CacheTakes();
+			}
 			Invalidate(EInvalidateWidgetReason::Paint);
+		}
+		int32 FirstTrack() const {return CastPage*CastPageSize;}
+		int32 TrackCount() const
+		{
+			return Show.IsValid()?FMath::Clamp(Show->GetData().Performers.Num()-FirstTrack(),0,CastPageSize):0;
+		}
+		void Browse(int32 Step)
+		{
+			if(!Show.IsValid() || HasMouseCapture())return;
+			const auto& Tracks=Show->GetData().Performers;
+			const int32 Index=(CastPage+Step)*CastPageSize;
+			if(Tracks.IsValidIndex(Index))Select(Tracks[Index].Id);
 		}
 		void Reveal(double Seconds)
 		{
@@ -95,7 +141,7 @@ namespace TSAVTimelineUI
 		}
 		void Follow(){bFollow=true;if(Show.IsValid())Reveal(Show->Position());}
 		virtual bool SupportsKeyboardFocus() const override {return true;}
-		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(720,214);}
+		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(720,Show.IsValid()&&!Show->GetData().Performers.IsEmpty()?268:214);}
 		virtual void Tick(const FGeometry& G,double Time,float Delta) override
 		{
 			SLeafWidget::Tick(G,Time,Delta);
@@ -104,7 +150,9 @@ namespace TSAVTimelineUI
 			if(LastPosition!=Cursor || LastRevision!=Show->Revision())
 			{
 				LastPosition=Cursor;
+				if(LastRevision!=Show->Revision())Invalidate(EInvalidateWidgetReason::Layout);
 				LastRevision=Show->Revision();
+				CacheTakes();
 				Start=FMath::Min(Start,Extent()-Window());
 				if(Show->Playing() && bFollow && !HasMouseCapture())Reveal(Cursor);
 				Invalidate(EInvalidateWidgetReason::Paint);
@@ -116,7 +164,7 @@ namespace TSAVTimelineUI
 			if(!Show.IsValid())return Layer;
 			const float Width=float(G.GetLocalSize().X), Height=float(G.GetLocalSize().Y);
 			if(Width<=Gutter+4 || Height<=Ruler)return Layer;
-			const float Row=(Height-Ruler)/4.f;
+			const float Row=(Height-Ruler)/float(CueLanes+TrackCount());
 			const double Visible=Window(), Scale=(Width-Gutter)/Visible;
 			auto Rect=[&G](float X,float Y,float W,float H)
 			{
@@ -132,12 +180,25 @@ namespace TSAVTimelineUI
 			};
 			Box(0,0,0,Width,Height,Ink);
 			Text(2,13,7,TEXT("TRACKS"),Muted,9);
-			for(int32 I=0;I<4;++I)
+			for(int32 I=0;I<CueLanes;++I)
 			{
 				const float Y=Ruler+I*Row;
 				Box(1,0,Y,Width,Row-2,I%2==0?Surface:Pane);
 				Box(2,0,Y,3,Row-2,Colors[I]);
 				Text(3,13,Y+Row*.5f-9,Titles[I],Colors[I],11);
+			}
+			const auto& Tracks=Show->GetData().Performers;
+			for(int32 I=0;I<TrackCount();++I)
+			{
+				const auto& Track=Tracks[FirstTrack()+I];
+				const float Y=Ruler+(CueLanes+I)*Row;
+				const auto Tint=ATSAVPerformer::TrackColor(Track.ColorIndex);
+				Box(1,0,Y,Width,Row-2,I%2==0?Surface:Pane);
+				Box(2,0,Y,3,Row-2,Tint);
+				if(Track.Id==Selection)Box(2,3,Y,Gutter-3,Row-2,FMath::Lerp(Surface,Tint,.25f));
+				Out.PushClip(FSlateClippingZone(Rect(6,Y,Gutter-12,Row-2)));
+				Text(3,13,Y+Row*.5f-9,Track.Name,Track.Id==Selection?White:Tint,10);
+				Out.PopClip();
 			}
 			Out.PushClip(FSlateClippingZone(Rect(Gutter,0,Width-Gutter,Height)));
 			double Step=1./Fps(Show.Get());
@@ -184,6 +245,42 @@ namespace TSAVTimelineUI
 			};
 			for(const auto& Item:Show->GetCues())if(Item.Id!=Selection)DrawCue(Item,false);
 			if(const auto* Item=Show->FindCue(Selection))DrawCue(*Item,true);
+			for(int32 I=0;I<TrackCount();++I)
+			{
+				const auto& Track=Tracks[FirstTrack()+I];
+				const float Y=Ruler+(CueLanes+I)*Row+4;
+				if(Track.Keys.IsEmpty())
+				{
+					Text(4,Gutter+8,Y+Row*.5f-13,TEXT("Select to record blocking"),Muted,9);
+					continue;
+				}
+				const bool Active=Track.Id==Selection;
+				const double At=Dragged==Track.Id?Ghost:Track.Keys[0].Seconds;
+				const double Offset=At-Track.Keys[0].Seconds;
+				const auto Tint=ATSAVPerformer::TrackColor(Track.ColorIndex);
+				const float H=Row-10;
+				// A thin line between takes means the last pose is held there.
+				const float Begin=FMath::Max(Gutter,Gutter+float((At-Start)*Scale));
+				const float End=FMath::Min(Width,Gutter+float((Track.Keys.Last().Seconds+Offset-Start)*Scale));
+				Box(3,Begin,Y+H*.5f,End-Begin,1,Tint);
+				const auto& Intervals=Takes[I];
+				for(int32 Segment=0;Segment<Intervals.Num();++Segment)
+				{
+					const auto& Part=Intervals[Segment];
+					const float Left=Gutter+float((Part.Begin+Offset-Start)*Scale);
+					if(Left>=Width)break;
+					const float Right=Left+FMath::Max(6.f,float((Part.End-Part.Begin)*Scale));
+					if(Right<=Gutter)continue;
+					const float X=FMath::Max(Left,Gutter), W=FMath::Min(Right,Width)-X;
+					if(Active)Box(4,X-1,Y-1,W+2,H+2,White);
+					Box(5,X,Y,W,H,Active?Tint:FMath::Lerp(Surface,Tint,.24f));
+					Box(6,X,Y,3,H,Tint);
+					const bool Outside=W<(Dragged==Track.Id?96:58);
+					if(Outside && Intervals.IsValidIndex(Segment+1) && (Intervals[Segment+1].Begin-Part.End)*Scale<106.)continue;
+					const FString Caption=Dragged==Track.Id?Show->Format(Part.Begin+Offset):FString::Printf(TEXT("%.1f s"),Part.End-Part.Begin);
+					Text(7,Outside?X+W+7:X+8,Y+Row*.5f-13,Caption,Outside?Tint:Active?Ink:White,9);
+				}
+			}
 			const double Pos=bSeek?Ghost:Show->Position();
 			const float Needle=Gutter+float((Pos-Start)*Scale);
 			if(Needle>=Gutter && Needle<=Width)
@@ -197,7 +294,9 @@ namespace TSAVTimelineUI
 		virtual FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& E) override
 		{
 			if(!Show.IsValid() || HasMouseCapture())return FReply::Unhandled();
-			if(E.IsShiftDown())
+			if(G.AbsoluteToLocal(E.GetScreenSpacePosition()).X<Gutter && Show->GetData().Performers.Num()>CastPageSize)
+				Browse(E.GetWheelDelta()>0?-1:1);
+			else if(E.IsShiftDown())
 			{
 				bFollow=false;
 				Start=FMath::Clamp(Start-E.GetWheelDelta()*.16*Window(),0.,Extent()-Window());
@@ -210,9 +309,22 @@ namespace TSAVTimelineUI
 		{
 			if(!Show.IsValid() || HasMouseCapture() || E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
 			const FVector2D P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
-			if(P.X<Gutter)return FReply::Unhandled();
-			const int32 Lane=FMath::FloorToInt((P.Y-Ruler)*4./FMath::Max(1.,double(G.GetLocalSize().Y)-Ruler));
+			const int32 Lane=FMath::FloorToInt((P.Y-Ruler)*(CueLanes+TrackCount())/FMath::Max(1.,double(G.GetLocalSize().Y)-Ruler));
 			const double Point=ToSeconds(G,E), Scale=(G.GetLocalSize().X-Gutter)/Window();
+			if(Lane>=CueLanes && Lane<CueLanes+TrackCount())
+			{
+				const auto& Track=Show->GetData().Performers[FirstTrack()+Lane-CueLanes];
+				Select(Track.Id);
+				if(P.X<Gutter || Show->Playing() || Show->Chase() || Track.Keys.IsEmpty())return FReply::Handled();
+				Ghost=Track.Keys[0].Seconds;
+				Grab=Point-Ghost;
+				if(Grab<0 || Grab*Scale>FMath::Max(6.,(Track.Keys.Last().Seconds-Ghost)*Scale))return FReply::Handled();
+				Dragged=Track.Id;
+				OriginX=P.X;
+				bMoved=false;
+				return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this),EFocusCause::Mouse);
+			}
+			if(P.X<Gutter)return FReply::Unhandled();
 			auto Hit=[&](const FCue& Item){
 				if(int32(Item.Type)!=Lane || Point<Item.Seconds || (Lane!=0 && Item.Seconds<Start))return false;
 				return (Point-Item.Seconds)*Scale < (Lane==0 ? FMath::Max(6.,Item.Duration*Scale):112.);
@@ -257,13 +369,16 @@ namespace TSAVTimelineUI
 			if(Show.IsValid())
 			{
 				if(bSeek && !Show->Chase()){Show->Seek(Snap(ToSeconds(G,E)));bFollow=true;}
-				else if(bMoved && !Show->Playing())
+				else if(bMoved && !Show->Playing() && !Show->Chase())
+				{
 					if(const auto* Current=Show->FindCue(Dragged))
 					{
 						FCue Moved=*Current;
 						Moved.Seconds=Snap(ToSeconds(G,E)-Grab);
 						Show->SaveCue(Moved);
 					}
+					else if(Performer(Show.Get(),Dragged))Show->ShiftMovement(Dragged,Snap(ToSeconds(G,E)-Grab));
+				}
 			}
 			return FReply::Handled().ReleaseMouseCapture();
 		}
@@ -275,7 +390,29 @@ namespace TSAVTimelineUI
 			SLeafWidget::OnMouseCaptureLost(E);
 		}
 	private:
-		static constexpr float Gutter=103.f,Ruler=30.f;
+		static constexpr float Gutter=152.f,Ruler=30.f;
+		int32 CastPage=0;
+		struct FTake {double Begin,End;};
+		TArray<FTake> Takes[CastPageSize];
+		int32 CachedPage=INDEX_NONE,CachedRevision=INDEX_NONE;
+		void CacheTakes()
+		{
+			// Only visit samples when the row changes, never on the playback paint path.
+			if(CachedPage==CastPage && CachedRevision==Show->Revision())return;
+			CachedPage=CastPage;
+			CachedRevision=Show->Revision();
+			for(int32 I=0;I<TrackCount();++I)
+			{
+				const auto& Track=Show->GetData().Performers[FirstTrack()+I];
+				auto& Intervals=Takes[I];
+				Intervals.Reset();
+				for(const auto& Sample:Track.Keys)
+				{
+					if(Sample.bCut || Intervals.IsEmpty())Intervals.Add(FTake{Sample.Seconds,Sample.Seconds});
+					else Intervals.Last().End=Sample.Seconds;
+				}
+			}
+		}
 		TWeakObjectPtr<UTSAVTimeline> Show;
 		TFunction<void(FGuid)> Select;
 		FGuid Selection,Dragged;
@@ -308,32 +445,40 @@ namespace TSAVTimelineUI
 			Show=Args._Timeline;
 			Host=Args._Owner;
 			if(!Show.IsValid())return;
-			auto Layout=SNew(SVerticalBox);
+			const auto& Tracks=Show->GetData().Performers;
+			if(!Tracks.IsEmpty())
+			{
+				bCast=true;
+				Selected=Performer(Show.Get(),Show->LastPerformer())?Show->LastPerformer():Tracks[0].Id;
+			}
+			// A detached desk stays open during rehearsal, but only the 3D viewport
+			// may change the transport until control returns to this page.
+			auto Layout=SNew(SVerticalBox).IsEnabled_Lambda([this]{return Show.IsValid()&&!Show->ControlledId().IsValid();});
 			Layout->AddSlot().AutoHeight().Padding(0,0,0,12)[Transport()];
 			Layout->AddSlot().AutoHeight().Padding(0,0,0,9)[Tools()];
 			Layout->AddSlot().AutoHeight()[SAssignNew(Lanes,SLanes).Timeline(Show.Get())
 				.SelectCue([this](FGuid Id){Choose(Id,false);})];
 			Layout->AddSlot().AutoHeight().Padding(0,8,0,12)
 				[SNew(SHorizontalBox)
-				+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("Click the ruler to seek. Drag a cue to move it. Scroll to zoom, Shift + scroll to pan."),Muted,10,false)]
-				+SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted)
+				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(TEXT("Click the ruler to seek. Drag to retime. Scroll to zoom, Shift + scroll to pan."),Muted,10,false)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,16,0)[CastPages()]
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted)
 					.Text_Lambda([this]{return Show.IsValid()?Txt(TEXT("End   ")+Show->Format(Show->Length())):FText::GetEmpty();})]];
 			Layout->AddSlot().FillHeight(1)[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(.48f).Padding(0,0,6,0)
 				[Card(SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)
 					[SNew(SHorizontalBox)
-						+SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).ColorAndOpacity(White).Font(Font(13))
-							.Text_Lambda([this]{return Txt(FString::Printf(TEXT("Cue list   /   %d"),Show.IsValid()?Show->GetCues().Num():0));})]
+						+SHorizontalBox::Slot().FillWidth(.45f)[ListTab(false)]
+						+SHorizontalBox::Slot().FillWidth(.55f).Padding(6,0,0,0)[ListTab(true)]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-							[SNew(SBox).Visibility_Lambda([this]{return Show.IsValid()&&Show->GetCues().Num()>PageSize?EVisibility::Visible:EVisibility::Collapsed;})
+							[SNew(SBox).Padding(FMargin(6,0,0,0)).Visibility_Lambda([this]{return !bCast&&Show.IsValid()&&Show->GetCues().Num()>PageSize?EVisibility::Visible:EVisibility::Collapsed;})
 								[SNew(SHorizontalBox)
 									+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("<"),[this]{Page(-1);},Key,TEXT("Previous cue page"))]
 									+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)
 									[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).Text_Lambda([this]{
 										return Txt(FString::Printf(TEXT("%d / %d"),PageIndex+1,Show.IsValid()?FMath::DivideAndRoundUp(Show->GetCues().Num(),PageSize):1));})]
-									+SHorizontalBox::Slot().AutoWidth()[Button(TEXT(">"),[this]{Page(1);},Key,TEXT("Next cue page"))]]]
-						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,0,0)[Label(TEXT("Select to edit"),Muted,10,false)]]
+									+SHorizontalBox::Slot().AutoWidth()[Button(TEXT(">"),[this]{Page(1);},Key,TEXT("Next cue page"))]]]]
 					+SVerticalBox::Slot().FillHeight(1)[SAssignNew(Rows,SScrollBox)])]
 				+SHorizontalBox::Slot().FillWidth(.52f).Padding(6,0,0,0)
 				[Card(SNew(SVerticalBox)
@@ -365,7 +510,10 @@ namespace TSAVTimelineUI
 		TSharedPtr<SLanes> Lanes;
 		TSharedPtr<SScrollBox> Rows,Inspector;
 		FGuid Selected;
-		bool bMidi=false,bDirty=true;
+		bool bMidi=false,bDirty=true,bCast=false;
+		FGuid LastCue,LastTrack;
+		enum class EPrompt : uint8 {None,Clear,Delete,Preview};
+		EPrompt Prompt=EPrompt::None;
 		int32 Revision=-1;
 		static constexpr int32 PageSize=128;
 		int32 PageIndex=0;
@@ -397,8 +545,40 @@ namespace TSAVTimelineUI
 		{
 			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,7)).HAlign(HAlign_Center)
 				.ButtonColorAndOpacity_Lambda([this,Midi]{return FSlateColor(bMidi==Midi?TSAVDialog::Action:Pane);})
-				.OnClicked_Lambda([this,Midi]{bMidi=Midi; bDirty=true; Inspector->ScrollToStart(); return FReply::Handled();})
-				[Label(Title)];
+				.OnClicked_Lambda([this,Midi]{bMidi=Midi; Prompt=EPrompt::None; bDirty=true; Inspector->ScrollToStart(); return FReply::Handled();})
+				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(White)
+					.Text_Lambda([this,Midi,Title]{return Txt(!Midi&&bCast?FString(TEXT("Blocking")):Title);})];
+		}
+		TSharedRef<SWidget> ListTab(bool Cast)
+		{
+			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(8,7)).HAlign(HAlign_Center)
+				.ButtonColorAndOpacity_Lambda([this,Cast]{return FSlateColor(bCast==Cast?TSAVDialog::Action:Pane);})
+				.OnClicked_Lambda([this,Cast]{
+					if(!Show.IsValid())return FReply::Handled();
+					FocusList(Cast);
+					return FReply::Handled();
+				})
+				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(White).Text_Lambda([this,Cast]{
+					const int32 Count=Show.IsValid()?(Cast?Show->GetData().Performers.Num():Show->GetCues().Num()):0;
+					return Txt(FString::Printf(TEXT("%s   /   %d"),Cast?TEXT("Characters"):TEXT("Cue list"),Count));
+				})];
+		}
+		TSharedRef<SWidget> CastPages()
+		{
+			auto Arrow=[this](int32 Step){
+				return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key).ContentPadding(FMargin(8,2))
+					.ToolTipText(Txt(Step<0?TEXT("Previous character rows"):TEXT("Next character rows")))
+					.IsEnabled_Lambda([this,Step]{return Show.IsValid()&&Show->GetData().Performers.IsValidIndex(Lanes->FirstTrack()+Step*CastPageSize);})
+					.OnClicked_Lambda([this,Step]{Lanes->Browse(Step);return FReply::Handled();})[Label(Step<0?TEXT("<"):TEXT(">"),White,9)];
+			};
+			return SNew(SHorizontalBox).Visibility_Lambda([this]{return Show.IsValid()&&Show->GetData().Performers.Num()>CastPageSize?EVisibility::Visible:EVisibility::Collapsed;})
+				+SHorizontalBox::Slot().AutoWidth()[Arrow(-1)]
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)
+				[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Muted).Text_Lambda([this]{
+					if(!Show.IsValid())return FText::GetEmpty();
+					return Txt(FString::Printf(TEXT("Cast  %d-%d of %d"),Lanes->FirstTrack()+1,Lanes->FirstTrack()+Lanes->TrackCount(),Show->GetData().Performers.Num()));
+				})]
+				+SHorizontalBox::Slot().AutoWidth()[Arrow(1)];
 		}
 		void Warn(const FString& Value)
 		{
@@ -486,7 +666,7 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this]{if(Host.IsValid())Host->RemoveFromParent();},Key,
 					TEXT("Close the timeline. Playback and armed MIDI ports stay active."))];
 		}
-		bool Editable() const {return Show.IsValid()&&!Show->Playing()&&!Show->Chase();}
+		bool Editable() const {return Show.IsValid()&&!Show->Playing()&&!Show->Chase()&&!Show->ControlledId().IsValid();}
 		TSharedRef<SWidget> Tools()
 		{
 			return SNew(SHorizontalBox)
@@ -499,7 +679,9 @@ namespace TSAVTimelineUI
 						+SHorizontalBox::Slot().AutoWidth()
 							[Combo([]{return FString(TEXT("+ Video"));},[this]{return Targets(true);},Blue)]
 						+SHorizontalBox::Slot().AutoWidth().Padding(6,0)
-							[Combo([]{return FString(TEXT("+ MIDI"));},[this]{return MidiActions();},Lilac)]]]
+							[Combo([]{return FString(TEXT("+ MIDI"));},[this]{return MidiActions();},Lilac)]
+						+SHorizontalBox::Slot().AutoWidth()
+							[Button(TEXT("+ Character"),[this]{NewCharacter();},TSAVDialog::Action,TEXT("Add a character with a new blocking track."))]]]
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(8,0)
 					[SNew(STextBlock).Font(Font(10,false)).ColorAndOpacity(Muted)
 						.Text_Lambda([this]{return Txt(Editable()?TEXT("Add at playhead"):TEXT("Pause to edit"));})]
@@ -509,11 +691,31 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0,0,0)[Button(TEXT("Follow"),[this]{Lanes->Follow();},Key,TEXT("Keep playhead in view"))];
 		}
 
+		void NewCharacter()
+		{
+			if(!Editable())return;
+			WarningUntil=0;
+			const FGuid Id=Show->AddPerformer();
+			if(Id.IsValid())Choose(Id,false);
+		}
+		void FocusList(bool Cast)
+		{
+			const auto& Tracks=Show->GetData().Performers;
+			const auto& Cues=Show->GetCues();
+			bCast=Cast;
+			const FGuid Track=Performer(Show.Get(),LastTrack)?LastTrack:Tracks.IsEmpty()?FGuid():Tracks[0].Id;
+			const FGuid Cue=Show->FindCue(LastCue)?LastCue:Cues.IsEmpty()?FGuid():Cues[0].Id;
+			Choose(Cast?Track:Cue,false);
+		}
 		void Choose(FGuid Id,bool bReveal=true)
 		{
+			Prompt=EPrompt::None;
 			bMidi=false;
 			bDirty=true;
+			WarningUntil=0;
+			if(Id.IsValid())bCast=Performer(Show.Get(),Id)!=nullptr;
 			Selected=Id;
+			(bCast?LastTrack:LastCue)=Id;
 			Lanes->Choose(Id,bReveal);
 			Inspector->ScrollToStart();
 		}
@@ -607,18 +809,38 @@ namespace TSAVTimelineUI
 		void Refresh()
 		{
 			bDirty=false;
+			if(Revision!=Show->Revision())Prompt=EPrompt::None;
 			Revision=Show->Revision();
-			if(!Show->FindCue(Selected))
+			if(bCast)
 			{
-				Selected=Show->GetCues().IsEmpty()?FGuid():Show->GetCues()[0].Id;
-				Lanes->Choose(Selected,false);
+				const auto& Tracks=Show->GetData().Performers;
+				if(!Performer(Show.Get(),Selected))Selected=Tracks.IsEmpty()?FGuid():Tracks[0].Id;
+				LastTrack=Selected;
 			}
+			else
+			{
+				if(!Show->FindCue(Selected))Selected=Show->GetCues().IsEmpty()?FGuid():Show->GetCues()[0].Id;
+				LastCue=Selected;
+			}
+			Lanes->Choose(Selected,false);
 			Rows->ClearChildren();
 			Inspector->ClearChildren();
+			if(bCast)
+			{
+				CastRows();
+				if(bMidi)MidiSetup();
+				else if(const auto* Track=Performer(Show.Get(),Selected))Blocking(*Track);
+				else
+				{
+					Inspector->AddSlot().Padding(0,18,0,8)[Label(TEXT("Rehearse one person at a time"),White,12)];
+					Inspector->AddSlot()[Hint(TEXT("Add a character, name their row, then enter Blocking. Record a walk with WASD and the mouse or a controller. On playback every character follows their own row."))];
+				}
+				return;
+			}
 			if(Show->GetCues().IsEmpty())
 			{
 				Rows->AddSlot().Padding(0,30,0,8).HAlign(HAlign_Center)[Label(TEXT("Build a show from the playhead"),White,13)];
-				Rows->AddSlot().Padding(34,0)[Hint(TEXT("Start with an audio file, or add lighting, video and MIDI cues without audio. You can put several cues at the same time."))];
+				Rows->AddSlot().Padding(34,0)[Hint(TEXT("Add a sound file, lighting scene, switcher or MIDI cue. Choose + Character to record a walk in Blocking."))];
 			}
 			const auto& Cues=Show->GetCues();
 			PageIndex=FMath::Max(0,Cues.IndexOfByPredicate([this](const FCue& Item){return Item.Id==Selected;}))/PageSize;
@@ -679,6 +901,138 @@ namespace TSAVTimelineUI
 			return SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(Ratio).Padding(0,0,8,0)[Left]
 				+SHorizontalBox::Slot().FillWidth(1.f-Ratio)[Right];
+		}
+		void CastRows()
+		{
+			const auto& Tracks=Show->GetData().Performers;
+			if(Tracks.IsEmpty())
+			{
+				Rows->AddSlot().Padding(0,24,0,10).HAlign(HAlign_Center)[Label(TEXT("No characters yet"),Muted,12)];
+				auto Add=Button(TEXT("+ Character"),[this]{NewCharacter();},TSAVDialog::Action);
+				Add->SetEnabled(TAttribute<bool>::CreateLambda([this]{return Editable();}));
+				Rows->AddSlot().HAlign(HAlign_Center)[Add];
+			}
+			for(const auto& Track:Tracks)
+			{
+				const FGuid Id=Track.Id;
+				const auto Color=ATSAVPerformer::TrackColor(Track.ColorIndex);
+				auto Row=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,10))
+					.ButtonColorAndOpacity(Selected==Id?TSAVDialog::Action:Pane)
+					.OnClicked_Lambda([this,Id]{Choose(Id);return FReply::Handled();})
+					[SNew(SHorizontalBox)
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)
+						[SNew(SBox).WidthOverride(6)[SNew(SBorder).BorderImage(Solid()).Padding(0).BorderBackgroundColor(Color)]]
+						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Label(Track.Name)]
+						+SHorizontalBox::Slot().AutoWidth()[Label(Track.Keys.IsEmpty()?FString(TEXT("Ready to record")):Show->Format(Track.Keys[0].Seconds),Muted,10,false)]
+						+SHorizontalBox::Slot().AutoWidth().HAlign(HAlign_Right)
+						[SNew(SBox).WidthOverride(82).HAlign(HAlign_Right)[Label(TakeLength(Track),Color,10)]]];
+				Rows->AddSlot().Padding(0,0,0,4)[Row];
+				if(Selected==Id)Rows->ScrollDescendantIntoView(Row,false);
+			}
+			if(!Tracks.IsEmpty())
+				Rows->AddSlot().Padding(0,6,10,0)[Hint(TEXT("Select a character here or click their track. Drag a take to shift the whole row."))];
+		}
+		TSharedRef<SWidget> TrackEdit(const FString& Caption,const FString& Value,TFunction<void(const FString&)> Commit)
+		{
+			return Field(Caption,SNew(SEditableTextBox).Padding(FMargin(9,6)).Text(Txt(Value))
+				.ClearKeyboardFocusOnCommit(true).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
+				.OnTextCommitted_Lambda([this,Commit=MoveTemp(Commit),Value](const FText& Next,ETextCommit::Type How){
+					if(!Editable() || How==ETextCommit::OnCleared || Next.ToString()==Value)return;
+					WarningUntil=0;
+					Commit(Next.ToString().TrimStartAndEnd());
+					bDirty=true;
+				}));
+		}
+		void BeginBlocking(FGuid Id)
+		{
+			if(!Host.IsValid() || !Editable())return;
+			WarningUntil=0;
+			auto* Player=Cast<ATSAVPlayerController>(Host->GetOwningPlayer());
+			if(!Player){Warn(TEXT("Open this event in the 3D viewer to begin."));return;}
+			if(!Player->BeginBlocking(Id))
+			{
+				Warn(TEXT("Finish the current viewer action and pause playback before entering Blocking."));
+				return;
+			}
+			if(Host.IsValid() && Host->IsInViewport())Host->RemoveFromParent();
+		}
+		void Preview(FGuid Id)
+		{
+			const auto* Track=Performer(Show.Get(),Id);
+			if(!Track || Track->Keys.IsEmpty() || !Editable())return;
+			if(Show->Armed(false) && Prompt!=EPrompt::Preview){Prompt=EPrompt::Preview;bDirty=true;return;}
+			Prompt=EPrompt::None;
+			WarningUntil=0;
+			bDirty=true;
+			Show->Seek(Track->Keys[0].Seconds);
+			Lanes->Follow();
+			Show->Play();
+			if(!Show->Playing())return;
+			if(!FApp::IsUnattended() && FSlateApplication::IsInitialized())
+			{
+				if(auto* Viewport=Show->GetWorld()->GetGameViewport())
+				{
+					if(auto Window=Viewport->GetWindow())
+					{
+						if(Window->IsWindowMinimized())Window->Restore();
+						Window->BringToFront(true);
+					}
+				}
+			}
+			if(Host.IsValid() && Host->IsInViewport())Host->RemoveFromParent();
+		}
+		void Blocking(const FTrack& Track)
+		{
+			const auto Id=Track.Id;
+			const bool Recorded=!Track.Keys.IsEmpty();
+			const double Start=Recorded?Track.Keys[0].Seconds:0.;
+			auto Form=SNew(SVerticalBox).IsEnabled_Lambda([this]{return Editable();});
+			Inspector->AddSlot()[Form];
+			auto Name=TrackEdit(TEXT("Character name"),Track.Name,[this,Id](const FString& Value){Show->RenamePerformer(Id,Value);});
+			if(Recorded)
+			{
+				auto Time=TrackEdit(TEXT("Track start   /   time or seconds"),Show->Format(Start),[this,Id,Start](const FString& Value){
+					double At=0;
+					if(TimeValue(Value,Start,At) && Show->ShiftMovement(Id,At))Lanes->Reveal(At);
+				});
+				Form->AddSlot().AutoHeight()[Pair(Name,Time,.53f)];
+			}
+			else Form->AddSlot().AutoHeight()[Name];
+			auto Actions=SNew(SHorizontalBox);
+			Actions->AddSlot().AutoWidth()[Button(TEXT("Enter Blocking"),[this,Id]{BeginBlocking(Id);},Mint,TEXT("Take control in the 3D viewer at the playhead."))];
+			if(Recorded)
+			{
+				Actions->AddSlot().AutoWidth().Padding(6,0)[Button(TEXT("Go to start"),[this,Start]{Show->Seek(Start);Lanes->Follow();})];
+				Actions->AddSlot().AutoWidth()[Button(TEXT("Preview in 3D"),[this,Id]{Preview(Id);},TSAVDialog::Action,
+					TEXT("Play the full show from this character's first recorded frame, including armed outputs."))];
+			}
+			Form->AddSlot().AutoHeight().Padding(0,9,0,7)[Actions];
+			if(Prompt!=EPrompt::None)
+			{
+				const EPrompt Action=Prompt;
+				Form->AddSlot().AutoHeight()[Hint(Action==EPrompt::Delete?TEXT("Remove this character and all their recorded movement?"):
+					Action==EPrompt::Clear?TEXT("Clear all takes on this row and keep the character?"):
+					TEXT("MIDI output is armed. Playback will send MIDI cues."))];
+				Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Pair(
+					Button(TEXT("Cancel"),[this]{Prompt=EPrompt::None;bDirty=true;}),
+					Button(Action==EPrompt::Delete?TEXT("Remove character"):Action==EPrompt::Clear?TEXT("Clear all takes"):TEXT("Play with MIDI"),
+						[this,Id,Action]{
+							if(Prompt!=Action || !Editable())return;
+							if(Action==EPrompt::Preview){Preview(Id);return;}
+							Prompt=EPrompt::None;
+							WarningUntil=0;
+							if(Action==EPrompt::Delete)Show->RemovePerformer(Id);
+							else Show->ClearMovement(Id);
+							bDirty=true;
+						},TSAVDialog::Danger))];
+				return;
+			}
+			Form->AddSlot().AutoHeight()[Hint(TEXT("Walk with WASD and the mouse or both sticks. Record with R or gamepad A. Return with Esc or gamepad B."))];
+			if(Recorded)Form->AddSlot().AutoHeight().Padding(0,4,0,0)[Hint(TEXT("A new take replaces only the time you record on this row."))];
+			auto Manage=SNew(SHorizontalBox);
+			if(Recorded)Manage->AddSlot().AutoWidth()[Button(TEXT("Clear takes"),[this]{Prompt=EPrompt::Clear;bDirty=true;})];
+			Manage->AddSlot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Remove character"),[this]{Prompt=EPrompt::Delete;bDirty=true;},TSAVDialog::Danger)];
+			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Manage];
 		}
 		void Details(const FCue& Item)
 		{
@@ -810,7 +1164,7 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().FillWidth(1)[Hint(TEXT("Arm input for Start, Continue and Stop. Click Learn, then send a MIDI message."))]];
 			for(const TCHAR* Action:{TEXT("Play"),TEXT("Pause"),TEXT("Stop"),TEXT("Next")})
 				Inspector->AddSlot().Padding(0,0,0,4)[BindingRow(Action,Action)];
-			if(Selected.IsValid())Inspector->AddSlot().Padding(0,0,0,4)[BindingRow(TEXT("Cue"),TEXT("Play from selected cue"),Selected)];
+			if(!bCast && Selected.IsValid())Inspector->AddSlot().Padding(0,0,0,4)[BindingRow(TEXT("Cue"),TEXT("Play from selected cue"),Selected)];
 			Inspector->AddSlot().Padding(0,6)[Hint(TEXT("For Resolume or Companion, choose a virtual output port and listen to that port in the other app. Match channel, message and number. Use separate ports for input and output to avoid feedback."))];
 		}
 	};

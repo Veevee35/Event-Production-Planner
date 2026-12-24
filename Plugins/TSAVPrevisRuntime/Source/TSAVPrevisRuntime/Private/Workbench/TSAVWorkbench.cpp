@@ -1163,7 +1163,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
             {TEXT("Video switcher  /  Inputs"),Action::SelectSwitcher},{TEXT("Camera"),Action::AddCamera},
             {TEXT("LED wall"),Action::AddLEDWall},{TEXT("Screen and projector"),Action::ProjectionTool}}));
     Row(Group(TEXT("Audio & control"),{
-            {TEXT("Timeline  /  Audio, video, lights & MIDI"),Action::OpenTimeline},
+            {TEXT("Timeline  /  Blocking, audio, video, lights & MIDI"),Action::OpenTimeline},
             {TEXT("Speakers and amplifiers"),Action::AudioTool},{TEXT("PA coverage and splay"),Action::CoveragePlan},{TEXT("PA load estimates"),Action::LoadPlan},{TEXT("FOH stage"),Action::AddFOH},
             {TEXT("DMX connections"),Action::OpenDMXConnections}}),
         Group(TEXT("Connect equipment"),{

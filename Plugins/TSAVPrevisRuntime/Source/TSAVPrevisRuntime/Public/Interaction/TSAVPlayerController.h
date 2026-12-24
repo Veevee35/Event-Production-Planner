@@ -25,6 +25,12 @@ public:
 	ATSAVPlayerController();
 	virtual void PlayerTick(float DeltaTime) override;
 
+	/** Take over one timeline performer without moving the editor pawn or any live camera. */
+	bool BeginBlocking(FGuid Id);
+	void EndBlocking(bool bReopen=true);
+	bool IsBlocking() const { return Blocking.IsValid(); }
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation,TSet<FPrimitiveComponentId>& Hidden) override;
+
 	/** Menu-callable transform and viewport controls. */
 	void SetTransformTool(ETSAVTransformMode NewMode);
 	ETSAVTransformMode GetTransformTool() const;
@@ -55,6 +61,8 @@ protected:
 	virtual void SetupInputComponent() override;
 
 private:
+	TSharedPtr<struct FTSAVBlockingControl> Blocking;
+	void UpdateBlocking(float DeltaTime);
 	void CreateRuntimeInputAssets();
 	void ApplyMappingContexts();
 	void MoveForward(const FInputActionValue& Value);

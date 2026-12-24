@@ -44,7 +44,7 @@
     "title": "Sync audio, lighting, video and MIDI",
     "intro": "Rehearse a conference opening on one timeline. Start a count-in, show the wide camera, cue a graphic and bring up the walk-on lights. Then try starting the sequence from a controller.",
     "image": "Timeline.png",
-    "caption": "At 25 fps the white playhead is at 16 seconds, two seconds after Walk on. The four tracks share one clock. Both MIDI ports are off for this rehearsal.",
+    "caption": "At 25 fps the white playhead is at 16 seconds, two seconds after Walk on. Show cues and character rows share one clock. Both MIDI ports are off for this rehearsal.",
     "steps": [
       {
         "title": "Prepare a private rehearsal",
@@ -93,5 +93,53 @@
     ],
     "check": "Reopen the event. Confirm that playback is stopped and both MIDI indicators read OFF. Run the opening locally and check the wide shot at 2 seconds, Walk on at 14 and the closer shot at 16. Rehearse each MIDI connection separately with the actual show equipment before going live.",
     "gallery": []
+  },
+  {
+    "id": "blocking",
+    "title": "Record a walk-on in Blocking mode",
+    "intro": "Give the host and guest speaker separate entrances. Perform one part at a time, then watch both people move with your scene changes and camera cuts.",
+    "image": "Blocking.png",
+    "caption": "The camera follows the selected performer. The red recording indicator shows the role and current timeline position. Controls stay visible along the bottom.",
+    "steps": [
+      {
+        "title": "Create the cast",
+        "body": "Pause the **Timeline** and turn off timecode chase. Choose **+ Character**. Under **Blocking**, change **Character name** to Host and press Enter. Add a second character called Guest speaker. Each performer gets a color and an independent row. Use **Characters** to select any role, or page through the rows using the cast arrows."
+      },
+      {
+        "title": "Set an entrance",
+        "body": "Select Host, click the ruler at 1 second and choose **Enter Blocking**. The 3D view follows the host. Rehearse the starting mark before recording. Use a clear route on the deck and the modeled steps to change levels. Check for scenery and other performers along the way."
+      },
+      {
+        "title": "Move and look around",
+        "body": "Use **W** and **S** to move forward and back, **A** and **D** to move sideways, and the mouse to turn and tilt the view. Hold **Shift** for a faster walk. On a gamepad, use the left stick to walk, the right stick to look and the right trigger to speed up."
+      },
+      {
+        "title": "Record the host",
+        "body": "Press **R** or gamepad **A**. Check for the red recording indicator. Walk to your mark, turn toward the audience and pause. Press the same button again to keep the take. Use **Esc** or gamepad **B** to return to the timeline. Returning during a recording also keeps it."
+      },
+      {
+        "title": "Bring in the guest",
+        "body": "Select Guest speaker and set the playhead to 12 seconds. Choose **Enter Blocking**, move to your starting position and record. The host follows the previous take. Your other timeline cues run too. Turn the guest toward the host for the handoff."
+      },
+      {
+        "title": "Try a different handoff",
+        "body": "During recording, press **Backspace** or gamepad **X** to discard that take and restore the previous movement. While stopped, **Home** or gamepad **Y** rewinds to the take start. Record again to replace just that time range on the selected row. Leave a gap between takes to hold a mark."
+      },
+      {
+        "title": "Align the entrance with the camera",
+        "body": "Click **Go to start** to locate a character's first take. Drag a take or type a new **Track start** to shift the whole row, including gaps. Pick **Preview in 3D** to watch the cast from the chosen row's start. Return to **Timeline** to stop playback."
+      },
+      {
+        "title": "Save your blocking",
+        "body": "Save the event to keep character names and movement. Use **Clear takes** to keep the performer and remove their motion, or **Remove character** to remove the row and performer together. Both actions ask you to confirm."
+      }
+    ],
+    "check": "Reopen the event, select the host and preview the opening. Check that both people move on the correct cues and that editing one row leaves the other performance intact.",
+    "gallery": [
+      {
+        "image": "Timeline.png",
+        "caption": "The host has two recorded sections. Guest speaker and Moderator have their own rows. All three use the same playhead as the lighting, switcher and MIDI cues."
+      }
+    ]
   }
 ]

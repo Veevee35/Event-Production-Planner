@@ -4,6 +4,8 @@
 #include "TSAVPrevisRuntime.h"
 #include "Timeline/TSAVTimelineMidi.h"
 #include "UI/TSAVTimelineWidget.h"
+#include "Blocking/TSAVPerformer.h"
+#include "Interaction/TSAVPlayerController.h"
 #include "UI/TSAVSwitcherWidget.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "Project/TSAVProjectSubsystem.h"
@@ -23,6 +25,99 @@
 #include "UnrealClient.h"
 
 bool TSAVVerifyTimelineMedia(FString& Error);
+bool TSAVCheckBlockingControls(ATSAVPlayerController* Player,int32 Step,FString& Error);
+
+bool UTSAVTimeline::VerifyBlocking(FString& Error)
+{
+	auto Fail=[&](const TCHAR* Reason){Error=FString(Reason)+TEXT(" / ")+Note;return false;};
+	if (!FApp::IsUnattended() || !Data.Cues.IsEmpty() || !Data.Performers.IsEmpty()) return false;
+	const auto Host=AddPerformer(), Guest=AddPerformer(), Speaker=AddPerformer();
+	if (!Host.IsValid() || !Guest.IsValid() || !Speaker.IsValid() || RenamePerformer(Host,TEXT(" ")) ||
+		!RenamePerformer(Host,TEXT("Host")) || !RenamePerformer(Guest,TEXT("Guest speaker")) ||
+		!RenamePerformer(Speaker,TEXT("Moderator"))) return Fail(TEXT("Cast list"));
+	const auto* First=FindPerformer(Host);
+	const auto Mark=First->Home;
+	const double Facing=First->Yaw;
+	auto At=[&](FGuid Id,double Time)
+	{
+		Seek(Time);
+		if (!ControlPerformer(Id)) return FVector(1.e8);
+		const auto Position3D=PerformerPose().GetLocation();
+		LeavePerformer();
+		return Position3D;
+	};
+	Seek(1.);
+	if (!ControlPerformer(Host) || ControlPerformer(Guest) || !BeginMovement() || !Playing() ||
+		RemovePerformer(Host)) return Fail(TEXT("Single performer control"));
+	MovePerformer(FVector(0,20,0),179.);
+	AdvanceTo(2.);
+	MovePerformer(FVector(0,20,0),-179.);
+	AdvanceTo(3.);
+	AdvanceTo(4.);
+	AdvanceTo(5.);
+	EndMovement();
+	LeavePerformer();
+	if (!At(Host,2.5).Equals(Mark+FVector(0,30,0),.05) || !ControlPerformer(Host) ||
+		FMath::Abs(PerformerPose().Rotator().Yaw)<179.99 || First->Keys.Num()>5)
+		return Fail(TEXT("Interpolated position and facing"));
+	if (!BeginMovement()) return Fail(TEXT("Retake"));
+	MovePerformer(FVector(0,7,0),Facing);
+	AdvanceTo(2.75);
+	EndMovement(false);
+	if (Cursor!=2.5 || !PerformerPose().GetLocation().Equals(Mark+FVector(0,30,0),.05))
+		return Fail(TEXT("Cancel restoration"));
+	if (!BeginMovement()) return Fail(TEXT("Punch in"));
+	MovePerformer(FVector(0,8,0),Facing);
+	AdvanceTo(2.75);
+	EndMovement();
+	LeavePerformer();
+	if (!At(Host,2).Equals(Mark+FVector(0,20,0),.05) || !At(Host,2.75).Equals(Mark+FVector(0,38,0),.05) ||
+		!At(Host,4.).Equals(Mark+FVector(0,40,0),.05) || !ShiftMovement(Host,10.) ||
+		!At(Host,11).Equals(Mark+FVector(0,20,0),.05)) return Fail(TEXT("Punch boundaries and retime"));
+	const auto Temp=AddPerformer();
+	if (!RemovePerformer(Temp) || FindPerformer(Temp) || !ClearMovement(Host) ||
+		!At(Host,2).Equals(Mark,.05)) return Fail(TEXT("Remove and clear"));
+	// Author the sample with the real recorder, including a second take on the host.
+	auto Walk=[&](FGuid Id,double Start,double Duration,FVector Step)
+	{
+		Seek(Start);
+		if (!ControlPerformer(Id) || !BeginMovement()) return false;
+		for (int32 I=1; I<=32; ++I)
+		{
+			MovePerformer(Step,Facing);
+			AdvanceTo(Start+Duration*I/32.);
+		}
+		EndMovement();
+		LeavePerformer();
+		return true;
+	};
+	if (!Walk(Host,1.,9.,FVector(-2,0,0)) || !Walk(Host,26.,8.,FVector(2,0,0)) ||
+		!Walk(Guest,12.,14.,FVector(0,1,0)) || !Walk(Speaker,19.,12.,FVector(0,2,0)))
+		return Fail(TEXT("Multi-character recording"));
+	if (!Data.Validate() || !At(Host,18.).Equals(Mark+FVector(-64,0,0),.05) ||
+		!At(Host,40.).Equals(Mark,.05)) return Fail(TEXT("Motion held between takes"));
+	auto Invalid=Data;
+	Invalid.Performers[0].Keys[1].Seconds=Invalid.Performers[0].Keys[0].Seconds;
+	if (Invalid.Validate()) return Fail(TEXT("Duplicate timestamps accepted"));
+	Invalid=Data;
+	Invalid.Performers[1].Id=Invalid.Performers[0].Id;
+	if (Invalid.Validate()) return Fail(TEXT("Duplicate actor ID accepted"));
+	Seek(0.);
+	Play();
+	AdvanceTo(16.);
+	int32 Matches=0;
+	for (TActorIterator<ATSAVPerformer> It(GetWorld()); It; ++It)
+	{
+		const auto Here=It->GetActorLocation();
+		if (Here.Equals(Mark+FVector(-64,0,0),.1) ||
+			Here.Equals(FindPerformer(Guest)->Home+FVector(0,32.*4./14.,0),.1) ||
+			Here.Equals(FindPerformer(Speaker)->Home,.1)) ++Matches;
+	}
+	if (Matches!=3) return Fail(TEXT("Simultaneous playback"));
+	Stop();
+	return true;
+}
+
 
 namespace TSAVTimelineReview
 {
@@ -70,7 +165,7 @@ namespace TSAVTimelineReview
 		for (int32 I=0; I<3; ++I)
 		{
 			for (auto* Light : Rig)
-				Light->ApplyNormalizedDMX(.5f,.56f,.35f+.25f*I,Tints[I],.5f);
+				Light->ApplyNormalizedDMX(.5f,.56f,.08f+.08f*I,Tints[I],.5f);
 			if (!Show->CaptureScene(I+1,Looks[I],I==1 ? .75f : 2.f))
 				return Fail(TEXT("Capture lighting scene"));
 		}
@@ -78,6 +173,7 @@ namespace TSAVTimelineReview
 			return Fail(TEXT("Transport / ")+Error);
 
 		Timeline->SetRate(25);
+		if (!Timeline->VerifyBlocking(Error)) return Fail(TEXT("Blocking / ")+Error);
 		const auto Store=[Timeline](const FTSAVTimelineCue& Cue)
 		{
 			if (Timeline->SaveCue(Cue)) return true;
@@ -156,7 +252,7 @@ namespace TSAVTimelineReview
 
 	static FDelayedAutoRegisterHelper Check(EDelayedRegisterRunPhase::EndOfEngineInit,[]{
 		if (GIsEditor || !FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("TSAVTimelineQA"))) return;
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Step=0](float) mutable
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Step=0,Tool=TWeakObjectPtr<UTSAVTimelineWidget>()](float) mutable
 		{
 			auto* World=GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
 			auto* Controller=World ? World->GetFirstPlayerController() : nullptr;
@@ -165,13 +261,23 @@ namespace TSAVTimelineReview
 			if (Step==0)
 			{
 				if (!Setup(World)) return false;
-				auto* Tool=CreateWidget<UTSAVTimelineWidget>(Controller);
-				if (!Tool) return Fail(TEXT("Create timeline widget"));
+				Tool=CreateWidget<UTSAVTimelineWidget>(Controller);
+				if (!Tool.IsValid()) return Fail(TEXT("Create timeline widget"));
 				Tool->AddToViewport(400);
 			}
 			if (Step==14)
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Timeline.png")),true,false);
-			if (++Step<22) return true;
+			if (Step==22 && Tool.IsValid()) Tool->RemoveFromParent();
+			if (Step>=23 && Step<=87)
+			{
+				FString Error;
+				if (!TSAVCheckBlockingControls(Cast<ATSAVPlayerController>(Controller),Step-23,Error))
+					return Fail(TEXT("Blocking input / ")+Error);
+				if (Step==58)
+					FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Blocking.png")),true,false);
+			}
+			if (++Step<90) return true;
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_BLOCKING_PASS cast=3 punch=1 cancel=1 keyboard=1 controller=1 restore=1"));
 			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_TIMELINE_PASS media=1 midi=1 lighting=3 cameras=3 cues=9 project=1 disarmed=1"));
 			FPlatformMisc::RequestExit(false);
 			return false;

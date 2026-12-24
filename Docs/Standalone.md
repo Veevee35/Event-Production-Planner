@@ -1,8 +1,28 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.13
+## Upgrade to 5.9.14
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
+## Record a performer's blocking
+
+Open **Timeline** and pause the show. Choose **+ Character** and type a role or name in **Character name**. A performer appears near the center of the main stage, or on the floor in an empty room. Each character gets an independent color and row. Choose **Characters** to see the whole cast. The arrows beside the cast range show additional rows.
+
+Click the ruler to set your start time, select a character and choose **Enter Blocking**. The 3D view follows that performer. Rehearse the starting position, then start recording. Audio, lighting, video, other performers and armed MIDI cues run from the playhead. Disarm external outputs for an offline rehearsal.
+
+| Action | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Walk and strafe | W, A, S, D | Left stick |
+| Turn and look up or down | Mouse | Right stick |
+| Walk faster | Hold Shift | Right trigger |
+| Start recording or keep a take | R | A |
+| Discard the current take | Backspace | X |
+| Rewind to the take start while stopped | Home | Y |
+| Keep any recording and return | Esc | B |
+
+Only recorded movement is saved. A new take replaces the time you recorded on the selected row. A character holds the last mark between takes. Drag a take or edit **Track start** to shift that character's entire row. Use **Go to start** and **Preview in 3D** to check timing. Choose another character to record the next part. Save the event to keep the cast, names and movement.
+
+![The follow view while recording a character](Guide/Blocking.png)
 
 ## Sync sound, lighting, video and MIDI
 

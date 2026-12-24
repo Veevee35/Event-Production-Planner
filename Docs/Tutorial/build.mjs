@@ -102,7 +102,8 @@ const notices={
  aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
  switcher:"Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",
  scenes:"Version 5.9.12 adds Blind edit to the Light console and scene stacks. Earlier versions can send your changes to the rig as you work.",
- timeline:"Version 5.9.13 adds the shared show timeline. MIDI checks used simulated devices. Verify your controller, receiving app and timecode source in a private rehearsal."
+ timeline:"Version 5.9.13 adds the shared show timeline. MIDI checks used simulated devices. Verify your controller, receiving app and timecode source in a private rehearsal.",
+ blocking:"Version 5.9.14 adds Blocking and a separate timeline row for each performer. Rehearse with external outputs disarmed until you are ready to run the show."
 };
 const demos={
   house:`<h3>Balance the room</h3><p>Set the master to 50%. A zone at 80% now receives a 40% level. Click a zone to change it. These are control levels, not measured light output.</p>
@@ -146,6 +147,7 @@ const keys=[
  ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console (5.9.7)"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
  ["Cable routes",["Ctrl + click","Cycle through overlapping routes in 3D"],["Shift + click","Add a bend"],["Backspace","Go back one point"],["Enter","Finish the route"],["Esc","Stop routing and keep completed links"]],
  ["Show timeline",["Enter","Seek to the value in Go to time"],["Wheel","Zoom at the pointer"],["Shift + wheel","Pan along the timeline"],["Left drag","Move a cue or scrub the ruler"]],
+ ["Blocking",["WASD / Left stick","Walk and strafe"],["Mouse / Right stick","Turn and look"],["Shift / RT","Walk faster"],["R / A","Start recording or keep the take"],["Backspace / X","Discard the current take"],["Home / Y","Rewind while stopped"],["Esc / B","Keep and return to the timeline"]],
  ["Projects",["Ctrl + S","Save"],["Ctrl + Shift + S","Save as"],["Ctrl + O","Open a project"]]];
 page("shortcuts.html","Keyboard shortcuts","Room, object, aiming, cable and project controls for Windows.",`<article class="wrap resource"><div class="eyebrow">Windows reference</div><h1>Keyboard shortcuts</h1><p class="intro">Controls depend on the active view. Click the room before moving the camera. Finish typing in fields first.</p><div class="keys">${keys.map(([name,...rows])=>`<section><h2>${name}</h2><dl>${rows.map(([k,v])=>`<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>`).join("")}</div></article>`,"Shortcuts");
 const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));

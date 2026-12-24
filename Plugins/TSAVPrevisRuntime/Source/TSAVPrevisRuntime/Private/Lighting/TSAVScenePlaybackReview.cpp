@@ -25,6 +25,118 @@ namespace TSAVSceneStackReview
 		return false;
 	}
 
+	static bool VerifyBlind(ATSAVLightingShow* Show, ATSAVDMXFixture* Head, ATSAVDMXFixture* Partner)
+	{
+		if (!Head || !Partner || Show->IsBlind() || Show->bNetworkOutput) return Fail(TEXT("Blind initial state"));
+		const FName Dimmer(TEXT("Dimmer"));
+		auto Set=[&](ATSAVDMXFixture* Light,float Value) { Show->SetProgrammer({Light},{{Dimmer,Value}}); };
+		auto At=[&](ATSAVDMXFixture* Light,float Value) { return FMath::IsNearlyEqual(Light->GetPreviewChannel(Dimmer),Value,.0002f); };
+		auto LiveAt=[&](float Value)
+		{
+			TMap<FName,float> Live;
+			return Show->GetBlindLiveValues(Head,Live) && FMath::IsNearlyEqual(Live.FindRef(Dimmer),Value,.0002f);
+		};
+		// The other stack also runs cue 1. Its manual override must survive a retrigger on this stack.
+		if (!Show->CreateStack(TEXT("Blind partner"),{Show->FixtureId(Partner)})) return Fail(TEXT("Blind partner stack"));
+		Set(Partner,.7f);
+		if (!Show->CaptureScene(1,TEXT("Partner"),0) || !Show->Go(1)) return Fail(TEXT("Blind partner scene"));
+		Set(Partner,.46f);
+		if (!Show->CreateStack(TEXT("Blind test"),{Show->FixtureId(Head)})) return Fail(TEXT("Blind stack"));
+		Set(Head,.1f);
+		if (!Show->CaptureScene(1,TEXT("On air"),0) || !Show->Go(1)) return Fail(TEXT("Blind live scene"));
+		Set(Head,.3f);
+		Show->Advance(3);
+		Show->SetBlind(true);
+		if (!Show->IsBlind() || !Show->IsSceneEditMode() || Show->GetLiveCue()!=1 || !LiveAt(.3f))
+			return Fail(TEXT("Blind snapshot including programmer"));
+		Set(Head,.8f);
+		if (!At(Head,.8f) || !LiveAt(.3f) || !Show->CaptureScene(2,TEXT("Later"),0) || !Show->Go(2) ||
+			Show->GetCurrentCue()!=2 || Show->GetLiveCue()!=1 || !LiveAt(.3f)) return Fail(TEXT("Blind record and preview"));
+		const FVector LivePosition=Head->GetActorLocation();
+		Head->SetActorLocation(LivePosition+FVector(0,100,0));
+		Set(Head,.4f);
+		Show->SetBlind(false);
+		if (Show->IsBlind() || Show->IsSceneEditMode() || Show->GetCurrentCue()!=1 || Show->GetCueTime()<3.f ||
+			!At(Head,.3f) || !Head->GetActorLocation().Equals(LivePosition) || !Show->Go(2) || !At(Head,.8f))
+			return Fail(TEXT("Blind inactive scene saved without taking preview live"));
+
+		if (!Show->Go(1)) return Fail(TEXT("Blind replay live"));
+		Set(Head,.3f);
+		Show->SetBlind(true);
+		Set(Head,.9f);
+		if (!Show->CaptureScene(1,TEXT("Revised"),2,-1,.5f) || !Show->Go(2) || !At(Head,.8f) ||
+			Show->GetLiveCue()!=1 || !LiveAt(.3f)) return Fail(TEXT("Blind update live and preview another scene"));
+		Show->SetBlind(false);
+		if (Show->GetCurrentCue()!=1 || !FMath::IsNearlyZero(Show->GetCueTime()) || !At(Head,.3f))
+			return Fail(TEXT("Blind retrigger starts at actual output"));
+		Show->Advance(.25f);
+		if (!At(Head,.3f)) return Fail(TEXT("Blind retrigger pre-wait"));
+		Show->Advance(1.25f);
+		if (!At(Head,.6f) || !At(Partner,.46f)) return Fail(TEXT("Blind retrigger midpoint and stack isolation"));
+		Show->Advance(1);
+		if (!At(Head,.9f) || !At(Partner,.46f)) return Fail(TEXT("Blind retrigger saved target"));
+
+		Show->Stop();
+		Show->SetSceneEditMode(true);
+		Show->SetBlind(true);
+		if (Show->GetLiveCue()!=INDEX_NONE || !Show->Go(2) || !At(Head,.8f)) return Fail(TEXT("Blind preview without live cue"));
+		Show->SetBlind(false);
+		if (!Show->IsSceneEditMode() || Show->GetCurrentCue()!=INDEX_NONE || !At(Head,.9f))
+			return Fail(TEXT("Blind restore stopped look and edit preference"));
+		// Abandon a saved change through Show Undo while a fade is still running.
+		Set(Head,.1f);
+		if (!Show->Go(1)) return Fail(TEXT("Blind mid-fade setup"));
+		Show->Advance(1.5f);
+		const FString Before=Show->CaptureTSAVState();
+		Show->SetBlind(true);
+		if (!Show->MoveScene(1,1) || !Show->EditStack(TEXT("Renamed in Blind"),Show->GetStackFixtures(Show->GetStackIndex())) ||
+			Show->GetLiveCue()!=2 || !Show->RestoreTSAVState(Before) || Show->GetLiveCue()!=1)
+			return Fail(TEXT("Blind undo reorder and rename"));
+		Set(Head,.85f);
+		if (!Show->CaptureScene(1,TEXT("Undo me"),0) || !Show->RestoreTSAVState(Before) ||
+			!Show->IsBlind() || !LiveAt(.5f)) return Fail(TEXT("Blind undo isolation"));
+		Show->SetBlind(false);
+		if (!At(Head,.5f) || !FMath::IsNearlyEqual(Show->GetCueTime(),1.5f)) return Fail(TEXT("Blind undo resumes fade"));
+		Show->Advance(1.f);
+		if (!At(Head,.9f)) return Fail(TEXT("Blind resumed fade completed"));
+		// Include a house transition and exit from a different editing tab.
+		auto* House=Show->GetWorld()->GetSubsystem<UTSAVHouseLights>();
+		if (!House) return Fail(TEXT("Blind house service"));
+		const auto Original=House->GetSettings();
+		auto Levels=Original;
+		Levels.bEnabled=true; Levels.bBlackout=false; Levels.Master=.2f;
+		House->Restore(Levels);
+		const int32 LiveStack=Show->GetStackIndex();
+		Show->SetBlind(true);
+		Levels.Master=.8f; House->Restore(Levels);
+		if (!Show->CaptureScene(1,TEXT("House update"),2,-1,0,true) || !Show->SelectStack(LiveStack-1))
+			return Fail(TEXT("Blind cross-stack update"));
+		Show->SetBlind(false);
+		if (Show->GetStackIndex()!=LiveStack-1 || !FMath::IsNearlyEqual(House->GetSettings().Master,.2f))
+			return Fail(TEXT("Blind restore actual house levels"));
+		Show->Advance(1.f);
+		if (!FMath::IsNearlyEqual(House->GetSettings().Master,.5f) || !At(Partner,.46f))
+			return Fail(TEXT("Blind house fade across stacks"));
+		House->Restore(Original);
+		Show->StopAllStacks();
+		Show->SelectStack(LiveStack);
+		Set(Head,.4f);
+		FTSAVLightingExecutor List;
+		List.Cues={3,2};
+		if (!Show->CaptureScene(3,TEXT("Executor"),0) || !Show->StoreExecutor(List)) return Fail(TEXT("Blind executor setup"));
+		Show->ClearProgrammer();
+		if (!Show->GoExecutor(1) || !At(Head,.4f)) return Fail(TEXT("Blind executor GO"));
+		Show->SetBlind(true);
+		Set(Head,.8f);
+		if (!Show->CaptureScene(3,TEXT("Executor change"),2)) return Fail(TEXT("Blind executor update"));
+		Show->SetBlind(false);
+		Show->Advance(1);
+		if (Show->GetExecutorCue(1)!=3 || !At(Head,.6f)) return Fail(TEXT("Blind executor replay"));
+		Show->StopAllStacks();
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENE_BLIND_PASS snapshot=1 preview=1 record=1 retrigger=1 delay=1 fade=1 stacks=1 stopped=1 undo=1 reorder=1 house=1 executor=1"));
+		return true;
+	}
+
 	static bool VerifyStack(UWorld* World)
 	{
 		FTSAVEventOptions Options;
@@ -254,6 +366,7 @@ namespace TSAVSceneStackReview
 		House->Restore(Original); Show->Advance(1);
 		if (House->GetSettings()!=Original) return Fail(TEXT("Live house override"));
 		Show->StopAllStacks();
+		if (!VerifyBlind(Show,Show->ResolveFixture(HeadId),Show->ResolveFixture(PartnerId))) return false;
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENE_HOUSE_PASS copy=1 fade=1 delay=1 blackout=1 manual=1 persisted=1 ownership=1 seek=1"));
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCENES_PASS chase2500=1 stacks=3 independent=1 overlap=1 stackundo=1 protection=1 manual=1 fade=1 follow=1 effects=1 reorder=1 pose=1 basic=1 persistence=1 white=1 legacy=1"));
 		return true;

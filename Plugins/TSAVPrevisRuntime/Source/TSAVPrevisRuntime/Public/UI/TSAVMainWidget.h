@@ -79,6 +79,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> CableToggle;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> CableCaption;
     void UpdateCableToggle(UTSAVMenuButton& Button,UTextBlock& Caption,bool bMenu) const;
+    UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> BlindStatus;
     UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> ArtNetStatus;
     UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> ArtNetDark;
     UPROPERTY(Transient) TObjectPtr<class UTextBlock> ArtNetText;

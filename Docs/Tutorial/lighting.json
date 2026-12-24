@@ -199,8 +199,12 @@
         "body": "Aim at the lectern and capture Opening remarks with auto-follow off. Leave house capture unchecked to retain the current house level. Scenes marked **Scene + house** recall the grid, zone levels and temperatures, master, blackout and on/off state."
       },
       {
-        "title": "Make a Q&A variation",
-        "body": "Click **Copy scene** beside Opening remarks to append an independent copy without changing playback. Play the copy, adjust the wash and choose **Edit mode > Edit** on that row. Rename it Audience Q&A and choose **Replace with current look**."
+        "title": "Try a variation in Blind",
+        "body": "Play Opening remarks. Choose **Light console > Blind edit** to hold all live lighting output, effects and follow timers. Raise the audience wash in 3D. Open **Scenes**, choose **+ New scene**, name it Audience Q&A and click **+ Capture current look**. Play the new scene to preview it. **Exit Blind** returns you to Opening remarks. Unsaved lighting changes are discarded."
+      },
+      {
+        "title": "Fade into a revised live scene",
+        "body": "With Opening remarks live, choose **Blind edit** and adjust the lectern light. Under **Scenes**, click **Edit** on Opening remarks. Set a two-second fade and choose **Replace with current look**. When you **Exit Blind**, the original live look holds for the saved delay, then fades to the revised look. **Blackout** and **Stop sending** remain live throughout."
       },
       {
         "title": "Run a second stack",
@@ -220,6 +224,10 @@
       {
         "image": "SceneEditor.png",
         "caption": "Save name and timing preserves the stored look. Clearing house capture when replacing a look removes the house settings from that scene."
+      },
+      {
+        "image": "BlindEdit.png",
+        "caption": "The amber banner identifies the held scene. The 3D label marks the scene you are previewing. Replace the held scene to use its transition on exit."
       },
       {
         "image": "StackPlayback.png",

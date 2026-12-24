@@ -49,6 +49,11 @@ namespace TSAVArtNet
 		TSharedPtr<SVerticalBox> Patch;
 		TSharedPtr<SComboButton> AdapterButton;
 		bool Running() const{return Service.IsValid()&&Service->Sending();}
+		bool Blind() const
+		{
+			const auto* Show=Service.IsValid()?ATSAVLightingShow::Find(Service->GetWorld()):nullptr;
+			return Show&&Show->IsBlind();
+		}
 		void Change()
 		{
 			if(Running())return;
@@ -130,7 +135,12 @@ namespace TSAVArtNet
 					+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("Art-Net output"),21,Bright,true)]
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Font(13,true))
 						.ColorAndOpacity_Lambda([this]{return FSlateColor(Running()?Amber:Muted);})
-						.Text_Lambda([this]{return FText::FromString(Running()?(Service->IsDark()?TEXT("SENDING   /   BLACKOUT"):TEXT("SENDING   /   LIVE")):TEXT("OFFLINE"));})]]
+						.ToolTipText(FText::FromString(TEXT("Blind holds the output look. Go live releases Art-Net blackout without leaving Blind.")))
+						.Text_Lambda([this]{
+							if(!Running())return FText::FromString(Blind()?TEXT("OFFLINE   /   Exit Blind to start"):TEXT("OFFLINE"));
+							if(Service->IsDark())return FText::FromString(Blind()?TEXT("SENDING   /   BLACKOUT   /   BLIND"):TEXT("SENDING   /   BLACKOUT"));
+							return FText::FromString(Blind()?TEXT("SENDING   /   BLIND"):TEXT("SENDING   /   LIVE"));
+						})]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,4,0,14)[Label(TEXT("Direct unicast    /    UDP 6454    /    Settings stay on this PC. Reconnect after opening a show."),10,Muted)]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().FillWidth(.92f).Padding(0,0,6,0)[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Card).Padding(14)
@@ -146,7 +156,7 @@ namespace TSAVArtNet
 						.OnCheckStateChanged_Lambda([this](ECheckBoxState Check){bConfirmed=Check==ECheckBoxState::Checked;})
 						[Label(TEXT("I verified the rig, fixture modes and addresses. It is clear to move."),11,Bright,true)]]
 					+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).Visibility_Lambda([this]{return !Running()?EVisibility::Visible:EVisibility::Collapsed;})
-						.IsEnabled_Lambda([this]{return bChecked&&bConfirmed;})[Btn(TEXT("Start in blackout"),[this]{Begin();},Mint,Ink)]]
+						.IsEnabled_Lambda([this]{return bChecked&&bConfirmed&&!Blind();})[Btn(TEXT("Start in blackout"),[this]{Begin();},Mint,Ink)]]
 					+SHorizontalBox::Slot().AutoWidth()[SNew(SHorizontalBox).Visibility_Lambda([this]{return Running()?EVisibility::Visible:EVisibility::Collapsed;})
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted)
 							.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("%llu packets sent   /   No receipt confirmation"),Service.IsValid()?Service->Sent():0));})]

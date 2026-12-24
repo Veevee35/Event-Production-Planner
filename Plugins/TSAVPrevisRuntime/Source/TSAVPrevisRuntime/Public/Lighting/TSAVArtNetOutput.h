@@ -47,6 +47,8 @@ public:
 	bool Review(const FTSAVArtRoute& Route,FTSAVArtReview& Result);
 	bool Start(const FTSAVArtRoute& Route,const FTSAVArtReview& Approved);
 	void Stop(const FString& Reason=FString());
+	void BeginBlind();
+	void EndBlind();
 	void SetDark(bool Value);
 	bool Sending() const {return Socket!=nullptr;}
 	bool IsDark() const;
@@ -55,12 +57,14 @@ public:
 	uint64 Sent() const {return Packets;}
 	static TArray<FString> Adapters();
 private:
-	bool Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Result,bool bLive);
+	enum class EFrame { Review, Live, Blackout, ValidateHeld };
+	bool Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Result,EFrame Frame);
 	bool SendFrame();
 	FSocket* Socket=nullptr;
 	TArray<TSharedPtr<FInternetAddr>> Targets;
 	FTSAVArtRoute Current;
 	FTSAVArtReview Active;
+	TMap<int32,TArray<uint8>> HeldLive, HeldBlackout;
 	UPROPERTY(Transient) TObjectPtr<class UTSAVDMXFixtureCatalog> Catalog;
 	FString Note;
 	uint64 Packets=0;

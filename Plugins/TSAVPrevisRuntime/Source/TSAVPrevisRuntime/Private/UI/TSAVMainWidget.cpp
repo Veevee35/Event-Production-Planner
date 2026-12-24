@@ -32,6 +32,7 @@
 #include "UI/TSAVRigWidget.h"
 #include "UI/TSAVDMXNetworkWidget.h"
 #include "Lighting/TSAVArtNetOutput.h"
+#include "Lighting/TSAVLightingShow.h"
 #include "UI/TSAVArtNetPanel.h"
 #include "UI/TSAVSceneBuilderWidget.h"
 #include "Drape/TSAVDrapeWidget.h"
@@ -466,6 +467,11 @@ void UTSAVMainWidget::BuildLayout()
 	ActionsSlot->SetHorizontalAlignment(HAlign_Right);
 	ActionsSlot->SetVerticalAlignment(VAlign_Center);
 	ActionsSlot->SetPadding(FMargin(14,0,0,0));
+	BlindStatus=ActionButton(TEXT("BLIND"),ETSAVMenuAction::OpenLightConsole);
+	BlindStatus->SetBackgroundColor(FLinearColor(.58f,.22f,.015f));
+	BlindStatus->SetToolTipText(FText::FromString(TEXT("The 3D viewer is previewing lights. Open the Light console to exit Blind.")));
+	BlindStatus->SetVisibility(ESlateVisibility::Collapsed);
+	TopActions->AddChildToHorizontalBox(BlindStatus)->SetPadding(FMargin(2,0));
 	ArtNetStatus=ActionButton(TEXT("Art-Net"),ETSAVMenuAction::ArtNetOutput);
     ArtNetDark=ActionButton(TEXT("Blackout"),ETSAVMenuAction::ArtNetDark);
 	ArtNetText->SetAutoWrapText(false);
@@ -2772,16 +2778,20 @@ void UTSAVMainWidget::NativeTick(const FGeometry& Geometry,float DeltaSeconds)
 		if(!FMath::IsNearlyEqual(QuickToolsBox->GetMaxDesiredHeight(),Limit))
 			QuickToolsBox->SetMaxDesiredHeight(Limit);
 	}
+	const auto* LightingShow=ATSAVLightingShow::Find(GetWorld());
+	const bool bBlind=LightingShow&&LightingShow->IsBlind();
+	if(BlindStatus)BlindStatus->SetVisibility(bBlind?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
     if(auto* Out=GetWorld()->GetSubsystem<UTSAVArtNetOutput>();Out&&ArtNetStatus&&ArtNetText&&ArtNetDark)
     {
-        const int32 State=Out->Sending()?(Out->IsDark()?2:1):(!Out->Message().IsEmpty()?3:0);
+        const int32 State=Out->Sending()?(Out->IsDark()?2:bBlind?4:1):(!Out->Message().IsEmpty()?3:0);
         if(State!=LastArtState)
         {
             LastArtState=State;
             ArtNetStatus->SetVisibility(State?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
-            ArtNetDark->SetVisibility(State==1?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
-            ArtNetStatus->SetBackgroundColor(State==1?FLinearColor(.62f,.03f,.03f):FLinearColor(.58f,.22f,.015f));
-            ArtNetText->SetText(FText::FromString(State==1?TEXT("Art-Net LIVE"):State==2?TEXT("Art-Net DARK"):TEXT("Check Art-Net")));
+            const bool bLit=State==1||State==4;
+            ArtNetDark->SetVisibility(bLit?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+            ArtNetStatus->SetBackgroundColor(bLit?FLinearColor(.62f,.03f,.03f):FLinearColor(.58f,.22f,.015f));
+            ArtNetText->SetText(FText::FromString(State==1?TEXT("Art-Net LIVE"):State==2?TEXT("Art-Net DARK"):State==4?TEXT("Art-Net HELD"):TEXT("Check Art-Net")));
         }
     }
     auto* Cable=GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>();

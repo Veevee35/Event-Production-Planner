@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "UI/TSAVLightingMenu.h"
 #include "UI/TSAVCalculation.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Lighting/TSAVLightingShow.h"
@@ -108,12 +109,15 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 	for (FName Attribute : {TEXT("Pan"), TEXT("Tilt"), TEXT("Dimmer"), TEXT("Red"), TEXT("Green"), TEXT("Blue"), TEXT("Zoom")})
 		Programmer->AddSlot().AutoHeight().Padding(0, 3)[Fader(Attribute)];
 	Programmer->AddSlot().AutoHeight().Padding(0, 8)[SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1)[Text(TEXT("Grand master"))]
+		+ SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]{
+			return FText::FromString(LastShow.IsValid()&&LastShow->IsBlind()?TEXT("3D master"):TEXT("Grand master"));
+		})]
 		+ SHorizontalBox::Slot().FillWidth(2)[SNew(SSlider).Value_Lambda([this] { auto* S = Show(false); return S ? S->GetMaster() : 1.0f; })
 			.OnValueChanged_Lambda([this](float Value) { if (auto* S = Show()) S->SetMaster(Value); })]];
 	Programmer->AddSlot().AutoHeight()[SNew(SCheckBox)
 		.IsChecked_Lambda([this] { auto* S = Show(false); return S && S->IsBlackout() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-		.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) S->SetBlackout(State == ECheckBoxState::Checked); })[Text(TEXT("BLACKOUT"))]];
+		.ToolTipText(FText::FromString(TEXT("Blackout also affects live output during Blind.")))
+		.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) S->SetBlackout(State == ECheckBoxState::Checked); })[Text(TEXT("BLACKOUT  /  LIVE OUTPUT"))]];
 	Programmer->AddSlot().AutoHeight().Padding(0, 5)[SNew(SButton).Text(FText::FromString(TEXT("Release programmer to playback")))
 		.OnClicked_Lambda([this] { if (auto* S = Show(false)) S->ClearProgrammer(); return FReply::Handled(); })];
 	Programmer->AddSlot().AutoHeight().Padding(0, 8)[Text(TEXT("PRIMARY MODE ATTRIBUTES"))];
@@ -124,14 +128,17 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 		Programmer->AddSlot().AutoHeight().Padding(0,3)[Fader(Attribute)];
 	}
 
-	if (auto* Existing=Show(false)) Existing->SetSceneEditMode(false);
+	if (auto* Existing=Show(false); Existing&&!Existing->IsBlind()) Existing->SetSceneEditMode(false);
 	ChildSlot[SNew(SBorder).Padding(14).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.013f,.024f,.041f))[SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[ShowHeader(Args._OnClose)]
+		+ SVerticalBox::Slot().AutoHeight()[TSAVLightingMenu::BlindStatus(World)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[StackBar()]
 		+ SVerticalBox::Slot().FillHeight(1)[SAssignNew(StackEditor,SVerticalBox).Visibility_Lambda([this]{return StackEditIndex==INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})]
 		+ SVerticalBox::Slot().FillHeight(1)[SNew(SBox).Visibility_Lambda([this]{return bAdvanced||StackEditIndex!=INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})[SceneStack()]]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[SNew(STextBlock).Visibility_Lambda([this]{return bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
-			.Text(FText::FromString(TEXT("Select fixtures to program individual attributes. Use Edit mode to replace or remove cues.")))]
+			.Text_Lambda([this]{return FText::FromString(LastShow.IsValid()&&LastShow->IsBlind()?
+				TEXT("Cue playback and the master preview in 3D. Blackout still controls live output."):
+				TEXT("Select fixtures to program individual attributes. Use Edit mode to replace or remove cues."));})]
 		+ SVerticalBox::Slot().FillHeight(1)[SNew(SSplitter).Visibility_Lambda([this]{return bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
 			+ SSplitter::Slot().Value(0.27f)[SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
@@ -176,12 +183,35 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 				+ SVerticalBox::Slot().AutoHeight()[Number(TEXT("Fixture grid columns"),&PixelMapColumns,1,512)]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Map image to selected fixtures / matrix cells"))).OnClicked_Lambda([this] { if (auto* S=Show()) { FString Error; const bool OK=S->ApplyPixelMap(Selection(),PixelMapColumns,PixelMapPath,Error); Status(OK?TEXT("Image mapped into the programmer. Store a preset or cue to keep this look."):Error,OK); } return FReply::Handled(); })]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Stop effects"))).OnClicked_Lambda([this] { if (auto* S = Show(false)) S->StopEffects(); return FReply::Handled(); })]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bNetworkOutput ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) { auto* Direct=S->GetWorld()->GetSubsystem<UTSAVArtNetOutput>(); if(!Direct || !Direct->Sending()) { S->bNetworkOutput = State == ECheckBoxState::Checked; S->Flush(); } } })[Text(TEXT("Legacy DMX output ports (disable for direct Art-Net)"))]]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox)
+					.IsEnabled_Lambda([this]{const auto* S=LastShow.Get();return !S||!S->IsBlind()||S->bNetworkOutput;})
+					.ToolTipText(FText::FromString(TEXT("Exit Blind before starting output.")))
+					.IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bNetworkOutput ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State) {
+						if(auto* S=Show())
+						{
+							const bool Enable=State==ECheckBoxState::Checked;
+							auto* Direct=S->GetWorld()->GetSubsystem<UTSAVArtNetOutput>();
+							if(Enable && (S->IsBlind() || (Direct&&Direct->Sending())))return;
+							S->bNetworkOutput=Enable;
+							S->Flush();
+						}
+					})[Text(TEXT("Legacy DMX output ports (disable for direct Art-Net)"))]]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox).IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bLoop ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; }).OnCheckStateChanged_Lambda([this](ECheckBoxState State) { if (auto* S = Show()) S->SetSceneLoop(State == ECheckBoxState::Checked); })[Text(TEXT("Loop cue stack"))]]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(FilePath); }).OnTextChanged_Lambda([this](const FText& Value) { FilePath = Value.ToString(); })]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Save show data"))).OnClicked_Lambda([this] { auto* S = Show(); const bool OK = S && S->SaveShow(FilePath); Status(OK ? TEXT("Show data saved. Save the scene/project for fixture geometry and patches.") : TEXT("Could not save show file."), OK); return FReply::Handled(); })]
-					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Load show data"))).OnClicked_Lambda([this] { if(!CanEdit()){ Status(TEXT("Enable Edit mode before replacing this show."),false);return FReply::Handled(); } auto* S = Show(); const FString Before = S ? S->CaptureTSAVState() : FString(); Remember(S, Before, S && S->LoadShow(FilePath)); return FReply::Handled(); })]]
+					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Load show data")))
+						.OnClicked_Lambda([this] {
+							if(auto* S=Show(false); S&&S->IsBlind())Status(TEXT("Exit Blind before loading another show."),false);
+							else if(!CanEdit())Status(TEXT("Enable Edit mode before replacing this show."),false);
+							else if(S)
+							{
+								const FString Before=S->CaptureTSAVState();
+								Remember(S,Before,S->LoadShow(FilePath));
+							}
+							return FReply::Handled();
+						})]]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Show undo"))).OnClicked_Lambda([this] { UndoShow(false); return FReply::Handled(); })]
 					+ SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Show redo"))).OnClicked_Lambda([this] { UndoShow(true); return FReply::Handled(); })]]
@@ -396,6 +426,13 @@ void STSAVLightingShowPanel::RefreshSlots()
 	const int32 Revision = S ? S->GetRevision() : 0;
 	const bool bShowChanged = S != LastShow.Get() || LastShow.IsStale();
 	const bool bEditing = S && S->IsSceneEditMode();
+	const bool bBlind = S && S->IsBlind();
+	if(bWasBlind!=bBlind)
+	{
+		bWasBlind=bBlind;
+		StatusMessage.Reset();
+		bDeleteArmed=bStackDeleteArmed=false;
+	}
 	if (bWasEditing && !bEditing && DraftNumber != INDEX_NONE) SetDraft(INDEX_NONE);
 	if (!bShowChanged && Revision == LastRevision)
 	{

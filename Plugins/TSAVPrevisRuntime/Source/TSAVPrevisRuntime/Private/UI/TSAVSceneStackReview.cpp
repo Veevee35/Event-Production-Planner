@@ -188,6 +188,31 @@ bool STSAVLightingShowPanel::PrepareStackPreview(int32 Step)
 		S->ClearProgrammer();
 		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PROGRAMMER_FADERS_PASS dimmer=1 gobo=1 refresh=1"));
 	}
+	if(Step==6)
+	{
+		SwitchStack(0);
+		PlayScene(1);
+		S->Advance(2.f);
+		if(!bStatusOK||CanEdit()||S->GetCurrentCue()!=1)return false;
+		// Simulate entering Blind from a separate console while this panel remains open.
+		S->SetBlind(true);
+		RefreshSlots();
+		if(!CanEdit()||!bWasEditing||S->GetLiveCue()!=1)return false;
+		PlayScene(2);
+		S->Advance(1.f);
+		SetDraft(1);
+		if(!bStatusOK||S->GetLiveCue()!=1||S->GetCurrentCue()!=2||DraftNumber!=1)return false;
+	}
+	if(Step==7)
+	{
+		SceneDelay=.25f;
+		CaptureDraft(true);
+		if(!bStatusOK||!Cue(1)||Cue(1)->DelaySeconds!=.25f||S->GetLiveCue()!=1)return false;
+		S->SetBlind(false);
+		RefreshSlots();
+		if(S->IsBlind()||CanEdit()||DraftNumber!=INDEX_NONE||S->GetCurrentCue()!=1||S->GetCueTime()!=0.f)return false;
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_BLIND_PANEL_PASS preview=2 held=1 replace=1 retrigger=1 protected=1"));
+	}
 	return true;
 }
 
@@ -218,18 +243,18 @@ namespace TSAVStackReview
 			}
 			if(Step==4)
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("SceneEmpty.png")),true,false);
-			if(Step>=6&&Step<=56&&Step%10==6)
+			if(Step>=6&&Step<=76&&Step%10==6)
 			{
 				const auto Panel=Tool.IsValid()?Tool->Preview.Pin():TSharedPtr<STSAVLightingShowPanel>();
 				if(!Panel||!Panel->PrepareStackPreview((Step-6)/10))return Failed(*FString::Printf(TEXT("Step %d"),Step));
 			}
-			if(Step==12 || Step==22 || Step==32 || Step==42 || Step==52)
+			if(Step==12 || Step==22 || Step==32 || Step==42 || Step==52 || Step==72)
 			{
 				const auto* File=Step==12?TEXT("SceneStack.png"):Step==22?TEXT("SceneEditor.png"):Step==32?TEXT("ShowAdvanced.png"):
-					Step==42?TEXT("StackFixtures.png"):TEXT("StackPlayback.png");
+					Step==42?TEXT("StackFixtures.png"):Step==52?TEXT("StackPlayback.png"):TEXT("BlindEdit.png");
 				FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/File),true,false);
 			}
-			if(++Step<60)return true;
+			if(++Step<80)return true;
 			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_STACK_PANEL_PASS scenes=5 protected=1 edit=1 reorder=1 undo=1 redo=1 uplights=8 stacks=2 room=2 console=8 concurrent=1 delete=1"));
 			FPlatformMisc::RequestExit(false);return false;
 		}));

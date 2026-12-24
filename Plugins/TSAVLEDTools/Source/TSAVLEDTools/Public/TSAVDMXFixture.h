@@ -70,6 +70,17 @@ struct TSAVLEDTOOLS_API FTSAVLightMotion
 	}
 };
 
+/** Transient targets and local wave phases, independent of the editable fixture definition. */
+struct FTSAVFixturePlayback
+{
+	FDMXNormalizedAttributeValueMap Attributes;
+	TArray<FTSAVLightMotion> Effects;
+	double Time=0;
+	double Starts[static_cast<int32>(ETSAVLightLane::Count)]{};
+	float Pan=0, Tilt=0, Dimmer=0, Zoom=0;
+	FLinearColor Color=FLinearColor::White;
+};
+
 /**
  * Reusable, articulated DMX fixture assembled by the GDTF DMX Fixture Builder.
  *
@@ -225,6 +236,8 @@ public:
 
 	/** Set optical animation time for deterministic show previews. */
 	void SetOpticsTime(float Seconds);
+	FTSAVFixturePlayback CapturePlayback() const;
+	void RestorePlayback(FTSAVFixturePlayback&& Snapshot);
 	/** The stored look never includes an incidental sample of the running effect. */
 	UPROPERTY(SaveGame) TArray<FTSAVLightMotion> PreviewEffects;
 	float GetPreviewChannel(FName Attribute) const;

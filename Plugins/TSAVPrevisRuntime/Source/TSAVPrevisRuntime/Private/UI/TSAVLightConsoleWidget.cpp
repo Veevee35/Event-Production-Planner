@@ -68,6 +68,47 @@ namespace TSAVLightDesk
 	}
 }
 
+// Both desks share the show's mode. Closing or detaching a desk must never take a preview live.
+TSharedRef<SWidget> TSAVLightingMenu::BlindButton(TWeakObjectPtr<UWorld> World,FSimpleDelegate OnChanged)
+{
+	using namespace TSAVLightDesk;
+	auto Blind=[World]{const auto* S=ATSAVLightingShow::Find(World.Get());return S&&S->IsBlind();};
+	return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(12,8))
+		.HAlign(HAlign_Center).VAlign(VAlign_Center)
+		.ButtonColorAndOpacity_Lambda([Blind]{return FSlateColor(Blind()?FLinearColor(1.f,.63f,.27f):TSAVLightDesk::Button);})
+		.ToolTipText_Lambda([Blind]{return FText::FromString(Blind()?
+			TEXT("Exit Blind. A replaced live scene plays with its saved delay and fade. Unsaved preview changes are discarded."):
+			TEXT("Hold live lighting output while you adjust lights in 3D and save scenes. Closing the console keeps Blind on."));})
+		.OnClicked_Lambda([World,OnChanged]{
+			if(auto* S=ATSAVLightingShow::Find(World.Get(),true))
+			{
+				S->SetBlind(!S->IsBlind());
+				OnChanged.ExecuteIfBound();
+			}
+			return FReply::Handled();
+		})
+		[SNew(STextBlock).Font(Font(11,true))
+			.ColorAndOpacity_Lambda([Blind]{return FSlateColor(Blind()?Dark:White);})
+			.Text_Lambda([Blind]{return FText::FromString(Blind()?TEXT("Exit Blind"):TEXT("Blind edit"));})];
+}
+
+TSharedRef<SWidget> TSAVLightingMenu::BlindStatus(TWeakObjectPtr<UWorld> World)
+{
+	return SNew(STextBlock).Font(TSAVLightDesk::Font(10,true)).AutoWrapText(true)
+		.Margin(FMargin(0,0,0,10)).ColorAndOpacity(FLinearColor(1.f,.63f,.27f))
+		.Visibility_Lambda([World]{
+			const auto* S=ATSAVLightingShow::Find(World.Get());
+			return S && S->IsBlind()?EVisibility::Visible:EVisibility::Collapsed;
+		})
+		.Text_Lambda([World]{
+			const auto* S=ATSAVLightingShow::Find(World.Get());
+			if(!S||!S->IsBlind())return FText::GetEmpty();
+			const int32 Live=S->GetLiveCue();
+			const FString Held=Live==INDEX_NONE?TEXT("Output held"):FString::Printf(TEXT("Live scene %02d held"),Live);
+			return FText::FromString(FString::Printf(TEXT("BLIND    /    %s    /    Save the 3D preview in Scenes. Replacing a live scene retriggers it on exit. Unsaved changes are discarded."),*Held));
+		});
+}
+
 void UTSAVLightConsoleWidget::CancelAim()
 {
 	if (Controls && Controls->IsTargeting()) Controls->CancelAim();
@@ -581,14 +622,21 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::RebuildWidget()
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,5,0)
 				[Action(TEXT("Patch"),[this]{CancelAim();if(LightingHost.IsValid())LightingHost->LightingAction(ETSAVMenuAction::OpenLightPatch);},true)]
 				+SHorizontalBox::Slot().AutoWidth()[TSAVLightingMenu::Button(LightingHost)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)
+				[Action(TEXT("Scenes"),[this]{CancelAim();if(LightingHost.IsValid())LightingHost->LightingAction(ETSAVMenuAction::OpenLightingShow);})]
+				+SHorizontalBox::Slot().AutoWidth()[TSAVLightingMenu::BlindButton(GetWorld(),FSimpleDelegate::CreateWeakLambda(this,[this]{
+					CancelAim(); Refresh();
+				}))]
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).HAlign(HAlign_Right).Padding(0,0,10,0)
 				[SNew(STextBlock).OverflowPolicy(ETextOverflowPolicy::Ellipsis).Font(Font(11,true)).ColorAndOpacity(FLinearColor(1,.66f,.29f)).Text_Lambda([this]
 				{
 					const auto* Out=GetWorld()?GetWorld()->GetSubsystem<UTSAVArtNetOutput>():nullptr;
-					if(Out && Out->Sending())return FText::FromString(Out->IsDark()?TEXT("Art-Net blackout"):TEXT("Art-Net live"));
+					if(Out && Out->Sending())return FText::FromString(Out->IsDark()?TEXT("Art-Net blackout"):
+						LastShow.IsValid()&&LastShow->IsBlind()?TEXT("Art-Net held"):TEXT("Art-Net live"));
 					return FText::GetEmpty();
 				})]
 				+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Close"),[this]{RemoveFromParent();})]]
+			+SVerticalBox::Slot().AutoHeight()[TSAVLightingMenu::BlindStatus(GetWorld())]
 			+SVerticalBox::Slot().FillHeight(1)
 			[SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{return bHouseTab?1:0;})
 			+SWidgetSwitcher::Slot()[SNew(SHorizontalBox)

@@ -348,7 +348,7 @@ bool ATSAVLightingShow::SelectStack(int32 Index)
 	Data.OtherStacks.RemoveAt(Index,1,EAllowShrinking::No);
 	Data.SelectedStack=Index;
 	bLoop=Data.bLoop;
-	bSceneEditMode=false;
+	bSceneEditMode=IsBlind();
 	++Revision;
 	return true;
 }
@@ -392,7 +392,7 @@ bool ATSAVLightingShow::DeleteStack()
 	static_cast<FTSAVLightingStack&>(Data)=MoveTemp(Data.OtherStacks[Data.SelectedStack]);
 	Data.OtherStacks.RemoveAt(Data.SelectedStack);
 	bLoop=Data.bLoop;
-	bSceneEditMode=false;
+	bSceneEditMode=IsBlind();
 	Changed();
 	return true;
 }
@@ -492,6 +492,7 @@ bool ATSAVLightingShow::CaptureScene(int32 Number, const FString& Name, float Fa
 	for (auto& Fx : Cue.SceneEffects)
 		Fx.Fixtures.RemoveAll([this](FGuid Id){return !Includes(Id) || OwnerOf(Id)!=&Player();});
 	Cue.SceneEffects.RemoveAll([](const auto& Fx){return Fx.Fixtures.IsEmpty();});
+	if (const auto* Old=Data.Cues.FindByPredicate([Number](const auto& Item){return Item.Number==Number;})) Cue.SceneId=Old->SceneId;
 	FTSAVLightingShowData Candidate=Data;
 	TSAVShow::Put(Candidate.Cues,Cue);
 	FString Error;
@@ -508,6 +509,7 @@ int32 ATSAVLightingShow::CopyScene(int32 Number)
 	if (!Source) return INDEX_NONE;
 	// Copy the stored look, not any in-progress fade or live changes. Keep all existing slot references.
 	FTSAVLightingCue Copy=*Source;
+	Copy.SceneId=FGuid::NewGuid();
 	Copy.Number=NextSceneNumber();
 	if (Copy.Number<=0 || Data.Cues.ContainsByPredicate([&](const auto& Cue){return Cue.Number==Copy.Number;})) return INDEX_NONE;
 	const FString Suffix=FString::Printf(TEXT(" (copy %d)"),Copy.Number);
@@ -687,6 +689,7 @@ bool ATSAVLightingShow::StoreCue(int32 Number, const FString& Name, const TArray
 	FTSAVLightingCue Cue; Cue.Number = Number; Cue.Name = Name; Cue.Values = CaptureForStore(Fixtures,Scope);
 	Cue.Values.RemoveAll([this](const auto& Look){return !Includes(Look.FixtureId);});
 	Cue.FadeSeconds = Fade; Cue.DelaySeconds = Delay; Cue.FollowSeconds = Follow; Cue.bTrack = bTrack;
+	if (const auto* Old=Data.Cues.FindByPredicate([Number](const auto& Item){return Item.Number==Number;})) Cue.SceneId=Old->SceneId;
 	FTSAVLightingShowData Candidate = Data;
 	if (Cue.Values.IsEmpty() || !TSAVShow::Put(Candidate.Cues, Cue)) return false;
 	FString Error; if (!Validate(Candidate, Error)) return false;
@@ -1034,27 +1037,30 @@ void ATSAVLightingShow::Flush()
 		FDMXNormalizedAttributeValueMap Input;
 		for (const auto& Attr : Values) Input.Map.Add(FDMXAttributeName(Attr.Key), Attr.Value);
 		Fixture->ApplyAttributeValues(Input,ActivePlayer && ActivePlayer->bSceneActive);
-		if (bNetworkOutput)
+		if (bNetworkOutput && !IsBlind()) SendNetwork(Fixture,Values);
+	}
+	if (bNetworkOutput && IsBlind()) SendBlindNetwork();
+}
+
+void ATSAVLightingShow::SendNetwork(ATSAVDMXFixture* Fixture,const TMap<FName,float>& Values)
+{
+	UDMXEntityFixturePatch* Patch = Fixture->GetFixturePatch();
+	const FDMXFixtureMode* Mode = Patch ? Patch->GetActiveMode() : nullptr;
+	if (!Mode) return;
+	TMap<FDMXAttributeName, int32> DMX;
+	for (const auto& Function : Mode->Functions)
+	{
+		if (const float* Value = Values.Find(CanonicalAttribute(Function.Attribute.Name)))
 		{
-			UDMXEntityFixturePatch* Patch = Fixture->GetFixturePatch();
-			const FDMXFixtureMode* Mode = Patch ? Patch->GetActiveMode() : nullptr;
-			if (!Mode) continue;
-			TMap<FDMXAttributeName, int32> DMX;
-			for (const auto& Function : Mode->Functions)
-			{
-				if (const float* Value = Values.Find(CanonicalAttribute(Function.Attribute.Name)))
-				{
-					const uint64 Max = Function.GetNumChannels() >= 4 ? MAX_uint32 : (1ULL << (8 * Function.GetNumChannels())) - 1;
-					DMX.Add(Function.Attribute, static_cast<int32>(static_cast<uint32>(FMath::RoundToInt64(*Value * Max))));
-				}
-			}
-			Patch->SendDMX(DMX);
-			if (Mode->bFixtureMatrixEnabled) for (const auto& CellPair : Values) {
-				FIntPoint Cell; FName Attribute;
-				if (!ATSAVDMXFixture::ParseMatrixAttributeKey(CellPair.Key,Cell,Attribute)) continue;
-				for (const auto& Entry : Mode->FixtureMatrixConfig.CellAttributes) if (CanonicalAttribute(Entry.Attribute.Name)==Attribute) Patch->SendNormalizedMatrixCellValue(Cell,Entry.Attribute,CellPair.Value);
-			}
+			const uint64 Max = Function.GetNumChannels() >= 4 ? MAX_uint32 : (1ULL << (8 * Function.GetNumChannels())) - 1;
+			DMX.Add(Function.Attribute, static_cast<int32>(static_cast<uint32>(FMath::RoundToInt64(*Value * Max))));
 		}
+	}
+	Patch->SendDMX(DMX);
+	if (Mode->bFixtureMatrixEnabled) for (const auto& CellPair : Values) {
+		FIntPoint Cell; FName Attribute;
+		if (!ATSAVDMXFixture::ParseMatrixAttributeKey(CellPair.Key,Cell,Attribute)) continue;
+		for (const auto& Entry : Mode->FixtureMatrixConfig.CellAttributes) if (CanonicalAttribute(Entry.Attribute.Name)==Attribute) Patch->SendNormalizedMatrixCellValue(Cell,Entry.Attribute,CellPair.Value);
 	}
 }
 
@@ -1166,7 +1172,10 @@ bool ATSAVLightingShow::RestoreTSAVState(const FString& State)
 		Other.Cues.Sort([](const auto& A,const auto& B){return A.Number<B.Number;});
 	}
 	for (auto& Recording : Candidate.Recordings) for (auto& Frame : Recording.Frames) if (!Normalize(Frame.Values)) return false;
-	Modify(); bNetworkOutput=false; bSceneEditMode=false; bRecording = false; RecordingBuffer = {};
+	// Undo/redo replaces the editable data, never the protected output held by Blind.
+	Modify();
+	if (!IsBlind()) { bNetworkOutput=false; bSceneEditMode=false; }
+	bRecording = false; RecordingBuffer = {};
 	Data=MoveTemp(Candidate); ResetPlayers();
 	bLoop=Data.bLoop;
 	const auto Sort = [](const auto& A, const auto& B) { return A.Number < B.Number; };
@@ -1182,7 +1191,7 @@ bool ATSAVLightingShow::SaveShow(const FString& Path) const
 	return FFileHelper::SaveStringToFile(CaptureTSAVState(), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
 		&& IFileManager::Get().Move(*Path, *Temp, true, true);
 }
-bool ATSAVLightingShow::LoadShow(const FString& Path) { FString Text; return FFileHelper::LoadFileToString(Text, *Path) && RestoreTSAVState(Text); }
+bool ATSAVLightingShow::LoadShow(const FString& Path) { FString Text; return !IsBlind() && FFileHelper::LoadFileToString(Text, *Path) && RestoreTSAVState(Text); }
 
 bool ATSAVLightingShow::BeginRecording(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures, int32 SamplesPerSecond)
 {

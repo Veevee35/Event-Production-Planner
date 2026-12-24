@@ -79,6 +79,7 @@ namespace TSAVArtQA
 		auto Target=S->CreateInternetAddr(FNetworkProtocolTypes::IPv4);
 		Target->SetIp(TEXT("127.0.0.2"),bValid);
 		if(!bValid||!BindReview(Receiver,*Target))return Fail(TEXT("Local receiver bind"));
+		TArray<uint8> LastHead;
 		auto Read=[&](uint8 Sequence,int32 Dim)
 		{
 			int32 Mask=0;
@@ -100,6 +101,7 @@ namespace TSAVArtQA
 						UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("ArtDmx U7 expected=%d received=%d shutter=%d"),Dim,Level,Bytes[Offset+7]);return false;
 					}
 					for(int32 J=18;J<Offset;++J)if(Bytes[J])return false;
+					LastHead.Reset();LastHead.Append(Bytes+Offset,Length-Offset);
 				}
 				else if(Address==0x1300)Mask|=2;
 			}
@@ -117,16 +119,58 @@ namespace TSAVArtQA
 		if(!Read(4,65535))return Fail(TEXT("First chase beat"));
 		Head->SetOpticsTime(.6f);Output->Tick(.025f);
 		if(!Read(5,32768))return Fail(TEXT("Second chase beat"));
+		const auto Held=LastHead;
+		auto* Show=ATSAVLightingShow::Find(World,true);
+		if(!Show || Show->bNetworkOutput)return Fail(TEXT("Blind setup"));
+		Show->SetBlind(true);
+		Head->PreviewEffects.Reset();
+		Set(.25f);
+		const FName Pan(TEXT("Pan")),Dimmer(TEXT("Dimmer"));
+		const float NewPan=Head->GetPreviewChannel(Pan)<.5f ? .9f : .1f;
+		Show->SetProgrammer({Head},{{Pan,NewPan}});
+		Output->Tick(.03f);
+		if(!FMath::IsNearlyEqual(Head->GetPreviewChannel(Pan),NewPan,.0002f) || !Read(6,32768) || LastHead!=Held)
+			return Fail(TEXT("Blind preview leaked"));
 		Output->SetDark(true);
-		if(!Read(6,0))return Fail(TEXT("Blackout"));
+		if(!Read(7,0))return Fail(TEXT("Blind output blackout"));
+		Output->SetDark(false);
+		if(!Read(8,32768) || LastHead!=Held)return Fail(TEXT("Blind output restore"));
+		Show->SetBlackout(true);Output->Tick(.03f);
+		if(!Read(9,0))return Fail(TEXT("Blind console blackout"));
+		Show->SetBlackout(false);Output->Tick(.03f);
+		if(!Read(10,32768) || LastHead!=Held)return Fail(TEXT("Blind console restore"));
+		Show->SetBlind(false);
+		Head->PreviewEffects.Reset();
+		Show->SetProgrammer({Head},{{Dimmer,.25f}});
+		if(!Show->CaptureScene(1,TEXT("Original"),0) || !Show->Go(1))return Fail(TEXT("Blind scene setup"));
+		Output->Tick(.03f);
+		if(!Read(11,16384))return Fail(TEXT("Original live scene"));
+		Show->SetBlind(true);
+		Show->SetProgrammer({Head},{{Dimmer,.75f}});
+		if(!Show->CaptureScene(1,TEXT("Updated"),2))return Fail(TEXT("Blind scene update"));
+		Output->Tick(.03f);
+		if(!Read(12,16384))return Fail(TEXT("Blind record leaked"));
+		Show->SetBlind(false);Output->Tick(.03f);
+		if(!Read(13,16384))return Fail(TEXT("Blind fade start"));
+		Show->Advance(1);Output->Tick(.03f);
+		if(!Read(14,32768))return Fail(TEXT("Blind fade midpoint"));
+		Show->Advance(1);Output->Tick(.03f);
+		if(!Read(15,49151))return Fail(TEXT("Blind fade end"));
+		Output->SetDark(true);
+		if(!Read(16,0))return Fail(TEXT("Blackout"));
 		Output->Stop();Output->Tick(1);
 		uint32 Count=0;
-		if(Receiver->HasPendingData(Count)||Output->Sending()||Output->Sent()!=12)return Fail(TEXT("Stop"));
+		if(Receiver->HasPendingData(Count)||Output->Sending()||Output->Sent()!=32)return Fail(TEXT("Stop"));
+		Show->SetBlind(true);
+		if(Output->Start(Config,Preview) || Receiver->HasPendingData(Count))return Fail(TEXT("Blind rearm"));
+		Show->SetBlind(false);
 		if(!Output->Start(Config,Preview)||!Read(1,0))return Fail(TEXT("Restart"));
+		Show->SetBlind(true);
 		if(!Head->SetIndividualPatchAddress(8,1))return Fail(TEXT("Repatch"));
 		Output->Tick(.03f);
 		if(Output->Sending()||Receiver->HasPendingData(Count)||Output->Review(Config,Preview)||!Preview.Error.Contains(TEXT("collision")))return Fail(TEXT("Collision guard ")+Preview.Error);
-		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ARTNET_PASS loopback=1 port=%d packets=14 chase=1 universes=2 blackout=1 dimmer16=1 shutter=1 collision=1 stop=1"),ReviewPort);
+		Show->SetBlind(false);
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ARTNET_PASS loopback=1 port=%d packets=34 chase=1 universes=2 blackout=1 dimmer16=1 shutter=1 collision=1 stop=1 blind=1 retrigger=1"),ReviewPort);
 		return true;
 	}
 	// Run the shipped show on the normal world clock. The only destination in

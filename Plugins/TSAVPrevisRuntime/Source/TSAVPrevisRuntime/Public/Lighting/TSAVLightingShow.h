@@ -85,6 +85,8 @@ struct TSAVPREVISRUNTIME_API FTSAVLightingCue
 	UPROPERTY() TArray<FTSAVLightingEffect> SceneEffects;
 	/** Unset on older scenes and fixture-only captures. A disabled grid is an explicit stored state. */
 	UPROPERTY() TOptional<FTSAVHouseSettings> HouseLights;
+	/** Stable through slot moves, replacements and show undo. */
+	UPROPERTY() FGuid SceneId = FGuid::NewGuid();
 };
 
 USTRUCT(BlueprintType)
@@ -135,6 +137,7 @@ struct TSAVPREVISRUNTIME_API FTSAVLightingStack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FTSAVLightingCue> Cues;
 	UPROPERTY() TArray<FTSAVLightingTimecodeEvent> Timecode;
 	UPROPERTY() TArray<FTSAVLightingExecutor> Executors;
+	UPROPERTY() FGuid StackId = FGuid::NewGuid();
 };
 
 /** Keep the selected stack at the document root for compatibility with original single-stack shows. */
@@ -176,6 +179,11 @@ public:
 	/** Live adjustments never write into a scene. Editing is transient and defaults to protected on load. */
 	bool IsSceneEditMode() const { return bSceneEditMode; }
 	void SetSceneEditMode(bool bValue) { bSceneEditMode=bValue; }
+	/** Blind is shared by all console views. Only stored scene changes survive preview. */
+	bool IsBlind() const { return Blind.IsValid(); }
+	void SetBlind(bool bValue);
+	int32 GetLiveCue() const;
+	bool GetBlindLiveValues(ATSAVDMXFixture* Fixture, TMap<FName,float>& Out) const;
 	void SetSceneLoop(bool bValue);
 	static FGuid SceneLightId(AActor* Actor);
 	int32 GetStackCount() const { return Data.OtherStacks.Num()+1; }
@@ -256,6 +264,10 @@ protected:
 	virtual void PostEditUndo() override;
 #endif
 private:
+	struct FBlindSession;
+	TSharedPtr<FBlindSession> Blind;
+	void SendBlindNetwork() const;
+	static void SendNetwork(ATSAVDMXFixture* Fixture,const TMap<FName,float>& Values);
 	void Changed();
 	void Touch(ATSAVDMXFixture* Fixture);
 	void EvaluateCue();

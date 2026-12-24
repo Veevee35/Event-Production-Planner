@@ -24,4 +24,6 @@ namespace TSAVLightingMenu
 		Add(NSLOCTEXT("TSAVPreVis","MenuRectLight","Add Rect Light"),A::AddRectLight);
 	}
 	TSharedRef<SWidget> Button(TWeakObjectPtr<UTSAVMainWidget> Owner);
+	TSharedRef<SWidget> BlindButton(TWeakObjectPtr<UWorld> World,FSimpleDelegate OnChanged);
+	TSharedRef<SWidget> BlindStatus(TWeakObjectPtr<UWorld> World);
 }

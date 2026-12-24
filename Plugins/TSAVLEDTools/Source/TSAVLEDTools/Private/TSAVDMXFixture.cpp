@@ -591,6 +591,30 @@ void ATSAVDMXFixture::OnFixturePatchReceived(UDMXEntityFixturePatch* FixturePatc
 	ApplyAttributeValues(Input);
 }
 
+FTSAVFixturePlayback ATSAVDMXFixture::CapturePlayback() const
+{
+	FTSAVFixturePlayback Result;
+	Result.Attributes=LastAttributeValues;
+	Result.Effects=PreviewEffects;
+	Result.Time=OpticsTime;
+	FMemory::Memcpy(Result.Starts,MotionStart,sizeof(MotionStart));
+	Result.Pan=TargetPanDegrees; Result.Tilt=TargetTiltDegrees;
+	Result.Dimmer=TargetDimmer; Result.Zoom=TargetZoom; Result.Color=TargetColor;
+	return Result;
+}
+
+void ATSAVDMXFixture::RestorePlayback(FTSAVFixturePlayback&& Snapshot)
+{
+	// Replace the entire map so attributes introduced only in the preview disappear.
+	LastAttributeValues=MoveTemp(Snapshot.Attributes);
+	PreviewEffects=MoveTemp(Snapshot.Effects);
+	OpticsTime=Snapshot.Time;
+	FMemory::Memcpy(MotionStart,Snapshot.Starts,sizeof(MotionStart));
+	TargetPanDegrees=Snapshot.Pan; TargetTiltDegrees=Snapshot.Tilt;
+	TargetDimmer=Snapshot.Dimmer; TargetZoom=Snapshot.Zoom; TargetColor=Snapshot.Color;
+	ApplyMotionAndBeam(0.f,true);
+}
+
 void ATSAVDMXFixture::ApplyAttributeValues(const FDMXNormalizedAttributeValueMap& ValuePerAttribute, const bool bSnap)
 {
 	for (const auto& Pair : ValuePerAttribute.Map)

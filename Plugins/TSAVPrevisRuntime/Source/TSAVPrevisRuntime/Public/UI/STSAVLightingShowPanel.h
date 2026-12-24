@@ -74,7 +74,7 @@ private:
 	float SceneFade = 1.f, SceneHold = 2.f, SceneDelay = 0.f;
 	bool bAutoFollow = false, bAdvanced = false, bDeleteArmed = false;
 	bool bCaptureHouseLights = false;
-	bool bWasEditing = false;
+	bool bWasEditing = false, bWasBlind = false;
 	int32 ShownCue = INDEX_NONE;
 	TMap<int32,TWeakPtr<SWidget>> SceneLinks;
 	TSharedRef<SWidget> Fader(FName Attribute);

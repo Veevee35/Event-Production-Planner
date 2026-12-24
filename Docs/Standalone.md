@@ -1,8 +1,18 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.11
+## Upgrade to 5.9.12
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
+
+## Edit lights in Blind
+
+1. Choose **Light console > Blind edit**. The amber indicator shows which scene is held on the selected stack. All stacks hold their live frame, including effects and follow timers. The viewer keeps showing your adjustments. You can close the console and come back without sending the preview to the stage.
+2. Open **Scenes**. Use **GO** to preview another scene or adjust the lights in the viewer. Choose **+ Capture current look** for a new scene. To update one, choose **Edit** on its row, check the delay and fade, then click **Replace with current look**. Enable **Capture house lights** to include the house grid.
+3. Choose **Exit Blind**. The original output resumes. Each updated live scene plays from the held look with its saved timing. Other scenes stay stored for later. Preview adjustments you did not capture are discarded. Save the event to keep your scenes.
+
+For example, hold a scene at 30%, preview 90%, replace the scene with a two-second fade and exit. The stage starts at 30%, reaches 60% after one second and finishes at 90%. A start delay runs before that fade.
+
+**Blackout** and **Stop sending** still affect the real output. You can start a new Art-Net session only outside Blind. Changing the patch stops the existing stream. Blind holds the lighting controls only. It does not hide the viewer from anyone who can see your screen.
 
 ## Edit a show
 

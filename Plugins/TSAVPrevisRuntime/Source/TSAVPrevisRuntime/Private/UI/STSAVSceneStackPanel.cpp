@@ -8,6 +8,7 @@
 #include "Library/DMXEntityFixturePatch.h"
 #include "TSAVDMXFixture.h"
 #include "UI/TSAVArtNetPanel.h"
+#include "UI/TSAVLightingMenu.h"
 #include "UI/TSAVDialogStyle.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -57,7 +58,7 @@ namespace TSAVSceneUI
 
 STSAVLightingShowPanel::~STSAVLightingShowPanel()
 {
-	if (auto* S=LastShow.Get()) S->SetSceneEditMode(false);
+	if (auto* S=LastShow.Get(); S&&!S->IsBlind()) S->SetSceneEditMode(false);
 }
 bool STSAVLightingShowPanel::CanEdit() const
 {
@@ -65,7 +66,11 @@ bool STSAVLightingShowPanel::CanEdit() const
 }
 void STSAVLightingShowPanel::SetEdit(bool bEdit)
 {
-	if(auto* S=Show(bEdit))S->SetSceneEditMode(bEdit);
+	if(auto* S=Show(bEdit))
+	{
+		if(S->IsBlind())return;
+		S->SetSceneEditMode(bEdit);
+	}
 	if(!bEdit && DraftNumber!=INDEX_NONE)SetDraft(INDEX_NONE);
 	if(!bEdit && !bCreatingStack && StackEditIndex!=INDEX_NONE)CloseStackEditor();
 	RefreshSlots();
@@ -151,7 +156,8 @@ void STSAVLightingShowPanel::DeleteDraft()
 void STSAVLightingShowPanel::PlayScene(int32 Number)
 {
 	auto* S=Show(false);
-	if(S && S->Go(Number)){Status(TEXT("Adjust lights freely in the room. Replay the scene to restore its saved look."));}
+	if(S && S->Go(Number))Status(S->IsBlind()?TEXT("Previewing in 3D. Choose Edit beside the scene you want to update."):
+		TEXT("Adjust lights freely in the room. Replay the scene to restore its saved look."));
 	else Status(TEXT("Could not play this scene. Check its fixture assignments."),false);
 }
 void STSAVLightingShowPanel::StepScene(bool bNext)
@@ -197,8 +203,11 @@ TSharedRef<SWidget> STSAVLightingShowPanel::ShowHeader(FSimpleDelegate Close)
 		+SHorizontalBox::Slot().AutoWidth()[Page(TEXT("Scene stacks"),false)]
 		+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[Page(TEXT("Advanced console"),true)]
 		+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Art-Net output"),[this]{TSAVArtNet::OpenPanel(World.Get());},Card,Mint)]
+		+SHorizontalBox::Slot().AutoWidth().Padding(5,0)
+		[TSAVLightingMenu::BlindButton(World,FSimpleDelegate::CreateSP(this,&STSAVLightingShowPanel::RefreshSlots))]
 		+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(10,0)
-		[SNew(SCheckBox).IsChecked_Lambda([this]{return CanEdit()?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
+		[SNew(SCheckBox).Visibility_Lambda([this]{return LastShow.IsValid()&&LastShow->IsBlind()?EVisibility::Collapsed:EVisibility::Visible;})
+			.IsChecked_Lambda([this]{return CanEdit()?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
 			.OnCheckStateChanged_Lambda([this](ECheckBoxState V){SetEdit(V==ECheckBoxState::Checked);})
 			.ToolTipText(FText::FromString(TEXT("Allow changes to saved scenes. Uncheck to protect the stack.")))
 			[SNew(STextBlock).Font(Font(11,true)).ColorAndOpacity_Lambda([this]{return CanEdit()?Amber:Muted;})
@@ -217,7 +226,10 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneRecorder()
 		.ColorAndOpacity_Lambda([this]{return DraftNumber==INDEX_NONE?Mint:Amber;})
 		.Text_Lambda([this]{return FText::FromString(DraftNumber==INDEX_NONE?FString(TEXT("NEW SCENE")):FString::Printf(TEXT("EDIT SCENE   /   %02d"),DraftNumber));})];
 	Form->AddSlot().AutoHeight().Padding(0,6,0,12)[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Muted)
-		.Text_Lambda([this]{return FText::FromString(DraftNumber==INDEX_NONE?
+		.Text_Lambda([this]{
+			if(const auto* S=LastShow.Get(); S&&S->IsBlind()&&DraftNumber!=INDEX_NONE&&DraftNumber==S->GetLiveCue())
+				return FText::FromString(TEXT("This scene is live. Replace its look to play the updated scene with its delay and fade when you exit Blind."));
+			return FText::FromString(DraftNumber==INDEX_NONE?
 			TEXT("Set your lights in the room. Capture saves the look and positions of this stack's fixtures."):
 			TEXT("Change the timing without changing the look. To replace it, set the lights in the room first."));})];
 	Form->AddSlot().AutoHeight().Padding(0,0,0,5)[Label(TEXT("Scene name"),10,Muted,true)];
@@ -274,8 +286,10 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneStack()
 {
 	using namespace TSAVSceneUI;
 	auto Info=SNew(SVerticalBox);
-	Info->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Mint)
-		.Text_Lambda([this]{const auto* S=LastShow.Get();return FText::FromString(S&&S->GetCurrentCue()!=INDEX_NONE?TEXT("NOW PLAYING"):TEXT("PLAYBACK"));})];
+	Info->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10,true))
+		.ColorAndOpacity_Lambda([this]{return LastShow.IsValid()&&LastShow->IsBlind()?Amber:Mint;})
+		.Text_Lambda([this]{const auto* S=LastShow.Get();return FText::FromString(S&&S->IsBlind()?TEXT("3D PREVIEW"):
+			S&&S->GetCurrentCue()!=INDEX_NONE?TEXT("NOW PLAYING"):TEXT("PLAYBACK"));})];
 	Info->AddSlot().AutoHeight().Padding(0,3)[SNew(STextBlock).Font(Font(19,true)).ColorAndOpacity(Bright)
 		.OverflowPolicy(ETextOverflowPolicy::Ellipsis).Text(this,&STSAVLightingShowPanel::NowPlaying)];
 	Info->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Muted).Text(this,&STSAVLightingShowPanel::PlayTiming)];
@@ -300,7 +314,9 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneStack()
 			[Action(TEXT("+ New scene"),[this]{SetDraft(INDEX_NONE);Status(TEXT("Capture a new look from the lights in the room."));})]]];
 	Left->AddSlot().FillHeight(1)[SAssignNew(StackList,SScrollBox)+SScrollBox::Slot()[SAssignNew(StackRows,SVerticalBox)]];
 	Left->AddSlot().AutoHeight().Padding(0,8,0,0)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
-		.Text_Lambda([this]{return FText::FromString(CanEdit()?TEXT("Choose Edit beside a scene to make changes without playing it."):
+		.Text_Lambda([this]{return FText::FromString(LastShow.IsValid()&&LastShow->IsBlind()?
+			TEXT("GO and scene names preview in 3D. Choose Edit to replace a saved look."):
+			CanEdit()?TEXT("Choose Edit beside a scene to make changes without playing it."):
 			TEXT("Saved scenes are protected. Turn on Edit mode to change timing, replace a look or reorder scenes."));})];
 	return SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(20)
@@ -346,21 +362,25 @@ void STSAVLightingShowPanel::RebuildStack()
 	for(const auto& C:S->GetData().Cues)
 	{
 		const int32 N=C.Number;
-		auto Live=[this,N]{const auto* Current=LastShow.Get();return Current&&Current->GetCurrentCue()==N;};
+		auto SelectedCue=[this,N]{const auto* Current=LastShow.Get();return Current&&Current->GetCurrentCue()==N;};
+		auto Blind=[this]{return LastShow.IsValid()&&LastShow->IsBlind();};
+		auto Held=[this,N,Blind]{return Blind()&&LastShow->GetLiveCue()==N;};
 		const FString Description=FString::Printf(TEXT("%s     /     Fade %.2g s%s"),
 			C.HouseLights?TEXT("Scene + house"):C.bScene?TEXT("Scene"):TEXT("Console cue"),C.FadeSeconds,
 			C.DelaySeconds>0?*FString::Printf(TEXT("     /     Delay %.2g s"),C.DelaySeconds):TEXT(""));
 		const FString Step=C.FollowSeconds>=0?FString::Printf(TEXT("Auto   + %.3g s"),C.FollowSeconds):FString(TEXT("Manual GO"));
 		auto Row=SNew(SHorizontalBox);
 		Row->AddSlot().FillWidth(1)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
-			.ButtonColorAndOpacity_Lambda([this,N,Live]{return Live()?Active:DraftNumber==N?Edge:Ink;})
+			.ButtonColorAndOpacity_Lambda([this,N,SelectedCue]{return SelectedCue()?Active:DraftNumber==N?Edge:Ink;})
 			.HAlign(HAlign_Fill).ContentPadding(FMargin(14,11))
-			.ToolTipText(FText::FromString(TEXT("Play scene   /   ")+TitleOf(C)))
+			.ToolTipText_Lambda([Blind,Title=TitleOf(C)]{return FText::FromString((Blind()?TEXT("Preview in 3D   /   "):TEXT("Play scene   /   "))+Title);})
 			.OnClicked_Lambda([this,N]{PlayScene(N);return FReply::Handled();})
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(60)[SNew(STextBlock)
-					.Font(Font(10,true)).ColorAndOpacity_Lambda([Live]{return Live()?Mint:Muted;})
-					.Text_Lambda([Live]{return FText::FromString(Live()?TEXT("LIVE"):TEXT("PLAY"));})]]
+					.Font(Font(10,true)).ColorAndOpacity_Lambda([SelectedCue,Held]{return Held()?Amber:SelectedCue()?Mint:Muted;})
+					.Text_Lambda([SelectedCue,Blind,Held]{
+						if(Held())return FText::FromString(SelectedCue()?TEXT("HELD / 3D"):TEXT("HELD"));
+						return FText::FromString(SelectedCue()?(Blind()?TEXT("3D"):TEXT("LIVE")):TEXT("PLAY"));})]]
 				+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,7,0)[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TitleOf(C))).Font(Font(13,true)).ColorAndOpacity(Bright).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Label(Description,10,Muted)]]
@@ -437,9 +457,9 @@ void STSAVLightingShowPanel::RebuildStackTabs()
 					})
 					.Text_Lambda([this,I,Scope]{
 						const auto* ShowActor=LastShow.Get();
-						const int32 Live=ShowActor&&I<ShowActor->GetStackCount()?ShowActor->GetStackCue(I):INDEX_NONE;
-						return FText::FromString(Live==INDEX_NONE?Scope:FString::Printf(TEXT("%s %02d   /   %s"),
-							ShowActor->IsStackPaused(I)?TEXT("PAUSED"):TEXT("LIVE"),Live,*Scope));
+						const int32 Number=ShowActor&&I<ShowActor->GetStackCount()?ShowActor->GetStackCue(I):INDEX_NONE;
+						return FText::FromString(Number==INDEX_NONE?Scope:FString::Printf(TEXT("%s %02d   /   %s"),
+							ShowActor->IsStackPaused(I)?TEXT("PAUSED"):ShowActor->IsBlind()?TEXT("3D"):TEXT("LIVE"),Number,*Scope));
 					})]]];
 		StackTabs->AddSlot().Padding(0,0,5,0)[Tab];
 		if(bHere)StackTabs->ScrollDescendantIntoView(Tab,false);

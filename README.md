@@ -8,11 +8,15 @@ Build a 120-seat conference in 27 lessons, from seating and stage decks through 
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.11 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.11** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.12 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.12** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
-## Edit the current show in 5.9.11
+## Blind lighting edits in 5.9.12
+
+Select **Blind edit** in the Light console to hold the current lighting output while you work in 3D. Use **Scenes** to capture a new look or replace an existing one. **Exit Blind** returns to the held output and runs the saved delay and fade for any live scene you updated. [Follow the scene tutorial](https://veevee35.github.io/Event-Production-Planner/scenes.html).
+
+## Edit the current show
 
 Choose **Edit show** to return to the builder. Use **New event** for a separate project. Drag the app title to move the window. Minimize, maximize or restore, and close are in the top right. **Present** hides the design controls. Press **Esc** to return.
 

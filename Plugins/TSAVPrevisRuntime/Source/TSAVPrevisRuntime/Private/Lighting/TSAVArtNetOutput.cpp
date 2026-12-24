@@ -115,17 +115,17 @@ bool UTSAVArtNetOutput::Review(const FTSAVArtRoute& Route,FTSAVArtReview& Result
 	if(!TSAVDirect::Destinations(Route.Nodes,Hosts))return Fail(TEXT("Enter the lighting node IPv4 address. For multiple nodes, separate up to 16 unique addresses with commas."));
 	if(!Catalog)Catalog=Cast<UTSAVDMXFixtureCatalog>(UTSAVDMXFixtureCatalog::DefaultCatalogPath.TryLoad());
 	if(!Catalog)return Fail(TEXT("Cannot check the fixture library. Output remains off."));
-	return Collect(Route,Result,false);
+	return Collect(Route,Result,EFrame::Review);
 }
-bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Result,bool bLive)
+bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Result,EFrame Frame)
 {
 	if(auto* S=ATSAVLightingShow::Find(GetWorld());S&&S->bNetworkOutput)
 	{
 		Result.Error=TEXT("Disable legacy DMX output in Advanced console before using direct Art-Net.");return false;
 	}
-	const bool Black=bLive&&IsDark();
+	const bool bLive=Frame!=EFrame::Review;
 	TMap<int32,TBitArray<>> Used;
-	if(bLive)for(auto& Pair:Result.Frames)FMemory::Memzero(Pair.Value.GetData(),512);
+	if(bLive && Frame!=EFrame::ValidateHeld)for(auto& Pair:Result.Frames)FMemory::Memzero(Pair.Value.GetData(),512);
 	int32 Count=0;
 	for(TActorIterator<ATSAVDMXFixture> It(GetWorld());It;++It)
 	{
@@ -144,6 +144,7 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 		{
 			const auto* Prior=Result.Lights.Find(*It);
 			if(!Prior||!(*Prior==Entry))return Fail(TEXT("Patch changed. Review it again before restarting."));
+			if(Frame==EFrame::ValidateHeld)continue;
 		}
 		else
 		{
@@ -164,7 +165,7 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 			Result.Summary.Add(FString::Printf(TEXT("U%05d.%03d-%03d    >    Art %d    |    %s    |    %s"),U,A,A+N-1,Route.Port+U-Route.First,*Def->DisplayName.ToString(),*P->GetActiveMode()->ModeName));
 		}
 		FString Error;
-		if(!TSAVArtChannels::Write(**It,Result.Frames.FindChecked(U),Black,Error))return Fail(Error);
+		if(!TSAVArtChannels::Write(**It,Result.Frames.FindChecked(U),Frame==EFrame::Blackout,Error))return Fail(Error);
 	}
 	if(!Count||Count!=Result.Lights.Num())
 	{
@@ -178,6 +179,11 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 bool UTSAVArtNetOutput::Start(const FTSAVArtRoute& Route,const FTSAVArtReview& Approved)
 {
 	if(Sending())return false;
+	if(const auto* Show=ATSAVLightingShow::Find(GetWorld());Show && Show->IsBlind())
+	{
+		Note=TEXT("Leave Blind before starting a new Art-Net output.");
+		return false;
+	}
 	if(!Review(Route,Active)){Note=Active.Error;return false;}
 	if(!TSAVDirect::SamePatch(Active,Approved)){Note=TEXT("The patch changed. Run Check patch again.");return false;}
 	auto Fail=[this](const TCHAR* Reason){Stop(Reason);return false;};
@@ -219,6 +225,21 @@ void UTSAVArtNetOutput::SetDark(bool Value)
 	if(!Sending())return;
 	bDark=Value; Credit=0; SendFrame();
 }
+void UTSAVArtNetOutput::BeginBlind()
+{
+	if(!Sending() || !HeldLive.IsEmpty())return;
+	// Freeze the encoded result, including matrix cells, motion and custom gobo
+	// ranges. Blackout must still work without sampling the edited fixtures.
+	if(!Collect(Current,Active,EFrame::Live)){const FString Error=Active.Error;Stop(Error);return;}
+	HeldLive=Active.Frames;
+	if(!Collect(Current,Active,EFrame::Blackout)){const FString Error=Active.Error;Stop(Error);return;}
+	HeldBlackout=Active.Frames;
+}
+void UTSAVArtNetOutput::EndBlind()
+{
+	HeldLive.Reset();
+	HeldBlackout.Reset();
+}
 void UTSAVArtNetOutput::Stop(const FString& Reason)
 {
 	if(Socket)
@@ -227,17 +248,29 @@ void UTSAVArtNetOutput::Stop(const FString& Reason)
 		if(auto* S=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))S->DestroySocket(Socket);
 		Socket=nullptr;
 	}
+	EndBlind();
 	Targets.Reset();Active={};bDark=true;Note=Reason;
 }
 bool UTSAVArtNetOutput::SendFrame()
 {
 	if(!Sending())return false;
-	if(!Collect(Current,Active,true)){const FString Error=Active.Error;Stop(Error);return false;}
+	const auto* Show=ATSAVLightingShow::Find(GetWorld());
+	const bool bBlind=Show && Show->IsBlind();
+	const bool bHaveSnapshot=!HeldLive.IsEmpty() && !HeldBlackout.IsEmpty();
+	if(bBlind!=bHaveSnapshot)
+	{
+		Stop(TEXT("Blind output state changed. Check the patch before restarting."));
+		return false;
+	}
+	const bool bBlack=IsDark();
+	const EFrame Frame=bBlind ? EFrame::ValidateHeld : (bBlack ? EFrame::Blackout : EFrame::Live);
+	if(!Collect(Current,Active,Frame)){const FString Error=Active.Error;Stop(Error);return false;}
+	const auto& Frames=bBlind ? (bBlack ? HeldBlackout : HeldLive) : Active.Frames;
 	// Art-Net 4 ArtDmx. Little-endian opcode and Port-Address, big-endian version and payload length.
 	uint8 Buffer[18+512]={'A','r','t','-','N','e','t',0,0,0x50,0,14,0,0,0,0,2,0};
 	if(++Sequence==0)++Sequence;
 	Buffer[12]=Sequence;
-	for(const auto& Pair:Active.Frames)
+	for(const auto& Pair:Frames)
 	{
 		const int32 Port=Current.Port+Pair.Key-Current.First;
 		Buffer[14]=uint8(Port);Buffer[15]=uint8(Port>>8);

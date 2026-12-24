@@ -114,14 +114,14 @@ if ($Suite -in 'All','Production') {
         Invoke-TsavPackageTest 'GoboFallback' @('TSAV_GOBO_FALLBACK_PASS meters=3.8 cameraFeet=500.0') @('-TSAVGoboThrow','-TSAVGoboFallback') -UseGPU
         Invoke-TsavPackageTest 'GoboSVG' @('TSAV_GOBO_SVG_PASS meters=45.0 cameraFeet=500.0') @('-TSAVGoboThrow','-TSAVGoboSVG') -UseGPU
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
-        Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS','TSAV_PROGRAMMER_FADERS_PASS') @('-TSAVStackPanelQA') -UseGPU
+        Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS','TSAV_PROGRAMMER_FADERS_PASS','TSAV_BLIND_PANEL_PASS') @('-TSAVStackPanelQA') -UseGPU
         Invoke-TsavPackageTest 'Uplights' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Lighting','-TSAVUplights=24') -UseGPU
         Invoke-TsavPackageTest 'LightBox' @('TSAV_BOX_PASS') @('-TSAVBoxQA') -UseGPU
         Invoke-TsavPackageTest 'WizardUnits' @('TSAV_WIZARD_UNITS_PASS') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=Audio','-TSAVWizardUnitsQA') -UseGPU
     }
     Invoke-TsavPackageTest 'ArtNet' @('TSAV_ARTNET_PASS') @('-TSAVArtNetQA')
     Invoke-TsavPackageTest 'ArtSession' @('TSAV_ART_SESSION_PASS') @('-TSAVArtSessionQA')
-    Invoke-TsavPackageTest 'Scenes' @('TSAV_SCENES_PASS','TSAV_SCENE_HOUSE_PASS','independent=1','stackundo=1') @('-ExecCmds=tsav.ValidateScenesAndQuit')
+    Invoke-TsavPackageTest 'Scenes' @('TSAV_SCENES_PASS','TSAV_SCENE_HOUSE_PASS','TSAV_SCENE_BLIND_PASS','independent=1','stackundo=1') @('-ExecCmds=tsav.ValidateScenesAndQuit')
     Invoke-TsavPackageTest 'Practice' @('TSAV_PRACTICE_PASS','scenes=8 stacks=2 chase=1') @('-ExecCmds=tsav.PracticeScenesAndQuit')
     Invoke-TsavPackageTest 'Stage' @('TSAV_STAGE_PASS','TSAV_STAGE_CARRY_PASS','TSAV_STAGE_SKIRTS_PASS') @('-ExecCmds=tsav.ValidateStageAndQuit')
     Invoke-TsavPackageTest 'F34' @('TSAV_F34_PASS','TSAV_F34_UNITS_PASS') @('-ExecCmds=tsav.ValidateF34AndQuit')
@@ -215,6 +215,7 @@ if ($Render) {
             Copy-Item -LiteralPath (Join-Path $TsavReview "Workbench\Saved\$Shot.png") -Destination $Guide -Force
         }
         Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\SceneStack.png') -Destination $Guide -Force
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'SceneStack\Saved\BlindEdit.png') -Destination $Guide -Force
     }
     if ($Suite -in 'Events','All') {
         foreach ($Example in @('Conference','Concert','Worship','Banquet')) {

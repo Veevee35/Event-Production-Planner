@@ -101,7 +101,7 @@ const notices={
  fixtures:"In 5.9.10 mixed sliders adjust each fixture from its current level. Type an exact percentage to match the group.",
  aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
  switcher:"Program output over NDI requires 5.9.8. Leave the sender off while you rehearse privately.",
- scenes:"Copy scene and Capture house lights require 5.9.7. On earlier builds, capture another look and set house levels separately."
+ scenes:"Version 5.9.12 adds Blind edit to the Light console and scene stacks. Earlier versions can send your changes to the rig as you work."
 };
 const demos={
   house:`<h3>Balance the room</h3><p>Set the master to 50%. A zone at 80% now receives a 40% level. Click a zone to change it. These are control levels, not measured light output.</p>

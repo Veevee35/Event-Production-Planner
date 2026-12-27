@@ -767,6 +767,9 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         C.Request.AddUninitialized(Count);
         int32 N=0;
         if(!C.Connection->Recv(C.Request.GetData()+Offset,Count,N) || N<=0){C.Started=0;return;}
+        // Throttled windows may need many frames for large plans. Expire idle
+        // connections, not requests that are still making progress.
+        C.Started=FPlatformTime::Seconds();
         C.Request.SetNum(Offset+N,EAllowShrinking::No);
         const uint8* Bytes=C.Request.GetData();
         int32 Stop=0;
@@ -804,7 +807,6 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
             }
             Mime=TEXT("application/json");
             if(!Handle(Path,Body,Data,Code)) Data=TEXT("{}");
-            if(Path==TEXT("/api/pick"))C.Started=FPlatformTime::Seconds();
         }
         else if(Allowed && Request[0]==TEXT("GET"))
         {
@@ -824,9 +826,14 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         FTCHARToUTF8 Enc(*Meta);
         C.Response.Append(reinterpret_cast<const uint8*>(Enc.Get()),Enc.Length());
         C.Response.Append(reinterpret_cast<const uint8*>(D.Get()),D.Length());
+        C.Started=FPlatformTime::Seconds();
     }
     int32 Wrote=0;
-    if(C.Connection->Send(C.Response.GetData()+C.Sent,C.Response.Num()-C.Sent,Wrote)) C.Sent+=Wrote;
+    if(C.Connection->Send(C.Response.GetData()+C.Sent,C.Response.Num()-C.Sent,Wrote) && Wrote>0)
+    {
+        C.Sent+=Wrote;
+        C.Started=FPlatformTime::Seconds();
+    }
     if(C.Sent==C.Response.Num()) C.Started=0;
 }
 

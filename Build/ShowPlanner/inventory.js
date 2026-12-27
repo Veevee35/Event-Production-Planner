@@ -61,16 +61,39 @@ function parse(s){
  if(row.length||cell)rows.push([...row,cell]);
  return rows.filter(r=>r.some(c=>c.trim()));
 }
-function importRows(ctx,text){
+function importRows(ctx,text,{allowUncounted=false}={}){
  const [header,...rows]=parse(text);if(!rows.length||rows.length>5000)throw Error('Provide 1–5,000 product rows.');
- const norm=x=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const norm=x=>String(x??'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
  const aliases={quantity:'owned',qty:'owned',stock:'owned',manufacturer:'brand',description:'name',weightkg:'massKg',sku:'stockId',assetid:'assetTag',powerwatts:'watts',weight:'massKg'};
  const pounds=header.map(c=>/^(?:unit)?(?:mass|weight)(?:lbs?|pounds?)$/.test(norm(c)));
- const keys=header.map((c,j)=>pounds[j]?'massKg':Object.keys(fields).find(k=>norm(k)===norm(c)||norm(fields[k])===norm(c))||aliases[norm(c)]);
+ // The event pull CSV has both owned stock and the quantity for the show.
+ // Accept quantity aliases only when no explicit Owned column exists.
+ const hasOwned=header.some(c=>norm(c)==='owned');
+ const keys=header.map((c,j)=>{
+  const name=norm(c);
+  if(hasOwned&&aliases[name]==='owned')return;
+  return pounds[j]?'massKg':Object.keys(fields).find(k=>norm(k)===name||norm(fields[k])===name)||aliases[name];
+ });
  if(keys.filter(k=>k==='massKg').length>1)throw Error('Choose one mass column, massKg or massLb.');
+ for(const key of ['key','stockId','owned','service','reserved']){
+  if(keys.filter(k=>k===key).length>1)throw Error('Use one '+fields[key]+' column.');
+ }
  if(!keys.includes('owned')||!keys.some(k=>['name','model','key','stockId'].includes(k)))throw Error('Use name or key plus owned. Download the template for column names.');
- const existing=ctx.items(),changes=new Map();
+ const existing=ctx.items(),changes=new Map(),ownedColumn=keys.indexOf('owned');
+ const byKey=new Map(existing.map(i=>[i.key,i])),saved=new Map(data(ctx).list.map(i=>[i.key,i]));
+ function groupBy(field,normalize=x=>x){
+  const groups=new Map();
+  for(const product of existing){
+   const value=normalize(product[field]);
+   if(!value)continue;
+   if(!groups.has(value))groups.set(value,[]);
+   groups.get(value).push(product);
+  }
+  return groups;
+ }
+ const codes=groupBy('stockId'),names=groupBy('name',norm),models=groupBy('model',norm);
  for(const [n,cells] of rows.entries()){
+  if(cells.length>keys.length)throw Error('Row '+(n+2)+' has more columns than the header. Quote fields containing commas.');
   const record={};
   keys.forEach((k,j)=>{
    if(!k||['extra','ordered'].includes(k)||!Object.hasOwn(fields,k))return;
@@ -78,13 +101,26 @@ function importRows(ctx,text){
    if(numbers.includes(k)&&(!Number.isFinite(+v)||+v<0||+v>1e7||integers.includes(k)&&!Number.isInteger(+v)))throw Error('Row '+(n+2)+' has invalid '+k);
    record[k]=pounds[j]?+v*.45359237:numbers.includes(k)?+v:v.slice(0,2000);
   });
-  if(record.owned===undefined)throw Error('Row '+(n+2)+' needs a quantity.');
-  const match=existing.filter(i=>record.key?record.key===i.key:(record.stockId&&record.stockId===i.stockId)||(record.name&&norm(record.name)===norm(i.name))||(record.model&&norm(record.model)===norm(i.model)&&(!record.brand||norm(record.brand)===norm(i.brand))));
+  if(record.owned===undefined&&(!allowUncounted||ownedColumn>=cells.length))throw Error('Row '+(n+2)+' needs a quantity.');
+  if(!record.name&&!record.model&&!record.key&&!record.stockId)throw Error('Row '+(n+2)+' needs a key or name.');
+  // Prefer explicit identifiers. A shared display name must never cause one
+  // stock code to take over another product's reservations.
+  let match=[];
+  if(record.key){
+   if(byKey.has(record.key))match=[byKey.get(record.key)];
+  }else{
+   match=codes.get(record.stockId)||[];
+   if(!match.length){
+    const sameName=names.get(norm(record.name))||[],brand=norm(record.brand);
+    const sameModel=(models.get(norm(record.model))||[]).filter(i=>!brand||brand===norm(i.brand));
+    match=[...new Set([...sameName,...sameModel])].filter(i=>!record.stockId||!i.stockId);
+   }
+  }
   if(match.length>1)throw Error('Multiple matches for row '+(n+2)+'. Use a product key.');
   const prior=match[0],key=prior?.key||record.key||'stock:'+norm(record.stockId||record.name||record.model);
-  if(!record.name&&!record.model&&!record.key&&!record.stockId)throw Error('Row '+(n+2)+' needs a key or name.');
+  if(!prior&&!record.key&&(key==='stock:'||byKey.has(key)||saved.has(key)))throw Error('Use a unique product key for row '+(n+2)+'.');
   if(changes.has(key))throw Error('Use one row per product. Duplicate at row '+(n+2)+'.');
-  changes.set(key,{...data(ctx).list.find(s=>s.key===key),...record,key,name:record.name||prior?.name||record.model||record.stockId||key,generated:prior?.generated||/^(?:cable\||power\||distro:)/.test(key)});
+  changes.set(key,{...saved.get(key),...record,key,name:record.name||prior?.name||record.model||record.stockId||key,generated:prior?.generated||/^(?:cable\||power\||distro:)/.test(key)});
  }
  return [...changes.values()];
 }

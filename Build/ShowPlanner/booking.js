@@ -72,7 +72,9 @@ function setReservation(show,key,qty,ordered){
     item={key};show.items.push(item);
   }
   if(qty===count(item.qty)&&ordered===count(item.ordered))return;
-  if(!qty&&!ordered&&!(show.project&&(item.sourceQty!=null||item.sourceOrdered!=null))){
+  // A refresh gives manually added extras a zero-valued source. Clearing an
+  // extra must not block a future design from requesting that product.
+  if(!qty&&!ordered&&!(show.project&&(count(item.sourceQty)||count(item.sourceOrdered)))){
     show.items.splice(show.items.indexOf(item),1);
   }else Object.assign(item,{qty,ordered,manual:true});
 }
@@ -83,11 +85,11 @@ function followSource(item){
 }
 const stockFields=['key','name','category','owned','service','reserved','stockId','location','vendor'];
 function readStock(db,text){
-  const rows=inventory.importRows({state:{inventory:{list:db.stock}},items:()=>db.stock},text);
+  const rows=inventory.importRows({state:{inventory:{list:db.stock}},items:()=>db.stock},text,{allowUncounted:true});
   // Discard planner-only columns. Do not let an upload modify a show's pull.
   return rows.map(r=>{
-    if(count(r.reserved)+count(r.service)>r.owned)throw Error('Check outside holds and repair counts for '+r.name+'.');
-    return Object.fromEntries(stockFields.map(k=>[k,r[k]??(['reserved','service'].includes(k)?0:'')]));
+    if(r.owned!=null&&count(r.reserved)+count(r.service)>r.owned)throw Error('Check outside holds and repair counts for '+r.name+'.');
+    return Object.fromEntries(stockFields.map(k=>[k,r[k]??(k==='owned'?null:['reserved','service'].includes(k)?0:'')]));
   });
 }
 function mergeStock(db,rows){
@@ -168,8 +170,9 @@ function render(ctx,root){
       if(!source.isConnected||source!==q('import'))return;
       const changed=rows.filter(p=>products.has(p.key)).length;
       const {dialog,form}=modal('<h2>Merge warehouse stock?</h2><p>'+changed+' existing products and '+(rows.length-changed)+' new products. Stock changes affect every show. Pull quantities stay unchanged.</p>'+
+        '<p>Blank Owned cells keep existing counts and leave new products uncounted. Enter 0 to record no stock.</p>'+
         '<div class="scroll"><table><thead><tr><th>Product</th><th>Owned before</th><th>After</th><th>Usable</th></tr></thead><tbody>'+
-        rows.map(p=>'<tr><td>'+productName(p)+'</td><td>'+e(products.get(p.key)?.owned??'—')+'</td><td>'+p.owned+'</td><td>'+available(p)+'</td></tr>').join('')+'</tbody></table></div>','Merge stock');
+        rows.map(p=>'<tr><td>'+productName(p)+'</td><td>'+e(products.get(p.key)?.owned??'-')+'</td><td>'+(p.owned??'Unknown')+'</td><td>'+(available(p)??'?')+'</td></tr>').join('')+'</tbody></table></div>','Merge stock');
       form.onsubmit=event=>{event.preventDefault();mergeStock(db,rows);dialog.close();openMode('warehouse');ctx.save('Stock updated for all shows.');};
     }catch(error){ctx.toast(error.message)}
   };

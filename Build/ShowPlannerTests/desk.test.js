@@ -69,3 +69,16 @@ test('Reject broken schedules, missing products, reversed windows and duplicate 
   a.start='2027-03-26T14:00';a.end='2027-03-26T13:00';assert.throws(()=>Desk.validate(db));
   a.start='2027-03-26T12:00';a.items=[{key:'missing',qty:2,ordered:0}];assert.throws(()=>Desk.validate(db));
 });
+test('Reject malformed backup fields before replacing a usable schedule',()=>{
+  const stock=[{key:'a',name:'Camera',category:'Video',owned:2}];
+  const item={key:'a',qty:2,ordered:0,sourceQty:2,manual:false};
+  const event={id:'1',title:'Van',type:'rental',start:'2027-03-25T00:00',end:'2027-03-27T00:00',allDay:true};
+  const show={...booking('a'),events:[event],items:[item]};
+  const check=patch=>Desk.validate({stock,shows:[{...show,...patch}]});
+  check({});
+  for(const patch of [{start:0,end:0},{id:'a\nb'},{notes:{}},{legacy:'false'},
+    {items:[{...item,manual:'false'}]},{items:[{...item,sourceQty:-1}]},
+    {events:[{...event,allDay:'false'}]},{events:[{...event,end:event.start}]},
+    {events:[{...event,start:show.start}]}])assert.throws(()=>check(patch));
+  stock[0].stockId={};assert.throws(()=>check({}));
+});

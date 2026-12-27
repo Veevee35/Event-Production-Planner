@@ -28,6 +28,15 @@ test('rental days are inclusive in the editor and exclusive on disk, across a le
   assert.equal(day.end,'2028-01-01T00:00');
 });
 
+test('entry and template dates must be saveable by the planning desk',()=>{
+  const partial='0002-06-01';
+  assert.throws(()=>buildEntry({type:'call',start:partial+'T09:00'}),/valid/);
+  assert.throws(()=>buildEntry({type:'rental',start:partial,end:partial,allDay:true}),/valid/);
+  assert.throws(()=>template(partial),/show day/);
+  const multiDay=show('a',...template('2027-06-01'));
+  assert.throws(()=>template('1000-01-01',multiDay),/date/);
+});
+
 test('an active rental may contain its own trip, but not another show’s vehicle or a second rental',()=>{
   const hire=event('rental','07:00','22:00',{people:'Jordan',vehicle:'Truck 2'});
   const run=event('truck','08:00','10:00',{people:'Jordan',vehicle:'truck  2'});
@@ -43,6 +52,23 @@ test('an active rental may contain its own trip, but not another show’s vehicl
   assert.equal(conflicts({shows:[a,show('b',returned)]}).length,0);
 });
 
+test('a truck run crossing pickup or return flags just the uncovered time, including after midnight',()=>{
+  const van={vehicle:'Van 3'};
+  const run=buildEntry({type:'truck',start:d('20:00'),end:'2027-06-02T03:00',...van});
+  const hire=buildEntry({type:'rental',start:d('21:00'),end:'2027-06-02T00:00',vehicle:'van  3'});
+  const db={shows:[show('a',run,hire)]};
+  const gaps=conflicts(db);
+  assert.deepEqual(gaps.map(c=>[c.start,c.end]),[[run.start,hire.start],[hire.end,run.end]]);
+  assert.ok(gaps.every(c=>c.outsideRental&&c.resource==='vehicle'&&c.rows[0].event===run));
+  assert.match(csvRows(entries(db.shows),gaps)[1].at(-1),/outside rental/);
+  const renewed={...hire,start:hire.end,end:run.end};
+  db.shows[0].events.push({...hire,start:run.start,end:hire.start},renewed);
+  assert.deepEqual(conflicts(db),[]);
+  renewed.start='2027-06-02T00:30';
+  assert.deepEqual(conflicts(db).map(c=>[c.start,c.end]),[[hire.end,renewed.start]]);
+  assert.deepEqual(conflicts({shows:[show('a',run)]}),[]);
+});
+
 test('flight passengers conflict with a crew call across and within shows, once per person, ignoring empty names',()=>{
   const flight=event('flight','07:00','10:00',{people:'Sam Lee, Jo, Sam  Lee',reference:'EPP 8'});
   const early=event('call','08:05','08:05',{people:'Jo; sam lee'});
@@ -54,6 +80,21 @@ test('flight passengers conflict with a crew call across and within shows, once 
   assert.equal(results[0].end,d('08:06'));
   assert.equal(conflicts({shows:[show('a',flight,early)]}).length,2);
   assert.equal(conflicts({shows:[a,show('b',event('meal','08:00','09:00'))]}).length,0);
+});
+
+test('different duties for one person can clash in the same show without flagging shift markers or breaks',()=>{
+  const crew={people:'Jordan'};
+  const live=event('show','17:00','20:00',crew);
+  const strike=event('strike','19:30','21:00',crew);
+  const call=event('call','16:00','21:00',crew);
+  const meal=event('meal','17:30','18:00',crew);
+  const cut=event('cut','21:00','21:00',crew);
+  const result=conflicts({shows:[show('a',live,call,meal,cut,strike)]});
+  assert.equal(result.length,1);
+  assert.deepEqual(result[0].rows.map(r=>r.event),[live,strike]);
+  assert.equal(result[0].start,strike.start);
+  assert.equal(result[0].end,live.end);
+  assert.deepEqual(conflicts({shows:[show('a',live,{...strike,start:live.end})]}),[]);
 });
 
 test('gear window covers prep through return, without including the earlier flight or shrinking an existing booking',()=>{

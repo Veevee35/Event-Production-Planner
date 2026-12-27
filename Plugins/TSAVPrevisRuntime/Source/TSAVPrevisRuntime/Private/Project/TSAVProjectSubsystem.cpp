@@ -343,6 +343,8 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	Root->SetObjectField(TEXT("settings"),Settings);
 	if (auto* Timeline=World->GetSubsystem<UTSAVTimeline>())
 	{
+		// A file that fails the load-time limits must never replace a working show.
+		if (!Timeline->GetData().Validate()) return false;
 		auto TimelineJson=FJsonObjectConverter::UStructToJsonObject(Timeline->GetData());
 		if (!TimelineJson) return false;
 		Root->SetObjectField(TEXT("timeline"),TimelineJson);

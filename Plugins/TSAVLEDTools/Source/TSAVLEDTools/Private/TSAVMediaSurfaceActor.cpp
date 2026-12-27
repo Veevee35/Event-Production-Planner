@@ -41,6 +41,12 @@ ATSAVMediaSurfaceActor::ATSAVMediaSurfaceActor()
 
 	DisplaySurface = CreateGeometryComponent(TEXT("Display Surface"), false);
 	MediaComponent = CreateDefaultSubobject<UMediaComponent>(TEXT("Media"));
+	// LEDCanvasVideo uses the same Texture2D sampler for routed feeds and
+	// local playback. Choose the output before OnRegister builds its resource.
+	if (UMediaTexture* Texture = MediaComponent->GetMediaTexture())
+	{
+		Texture->NewStyleOutput = true;
+	}
 
 	// Constructor helpers create native hard references that Unreal's cooker can
 	// follow without forcing every asset in every enabled plugin into the build.

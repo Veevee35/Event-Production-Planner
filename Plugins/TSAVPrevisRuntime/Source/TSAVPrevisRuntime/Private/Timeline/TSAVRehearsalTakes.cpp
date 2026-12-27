@@ -99,14 +99,18 @@ bool UTSAVTimeline::SelectTake(FGuid Id,int32 Index)
 		auto& Alt=Row.Alternates[Index];
 		Swap(Row.ActiveTake,Alt.Name);
 		Swap(Row.Keys,Alt.Keys);
-		if (Alt.Keys.IsEmpty()) Row.Alternates.RemoveAt(Index);
-		else if (!Data.Validate())
+		// A cleared row has no prior keys to archive. Check the aggregate
+		// active-track limits before removing the empty placeholder.
+		const bool bWasEmpty=Alt.Keys.IsEmpty();
+		const bool bValid=bWasEmpty ? Data.ValidateBlocking() && Data.ValidateCameraMoves() : Data.Validate();
+		if (!bValid)
 		{
 			Swap(Row.ActiveTake,Alt.Name);
 			Swap(Row.Keys,Alt.Keys);
 			Note=TEXT("This take exceeds the remaining sample capacity.");
 			return false;
 		}
+		if (bWasEmpty) Row.Alternates.RemoveAt(Index);
 		Note=TEXT("Active take: ")+Row.ActiveTake;
 		return true;
 	});

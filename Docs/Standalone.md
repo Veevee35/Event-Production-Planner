@@ -1,12 +1,12 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.24
+## Upgrade to 5.9.25
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
 
-## Schedule shows and check stock in 5.9.24
+## Schedule shows and check stock
 
 Drag the title bar to move the startup window. Use the top-right controls to minimize, maximize, restore or close it. In a restored window, drag an edge or corner to resize. Closing a changed room still prompts you to save.
 
@@ -22,6 +22,12 @@ Open **Event calendar** or **Show inventory** at startup. From an open room use 
 8. **Export CSV** follows the schedule filters. **Export ICS** writes the entire selected show using local wall times. Open it in a calendar set to the warehouse time zone. These exports are snapshots. They do not book travel, contact crew or update an online calendar.
 
 Wait for **Saved locally** before quitting. Shared stock and schedules are local to this Windows account, under **TSAV Projects / Operations / Schedule.json** with a previous copy ending in **.bak**. Use **Files & exports** to make or restore an independent backup. Export files appear in **TSAV Projects / Exports**. A backup contains all shows, so share only the intended schedule or pull list with the crew.
+
+If the schedule fails to open, use **Recover schedule**. Review the number of shows and products before restoring the previous copy or choosing an exported backup. Recovery saves any damaged file as **Schedule-before-recovery-…json** in Operations. When returning to the calendar, an idle window checks for newer saved changes. If you have conflicting unsaved edits, **Export working copy** before **Reload saved copy** and reapply the changes you need.
+
+For warehouse CSV imports, use a product key or unique stock code for similar items. **Owned** takes precedence over the show quantity. Blank counts preserve existing stock and leave new products unverified. To clear a count, enter zero. Review **All conflicts** after importing.
+
+A truck run that overlaps part of a rental for the same vehicle on that show flags the uncovered time. Check runs with no matching rental separately. The planner also allows company vehicles.
 
 ## Production tools in 5.9.23
 

@@ -76,6 +76,12 @@ function Invoke-TsavPackageTest {
         throw "$Name timed out. See $TestLog"
     }
     $TestText = Get-Content -LiteralPath $TestLog -Raw
+    if ($TestText -match 'non-external Texture2D sampler[^\r\n]*M_TSAV_LEDCanvasVideo') {
+        throw "$Name used an incompatible LED video sampler. See $TestLog"
+    }
+    if ($TestText -match '(?:SkipPackage:|Failed to find object)[^\r\n]*/Engine/WebBrowser/WebTexture_') {
+        throw "$Name is missing packaged browser materials. See $TestLog"
+    }
     if ($TestProcess.ExitCode -ne 0 -or $TestText -match 'TSAV_PHASE2_VALIDATION_FAILURE|TSAV_EVENTS_FAIL|TSAV_FIXTURE_AUDIT_FAIL|Fatal error:|Error: Ensure condition failed') {
         throw "$Name failed. See $TestLog"
     }

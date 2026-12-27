@@ -136,19 +136,39 @@ namespace TSAVSchedule
                Document->TryGetObjectField(TEXT("db"),Db) && (*Db)->HasTypedField<EJson::Array>(TEXT("shows")) &&
                (*Db)->HasTypedField<EJson::Array>(TEXT("stock"));
     }
-    static bool Store(const FString& Body,const TSharedRef<FJsonObject>& Out,int32& Code)
+    static FString ScheduleFile()
+    {
+        return Directory()/TEXT("Operations/Schedule.json");
+    }
+    static bool Store(const FString& Body,const TSharedRef<FJsonObject>& Out,int32& Code,bool Previous=false)
     {
         UE::FPlatformSystemWideMutex Guard(TEXT("TSAVOperationsCalendar"),FTimespan::FromMilliseconds(200));
         Code=503;
         if (!Guard.IsValid())return false;
         auto& Files=IFileManager::Get();
-        const FString Dir=Directory()/TEXT("Operations");
-        const FString File=Dir/TEXT("Schedule.json"), Backup=File+TEXT(".bak");
+        const FString File=ScheduleFile(), Dir=FPaths::GetPath(File), Backup=File+TEXT(".bak");
         const bool Exists=Files.FileExists(*File);
         FString Tag=TEXT("new");
         FObject Old;
         Code=422;
-        if (Exists)
+        const auto Input=Body.IsEmpty()?FObject():Read(Body);
+        if (!Body.IsEmpty() && !Valid(Input))return false;
+        // Offer recovery only as an explicit, revision-checked operation. A
+        // second instance may have repaired the schedule while the dialog was open.
+        const bool Restoring=Input && Input->GetStringField(TEXT("tag")).StartsWith(TEXT("recover-"));
+        if (Previous || Restoring)
+        {
+            Tag=TEXT("recover-")+Stamp(File)+TEXT("-")+Stamp(Backup);
+            if (Previous)
+            {
+                FString Raw;
+                if (Files.FileSize(*Backup)<=40000000 && FFileHelper::LoadFileToString(Raw,*Backup) && Valid(Old=Read(Raw)))
+                    Out->SetObjectField(TEXT("db"),Old->GetObjectField(TEXT("db")));
+                Out->SetStringField(TEXT("tag"),Tag);
+                return true;
+            }
+        }
+        else if (Exists)
         {
             FString Raw;
             if (Files.FileSize(*File)>40000000 || !FFileHelper::LoadFileToString(Raw,*File) || !Valid(Old=Read(Raw)))return false;
@@ -163,8 +183,6 @@ namespace TSAVSchedule
         }
         else
         {
-            const auto Input=Read(Body);
-            if (!Valid(Input))return false;
             if (Input->GetStringField(TEXT("tag"))!=Tag){Code=409;return false;}
             Tag=FGuid::NewGuid().ToString();
             Input->SetStringField(TEXT("tag"),Tag);
@@ -176,14 +194,16 @@ namespace TSAVSchedule
             const FString Temp=FPaths::CreateTempFilename(*Dir,TEXT("schedule-"),TEXT(".tmp"));
             ON_SCOPE_EXIT { if (Files.FileExists(*Temp))Files.Delete(*Temp); };
             if (!FFileHelper::SaveStringToFile(Data,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))return false;
-            if (Exists && (Files.IsReadOnly(*File) || Files.Copy(*Backup,*File,true,false)!=COPY_OK))return false;
+            const FString Archive=Restoring?Dir/(TEXT("Schedule-before-recovery-")+Tag+TEXT(".json")):Backup;
+            if (Exists && (Files.IsReadOnly(*File) || Files.Copy(*Archive,*File,!Restoring,false)!=COPY_OK))return false;
             if (!Files.Move(*File,*Temp,true,false))
             {
-                if (Exists && !Files.FileExists(*File)) Files.Copy(*File,*Backup,false,false);
+                if (Exists && !Files.FileExists(*File)) Files.Copy(*File,*Archive,false,false);
                 return false;
             }
         }
         Out->SetStringField(TEXT("tag"),Tag);
+        Out->SetStringField(TEXT("scheduleStamp"),Stamp(File));
         return true;
     }
 }
@@ -192,7 +212,13 @@ bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& B
 {
     if (!ScheduleView.IsValid())return false;
     if (Path==TEXT("/api/desk/gear"))return TSAVSchedule::Gear(TSAVSchedule::Read(Body),Out,Code);
-    if (Path==TEXT("/api/desk/list")){TSAVSchedule::List(Out);return true;}
+    if (Path==TEXT("/api/desk/list"))
+    {
+        TSAVSchedule::List(Out);
+        Out->SetStringField(TEXT("scheduleStamp"),TSAVSchedule::Stamp(TSAVSchedule::ScheduleFile()));
+        return true;
+    }
+    if (Path==TEXT("/api/desk/previous"))return TSAVSchedule::Store(FString(),Out,Code,true);
     if (Path==TEXT("/api/desk/load"))return TSAVSchedule::Store(FString(),Out,Code);
     if (Path==TEXT("/api/desk/save") && !Body.IsEmpty())return TSAVSchedule::Store(Body,Out,Code);
     return false;

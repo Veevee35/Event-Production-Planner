@@ -106,6 +106,8 @@ bool UTSAVTimeline::VerifyCameraMoves(FString& Error)
 		return Fail(TEXT("Review and restore camera takes"));
 	if (!ClearCameraMoves(B->CameraId) || !ShiftCameraMoves(A->CameraId,70.) || Length()<76. ||
 		ShiftCameraMoves(A->CameraId,86399.) || !PanAt(A,73.,7.)) return Fail(TEXT("Clear, retime and duration"));
+	if (!SelectTake(B->CameraId,0) || !Data.Validate() || !Data.CameraTracks[1].Alternates.IsEmpty() ||
+		!PanAt(B,6.,-6.) || !ClearCameraMoves(B->CameraId)) return Fail(TEXT("Restore cleared camera take"));
 	Stop();
 	Next();
 	if (!Playing() || Position()!=70.) return Fail(TEXT("Next camera take"));
@@ -192,6 +194,18 @@ bool UTSAVTimeline::VerifyBlocking(FString& Error)
 	const auto Temp=AddPerformer();
 	if (!RemovePerformer(Temp) || FindPerformer(Temp) || !ClearMovement(Host) ||
 		!At(Host,2).Equals(Mark,.05)) return Fail(TEXT("Remove and clear"));
+	// Fill the active budget on another row, then try bringing back the
+	// cleared take. A failed restore must leave both names and keys intact.
+	{
+		const auto Cleared=*FindPerformer(Host);
+		auto& Busy=FindPerformer(Guest)->Keys;
+		Busy.SetNum(1000000);
+		for (int32 I=0; I<Busy.Num(); ++I) Busy[I].Seconds=I/30.;
+		if (!Data.Validate() || SelectTake(Host,0) ||
+			!FTSAVPerformerTrack::StaticStruct()->CompareScriptStruct(&Cleared,FindPerformer(Host),0))
+			return Fail(TEXT("Capacity guard on cleared movement track"));
+		Busy.Empty();
+	}
 	// Author the sample with the real recorder, including a second take on the host.
 	auto Walk=[&](FGuid Id,double Start,double Duration,FVector Step)
 	{

@@ -168,6 +168,10 @@
       {
         "title": "Resolve the conflict and hand off the schedule",
         "body": "On Breakout, record one confirmed rental under **Cross-rent booked**. Review **This show** and export **Pull list CSV**. Back in the calendar, select Ballroom and check the activity and search filters before choosing **Export CSV** for the crew or **Export ICS** for a calendar app."
+      },
+      {
+        "title": "Keep a recoverable copy",
+        "body": "Wait for **Saved locally**, then use **Files & exports > Export backup** before a large stock import. A backup contains every booking and the shared warehouse. If the schedule becomes unreadable, choose **Recover schedule** and review the counts before restoring the previous copy or choosing an exported backup. Planner preserves the original file in Operations."
       }
     ],
     "check": "Confirm Ballroom still draws four radios and Breakout draws two from the warehouse. The one-unit shortage should clear. If the truck returns late, extend the reservation through check-in and review conflicts again before releasing the pull lists.",

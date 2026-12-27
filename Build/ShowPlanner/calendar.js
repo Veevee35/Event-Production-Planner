@@ -15,7 +15,8 @@ const date=s=>s.slice(0,10);
 const clock=s=>s.slice(11,16);
 const day=s=>date(s)+'T00:00';
 const iso=ms=>new Date(ms).toISOString().slice(0,16);
-const valid=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&
+// Match desk validation so a partially typed year never reaches the save queue.
+const valid=s=>typeof s==='string'&&/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&
   Number.isFinite(Date.parse(s+'Z'))&&iso(Date.parse(s+'Z'))===s;
 const shift=(s,min)=>iso(Date.parse(s+'Z')+60000*min);
 const moveDay=(s,n)=>date(shift(day(s),n*1440));
@@ -42,10 +43,10 @@ function entries(shows){
   return rows.sort((a,b)=>a.event.start.localeCompare(b.event.start)||a.show.name.localeCompare(b.show.name));
 }
 
-// Named crew and vehicle IDs share separate ledgers. A rental can contain its
-// own truck runs. A call or meal can sit inside that show's scheduled shift.
+// Named crew and vehicle IDs share separate ledgers. Same-show calls, breaks
+// and cuts can sit inside a duty, but travel still blocks attendance.
 function conflicts(db){
-  const tracks=new Map(),out=[];
+  const tracks=new Map(),hiresByRun=new Map(),out=[];
   function book(resource,name,row){
     if(!name)return;
     const key=resource+':'+name.replace(/\s+/g,' ').toLowerCase();
@@ -54,8 +55,16 @@ function conflicts(db){
       const a=prior.event,b=row.event;
       if(prior===row)continue;
       const same=prior.show.id===row.show.id;
-      if(same&&resource==='vehicle'&&((a.type==='rental')!==(b.type==='rental')))continue;
+      if(same&&resource==='vehicle'&&((a.type==='rental')!==(b.type==='rental'))){
+        const [hire,run]=a.type==='rental'?[prior,row]:[row,prior];
+        if(run.event.type==='truck'){
+          if(!hiresByRun.has(run))hiresByRun.set(run,[]);
+          hiresByRun.get(run).push(hire);
+        }
+        continue;
+      }
       if(same&&resource==='crew'&&a.type!==b.type&&
+         [a.type,b.type].some(type=>['call','cut','meal'].includes(type))&&
          ![a.type,b.type].some(type=>['truck','flight'].includes(type)))continue;
       const ae=stop(a),be=stop(b);
       out.push({name,resource,start:b.start,end:ae<be?ae:be,
@@ -77,8 +86,21 @@ function conflicts(db){
       }
     }
   }
+  // Only runs touching a hire are known to use a rental. The sweep encounters
+  // hires in start order, so adjacent renewals can cover a single overnight run.
+  for(const [run,hires] of hiresByRun){
+    let cursor=run.event.start,last=hires[0];
+    const gap=(end,hire)=>out.push({name:str(run.event.vehicle),resource:'vehicle',outsideRental:true,
+      start:cursor,end,ids:[run.show.id],rows:[run,hire]});
+    for(const hire of hires){
+      if(cursor<hire.event.start)gap(hire.event.start,hire);
+      if(cursor<hire.event.end){cursor=hire.event.end;last=hire}
+    }
+    if(cursor<run.event.end)gap(run.event.end,last);
+  }
   return out;
 }
+const conflictName=c=>c.name+(c.outsideRental?' (outside rental)':'');
 function gearSpan(show,events=show.events||[]){
   let start=scheduled(show)?show.start:'',end=start?show.end:'';
   for(const e of events){
@@ -120,14 +142,18 @@ function template(anchor,source){
   if(!list.length)return [];
   const origin=(list.find(e=>e.type==='show')||list[0]).start;
   const delta=(Date.parse(day(anchor)+'Z')-Date.parse(day(origin)+'Z'))/60000;
-  return list.map(({id,...e})=>({...e,start:shift(e.start,delta),end:shift(e.end,delta)}));
+  return list.map(({id,...e})=>{
+    const start=shift(e.start,delta),end=shift(e.end,delta);
+    if(!valid(start)||!valid(end))throw Error('Choose a date that fits the entire schedule.');
+    return {...e,start,end};
+  });
 }
 function csvRows(rows,clashes){
   return [['Show','Venue','Type','Entry','Start (warehouse)','End (exclusive, warehouse)','All day','Crew / contact',
       'Vehicle','From / location','To','Reference','Notes','Double booked'],
     ...rows.map(({show,event:e})=>[show.name,show.venue,kind(e.type)[0],e.title,e.start.replace('T',' '),
       e.end.replace('T',' '),e.allDay?'Yes':'No',e.people,e.vehicle,e.location,e.destination,e.reference,e.notes,
-      clashes.filter(c=>c.rows.some(r=>r.event===e)).map(c=>c.name).join(', ')])];
+      [...new Set(clashes.filter(c=>c.rows.some(r=>r.event===e)).map(conflictName))].join(', ')])];
 }
 
 function render(ctx,container){
@@ -167,7 +193,7 @@ function render(ctx,container){
       <input type="search" aria-label="Search schedule" data-search placeholder="Crew, truck, flight, show…" value="${esc(ui.q)}">
     </div>
     ${visible.length?`<details class="cal-alert"><summary>${visible.length} crew or vehicle overlap${visible.length===1?'':'s'} · Review</summary>
-      ${visible.map((c,i)=>`<div class="cal-issue"><b>${esc(c.name)} · ${label(c.start)} · ${timeLabel(c)}</b>
+      ${visible.map((c,i)=>`<div class="cal-issue"><b>${esc(conflictName(c))} · ${label(c.start)} · ${timeLabel(c)}</b>
         <div>${c.rows.map((r,j)=>button('review',esc(r.show.name+' / '+r.event.title),'small',`data-pair="${i}" data-index="${j}"`)).join('')}</div></div>`).join('')}
       </details>`:''}
     ${show&&(span||!scheduled(show))?`<div class="cal-alert cal-line">
@@ -179,6 +205,7 @@ function render(ctx,container){
   </section>`;
   const $=sel=>container.querySelector(sel),panel=$('.cal-view'),body=$('.cal-body'),dialog=$('dialog.cal-dialog');
   function display(){
+    for(const b of panel.querySelectorAll('.cal-switch button'))b.setAttribute('aria-pressed',b.dataset.cal===ui.view);
     const query=ui.q.trim().toLowerCase();
     const listed=rows.filter(({show:s,event:e})=>(!ui.type||e.type===ui.type)&&(!query||
       [s.name,s.venue,e.title,kind(e.type)[0],e.people,e.vehicle,e.reference,e.location,e.destination,e.notes]
@@ -224,7 +251,7 @@ function render(ctx,container){
     const flags=new Map();
     for(const c of visible)for(const r of c.rows){
       if(!flags.has(r.event))flags.set(r.event,new Set());
-      flags.get(r.event).add(c.name);
+      flags.get(r.event).add(conflictName(c));
     }
     content+=`<section class="cal-agenda">
       <div class="cal-line"><h3>${ui.view==='month'?label(ui.day):'Full schedule'}</h3>
@@ -250,7 +277,7 @@ function render(ctx,container){
           ${esc(e.title)}
           ${meta.length?`<small>${esc(meta.join(' · '))}</small>`:''}
           ${e.notes?`<small class="cal-notes">${esc(e.notes)}</small>`:''}
-          ${flags.has(e)?`<small class="cal-clash">Double booked · ${esc([...flags.get(e)].join(', '))}</small>`:''}
+          ${flags.has(e)?`<small class="cal-clash">Schedule conflict · ${esc([...flags.get(e)].join(', '))}</small>`:''}
           </span><span class="cal-open">Edit</span>`,
           'cal-entry cal-'+kind(e.type)[2],`data-index="${i}"`);
       }).join('')}</div>
@@ -374,7 +401,7 @@ function render(ctx,container){
       labels();
     }
     times(e.start,e.end);
-    let prev=f.start.value,previousType=baseType;
+    let prev=f.start.value,previousType=baseType,timed;
     const read=()=>buildEntry(Object.fromEntries(new FormData(form)));
     function preview(){
       const owner=db.shows.find(s=>s.id===f.showId.value);
@@ -386,7 +413,8 @@ function render(ctx,container){
         .filter(c=>c.rows.some(r=>r.event===entry));
       form.querySelector('[data-conflict]').textContent=warnings.map(c=>{
         const other=c.rows.find(r=>r.event!==entry);
-        return c.name+' overlaps '+other.show.name+' / '+other.event.title+' · '+label(c.start)+' '+timeLabel(c);
+        const issue=c.outsideRental?conflictName(c)+' · ':c.name+' overlaps ';
+        return issue+other.show.name+' / '+other.event.title+' · '+label(c.start)+' '+timeLabel(c);
       }).join('\n');
       return {entry,owner,span};
     }
@@ -398,8 +426,16 @@ function render(ctx,container){
       if(evt.target===f.allDay){
         const all=f.allDay.checked;
         const start=f.start.value||ui.day,end=f.end.value||start;
-        if(all)times(start,end);
-        else times(date(start)+'T08:00',date(end)+'T17:00');
+        if(all){
+          // Date inputs use an inclusive last day. An end exactly at midnight
+          // must return to the next day when switching back to timed work.
+          timed=valid(start)&&valid(end)&&end>=start?
+            {start:clock(start),end:clock(end),midnight:end>start&&clock(end)==='00:00'}:null;
+          times(start,end);
+        }else{
+          const last=timed?.midnight?moveDay(end,1):date(end);
+          times(date(start)+'T'+(timed?.start||'08:00'),last+'T'+(timed?.end||'17:00'));
+        }
       }
       if(evt.target===f.type){
         if(!f.allDay.checked&&valid(f.start.value)&&f.end.value===shift(f.start.value,kind(previousType)[1])){
@@ -519,12 +555,23 @@ function exercise(ctx,container){
   const click=sel=>$(sel).click();
   const submit=()=>click('.cal-dialog button[type=submit]');
   if(!show||show.events?.length||!scheduled(show))throw Error('Calendar QA requires an empty dated show');
+  click('.cal-switch [data-cal=agenda]');
+  if($('.cal-switch [aria-pressed=true]').dataset.cal!=='agenda')throw Error('Full schedule toggle failed');
+  click('.cal-switch [data-cal=month]');
+  if($('.cal-switch [aria-pressed=true]').dataset.cal!=='month')throw Error('Month toggle failed');
   click('[data-cal=add]');
   $('.cal-dialog [name=type]').value='truck';
   $('.cal-dialog [name=title]').value='Overnight run';
   $('.cal-dialog [name=vehicle]').value='T-01';
   $('.cal-dialog [name=start]').value=date(show.start)+'T23:30';
-  $('.cal-dialog [name=end]').value=moveDay(show.start,1)+'T01:00';
+  for(const time of ['00:00','01:00']){
+    const end=moveDay(show.start,1)+'T'+time;
+    $('.cal-dialog [name=end]').value=end;
+    click('.cal-dialog [name=allDay]');
+    click('.cal-dialog [name=allDay]');
+    if($('.cal-dialog [name=start]').value!==date(show.start)+'T23:30'||$('.cal-dialog [name=end]').value!==end)
+      throw Error('All-day toggle changed the overnight run');
+  }
   submit();
   if(show.events?.length!==1||show.events[0].vehicle!=='T-01')throw Error('Calendar booking failed');
   const jump=$('[data-date]');

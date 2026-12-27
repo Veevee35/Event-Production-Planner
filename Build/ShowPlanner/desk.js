@@ -7,31 +7,36 @@ const uid=()=>crypto.randomUUID();
 const count=v=>Number.isSafeInteger(v)&&v>=0;
 const valid=v=>typeof v==='string'&&/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'Z'))&&new Date(v+'Z').toISOString().slice(0,16)===v;
 function validate(db){
+  const textFields=(record,keys)=>keys.every(k=>record[k]==null||typeof record[k]==='string');
+  const flag=v=>v==null||typeof v==='boolean';
+  if(!db||!textFields(db,['selected']))throw Error('Invalid schedule backup.');
   function list(arr,key){
     const seen=new Set();
     if(!Array.isArray(arr))throw Error('Missing schedule records.');
     for(const r of arr){
       const k=r?.[key];
-      if(typeof k!=='string'||!k.trim()||seen.has(k))throw Error('Missing or duplicate record ID.');
+      if(typeof k!=='string'||!k.trim()||/[\x00-\x1f]/.test(k)||seen.has(k))throw Error('Missing or duplicate record ID.');
       seen.add(k);
     }
     return seen;
   }
   const stock=list(db.stock,'key');
   for(const p of db.stock){
-    if(typeof p.name!=='string'||typeof p.category!=='string'||(p.owned!=null&&!count(p.owned))||
+    if(typeof p.name!=='string'||typeof p.category!=='string'||!textFields(p,['stockId','location','vendor'])||(p.owned!=null&&!count(p.owned))||
       !count(p.reserved??0)||!count(p.service??0))throw Error('Invalid warehouse product.');
   }
   list(db.shows,'id');
   for(const s of db.shows){
-    if((s.project&&typeof s.project!=='string')||typeof s.name!=='string'||!s.name.trim()||((s.start||s.end)&&(!valid(s.start)||!valid(s.end)||s.start>=s.end)))
+    if(!textFields(s,['start','end','project','venue','notes','stamp'])||!flag(s.legacy)||typeof s.name!=='string'||!s.name.trim()||((s.start||s.end)&&(!valid(s.start)||!valid(s.end)||s.start>=s.end)))
       throw Error('Set both checkout and return, with return after checkout. Leave both blank to plan without reserving.');
     list(s.items,'key');
-    for(const i of s.items)if(!stock.has(i.key)||!count(i.qty)||!count(i.ordered))throw Error('Invalid reservation.');
+    for(const i of s.items)if(!stock.has(i.key)||!count(i.qty)||!count(i.ordered)||!flag(i.manual)||
+      !count(i.sourceQty??0)||!count(i.sourceOrdered??0))throw Error('Invalid reservation.');
     list(s.events,'id');
     for(const e of s.events){
       if(!valid(e.start)||!valid(e.end)||e.start>e.end||typeof e.title!=='string'||typeof e.type!=='string')throw Error('Invalid event schedule.');
-      for(const f of ['people','location','vehicle','destination','reference','notes'])if(e[f]!=null&&typeof e[f]!=='string')throw Error('Invalid event details.');
+      if(!flag(e.allDay)||(e.allDay&&(!e.start.endsWith('T00:00')||!e.end.endsWith('T00:00')||e.start===e.end))||
+        !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
   return db;
@@ -127,7 +132,7 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
-let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',pending,writing,failed,timer;
+let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download};
 function toast(message){
   clearTimeout(timer);$('toast').textContent=message;$('toast').hidden=false;
@@ -137,9 +142,9 @@ async function call(path,payload){
   const opts={headers:{'X-TSAV':token}};
   if(payload){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload)}
   const res=await fetch('/api/'+path,opts);
-  if(!res.ok)throw Error(res.status===409?'A newer copy exists. Check the saved version before making more edits.':
-    res.status===422?'Unable to read the file or check its format and size. The previous schedule is kept in Operations as Schedule.json.bak.':
-    'Could not complete this operation. Check file access and available disk space.');
+  if(!res.ok)throw Object.assign(Error(res.status===409?'A newer copy exists. Check the saved version before making more edits.':
+    res.status===422?'Unable to read the file or verify its format and size.':
+    'Could not complete this operation. Check file access and available disk space.'),{status:res.status});
   return res.json();
 }
 async function pick(name){
@@ -166,6 +171,14 @@ function backup(){
   return download('Schedule-backup.json',new Blob([JSON.stringify({format:'tsav-operations-1',db:ctx.db})]));
 }
 function problem(err){
+  if(!tag){
+    failed=err;$('sync').textContent='Schedule unavailable';$('problem').hidden=false;
+    $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button>'+
+      (err.status===422?'<button id="recover">Recover schedule</button>':'');
+    $('retry').onclick=load;
+    if($('recover'))$('recover').onclick=recover;
+    return;
+  }
   failed=err;$('sync').textContent='Changes not saved';$('problem').hidden=false;
   $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button> <button id="recover">Export working copy</button> <button id="reload">Reload saved copy</button>';
   $('retry').onclick=()=>pending?flush():load();
@@ -181,8 +194,8 @@ async function flush(){
       while(pending){
         const snapshot=pending;
         $('sync').textContent='Saving…';
-        const {tag:next}=await call('desk/save',{tag,db:validate(snapshot)});
-        tag=next;if(pending===snapshot)pending=null;
+        const result=await call('desk/save',{tag,db:validate(snapshot)});
+        tag=result.tag;scheduleStamp=result.scheduleStamp;if(pending===snapshot)pending=null;
       }
       $('sync').textContent='Saved locally';
     }catch(e){problem(e)}
@@ -359,7 +372,19 @@ function editShow(id,source){
 }
 
 async function list(){
-  projects=(await call('desk/list')).projects;warnings();
+  const original=tag;
+  const result=await call('desk/list');
+  projects=result.projects;warnings();
+  // A hidden calendar can outlive edits made in another instance. Never
+  // redraw over an editor or discard a pending local change.
+  const idle=()=>original===tag&&!writing&&!pending&&!failed&&!document.querySelector('dialog[open]');
+  if(!original||!idle()||result.scheduleStamp===scheduleStamp)return;
+  const latest=await call('desk/load');
+  if(!idle())return;
+  if(latest.tag===tag){scheduleStamp=latest.scheduleStamp;return}
+  if(!latest.db)throw Error('The schedule file is missing. Check Operations before making changes.');
+  applySaved(latest,ctx.show?.id);
+  toast('Loaded changes from another window.');
 }
 async function source(name){
   const response=await call('desk/gear',{name});
@@ -396,6 +421,39 @@ async function refresh(){
     editShow(s.id,selected);
   }catch(e){toast(e.message)}
 }
+async function readBackup(){
+  const file=await pick('json');if(!file)return;
+  const data=JSON.parse(await file.text());
+  if(data.format!=='tsav-operations-1')throw Error('Choose a schedule backup from Files & exports.');
+  return validate(data.db);
+}
+async function recover(){
+  const button=$('recover');button.disabled=true;
+  try{
+    const prior=await call('desk/previous');
+    if(!button.isConnected||tag)return;
+    let previous;
+    try{previous=validate(prior.db)}catch{}
+    const describe=db=>db.shows.length+' shows and '+db.stock.length+' products';
+    let form=openDialog('Recover schedule','<p>Recovery keeps the damaged file in Operations and leaves the automatic backup in place.</p>'+
+      (previous?'<p>The automatic backup contains '+describe(previous)+'.</p>':'<p>No usable automatic backup was found.</p>')+
+      '<button id="chooseBackup" type="button">Choose exported backup</button>',
+      previous?'Restore previous copy':'',()=>restore(previous));
+    async function restore(db){
+      try{
+        const result=await call('desk/save',{tag:prior.tag,db});
+        modal.close();await load();
+        if(tag===result.tag)toast('Schedule recovered.');
+      }catch(e){form.querySelector('output').textContent=e.message+' Close this dialog and retry loading the schedule.'}
+    }
+    $('chooseBackup').onclick=async()=>{
+      try{
+        const db=await readBackup();if(!db||!modal.open||!form.isConnected)return;
+        form=openDialog('Recover from exported backup?','<p>Restore '+describe(db)+' and keep the damaged file in Operations?</p>','Restore',()=>restore(db));
+      }catch(e){form.querySelector('output').textContent=e.message}
+    };
+  }catch(e){toast(e.message)}finally{button.disabled=false}
+}
 function files(){
   openDialog('Files & exports','<p>Schedules and warehouse counts are stored locally for this Windows account in TSAV Projects / Operations. A schedule backup includes all bookings and stock, separately from room files.</p>'+
     '<div class="ops-files"><button id="backupDb" type="button">Export backup</button><button type="button" id="restoreDb">Restore backup</button>'+
@@ -405,10 +463,7 @@ function files(){
   $('openFolder').onclick=()=>{modal.close();call('folder',{}).catch(e=>toast(e.message))};
   $('restoreDb').onclick=async()=>{
     try{
-      const file=await pick('json');if(!file)return;
-      const data=JSON.parse(await file.text());
-      if(data.format!=='tsav-operations-1')throw Error('Choose a schedule backup from Files & exports.');
-      const fresh=validate(data.db);
+      const fresh=await readBackup();if(!fresh)return;
       confirmAction('Restore schedule backup?','Replace the current warehouse and calendar with '+fresh.shows.length+' shows and '+fresh.stock.length+' products? The existing schedule will be backed up first.',()=>{
         ctx.db=fresh;ctx.ui={};ctx.show=fresh.shows[0]||null;save('Backup restored.');
       },'Restore');
@@ -424,13 +479,18 @@ root.addEventListener('tsavsection',e=>{go(e.detail);list().catch(e=>toast(e.mes
 root.addEventListener('tsavprojects',()=>list().catch(e=>toast(e.message)));
 root.addEventListener('focus',()=>{if(tag)list().catch(e=>toast(e.message))});
 TSAVUnits.enableMath(document,toast);
+function applySaved(result,selected){
+  let db;
+  try{db=validate(result.db??{shows:[],stock:[]})}catch(e){throw Object.assign(e,{status:422})}
+  ctx.db=db;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
+  ctx.show=ctx.db.shows.find(s=>s.id===(selected||db.selected))||showList()[0]||null;
+  failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent='Saved locally';
+  render();
+}
 async function load(){
   try{
     const result=await call('desk/load');
-    ctx.db=validate(result.db||{shows:[],stock:[]});projects=result.projects;tag=result.tag;
-    ctx.show=ctx.db.shows.find(s=>s.id===ctx.db.selected)||showList()[0]||null;
-    failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent='Saved locally';
-    render();
+    applySaved(result);
     if(result.review)await review();
   }catch(error){console.error(error.message,error.stack);problem(error)}
 }
@@ -463,13 +523,22 @@ async function review(){
   await writing;
   const persisted=await call('desk/load');
   check(!failed&&persisted.db.shows[0].events.length===rows.length&&persisted.tag===tag,'Reload failed');
+  const previous=await call('desk/previous');
+  check(previous.tag.startsWith('recover-')&&validate(previous.db).shows[0].name==='Ballroom','Automatic backup missing');
+  const recovered=await call('desk/save',{tag:previous.tag,db:previous.db});
+  check((await call('desk/load')).db.shows[0].events.length===previous.db.shows[0].events.length,'Recovery failed');
+  let rejected=false;
+  try{await call('desk/save',{tag:previous.tag,db:previous.db})}catch(e){rejected=e.status===409}
+  check(rejected,'Stale recovery must not overwrite a newer copy');
+  tag=recovered.tag;save();await writing;
+  check(!failed&&(await call('desk/load')).db.shows[0].events.length===rows.length,'Failed to resume saving');
   let stale=false;
   try{await call('desk/save',{tag:old,db:ctx.db})}catch(e){stale=e.message.includes('newer copy')}
   check(stale,'Expected stale write rejection');
   check(document.body.scrollWidth<=innerWidth+2,'Calendar viewport overflow');
   check(await exportICS(),'Calendar export failed');
   $('toast').hidden=true;
-  console.log('TSAV_SCHEDULE_PASS linked, saved, conflicts, calendar, stock, stale edits and ICS');
+  console.log('TSAV_SCHEDULE_PASS linked, saved, conflicts, calendar, stock, recovery, stale edits and ICS');
 }
 load();
 })(globalThis);

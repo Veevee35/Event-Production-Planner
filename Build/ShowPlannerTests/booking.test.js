@@ -94,6 +94,23 @@ test('Manual overrides survive reducing a linked pull to zero, restore the sourc
   assert.equal(db.stock[0].owned,2);
 });
 
+test('Clearing an extra after refresh does not suppress a later saved requirement',()=>{
+  const {mergeGear}=require('../ShowPlanner/desk.js');
+  const a=show('Setup',8,17,0),db=warehouse(2,a);
+  a.project='Room.tsav';
+  a.items=[];
+  B.setReservation(a,'camera',1,0);
+  mergeGear(db,a,{products:[]},a.project);
+  B.setReservation(a,'camera',0,0);
+  assert.deepEqual(a.items,[]);
+  mergeGear(db,a,{products:[{key:'camera',qty:6,ordered:1}]},a.project);
+  assert.equal(B.conflicts(db)[0].shortage,3);
+  B.setReservation(a,'camera',0,0);
+  mergeGear(db,a,{products:[{key:'camera',qty:7,ordered:0}]},a.project);
+  assert.equal(a.items[0].manual,true);
+  assert.deepEqual(B.conflicts(db),[]);
+});
+
 test('Stock CSV preview is atomic, preserves assignments and rejects invalid counts',()=>{
   const db=warehouse(5,show('A',8,10,4,1));
   const before=structuredClone(db);
@@ -113,6 +130,40 @@ test('Stock CSV preview is atomic, preserves assignments and rejects invalid cou
   assert.throws(()=>B.readStock(db,'key,owned\ncamera,2\ncamera,3'),/Duplicate/);
 });
 
+test('Warehouse stock CSV accepts uncounted products and distinguishes blank from zero',()=>{
+  const db=warehouse(5,show('A',8,10,4));
+  const csv='key,name,category,owned,service,reserved,stockId,location,vendor\r\n'+
+    'camera,Camera,Video,,1,0,,,"Lens, Inc."\r\n'+
+    'lens,Lens,Video,,1,1,,,\r\n'+
+    'case,Case,Video,0,0,0,,,';
+  const rows=B.readStock(db,csv);
+  assert.deepEqual(rows.map(p=>p.owned),[5,null,0]);
+  assert.equal(rows[0].vendor,'Lens, Inc.');
+  B.mergeStock(db,rows);
+  db.shows[0].items.push({key:'lens',qty:1,ordered:0},{key:'case',qty:1,ordered:0});
+  assert.deepEqual(B.conflicts(db).map(i=>[i.key,i.shortage]),[['case',1],['lens',null]]);
+  B.mergeStock(db,B.readStock(db,'key,owned,service\ncamera,0,0\nlens,3,1'));
+  assert.deepEqual(B.conflicts(db).map(i=>[i.key,i.shortage]),[['camera',4],['case',1]]);
+});
+
+test('Pull quantities never override Owned, ambiguous counts and shifted cells are rejected',()=>{
+  const inventory=require('../ShowPlanner/inventory.js');
+  const db=warehouse(5,show('A',8,10,4));
+  let csv;
+  const ctx={scene:{},state:{},items:()=>[{key:'camera',name:'Camera',owned:1,required:4,qty:7,extra:3,massKg:1}],
+    csv:(_,rows)=>csv=rows.map(row=>row.join(',')).join('\r\n')};
+  inventory.exportItems(ctx);
+  assert.equal(B.readStock(db,csv)[0].owned,1);
+  assert.equal(inventory.importRows(ctx,csv)[0].owned,1);
+  assert.throws(()=>inventory.importRows(ctx,'key,owned\ncamera,'),/quantity/);
+  assert.equal(B.readStock(db,'key,qty\ncamera,2')[0].owned,2);
+  assert.throws(()=>B.readStock(db,'key,owned,owned\ncamera,2,7'),/column/i);
+  assert.throws(()=>B.readStock(db,'key,qty,stock\ncamera,2,7'),/column/i);
+  assert.throws(()=>B.readStock(db,'key,owned,service,Out for repair\ncamera,2,1,0'),/column/i);
+  assert.throws(()=>B.readStock(db,'key,owned\ncamera,2,000'),/column/i);
+  assert.throws(()=>B.readStock(db,'key,owned\ncamera'),/quantity|column/i);
+});
+
 test('Same-name stock requires exact keys on ambiguous imports and special keys stay distinct',()=>{
   const db=warehouse(1,show('A',8,10,1));
   db.stock.push({key:'__proto__',name:'Camera',owned:3});
@@ -122,4 +173,18 @@ test('Same-name stock requires exact keys on ambiguous imports and special keys 
   B.mergeStock(db,B.readStock(db,'key,owned\n__proto__,4'));
   assert.equal(db.stock[0].owned,1);
   assert.deepEqual(B.conflicts(db),[]);
+});
+
+test('Stock codes distinguish same-name products and generated keys cannot replace renamed gear',()=>{
+  const db=warehouse(5,show('A',8,10,4));
+  db.stock[0].stockId='Cam-A';
+  const upload='name,stockId,owned\nCamera,Cam-B,1';
+  B.mergeStock(db,B.readStock(db,upload));
+  assert.deepEqual(db.stock.map(p=>[p.stockId,p.owned]),[['Cam-A',5],['Cam-B',1]]);
+  assert.deepEqual(B.conflicts(db),[]);
+  assert.equal(B.readStock(db,upload)[0].key,db.stock[1].key);
+  assert.throws(()=>B.readStock(db,'name,owned\nCamera,3'),/Multiple/);
+  assert.throws(()=>B.readStock(db,'name,owned\nCam B,2'),/product key/i);
+  const [red,blue]=B.readStock(db,'name,owned\n\u7ea2,1\n\u84dd,2');
+  assert.notEqual(red.key,blue.key);
 });

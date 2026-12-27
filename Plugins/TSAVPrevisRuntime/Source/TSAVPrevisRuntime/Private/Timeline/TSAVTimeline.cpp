@@ -7,6 +7,9 @@
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVVideoSwitcher.h"
 #include "Misc/App.h"
+#if !UE_BUILD_SHIPPING
+#include "Blocking/TSAVPerformer.h"
+#endif
 
 namespace TSAVTransport
 {
@@ -556,6 +559,7 @@ void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 			// A full frame locates a stopped transport. Wait for running quarter frames.
 			Release(true);
 			Cursor=M.Timecode;
+			EvaluateBlocking(true);
 			EvaluateCameraMoves();
 			bLocated=true;
 			Run->LastCode=-1;
@@ -568,6 +572,7 @@ void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
 			if (bPlaying) Release(true);
 			bLocated=true;
 			Cursor=M.Timecode;
+			EvaluateBlocking(true);
 			EvaluateCameraMoves();
 			Note=TEXT("Reverse timecode. Waiting for forward playback.");
 		}
@@ -684,13 +689,26 @@ bool UTSAVTimeline::VerifyTimeline(FString& Error)
 	ProcessMidi({0xb2,14,0},Now);
 	ProcessMidi({0xb2,14,90},Now);
 	if (bPlaying || !Data.Validate()) return Fail(TEXT("CC pause"));
+	auto* Walker=FindPerformer(AddPerformer());
+	if (!Walker) return Fail(TEXT("MIDI locate performer"));
+	Walker->Keys.SetNum(2);
+	Walker->Keys[0].Feet=Walker->Home;
+	Walker->Keys[0].bCut=true;
+	Walker->Keys[1].Seconds=1.;
+	Walker->Keys[1].Feet=Walker->Home+FVector(100,0,0);
+	const auto AtMark=[this,Walker](double Seconds)
+	{
+		for (TActorIterator<ATSAVPerformer> It(GetWorld()); It; ++It)
+			if (It->GetActorLocation().Equals(Walker->Home+FVector(Seconds*100.,0,0),.05)) return true;
+		return false;
+	};
 	SetChase(true);
 	ProcessMidi({0xf0,0,0,.75},Now);
-	if (bPlaying || Cursor!=.75) return Fail(TEXT("Full-frame locate"));
+	if (bPlaying || Cursor!=.75 || !AtMark(.75)) return Fail(TEXT("Full-frame locate"));
 	ProcessMidi({0xf1,0x70,0,.83},Now);
 	if (!bPlaying || !bChase || Run->Sent.Num()!=4) return Fail(TEXT("Timecode follow"));
-	ProcessMidi({0xf1,0,0,.75},Now);
-	if (bPlaying || Run->Sent.Num()!=4) return Fail(TEXT("Reverse timecode"));
+	ProcessMidi({0xf1,0,0,.5},Now);
+	if (bPlaying || Cursor!=.5 || !AtMark(.5) || Run->Sent.Num()!=4) return Fail(TEXT("Reverse timecode"));
 	ProcessMidi({0xf0,0,0,1.},Now);
 	ProcessMidi({0xf1,0x70,0,1.08},Now);
 	if (!bPlaying || Run->Sent.Num()!=5 || Run->Sent.Last().Status!=0xc3) return Fail(TEXT("MTC downbeat"));

@@ -1,6 +1,6 @@
 # Event Production Planner · 25 improvements after 5.9.28
 
-These are proposals for future work. The groups follow recommended build order. Each row includes a test a crew can run on a practice show.
+These 25 proposals are now part of [Windows 5.9.29](Standalone.md#field-and-show-tools-in-5929). The groups follow the original build order. Each row includes a test a crew can run on a practice show.
 
 **Start with the first five.** Use a two-room conference with one shared camera kit, two trucks, one loading bay and a late crew change. The pilot succeeds when each handler knows what to move, where to take it and which printed instructions to use.
 

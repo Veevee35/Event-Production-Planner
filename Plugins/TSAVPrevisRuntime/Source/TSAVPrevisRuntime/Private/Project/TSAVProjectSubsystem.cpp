@@ -3,6 +3,7 @@
 #include "Project/TSAVProjectSubsystem.h"
 #include "Project/TSAVPlanningSubsystem.h"
 #include "TSAVHistory.h"
+#include "TSAVOutputPolicy.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Timeline/TSAVTimeline.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -143,10 +144,69 @@ void UTSAVProjectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	NewProject();
+	if (!FApp::IsUnattended())
+	{
+		CheckpointTimer=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,[this](float){
+			if (bDirty && !IsEngineExitRequested())
+			{
+				UWorld* W=GetWorld();
+				auto* T=W?W->GetSubsystem<UTSAVTimeline>():nullptr;
+				if (T && !T->Playing() && !T->RecordingCamera() && !T->RecordingMovement() && !T->ControlledId().IsValid())
+					if (!Checkpoint()) UE_LOG(LogTSAVPrevisRuntime,Warning,TEXT("Unable to update draft. Last good checkpoint retained."));
+			}
+			return true;
+		}),45.f);
+	}
+}
+
+void UTSAVProjectSubsystem::Deinitialize()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(CheckpointTimer);
+	Super::Deinitialize();
+}
+
+void UTSAVProjectSubsystem::ClearCheckpoint()
+{
+	if (!ActiveDraft.IsEmpty()) IFileManager::Get().Delete(*ActiveDraft,false);
+	ActiveDraft.Reset();
+}
+
+bool UTSAVProjectSubsystem::Checkpoint()
+{
+	if (!bDirty) return false;
+	if (ActiveDraft.IsEmpty())
+	{
+		const FString Stem=FPaths::MakeValidFileName(ProjectName.Left(60)) + TEXT("-") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		ActiveDraft=GetProjectsDirectory()/TEXT("Recovery")/(Stem+TEXT(".draft"));
+	}
+	return WriteProject(ActiveDraft,true);
+}
+
+bool UTSAVProjectSubsystem::OpenDraft(const FString& Path)
+{
+	if (!GetWorld() || !Path.EndsWith(TEXT(".draft")) ||
+		!FPaths::IsSamePath(FPaths::GetPath(Path),GetProjectsDirectory()/TEXT("Recovery"))) return false;
+	if (auto* Policy=UTSAVOutputPolicy::Find(this))
+	{
+		auto* World=GetWorld();
+		auto* Time=World->GetSubsystem<UTSAVTimeline>();
+		if (Time) { Time->Arm(false,false); Time->Arm(true,false); }
+		Policy->LockAll();
+		if (auto* Out=World->GetSubsystem<UTSAVArtNetOutput>()) Out->Stop();
+		for(TActorIterator<ATSAVLightingShow> It(World);It;++It)It->bNetworkOutput=false;
+		for(TActorIterator<ATSAVVideoSwitcher> It(World);It;++It)It->StopNDIProgram();
+		if (!LoadInternal(Path,true)) return false;
+		for(TActorIterator<ATSAVLightingShow> It(World);It;++It)It->bNetworkOutput=false;
+		for(TActorIterator<ATSAVVideoSwitcher> It(World);It;++It)It->StopNDIProgram();
+		return true;
+	}
+	return false;
 }
 
 void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 {
+	ClearCheckpoint();
+	Venue.Blocks.Reset();
 	if (auto* CurrentWorld=GetWorld()) if (auto* Timeline=CurrentWorld->GetSubsystem<UTSAVTimeline>()) Timeline->Restore({});
 	if(auto* ActiveWorld=GetWorld()) if(auto* Art=ActiveWorld->GetSubsystem<UTSAVArtNetOutput>()) Art->Stop();
 	TSAVProject::Private::ClearSelections(GetGameInstance());
@@ -273,13 +333,18 @@ void UTSAVProjectSubsystem::MarkDirty(const bool bInDirty)
 
 bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 {
+	return WriteProject(FilePath,false);
+}
+
+bool UTSAVProjectSubsystem::WriteProject(const FString& FilePath,bool bDraft)
+{
 	UWorld* World = GetWorld();
 	if (!World)
 	{
 		return false;
 	}
 
-	const FString TargetPath = TSAVProject::Private::NormalizeProjectPath(FilePath, CurrentProjectPath.IsEmpty() ? GetDefaultProjectPath() : CurrentProjectPath);
+	const FString TargetPath = bDraft ? FilePath : TSAVProject::Private::NormalizeProjectPath(FilePath, CurrentProjectPath.IsEmpty() ? GetDefaultProjectPath() : CurrentProjectPath);
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetNumberField(TEXT("formatVersion"), TSAVProject::Private::CurrentFormatVersion);
 	TSharedRef<FJsonObject> ProjectJson = MakeShared<FJsonObject>();
@@ -341,6 +406,10 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	const auto& Lighting=World->GetSubsystem<UTSAVHouseLights>()->GetSettings();
 	if(!FJsonObjectConverter::UStructToJsonObject(FTSAVHouseSettings::StaticStruct(),&Lighting,House,0,0))return false;
 	Settings->SetObjectField(TEXT("houseLights"),House);
+	if (!Venue.Valid()) return false;
+	auto VenueJson=FJsonObjectConverter::UStructToJsonObject(Venue);
+	if (!VenueJson) return false;
+	Settings->SetObjectField(TEXT("venueDMX"),VenueJson.ToSharedRef());
 	Root->SetObjectField(TEXT("settings"),Settings);
 	if (auto* Timeline=World->GetSubsystem<UTSAVTimeline>())
 	{
@@ -372,6 +441,8 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write temporary project for %s."), *TargetPath);
 		return false;
 	}
+	// Recovery drafts never advance history, change the active file or clear dirty state.
+	if (bDraft) return Files.Move(*TargetPath,*TempPath,true,false);
 	// The latest .bak remains compatible with the project browser. Archive
 	// a separate immutable copy before replacing the last working room.
 	const FString BackupPath = TargetPath + TEXT(".bak");
@@ -389,6 +460,7 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	}
 
 	if (bExists) TSAVHistory::Prune(TargetPath);
+	ClearCheckpoint();
 	CurrentProjectPath = TargetPath;
 	bDirty = false;
 	if (auto* Planning = GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>()) Planning->SavedShowChanged();
@@ -466,6 +538,13 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	{
 		if(!(*Settings)->TryGetObjectField(TEXT("houseLights"),House) ||
 			!FJsonObjectConverter::JsonObjectToUStruct(House->ToSharedRef(),&Lighting,0,0) || !Lighting.IsValid())return false;
+	}
+	FTSAVVenuePatch VenueCopy;
+	if (Settings && (*Settings)->HasField(TEXT("venueDMX")))
+	{
+		const TSharedPtr<FJsonObject>* SavedVenue=nullptr;
+		if (!(*Settings)->TryGetObjectField(TEXT("venueDMX"),SavedVenue) ||
+			!FJsonObjectConverter::JsonObjectToUStruct(SavedVenue->ToSharedRef(),&VenueCopy,0,0) || !VenueCopy.Valid()) return false;
 	}
 	FTSAVTimelineData Schedule;
 	if (Root->HasField(TEXT("timeline")))
@@ -559,6 +638,9 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	if (auto* Timeline=World->GetSubsystem<UTSAVTimeline>()) Timeline->Restore(MoveTemp(Schedule));
 	for (AActor* Actor : ActorsToDestroy) Actor->Destroy();
 	bCommitted = true;
+	if (!ActiveDraft.IsEmpty() && !FPaths::IsSamePath(ActiveDraft,TargetPath)) ClearCheckpoint();
+	ActiveDraft.Reset();
+	Venue=MoveTemp(VenueCopy);
 	World->GetSubsystem<UTSAVHouseLights>()->Restore(Lighting);
 	PlanSession = FGuid::NewGuid();
 	PlanRevision = 0;

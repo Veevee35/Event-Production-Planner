@@ -5,7 +5,21 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 
+#include "TSAVDMXPatchPlan.h"
+#include "Containers/Ticker.h"
 #include "TSAVProjectSubsystem.generated.h"
+
+USTRUCT()
+struct FTSAVVenuePatch
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<FIntVector> Blocks; // Universe, first address, last address inclusive
+	bool Valid() const;
+	static FTSAVVenuePatch* For(UWorld* World);
+	static void Append(UWorld* World,TArray<TSAVDMXPatchPlan::FRange>& Occupied);
+	static void Reserve(UWorld* World,TArray<FIntPoint>& Used);
+	static bool Skip(UWorld* World,int32 Span,int32& Universe,int32& Address);
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTSAVProjectChanged);
 
@@ -17,6 +31,11 @@ class TSAVPREVISRUNTIME_API UTSAVProjectSubsystem final : public UGameInstanceSu
 
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+	FTSAVVenuePatch Venue;
+	bool Checkpoint();
+	FString DraftPath() const { return ActiveDraft; }
+	bool OpenDraft(const FString& Path);
 
 	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Project")
 	void NewProject(const FString& InProjectName = TEXT("Untitled Show"));
@@ -67,6 +86,10 @@ public:
 	FTSAVProjectChanged OnProjectChanged;
 
 private:
+	FTSTicker::FDelegateHandle CheckpointTimer;
+	FString ActiveDraft;
+	void ClearCheckpoint();
+	bool WriteProject(const FString& FilePath,bool bDraft);
 	bool LoadInternal(const FString& TargetPath, bool bRecover);
 	void GuardWindowClose();
 

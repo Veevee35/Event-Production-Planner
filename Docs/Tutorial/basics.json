@@ -8,7 +8,7 @@
     "steps": [
       {
         "title": "Install the Windows app",
-        "body": "At the bottom of the page, download the **Windows 5.9.20 MSI** and **SHA-256** file. If you see **Windows releases**, check for both assets under **v5.9.20**. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
+        "body": "At the bottom of the page, download the **Windows MSI** and **SHA-256** file. If you see **Windows releases**, choose the latest published version that has both files. Compare the checksum, save your show and close the app. Run the MSI under the same Windows account, choose **Upgrade** and launch the planner from Start. Setup checks that the app is closed and replaces the program files in one pass."
       },
       {
         "title": "Give the show a name",
@@ -25,6 +25,10 @@
       {
         "title": "Check three views",
         "body": "Use **Top** for aisles, **Audience** for the sightline to the lectern and **Overview** for the whole rig. Press `Home` to recover the room. Try **House up** for editing and **House dim** for the stage look. For a conference, zoom in on the podium. The base belongs on the deck and the low edge of the writing surface faces the presenter."
+      },
+      {
+        "title": "Recover an interrupted edit",
+        "body": "After an interruption, check the project browser for **Recovery** with the correct UTC time. Choose **Recover draft**. Inspect the room and timeline, save under a new name and confirm the output locks before enabling devices. The 45-second check skips playback, recording and active character control."
       },
       {
         "title": "Keep a baseline",
@@ -165,6 +169,14 @@
       {
         "title": "Build a lounge",
         "body": "Choose **Place one** and pick a couch. Adjust width, depth, height and facing. Click its position on the floor. Add a coffee table and two lounge chairs. In **Edit**, select a piece, change its size and click **Apply**. Choose **Done**, use the normal move tools for final positioning and save the show."
+      },
+      {
+        "title": "Set out the room",
+        "body": "In **Show Planner > Floor plan**, set the stage as your datum. Select **1:50** and export the plan and **Set-out CSV**. Print at actual size without margins. Verify that the 100 mm line and a 5 m stage edge both measure 100 mm. Dots mark origins without measured footprints."
+      },
+      {
+        "title": "Seat guests",
+        "body": "Export **Seating CSV**. Keep the Place IDs and fill the Guest column for seats (S) or tables (T). Import and save the room. After changing the layout, open the exceptions, choose a displaced guest, select an empty place of the same type and click **Move here**. Print outstanding exceptions."
       },
       {
         "title": "Test the paths",

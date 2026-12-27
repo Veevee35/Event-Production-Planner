@@ -17,6 +17,7 @@ public:
 	/** Travel and stride are in world cm. The character faces local +X at zero yaw. */
 	void Pose(const FVector& Feet,double Yaw,double StrideCm,double WalkWeight,int32 ColorIndex,
 		const FVector& TravelDirection=FVector::ZeroVector);
+	FVector RightHand() const;
 	static FLinearColor TrackColor(int32 ColorIndex);
 	static FVector StartingSpot(UWorld* World,int32 Index);
 	static double StartingYaw(UWorld* World);

@@ -29,6 +29,8 @@ struct FTSAVTimelineCue
 	UPROPERTY() int32 Data1=60;
 	UPROPERTY() int32 Data2=127;
 	UPROPERTY() double Gate=.15;
+	UPROPERTY() bool bHoldBefore=false;
+	UPROPERTY() bool bFixedTime=false;
 };
 
 USTRUCT()
@@ -111,6 +113,26 @@ struct FTSAVCameraTrack
 };
 
 USTRUCT()
+struct FTSAVPropKey
+{
+	GENERATED_BODY()
+	UPROPERTY() double Seconds=0.;
+	UPROPERTY() FGuid Holder;
+	UPROPERTY() bool bSetPiece=false;
+	UPROPERTY() FString Label;
+	UPROPERTY() FVector Position=FVector::ZeroVector;
+};
+
+USTRUCT()
+struct FTSAVProp
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid Id=FGuid::NewGuid();
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<FTSAVPropKey> Keys;
+};
+
+USTRUCT()
 struct FTSAVTimelineData
 {
 	GENERATED_BODY()
@@ -118,6 +140,7 @@ struct FTSAVTimelineData
 	UPROPERTY() TArray<FTSAVTimelineBinding> Bindings;
 	UPROPERTY() TArray<FTSAVPerformerTrack> Performers;
 	UPROPERTY() TArray<FTSAVCameraTrack> CameraTracks;
+	UPROPERTY() TArray<FTSAVProp> Props;
 	UPROPERTY() int32 FrameRate=30;
 	UPROPERTY() FString Input;
 	UPROPERTY() FString Output;
@@ -150,6 +173,12 @@ public:
 	double Length() const;
 	bool Playing() const {return bPlaying;}
 	void Play();
+	bool Holding() const;
+	FGuid GiveProp(FGuid PropId,FGuid Holder,const FString& Label,bool bSetPiece=false);
+	void RemovePropKey(FGuid PropId,double At);
+	void RemoveProp(FGuid PropId);
+	TArray<TPair<FGuid,FString>> PropTargets() const;
+	FVector PropPosition(FGuid Id) const;
 	void ExportSyncReport();
 	void Pause();
 	void Stop();
@@ -232,6 +261,10 @@ private:
 	void Changed();
 	bool Trigger(const FTSAVTimelineCue& Cue,double Late);
 	void AdvanceTo(double Seconds);
+	void EvaluateProps();
+	void ScheduledCue(const FTSAVTimelineCue& Cue,double Seconds,double FrameStart);
+	void FixedCues(double Through);
+	void ResumeHold();
 	void StartAt(double Seconds,bool bLocate);
 	void Release(bool bStop);
 	void ResumeAudio();

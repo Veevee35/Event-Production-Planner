@@ -100,6 +100,10 @@ function ticket(db,data,at=B.warehouseTime(db)){
     showId:old?.showId??damage?.showId??'',showName:old?.showName??damage?.showName??'',
     opened:old?.opened||at.slice(0,10),due:data.due||'',next:data.next||'',tech:data.tech.trim(),notes:data.notes.trim(),
     closed:data.status==='closed'?at.slice(0,10):'',parts:data.parts,log:[...(old?.log||[])]};
+  // Preserve the originating incident even when a repair is opened later or
+  // the same serial returns damaged on two trips to this show.
+  if(Number.isInteger(old?.damageIndex))t.damageIndex=old.damageIndex;
+  else if(!old&&damage)t.damageIndex=asset.history.indexOf(damage);
   need(t.status!=='closed'||old&&t.tech&&t.notes,'To return to stock, record who verified the repair and what was tested.');
   t.log.push({id:uid(),at,tech:t.tech,note:t.notes,status:t.status,parts:t.parts});
   checkTicket(t);

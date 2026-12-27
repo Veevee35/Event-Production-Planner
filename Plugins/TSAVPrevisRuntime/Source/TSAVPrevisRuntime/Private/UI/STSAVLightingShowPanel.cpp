@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "Project/TSAVProjectSubsystem.h"
 #include "TSAVOutputPolicy.h"
 #include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVLightingMenu.h"
@@ -597,6 +598,7 @@ void STSAVLightingShowPanel::PatchSelection()
 	if (!World.IsValid()) return;
 	using namespace TSAVDMXPatchPlan;
 	const auto Fixtures = Selection(); TArray<FRange> SelectedRanges, Occupied, Plan;
+	FTSAVVenuePatch::Append(World.Get(),Occupied);
 	TMap<FName, ATSAVDMXFixture*> Actors;
 	for (TActorIterator<ATSAVDMXFixture> It(World.Get()); It; ++It) {
 		auto* Patch = It->GetFixturePatch(); if (!Patch) continue;

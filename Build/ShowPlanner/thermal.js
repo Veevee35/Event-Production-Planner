@@ -13,8 +13,15 @@ function profile(p={}){
   if(![width,length,margin,copies].every(Number.isFinite)||width<12||width>110||length<40||length>300||
     margin<0||margin>10||width-2*margin<10||length-2*margin<40||!Number.isInteger(copies)||copies<1||copies>20)
     throw Error('Use 12–110 mm tape, 40–300 mm cuts, 0–10 mm margins and 1–20 copies. Allow at least 40 × 10 mm after margins.');
+  if(value.measured!=null){
+    if(!Number.isFinite(value.measured)||value.measured<80||value.measured>120)
+      throw Error('Measure the 100 mm reference at actual size. Check printer scaling for readings outside 80–120 mm.');
+    if(cut(value)<40||cut(value)>300)throw Error('The corrected page falls outside the 40–300 mm cut range.');
+  }
   return value;
 }
+// Only correct the feed axis. Tape width and label layout stay in physical units.
+function cut(p){return +(p.length*100/(p.measured??100)).toFixed(4)}
 function code(show,r){
   // Two independent 32-bit check values fit the short version 1 case printer.
   const value=JSON.stringify([show.id,show.identity,r.id,r.fingerprint,endpoint(r,'from'),endpoint(r,'to'),r.media,r.signal,r.channel,r.packed]);
@@ -93,7 +100,7 @@ function label(show,line,side,p){
   };
   const sub=[line.signal,line.packed>0?u.fmt(line.packed,'length'):'',line.caseId].filter(Boolean).join('  ');
   const image=QR.svg(line['qr'+side]).replace('<svg ','<svg width="'+qr+'" height="'+qr+'" y="'+((h-qr)/2)+'" ');
-  return '<svg class="fl-label" xmlns="http://www.w3.org/2000/svg" width="'+p.length+'mm" height="'+p.width+'mm" viewBox="0 0 '+p.length+' '+p.width+'">'+
+  return '<svg class="fl-label" xmlns="http://www.w3.org/2000/svg" width="'+cut(p)+'mm" height="'+p.width+'mm" preserveAspectRatio="none" viewBox="0 0 '+p.length+' '+p.width+'">'+
     '<rect height="100%" width="100%" fill="white"/><g fill="black" transform="translate('+p.margin+' '+p.margin+')">'+image+
     row(line.id+'  /  '+side+'    '+sub,h*.25,t*1.12,800)+row(here||'Unpatched',h*.51,t,700)+
     row((side==='A'?'To  ':'From  ')+(there||'Unpatched'),h*.74,t*.87)+row(show.name,h*.965,t*.8)+'</g></svg>';
@@ -102,7 +109,7 @@ function print(show,list,p){
   p=profile(p);
   if(!list.length)throw Error('Select cables to print.');
   if(list.length*p.copies>500)throw Error('Print at most 500 pairs in one batch. Reduce copies or narrow the filter.');
-  return '<title>Cable ends</title><style>@page{size:'+p.length+'mm '+p.width+'mm;margin:0}html,body{padding:0;margin:0}'+
+  return '<title>Cable ends</title><style>@page{size:'+cut(p)+'mm '+p.width+'mm;margin:0}html,body{padding:0;margin:0}'+
     '.fl-label{display:block;break-inside:avoid;break-after:page}.fl-label:last-child{break-after:auto}'+
     '@media screen{body{background:#dae0e7;padding:12px}.fl-label{margin-bottom:8px}}</style>'+
     list.map(r=>(label(show,r,'A',p)+label(show,r,'B',p)).repeat(p.copies)).join('');
@@ -147,16 +154,23 @@ function render(ctx,work,kit){
       </form><div class="row">${button('print','Export pairs','primary')}${button('single','One pair')}</div>
       <p data-batch></p></section></div>`;
   const scan=pane.querySelector('.fl-scan'),paper=pane.querySelector('.fl-paper');
+  if(root.TSAVFieldTools){
+    const bar=document.createElement('div');bar.className='row';
+    bar.innerHTML=button('calibrate','Printer calibration')+'<small>'+e(p.device?p.device+' · Feed ×'+(100/(p.measured??100)).toFixed(4):'Standard feed')+'</small>';
+    paper.before(bar);
+  }
   const $=sel=>pane.querySelector(sel);
   let batch=[],filtered=[],chosen;
   function settings(){
-    const v=paper.elements;return profile({width:+v.width.value,length:+v.namedItem('length').value,margin:+v.margin.value,copies:+v.copies.value});
+    const v=paper.elements,width=+v.width.value,length=+v.namedItem('length').value,margin=+v.margin.value;
+    const same=width===p.width&&length===p.length&&margin===p.margin;
+    return profile({...(same?p:{}),width,length,margin,copies:+v.copies.value});
   }
   function preview(){
     const out=paper.querySelector('output');
     try{
       const config=settings();
-      out.textContent='';
+      out.textContent=p.device&&!config.device?'Tape size or margins changed. This uses standard feed until you select a matching calibration.':'';
       $('[data-preview]').innerHTML=chosen?label(show,chosen,'A',config)+label(show,chosen,'B',config):'<p>No cable selected</p>';
       $('[data-batch]').textContent=batch.length?'Export pairs prints these '+batch.length+' visible rows ('+batch.length*2*config.copies+' cuts). One pair uses the highlighted row.':'';
     }catch(err){out.textContent=err.message;$('[data-preview]').replaceChildren()}
@@ -236,6 +250,7 @@ function render(ctx,work,kit){
   pane.onclick=ev=>{
     const b=ev.target.closest('[data-fl]');if(!b)return;
     const a=b.dataset.fl,i=+b.dataset.i;
+    if(a==='calibrate')ctx.go('printers');
     if(a==='line'||a==='edit')edit(batch[i]);
     if(a==='test')test(batch[i].id);
     if(a==='trace')ctx.trace(batch[i].id);
@@ -249,7 +264,7 @@ function render(ctx,work,kit){
   };
   draw();
 }
-const api={profile,rows,resolve,record,recordBatch,validate,label,print,report,render,issues};
+const api={profile,cut,rows,resolve,record,recordBatch,validate,label,print,report,render,issues};
 root.TSAVThermal=api;
 if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

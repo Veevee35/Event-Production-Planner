@@ -3,6 +3,11 @@
 #include "Blocking/TSAVPerformer.h"
 #include "Algo/BinarySearch.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "Interaction/TSAVSceneObjectComponent.h"
 
 namespace TSAVBlocking
 {
@@ -85,6 +90,8 @@ namespace TSAVBlocking
 struct UTSAVTimeline::FBlockingRun
 {
 	TMap<FGuid,TWeakObjectPtr<ATSAVPerformer>> Actors;
+	TMap<FGuid,TWeakObjectPtr<AStaticMeshActor>> Props;
+	TMap<FGuid,TWeakObjectPtr<AActor>> Anchors;
 	FGuid Controlled, Last;
 	FTSAVBlockingKey Live;
 	FVector Direction=FVector::ZeroVector;
@@ -117,11 +124,27 @@ bool FTSAVTimelineData::ValidateBlocking() const
 			Last=K.Seconds;
 		}
 	}
+	if (Props.Num()>256)return false;
+	int32 Total=0;
+	for(const auto& P:Props)
+	{
+		if (!P.Id.IsValid() || Seen.Contains(P.Id) || P.Name.TrimStartAndEnd().IsEmpty() || P.Name.Len()>80 || P.Keys.IsEmpty())return false;
+		Seen.Add(P.Id);
+		double Prev=-1.;
+		for(const auto& K:P.Keys)
+		{
+			if(++Total>20000 || !FMath::IsFinite(K.Seconds) || K.Seconds<0 || K.Seconds<=Prev || K.Seconds>=86400 ||
+				K.Label.Len()>200 || !K.Holder.IsValid() || !ValidPoint(K.Position) ||
+				(!K.bSetPiece && !Performers.ContainsByPredicate([&](const auto& R){return R.Id==K.Holder;})))return false;
+			Prev=K.Seconds;
+		}
+	}
 	return true;
 }
 
 void UTSAVTimeline::ResetBlocking()
 {
+	if (CastState) for(auto& Entry:CastState->Props) if(auto* A=Entry.Value.Get()) A->Destroy();
 	if (CastState) for (auto& Entry : CastState->Actors)
 		if (auto* Actor=Entry.Value.Get()) Actor->Destroy();
 	CastState=MakeShared<FBlockingRun>();
@@ -144,7 +167,7 @@ FTSAVPerformerTrack* UTSAVTimeline::FindPerformer(FGuid Id)
 
 void UTSAVTimeline::EvaluateBlocking(bool bLocate)
 {
-	if (!CastState || Data.Performers.IsEmpty()) return;
+	if (!CastState) return;
 	for (const auto& Row : Data.Performers)
 	{
 		auto& Weak=CastState->Actors.FindOrAdd(Row.Id);
@@ -162,6 +185,7 @@ void UTSAVTimeline::EvaluateBlocking(bool bLocate)
 		if (Row.Id==ControlledId()) {CastState->Live=Pose; CastState->Direction=Travel;}
 		Weak->Pose(Pose.Feet,Pose.Yaw,Pose.Stride,Pose.Weight,Row.ColorIndex,Travel);
 	}
+	EvaluateProps();
 }
 
 FGuid UTSAVTimeline::AddPerformer()
@@ -217,6 +241,8 @@ bool UTSAVTimeline::SetPerformerHome(FGuid Id,FVector Feet,double Yaw)
 
 bool UTSAVTimeline::RemovePerformer(FGuid Id)
 {
+	for(const auto& P:Data.Props)for(const auto& K:P.Keys)if(!K.bSetPiece && K.Holder==Id)
+	{ Note=TEXT("Reassign this character's prop handoffs before removing them.");return false; }
 	if (!CanEditCast() || !Data.Performers.RemoveAll([Id](const auto& Row){return Row.Id==Id;})) return false;
 	if (auto* Actor=CastState->Actors.FindRef(Id).Get()) Actor->Destroy();
 	CastState->Actors.Remove(Id);
@@ -302,6 +328,7 @@ void UTSAVTimeline::MovePerformer(FVector WorldDelta,double NewYaw)
 	K.Weight=FMath::FInterpConstantTo(K.Weight,Target,Dt,8.);
 	if (auto* Actor=CastState->Actors.FindRef(Row->Id).Get())
 		Actor->Pose(K.Feet,K.Yaw,K.Stride,K.Weight,Row->ColorIndex,CastState->Direction);
+	EvaluateProps();
 }
 
 bool UTSAVTimeline::BeginMovement()
@@ -362,4 +389,130 @@ void UTSAVTimeline::EndMovement(bool bKeep)
 	}
 	Take.Empty();
 	EvaluateBlocking(true);
+}
+
+TArray<TPair<FGuid,FString>> UTSAVTimeline::PropTargets() const
+{
+	TArray<TPair<FGuid,FString>> Targets;
+	for(TActorIterator<AActor> It(GetWorld());It;++It)
+		if(auto* O=It->FindComponentByClass<UTSAVSceneObjectComponent>();O && O->bVisible && O->ObjectId.IsValid())
+			Targets.Emplace(O->ObjectId,O->DisplayName.IsEmpty()?It->GetName():O->DisplayName.ToString());
+	Targets.Sort([](const auto& A,const auto& B){return A.Value<B.Value;});
+	return Targets;
+}
+
+static AActor* TSAVPropAnchor(UWorld* World,FGuid Id)
+{
+	for(TActorIterator<AActor> It(World);It;++It)
+		if(auto* O=It->FindComponentByClass<UTSAVSceneObjectComponent>();O && O->ObjectId==Id)return *It;
+	return nullptr;
+}
+
+FGuid UTSAVTimeline::GiveProp(FGuid PropId,FGuid Holder,const FString& Label,bool bSetPiece)
+{
+	if (!CanEditCast() || Cursor>=86400.) return {};
+	FTSAVPropKey K;
+	K.Holder=Holder; K.Seconds=Cursor; K.bSetPiece=bSetPiece;
+	if(bSetPiece)
+	{
+		auto* A=TSAVPropAnchor(GetWorld(),Holder);
+		if(!A)return {};
+		K.Label=Label.Left(200);
+		FBox B=A->GetComponentsBoundingBox(true);
+		K.Position=B.IsValid?FVector(B.GetCenter().X,B.GetCenter().Y,B.Max.Z+4.):A->GetActorLocation();
+	}
+	else
+	{
+		auto* R=FindPerformer(Holder);
+		if(!R)return {};
+		K.Position=R->Home;
+		K.Label=R->Name;
+	}
+	int32 Total=0;
+	for(const auto& Row:Data.Props) Total+=Row.Keys.Num();
+	if(Total>=20000){Note=TEXT("Prop key limit reached.");return {};}
+	FTSAVProp* P=Data.Props.FindByPredicate([&](const auto& Prop){return Prop.Id==PropId;});
+	if(!P)
+	{
+		if(PropId.IsValid() || bSetPiece || Data.Props.Num()>=256 || Label.TrimStartAndEnd().IsEmpty())return {};
+		P=&Data.Props.AddDefaulted_GetRef();
+		P->Name=Label.Left(80);
+	}
+	P->Keys.RemoveAll([&](const auto& Key){return FMath::Abs(Key.Seconds-Cursor)<.000001;});
+	P->Keys.Add(K);
+	P->Keys.Sort([](const auto& A,const auto& B){return A.Seconds<B.Seconds;});
+	Note=P->Name+TEXT(" / ")+K.Label+TEXT(" at ")+Format(Cursor);
+	EvaluateProps();
+	Changed();
+	return P->Id;
+}
+
+void UTSAVTimeline::RemovePropKey(FGuid PropId,double At)
+{
+	if(!CanEditCast())return;
+	for(auto& P:Data.Props)if(P.Id==PropId && P.Keys.RemoveAll([At](const auto& K){return K.Seconds==At;}))
+	{
+		if(P.Keys.IsEmpty()){RemoveProp(PropId);return;}
+		EvaluateProps();Changed();return;
+	}
+}
+
+void UTSAVTimeline::RemoveProp(FGuid PropId)
+{
+	if (!CanEditCast())return;
+	Data.Props.RemoveAll([PropId](const auto& P){return P.Id==PropId;});
+	if (auto* A=CastState->Props.FindRef(PropId).Get()) A->Destroy();
+	CastState->Props.Remove(PropId);
+	Note=TEXT("Prop removed from this timeline.");
+	Changed();
+}
+
+FVector UTSAVTimeline::PropPosition(FGuid Id) const
+{
+	if(CastState)if(auto* A=CastState->Props.FindRef(Id).Get())return A->GetActorLocation();
+	return FVector::ZeroVector;
+}
+
+void UTSAVTimeline::EvaluateProps()
+{
+	if(!CastState)return;
+	for(const auto& P:Data.Props)
+	{
+		auto& Weak=CastState->Props.FindOrAdd(P.Id);
+		const int32 I=Algo::UpperBoundBy(P.Keys,Cursor+1.e-6,&FTSAVPropKey::Seconds)-1;
+		if(I<0){if(Weak.IsValid())Weak->SetActorHiddenInGame(true);continue;}
+		const auto& K=P.Keys[I];
+		const bool Mic=P.Name.StartsWith(TEXT("Handheld"));
+		if(!Weak.IsValid())
+		{
+			FActorSpawnParameters Params;
+			Params.ObjectFlags|=RF_Transient;
+			Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(FVector::ZeroVector,FRotator::ZeroRotator,Params);
+			if(!A)continue;
+			Weak=A;
+			A->SetActorEnableCollision(false);
+			auto* Mesh=A->GetStaticMeshComponent();
+			Mesh->SetMobility(EComponentMobility::Movable);
+			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,Mic?TEXT("/Engine/BasicShapes/Cylinder.Cylinder"):TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Mesh->SetWorldScale3D(Mic?FVector(.042,.042,.24):FVector(.17,.018,.235));
+		}
+		Weak->SetActorHiddenInGame(false);
+		if(K.bSetPiece)
+		{
+			auto& Target=CastState->Anchors.FindOrAdd(K.Holder);
+			if(!Target.IsValid())Target=TSAVPropAnchor(GetWorld(),K.Holder);
+			FVector Place=K.Position;
+			if(Target.IsValid())
+			{
+				const FBox B=Target->GetComponentsBoundingBox(true);
+				if(B.IsValid)Place=FVector(B.GetCenter().X,B.GetCenter().Y,B.Max.Z+(Mic?2.2:1.));
+			}
+			Weak->SetActorLocationAndRotation(Place,Mic?FRotator(90,0,0):FRotator(0,0,90));
+		}
+		else if(auto* Actor=CastState->Actors.FindRef(K.Holder).Get())
+			Weak->SetActorLocationAndRotation(Actor->RightHand(),Actor->GetActorRotation()+FRotator(Mic?-32:0,0,0));
+		else Weak->SetActorHiddenInGame(true);
+	}
 }

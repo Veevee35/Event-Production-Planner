@@ -159,6 +159,10 @@
         "body": "Choose **Return to Editor Camera**, select the riser or operator deck, then **Configure camera riser**. Change the height or stair side and choose **Apply changes**. The linked heads and support move with the deck."
       },
       {
+        "title": "Pull focus",
+        "body": "Store two shots on the same camera in **Camera control**. Use **Focus now** on the near shot. Set the move duration and select **Pull focus** on the far shot. Check that framing and iris stay fixed. Use **Record move** and keep the take for playback."
+      },
+      {
         "title": "Check each camera feed",
         "body": "With **Pre-run cables** enabled, open **Show planner > Cable paths**. In **Cable colors**, isolate **Video** and trace each head’s SDI lead to the switcher. Check power for each camera separately. A dual PTZ pole needs two SDI runs and two power leads."
       }
@@ -241,6 +245,14 @@
       {
         "title": "End the transmission",
         "body": "The sender carries 1080p30 video only. Closing the switcher tab leaves it running. Reopen **Video switcher / Inputs** and choose **Stop NDI** before leaving the network. Opening a saved show does not start an output."
+      },
+      {
+        "title": "Proof a graphic",
+        "body": "Use **Load still** for a PNG or JPEG, then open **Content proof**. Drag a box around a logo. Compare the visible percentage on each mapped display. Reopen the proof after changing a map. This check leaves Program and the map unchanged."
+      },
+      {
+        "title": "Give a private time check",
+        "body": "On a confidence monitor, open **Timer**. Start the countdown, add time as needed and use **Show prompt** for a short message. Check the speaker display and Program side by side. Clear the prompt after the talk."
       },
       {
         "title": "Save the routes",

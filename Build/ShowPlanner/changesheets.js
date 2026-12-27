@@ -220,7 +220,7 @@ function render(ctx,work){
   const ui=ctx.ui.sheets??={};
   if(ui.show!==s.id)Object.assign(ui,{show:s.id,department:'',offset:0,all:false});
   const d=all.find(v=>v.department===ui.department)||all[0],r=d.record;
-  const crew=(s.roster||[]).map(m=>({m,p:Roster.packet(db,s,m)})).filter(({m,p})=>m.issued||p.events.length||p.tasks.length);
+  const crew=(s.roster||[]).map(m=>({m,p:Roster.packet(db,s,m)})).filter(({m,p})=>m.issued||p.events.length||p.tasks.length||p.handoff);
   const visible=crew.filter(({p})=>ui.all||!p.acknowledged);
   const batch=Math.floor(500/Thermal.profile(s.fleet?.printer).copies);
   const count=d.print.length,start=ui.offset<count?ui.offset:0;
@@ -248,7 +248,7 @@ function render(ctx,work){
     '<p>Each personal file replaces that person’s earlier schedule and assignments. Record receipt only after they confirm. Exports do not send email.</p>'+
     (visible.map(({m,p},i)=>'<div class="op-line sheet-person"><div><strong>'+esc(m.name)+' · R'+p.revision+'</strong><small>'+
       esc(join([m.role,p.changed?'Changes ready':!p.issued?'First issue':p.acknowledged?'Received '+date(m.ackAt):'Awaiting receipt',
-        !p.events.length&&!p.tasks.length?'All assignments removed':p.events.length+' events / '+p.tasks.length+' tasks']))+
+        p.handoff?p.handoff.message:!p.events.length&&!p.tasks.length?'All assignments removed':p.events.length+' events / '+p.tasks.length+' tasks']))+
       '</small></div><div class="row">'+btn('person',p.issued?'Reprint':p.changed?'Reissue packet':'Issue packet',!p.issued,i)+
       (p.issued&&!p.acknowledged?btn('confirm','Record receipt',false,i):'')+'</div></div>').join('')||
       '<p>'+(crew.length?'All current personal packets have receipts.':'Assign crew to a task or schedule entry to create personal packets.')+'</p>')+

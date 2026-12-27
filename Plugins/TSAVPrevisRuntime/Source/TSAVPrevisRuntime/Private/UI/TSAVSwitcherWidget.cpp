@@ -17,6 +17,7 @@
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVDialogStyle.h"
 #include "TSAVSwitcherCamera.h"
+#include "TSAVContentProof.h"
 #include "TSAVMultiview.h"
 #include "UI/TSAVMainWidget.h"
 #include "Video/TSAVConfidenceMonitor.h"
@@ -150,6 +151,54 @@ namespace TSAVSwitch
 			.ContentPadding(FMargin(13,8)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 			.OnClicked_Lambda([Fn=MoveTemp(Fn)]{Fn();return FReply::Handled();})
 			[Label(Title,Tint==Next?Ink:Text,Tint==Live?16:10)];
+	}
+
+	static TSharedRef<SWidget> SpeakerTools(TWeakObjectPtr<ATSAVConfidenceMonitor> Monitor)
+	{
+		auto Body=SNew(SVerticalBox);
+		Body->AddSlot().AutoHeight()[Label(TEXT("Speaker timer   /   Private to this monitor"),Aux,12)];
+		Body->AddSlot().AutoHeight().Padding(0,8)[SNew(STextBlock).Font(Font(19,true))
+			.ColorAndOpacity_Lambda([Monitor]{return FSlateColor(Monitor.IsValid() && Monitor->IsOverrun()?Live:Next);})
+			.Text_Lambda([Monitor]{
+				if (!Monitor.IsValid() || !Monitor->SpeakerActive()) return FText::FromString(TEXT("Hidden"));
+				return FText::FromString(Monitor->SpeakerClock()+(Monitor->SpeakerRunning()?TEXT(""):TEXT("   /   Hold")));
+			})];
+		auto Minutes=SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,5))
+			.Text(FText::FromString(TEXT("10"))).ToolTipText(FText::FromString(TEXT("Whole minutes, 1 to 1440. Start replaces this monitor's timer.")));
+		Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)
+			+SHorizontalBox::Slot().FillWidth(1)[Minutes]
+			+SHorizontalBox::Slot().AutoWidth().Padding(4,0).VAlign(VAlign_Center)[Label(TEXT("min"),Muted,10)]
+			+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Start"),[Monitor,Minutes]{
+				const auto Value=Minutes->GetText().ToString().TrimStartAndEnd();
+				if (!Value.IsNumeric() || Value.Contains(TEXT(".")) || Value.Len()>4 || FCString::Atoi(*Value)<1 || FCString::Atoi(*Value)>1440)
+				{ Minutes->SetText(FText::GetEmpty()); Minutes->SetHintText(FText::FromString(TEXT("1-1440"))); return; }
+				if (Editable(Monitor.Get())) Monitor->StartSpeaker(60*FCString::Atoi(*Value));
+			},Next)]
+			+SHorizontalBox::Slot().AutoWidth().Padding(4,0)[Button(TEXT("Hold / Go"),[Monitor]{if (Editable(Monitor.Get())) Monitor->PauseSpeaker();})]
+			+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("+2 min"),[Monitor]{if (Editable(Monitor.Get())) Monitor->ExtendSpeaker(120);})]];
+		auto Prompt=SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,6))
+			.Text(FText::FromString(Monitor.IsValid()?Monitor->SpeakerPrompt():FString()))
+			.HintText(FText::FromString(TEXT("Wrap after this slide.")));
+		Body->AddSlot().AutoHeight().Padding(0,10,0,5)[Prompt];
+		Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)
+			+SHorizontalBox::Slot().FillWidth(1)[Button(TEXT("Show prompt"),[Monitor,Prompt]{
+				if (Editable(Monitor.Get()))
+				{
+					Monitor->PromptSpeaker(Prompt->GetText().ToString());
+					Prompt->SetText(FText::FromString(Monitor->SpeakerPrompt()));
+				}
+			},Next)]
+			+SHorizontalBox::Slot().AutoWidth().Padding(4,0)[Button(TEXT("Clear text"),[Monitor,Prompt]{
+				if (Editable(Monitor.Get())) Monitor->PromptSpeaker(FString());
+				Prompt->SetText(FText::GetEmpty());
+			})]
+			+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("End & hide"),[Monitor,Prompt]{
+				if (Editable(Monitor.Get())) Monitor->ClearSpeaker();
+				Prompt->SetText(FText::GetEmpty());
+			})]];
+		Body->AddSlot().AutoHeight().Padding(0,8,0,0)[Label(TEXT("96 characters max. Prompts are omitted from captures."),Muted,9)];
+		return SNew(SBox).WidthOverride(438).IsEnabled_Lambda([Monitor]{return Editable(Monitor.Get());})
+			[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(12)[Body]];
 	}
 
 	// Discovery lives only as long as the menu. An offline selection stays in the
@@ -775,6 +824,15 @@ namespace TSAVSwitch
 						.ToolTipText(FText::FromString(TEXT("Pin a camera, image or media feed to this screen only.")))
 						.OnGetMenuContent_Lambda([this,Target]{return DirectInputs(Target);})
 						.ButtonContent()[Label(TEXT("Direct input"),Text,10)]];
+				const TWeakObjectPtr<ATSAVConfidenceMonitor> Stage=Cast<ATSAVConfidenceMonitor>(Target.Get());
+				Controls->AddSlot().FillWidth(1).Padding(2,0)
+					[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
+						.Method(EPopupMethod::UseCurrentWindow).ButtonColorAndOpacity(Key).ContentPadding(FMargin(6,5)).HAlign(HAlign_Center)
+						.ToolTipText(FText::FromString(TEXT("Private timer and prompts for this speaker. Keep Program clean.")))
+						.OnGetMenuContent_Lambda([Stage]{return SpeakerTools(Stage);})
+						.ButtonContent()[SNew(STextBlock).Font(Font(10,true))
+							.Text_Lambda([Stage]{return FText::FromString(Stage.IsValid() && Stage->SpeakerActive()?Stage->SpeakerClock():FString(TEXT("Timer")));})
+							.ColorAndOpacity_Lambda([Stage]{return FSlateColor(Stage.IsValid() && Stage->IsOverrun()?Live:Text);})]];
 				Body->AddSlot().AutoHeight().Padding(0,4,0,0)[Controls];
 			}
 			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(4)[Body];
@@ -814,6 +872,12 @@ namespace TSAVSwitch
 			BuildCameraKeys();
 			Inputs->ClearChildren();
 			Outputs->ClearChildren();
+			Outputs->AddSlot().Padding(0,0,3,6)
+				[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
+					.Method(EPopupMethod::UseCurrentWindow).ButtonColorAndOpacity(Key).ContentPadding(FMargin(10,6))
+					.ToolTipText(FText::FromString(TEXT("Preview a loaded still across all configured displays.")))
+					.OnGetMenuContent_Lambda([this]{return TSAVProof::Open(Router.Get());})
+					.ButtonContent()[Label(TEXT("Content proof"),Text,10)]];
 			bool bHasPublicInput=false;
 			for (const auto& Source : Router->Inputs)
 			{
@@ -1003,7 +1067,8 @@ bool UTSAVSwitcherWidget::LoadConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSA
 bool UTSAVSwitcherWidget::ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor)
 {
 	if (!TSAVSwitch::ConfidenceId(Switcher,Monitor).IsValid()) return false;
-	if (!Switcher->ValidateNDIProgramOffline()) return false;
+	if (!Switcher->ValidateNDIProgramOffline() || !TSAVProof::Verify()) return false;
+	UE_LOG(LogTemp,Display,TEXT("TSAV_CONTENT_PROOF_PASS full=1 clipped=1 remap=1 diagonal=1"));
 	const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
 		(TEXT("Notes-")+FGuid::NewGuid().ToString(EGuidFormats::Digits)+TEXT(".png")));
 	TArray<FColor> Pixels;
@@ -1029,6 +1094,8 @@ bool UTSAVSwitcherWidget::ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, 
 		};
 		if (!Check() || Switcher->SetBusInput(TEXT("Program"),Notes) ||
 			LoadConfidenceNotes(Switcher,Monitor,File+TEXT(".missing"),Error) || !Check()) return false;
+		if (!CastChecked<ATSAVConfidenceMonitor>(Monitor)->VerifySpeaker() || !Check()) return false;
+		UE_LOG(LogTemp,Display,TEXT("TSAV_PRIVATE_PROMPT_PASS independent=1 hiddenCapture=1 extended=1 overrun=1"));
 		const auto SavedSwitcher=Switcher->CaptureTSAVState();
 		const auto SavedMonitor=Monitor->CaptureTSAVState();
 		Monitor->SetVideoRoute(Switcher,TEXT("Preview"));

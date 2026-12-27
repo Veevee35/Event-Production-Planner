@@ -114,7 +114,7 @@ namespace TSAVSwitch
 		return false;
 	}
 
-	void SCameraDesk::Recall(const FString& Name,bool bTimed)
+	void SCameraDesk::Recall(const FString& Name,bool bTimed,bool bFocusOnly)
 	{
 		if (!Ready() || !HasInput() || OnProgram() || bSuspended)
 		{
@@ -131,8 +131,11 @@ namespace TSAVSwitch
 		bRemainder=false;
 		if (!bTake) Before=Target->CaptureTSAVState();
 		Target->CaptureCameraKey(StartPose);
-		EndPose=Shot->Pose;
-		MovingName=Name;
+		// A stored shot doubles as a distance mark. Keep both endpoints identical
+		// except for focus so a recorded pull retains today's framing, zoom and iris.
+		EndPose=bFocusOnly?StartPose:Shot->Pose;
+		EndPose.Focus=Shot->Pose.Focus;
+		MovingName=bFocusOnly?TEXT("Focus / ")+Name:Name;
 		Elapsed=0;
 		if (!bTimed) AdvanceRecall(Duration);
 	}
@@ -435,7 +438,7 @@ namespace TSAVSwitch
 				.Text_Lambda([this]{
 					if (OnProgram()) return FText::FromString(TEXT("On air   /   Recall locked on Program"));
 					if (!MovingName.IsEmpty()) return FText::FromString(FString::Printf(TEXT("Moving to %s   %.1f s left"),*MovingName,Duration-Elapsed));
-					return FText::FromString(TEXT("Store this framing, zoom, iris and focus. Recall affects the virtual camera only."));
+					return FText::FromString(TEXT("Store a shot at each focus mark. Use Focus now for the start, then Pull focus for the end. Record move captures the pull."));
 				})];
 		auto Input=SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(7,5))
 			.HintText(FText::FromString(TEXT("New shot name"))).Text(FText::FromString(ShotDraft))
@@ -495,7 +498,19 @@ namespace TSAVSwitch
 			});
 			Remove->SetEnabled(TAttribute<bool>::CreateLambda([this]{return !bTake && MovingName.IsEmpty() && Ready();}));
 			Line->AddSlot().AutoWidth().Padding(3,0)[Remove];
-			Extras->AddSlot().AutoHeight().Padding(0,3)[Line];
+			Extras->AddSlot().AutoHeight().Padding(0,6,0,2)[Line];
+			auto Marks=SNew(SHorizontalBox);
+			Marks->AddSlot().FillWidth(1).VAlign(VAlign_Center)
+				[Caption(FString::Printf(TEXT("%.2f m"),Shot.Pose.Focus*.01))];
+			for (const bool bTimed:{false,true})
+			{
+				auto Focus=Action(bTimed?TEXT("Pull focus"):TEXT("Focus now"),[this,Bound,Name,bTimed]{
+					if (Bound==Target) Recall(Name,bTimed,true);
+				},bTimed);
+				Focus->SetEnabled(TAttribute<bool>::CreateLambda([this,Bound]{return Ready() && Bound==Target && !bSuspended && !OnProgram() && !Request.IsValid();}));
+				Marks->AddSlot().AutoWidth().Padding(3,0)[Focus];
+			}
+			Extras->AddSlot().AutoHeight().Padding(0,0,0,6)[Marks];
 		}
 	}
 
@@ -586,6 +601,18 @@ namespace TSAVSwitch
 		Recall(TEXT("Podium"),false);
 		check(A->PanDegrees==0.f && !bOperating);
 		verify(Router->SetBusInput(TEXT("Program"),Second));
+		FTSAVCameraKey Prior;
+		A->CaptureCameraKey(Prior);
+		Recall(TEXT("Podium"),true,true);
+		AdvanceRecall(1.f);
+		check(A->FocusDistanceCm==1350.f);
+		AdvanceRecall(1.f);
+		FTSAVCameraKey After;
+		A->CaptureCameraKey(After);
+		check(After.Focus==2300. && Prior.Pan==After.Pan && Prior.Tilt==After.Tilt && Prior.Focal==After.Focal &&
+			Prior.Aperture==After.Aperture && Prior.Zoom==After.Zoom && MovingName.IsEmpty());
+		UE_LOG(LogTemp,Display,TEXT("TSAV_FOCUS_PULL_PASS duration=2 iris=1 zoom=1 pan=1 tilt=1"));
+		A->ApplyCameraKey(Prior);
 		Recall(TEXT("Podium"),true);
 		AdvanceRecall(1.f);
 		check(A->PanDegrees==6.f && A->Aperture==3.5f && A->FocusDistanceCm==1350.f);

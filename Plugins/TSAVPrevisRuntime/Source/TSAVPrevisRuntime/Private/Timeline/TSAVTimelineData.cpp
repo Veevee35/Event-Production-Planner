@@ -26,7 +26,7 @@ namespace TSAVSchedule
 	}
 	static bool ValidCue(const FTSAVTimelineCue& C)
 	{
-		if (!C.Id.IsValid() || C.Name.Len()>200 || C.Path.Len()>32767 || C.Action.Len()>32 ||
+		if ((C.bHoldBefore && C.bFixedTime) || !C.Id.IsValid() || C.Name.Len()>200 || C.Path.Len()>32767 || C.Action.Len()>32 ||
 			!FMath::IsFinite(C.Seconds) || C.Seconds<0 || C.Seconds>=86400 || !FMath::IsFinite(C.Duration) ||
 			!FMath::IsFinite(C.Volume) || !FMath::IsFinite(C.Gate)) return false;
 		switch (C.Type)
@@ -202,6 +202,7 @@ TArray<FTSAVTimelineCue> UTSAVTimeline::VideoChoices() const
 double UTSAVTimeline::Length() const
 {
 	double End=60.;
+	for(const auto& P:Data.Props) if(!P.Keys.IsEmpty())End=FMath::Max(End,P.Keys.Last().Seconds+5.);
 	for (const auto& Cue : Data.Cues) End=FMath::Max(End,Cue.Seconds+FMath::Max(0.,Cue.Duration)+10.);
 	for (const auto& Track : Data.Performers)
 		if (!Track.Keys.IsEmpty()) End=FMath::Max(End,Track.Keys.Last().Seconds+5.);

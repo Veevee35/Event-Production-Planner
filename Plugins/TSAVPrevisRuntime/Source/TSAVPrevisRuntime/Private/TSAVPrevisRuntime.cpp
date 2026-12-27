@@ -25,6 +25,8 @@
 #include "Misc/CoreDelegates.h"
 #include "Containers/Ticker.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "TSAVOutputPolicy.h"
+#include "Timeline/TSAVTimeline.h"
 #include "TSAVLEDWall.h"
 #include "TSAVVideoSwitcher.h"
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
@@ -131,6 +133,29 @@ namespace TSAVPhase2Validation::Private
 				&& Project->SaveNamedProject(Name) && !Project->IsDirty() && Project->GetProjectName() == Name,
 				TEXT("Named project save or name validation failed"))) return;
 			const FGuid DocumentId = Project->GetProjectId();
+			{
+				auto* Time=World->GetSubsystem<UTSAVTimeline>();
+				FTSAVTimelineCue TestCue;
+				TestCue.Type=ETSAVCueType::Midi;
+				TestCue.Action=TEXT("Note");
+				TestCue.Name=TEXT("Draft only");
+				TestCue.Seconds=7.;
+				Project->Venue.Blocks.Emplace(2,101,120);
+				Commands->SetDisplayName(Actor,FText::FromString(TEXT("Draft truss")));
+				if(!Require(Time && Time->SaveCue(TestCue) && Project->Checkpoint() && Project->IsDirty() &&
+					Project->GetProjectId()==DocumentId && !Files.FileExists(*Backup),TEXT("Checkpoint changed the original")))return;
+				const FString Draft=Project->DraftPath();
+				ON_SCOPE_EXIT { Files.Delete(*Draft); };
+				auto* Policy=UTSAVOutputPolicy::Find(World);
+				if(!Require(Policy && Project->OpenDraft(Draft) && Policy->All() && Project->GetCurrentProjectPath().IsEmpty() &&
+					Project->IsDirty() && Project->GetProjectId()!=DocumentId && Project->Venue.Blocks.Num()==1 &&
+					Time->GetCues().Num()==1 && !Time->Armed(false) && !Time->Armed(true),TEXT("Private draft recovery")))return;
+				Actor=FindById(World,ObjectId);
+				if(!Require(Actor && Actor->FindComponentByClass<UTSAVSceneObjectComponent>()->DisplayName.ToString()==TEXT("Draft truss")
+					&& Project->LoadProject(File) && Time->GetCues().IsEmpty() && Project->Venue.Blocks.IsEmpty(),TEXT("Draft changed saved project")))return;
+				Actor=FindById(World,ObjectId);
+				UE_LOG(LogTemp,Display,TEXT("TSAV_CHECKPOINT_PASS"));
+			}
 			Commands->SetDisplayName(Actor, FText::FromString(TEXT("Second save")));
 			if (!Require(Project->IsDirty() && Project->SaveProject() && Files.FileExists(*Backup), TEXT("Previous version missing"))) return;
 			if (!Require(Project->RecoverProject(File) && Project->IsDirty() && Project->GetCurrentProjectPath().IsEmpty()

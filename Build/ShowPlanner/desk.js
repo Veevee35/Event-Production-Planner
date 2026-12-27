@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -142,7 +142,9 @@ const [token,initial]=location.hash.slice(1).split('!');
 let section=['inventory','network','trace'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 let session=null,base,checking=false,connecting=false;
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
+const pages={transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
+  looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
+  sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
   fleet:TSAVFleet,labels:TSAVFleet,ready:TSAVOperations,budget:TSAVOperations,mobile:TSAVOperations,history:TSAVOperations};
 const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
@@ -435,6 +437,9 @@ function editShow(id,source){
   form.elements.start.onchange=form.elements.end.onchange=checkDates;
   checkDates();
   if($('remove'))$('remove').onclick=()=>{
+    if(current.logistics?.claims?.length||current.logistics?.usage?.length){
+      form.querySelector('output').textContent='Preserve this booking for claims and consumable history.';return
+    }
     if(current.seals?.some(row=>['sealed','out'].includes(row.status))){form.querySelector('output').textContent='Return or break active seals in Sealed cases before removing this show.';return}
     if(!TSAVAssets.canRemove(ctx.db,current)){form.querySelector('output').textContent='Check in outstanding assets and close rentals before removing this show.';return}
     confirmAction('Remove this booking?',
@@ -616,6 +621,8 @@ async function review(){
   TSAVWarehouse.review(ctx,work);
   for(const tool of [TSAVSheets,TSAVSeals,TSAVNetwork,TSAVTrace])await tool.review(ctx,work);
   console.log('TSAV_FIELD_PASS revision packets, sealed cases, network and cable tracing');
+  for(const tool of [TSAVLogistics,TSAVFieldTools])await tool.review(ctx,work);
+  console.log('TSAV_WORKFLOW_PASS hold, supply and field tool checks');
   TSAVBusiness.review(ctx,work);
   await TSAVTeam.review(ctx);
   console.log('TSAV_TEAM_PASS shared edits, mail helper, warehouse and show finances');

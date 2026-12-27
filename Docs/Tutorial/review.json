@@ -72,7 +72,7 @@
       },
       {
         "title": "Run and adjust the opening",
-        "body": "Click **Stop**, then **Play**. **Pause** to edit. Click the ruler to seek, drag a cue to a new frame or edit **Start** for exact timing. Pick overlapping cues in **Cue list**. Scroll to zoom, hold `Shift` while scrolling to pan and choose **Fit** to see the full show. **Next cue** starts playback at a cue. Seeking past a MIDI message skips it, so start before the trigger to test it."
+        "body": "Click **Stop**, then **Play / Go**. **Pause** to edit. Click the ruler to seek, drag a cue to a new frame or edit **Start** for exact timing. Pick overlapping cues in **Cue list**. Scroll to zoom, hold `Shift` while scrolling to pan and choose **Fit** to see the full show. **Next cue** starts playback at a cue. Seeking past a MIDI message skips it, so start before the trigger to test it."
       },
       {
         "title": "Connect Resolume or Companion",
@@ -93,6 +93,10 @@
       {
         "title": "Measure a rehearsal",
         "body": "Pause or stop before starting a new pass. Choose **Sync report** to open the latest printable HTML from Exports. Review skipped cues separately and inspect any dispatch at least one frame late. The report measures local submission against the playback clock. Check downstream audio, fixtures and displays separately."
+      },
+      {
+        "title": "Hold for a speaker",
+        "body": "Use the internal clock. Select a cue and choose **Hold for Go**. Mark the stream start **Fixed**. Rehearse a late entrance, then use **Play / Go** to fire the held cue once. Check for overlap with the fixed cue, which stays on its original clock."
       },
       {
         "title": "Stop, disarm and save",
@@ -153,6 +157,10 @@
       {
         "title": "Align the entrance with the camera",
         "body": "Click **Go to start** to locate a character's first take. Drag a take or type a new **Track start** to shift the whole row, including gaps. Pick **Preview in 3D** to watch the cast from the chosen row's start. Return to **Timeline** to stop playback."
+      },
+      {
+        "title": "Pass a prop",
+        "body": "Choose the first character and open **Props**. Add a handheld microphone at the playhead. At the exchange, select the next character and use **Give to selected character here** on the same microphone. You can also place it on a set piece. Scrub across the exchange in both directions."
       },
       {
         "title": "Save your blocking",

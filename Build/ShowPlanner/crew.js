@@ -71,6 +71,7 @@ function draft(ctx){
       raw[i].crewIds=Array.from({length:line.qty},(_,j)=>{
         const id=ids(prev[j],prefixes[dep]),mark=data.marks[id]||{};
         const run={id,parent:bundled?r.crewBundle:'',route,notes:str(r.notes),from:g.a.name,to:g.b.name,
+          fromId:r.from?.id||'',toId:r.to?.id||'',profile:line.p.id,fromType:line.fromPortType||'',toType:line.toPortType||'',
           fromPort:line.fromPort||'',toPort:line.toPort||'',channel:line.channel,
           media:line.media,signal:line.signal,packed:line.packed,minimum:g.need,required:g.route,
           fingerprint:JSON.stringify([r.id,r.from?.id,r.to?.id,line.fromPortId,line.toPortId,path]),

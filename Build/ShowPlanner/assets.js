@@ -121,6 +121,11 @@ function scan(db,show,code,action,opts={}){
   }else if(action==='repair'){
       check(opts.ticket===true||!db.tickets?.some(t=>t.assetId===asset.id&&t.status!=='closed'),'Close the repair ticket in Maintenance first.');
     check(!asset.showId&&asset.condition!=='ready','Only damaged or missing assets can be restored.');
+    if(asset.condition==='damaged'&&!opts.ticket){
+      const idx=asset.history.findLastIndex(h=>h.action==='damaged');
+      check(!db.shows.some(s=>s.logistics?.claims?.some(c=>c.assetId===asset.id&&c.index===idx)),
+        'Complete a Maintenance ticket to release a damaged unit with a claim.');
+    }
     asset.condition='ready';asset.location=location||asset.home;
   }else{
     check(!asset.showId||holder&&holder.id===show?.id,'This asset belongs to '+(holder?.name||'another show')+'. Choose that booking first.');

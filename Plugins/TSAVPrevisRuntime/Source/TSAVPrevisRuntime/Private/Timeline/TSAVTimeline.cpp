@@ -53,7 +53,9 @@ struct UTSAVTimeline::FRun
 	TMap<int32,double> NoteEnds;
 	TSet<int32> HighControllers;
 	FTSAVTimelineBinding Learning;
-	int32 NextIndex=0;
+	int32 NextIndex=0, NextFixed=0, Conflicts=0;
+	double HeldAt=0., Shift=0., ReleasedAt=-1.;
+	TSet<FGuid> FixedSent;
 	double LastTick=0, LastPacket=0, LastCode=-1;
 	bool bFullLocate=false;
 #if !UE_BUILD_SHIPPING
@@ -96,6 +98,7 @@ void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
 	Data.CameraTracks.Reset();
 	ResetBlocking();
 	Data.Performers.Reset();
+	Data.Props.Reset();
 	Stop();
 	Run=MakeShared<FRun>();
 	Data=MoveTemp(NextData);
@@ -128,6 +131,7 @@ void UTSAVTimeline::Stop()
 	if (RecordingCamera()) EndCameraMove();
 	if (RecordingMovement()) EndMovement();
 	Release(true);
+	Run->HeldAt=0.;
 	Cursor=0.;
 	bLocated=true;
 	bChase=false;
@@ -139,6 +143,11 @@ void UTSAVTimeline::Stop()
 
 void UTSAVTimeline::Pause()
 {
+	if(Holding())
+	{
+		Run->Shift+=FMath::Max(0.,FPlatformTime::Seconds()-Run->HeldAt);
+		Run->HeldAt=0.;
+	}
 	if (RecordingCamera()) { EndCameraMove(); return; }
 	if (RecordingMovement()) { EndMovement(); return; }
 	Release(false);
@@ -150,6 +159,7 @@ void UTSAVTimeline::Seek(double Seconds)
 {
 	if (!FMath::IsFinite(Seconds) || RecordingMovement() || RecordingCamera()) return;
 	const bool Resume=bPlaying;
+	Run->HeldAt=0.;
 	Release(true);
 	bChase=false;
 	bLocated=true;
@@ -162,6 +172,7 @@ void UTSAVTimeline::Seek(double Seconds)
 
 void UTSAVTimeline::Next()
 {
+	if(Holding()){ResumeHold();return;}
 	if (ControlledId().IsValid() || RecordingCamera()) return;
 	double Earliest=86400.;
 	for (const auto& C : Data.Cues)
@@ -187,6 +198,7 @@ void UTSAVTimeline::Next()
 
 void UTSAVTimeline::Play()
 {
+	if(Holding()){ResumeHold();return;}
 	if (bPlaying) return;
 	bChase=false;
 	StartAt(Cursor,bLocated);
@@ -204,6 +216,10 @@ void UTSAVTimeline::StartAt(double Seconds,bool bLocate)
 	if (bLocate)
 	{
 		Run->NextIndex=0;
+		Run->HeldAt=Run->Shift=0.;
+		Run->ReleasedAt=-1.;
+		Run->NextFixed=Run->Conflicts=0;
+		Run->FixedSent.Reset();
 		while (Data.Cues.IsValidIndex(Run->NextIndex) && Data.Cues[Run->NextIndex].Seconds<Cursor-1.e-6) ++Run->NextIndex;
 		Run->Observations.Reset();
 		Run->Origin=Format(Seconds)+(bChase?TEXT(" / MIDI timecode"):TEXT(" / internal transport"));
@@ -273,10 +289,12 @@ void UTSAVTimeline::QueueAudio()
 
 void UTSAVTimeline::ResumeAudio()
 {
-	for (int32 I=0; I<Run->NextIndex; ++I)
+	for (int32 I=0; I<FMath::Max(Run->NextIndex,Run->NextFixed); ++I)
 	{
 		const auto& C=Data.Cues[I];
-		if (C.Type==ETSAVCueType::Audio && Cursor<C.Seconds+C.Duration) Trigger(C,Cursor-C.Seconds);
+		if (I>=Run->NextIndex && !Run->FixedSent.Contains(C.Id))continue;
+		const double Time=Cursor+(C.bFixedTime?Run->Shift:0.);
+		if (C.Type==ETSAVCueType::Audio && !Run->Active.Contains(C.Id) && Time<C.Seconds+C.Duration) Trigger(C,Time-C.Seconds);
 	}
 }
 
@@ -340,6 +358,7 @@ FString UTSAVTimeline::SyncReport() const
 		TEXT("<body><header>EVENT PRODUCTION PLANNER &nbsp; / &nbsp; TIMELINE</header><h1>Rehearsal sync report</h1>");
 	Out+=FString::Printf(TEXT("%s &nbsp; / &nbsp; Start %s &nbsp; / &nbsp; %d of %d scheduled cues attempted"),
 		*FDateTime::Now().ToString(),*Run->Origin,Run->Observations.Num(),Run->Expected);
+	if(Run->Shift>0.)Out+=FString::Printf(TEXT("<p>Manual holds added %.2f seconds to flexible cues. %d fixed-time conflicts. Dispatch includes the hold, offsets exclude intentional waits.</p>"),Run->Shift,Run->Conflicts);
 	Out+=TEXT("<p>Offsets measure local dispatch completion against the playback clock, including same-frame processing. ")
 		TEXT("Late means at least one timeline frame. Audio can catch up by seeking. These measurements exclude downstream device latency, manual triggers and locate recalls.</p>")
 		TEXT("<table><thead><tr><th>Lane<th>Sent<th>Late<th>Skipped<th>Mean delay<th>Worst delay</thead><tbody>");
@@ -400,6 +419,67 @@ void UTSAVTimeline::Fire(FGuid Id)
 	}
 }
 
+bool UTSAVTimeline::Holding() const
+{
+	return Run && Run->HeldAt>0.;
+}
+
+void UTSAVTimeline::ScheduledCue(const FTSAVTimelineCue& C,double Seconds,double FrameStart)
+{
+	// Use the transport target, not Cursor (which has just been snapped to the cue).
+		// Include time spent processing earlier events and submitting this event.
+		const bool Sent=Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
+		const double At=Seconds+(FPlatformTime::Seconds()-FrameStart);
+		const double Fps=Rate()==2997?30000./1001.:double(Rate());
+		Run->Observations.Add(FRun::FObservation{C.Type,C.Name+(C.Action.IsEmpty()?FString():TEXT(" / ")+C.Action),
+			Format(C.Seconds),Format(At+(C.bFixedTime?0.:Run->Shift)),Sent?FString():Note.IsEmpty()?FString(TEXT("Dispatch failed")):Note,
+			1000.*(At-C.Seconds),1000./Fps});
+}
+
+void UTSAVTimeline::FixedCues(double Through)
+{
+	if (bChase || (Run->Shift==0. && !Holding()))return;
+	const double Start=FPlatformTime::Seconds();
+	Run->NextFixed=FMath::Max(Run->NextFixed,Run->NextIndex);
+	while(Data.Cues.IsValidIndex(Run->NextFixed) && Data.Cues[Run->NextFixed].Seconds<=Through+1.e-6)
+	{
+		const auto& C=Data.Cues[Run->NextFixed++];
+		if (C.bFixedTime && !Run->FixedSent.Contains(C.Id))
+		{
+			ScheduledCue(C,Through,Start);
+			Run->FixedSent.Add(C.Id);
+			if (Holding())Note=TEXT("HOLD / Fixed cue reached: ")+C.Name+TEXT(". Press Go to continue.");
+		}
+	}
+}
+
+void UTSAVTimeline::ResumeHold()
+{
+	if(!Holding())return;
+	const double Waited=FMath::Max(0.,FPlatformTime::Seconds()-Run->HeldAt);
+	Run->Shift+=Waited;
+	FixedCues(Cursor+Run->Shift);
+	Run->HeldAt=0.;
+	Run->ReleasedAt=Cursor;
+	Run->LastTick=FPlatformTime::Seconds();
+	bPlaying=true;
+	ResumeAudio();
+	int32 Conflicts=0;
+	double End=0.;
+	for(int32 I=Run->NextIndex;I<Data.Cues.Num();++I)
+	{
+		const auto& C=Data.Cues[I];
+		if (C.bFixedTime)
+		{
+			if(C.Seconds<End+1.e-6)++Conflicts;
+		}
+		else End=FMath::Max(End,C.Seconds+Run->Shift+FMath::Max(0.,C.Duration));
+	}
+	Run->Conflicts=Conflicts;
+	Note=FString::Printf(TEXT("Go / flexible cues delayed %.2f s. %d fixed-time conflicts."),Run->Shift,Conflicts);
+	AdvanceTo(Cursor);
+}
+
 void UTSAVTimeline::AdvanceTo(double Seconds)
 {
 	const double FrameStart=FPlatformTime::Seconds();
@@ -414,14 +494,25 @@ void UTSAVTimeline::AdvanceTo(double Seconds)
 	{
 		const auto& C=Data.Cues[Run->NextIndex++];
 		AdvanceLights(FMath::Max(Cursor,C.Seconds));
-		// Use the transport target, not Cursor (which has just been snapped to the cue).
-		// Include time spent processing earlier events and submitting this event.
-		const bool Sent=Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
-		const double At=Seconds+(FPlatformTime::Seconds()-FrameStart);
-		const double Fps=Rate()==2997?30000./1001.:double(Rate());
-		Run->Observations.Add(FRun::FObservation{C.Type,C.Name+(C.Action.IsEmpty()?FString():TEXT(" / ")+C.Action),
-			Format(C.Seconds),Format(At),Sent?FString():Note.IsEmpty()?FString(TEXT("Dispatch failed")):Note,
-			1000.*(At-C.Seconds),1000./Fps});
+		if (C.bFixedTime && Run->FixedSent.Contains(C.Id)) continue;
+		if (C.bHoldBefore && !bChase && !RecordingCamera() && !RecordingMovement() && Run->ReleasedAt!=C.Seconds)
+		{
+			--Run->NextIndex;
+			Run->HeldAt=FPlatformTime::Seconds();
+			Run->ReleasedAt=-1;
+			for(auto It=Run->Active.CreateIterator();It;++It)
+			{
+				const auto* Cue=FindCue(*It);
+				if(Cue && Cue->bFixedTime)continue;
+				Run->Clips.Remove(*It);
+				It.RemoveCurrent();
+			}
+			Note=TEXT("HOLD / ")+C.Name+TEXT("   Fixed cues remain live. Press Go to continue.");
+			EvaluateBlocking(); EvaluateCameraMoves();
+			FixedCues(Seconds+Run->Shift);
+			return;
+		}
+		ScheduledCue(C,Seconds,FrameStart);
 	}
 	AdvanceLights(Seconds);
 	EvaluateBlocking();
@@ -496,13 +587,19 @@ void UTSAVTimeline::Tick(float DeltaSeconds)
 				if (!Clip.Play(Offset,C->Volume,Error)) Note=C->Name+TEXT(" / ")+Error;
 			}
 		}
-		else if (!bClockFound)
+		else if (!bClockFound && !C->bFixedTime)
 		{
 			// Use samples consumed by the output voice instead of accumulating game time.
 			Target=FMath::Max(Cursor,C->Seconds+Time);
 			bClockFound=true;
 		}
 	}
+	if (Holding())
+	{
+		FixedCues(Cursor+Run->Shift+FMath::Max(0.,Now-Run->HeldAt));
+		return;
+	}
+	FixedCues(Target+Run->Shift);
 	AdvanceTo(FMath::Min(86400.,Target));
 	if (!bPlaying) return;
 	QueueAudio();
@@ -570,6 +667,7 @@ void UTSAVTimeline::SetChase(bool bEnable)
 	if (ControlledId().IsValid() || RecordingCamera()) return;
 	if (bEnable && !Armed(true)) {Note=TEXT("Arm MIDI input to follow timecode."); return;}
 	Pause();
+	Run->HeldAt=0.;
 	bChase=bEnable;
 	Run->LastCode=-1;
 	Run->bFullLocate=false;
@@ -818,6 +916,28 @@ bool UTSAVTimeline::VerifyTimeline(FString& Error)
 	if (!bPlaying || !bChase || Run->Sent.Num()!=5) return Fail(TEXT("Timecode recovery"));
 	ProcessMidi({0xfc},Now);
 	if (bPlaying || bChase) return Fail(TEXT("MIDI Stop"));
+	Restore({});
+	Run->bSimulate=true;
+	Pulse.Seconds=1.; Pulse.bHoldBefore=true;
+	Program.Seconds=40.; Program.bFixedTime=true;
+	if(!SaveCue(Pulse) || !SaveCue(Program))return Fail(TEXT("Hold setup"));
+	Play();AdvanceTo(1.);
+	if(!Holding() || !Run->Sent.IsEmpty())return Fail(TEXT("Early sting"));
+	Run->HeldAt-=45.;
+	Play();AdvanceTo(41.);
+	if(Holding() || Run->Sent.Num()!=2 || Run->Sent[0].Status!=0xc3 || Run->Sent[1].Status!=0x93 ||
+		Run->Shift<45. || Run->Conflicts!=1)return Fail(TEXT("Hold or fixed duplicate"));
+	UE_LOG(LogTemp,Display,TEXT("TSAV_HOLD_PASS"));
+	Restore({});
+	const FGuid Lead=AddPerformer(),Guest=AddPerformer();
+	const FGuid Mic=GiveProp({},Lead,TEXT("Handheld microphone"));
+	const FVector Home=PropPosition(Mic);
+	Seek(2.);
+	GiveProp(Mic,Guest,TEXT("Guest"));
+	if(!Mic.IsValid() || !Data.Validate() || Data.Props.Num()!=1 || Home.Equals(PropPosition(Mic)))return Fail(TEXT("Prop handoff"));
+	Seek(1.);
+	if(!Home.Equals(PropPosition(Mic)))return Fail(TEXT("Prop rewind"));
+	UE_LOG(LogTemp,Display,TEXT("TSAV_PROP_PASS"));
 	Restore({});
 	return true;
 }

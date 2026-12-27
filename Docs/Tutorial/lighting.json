@@ -39,6 +39,10 @@
         "body": "Recall Presenter, set **Intensity** to 65% and pick a warm white swatch. Give Accents a cool blue. A **Mixed** slider starts in the center. Move it up 15 points and lights at 30%, 50% and 95% reach 45%, 65% and 100%. Drag back to center before releasing to restore those differences. Type a percentage to set the group to one level."
       },
       {
+        "title": "Protect house DMX",
+        "body": "In **DMX patch**, choose universe 2, enter 101 in **Start** and 120 as the end of the venue range. Choose **Reserve**. Check that the amber block is skipped by **Next free**. Select an amber address to release that block."
+      },
+      {
         "title": "Hand off the patch",
         "body": "Save the event to retain the groups. Choose **Quick tools > Export patch CSV** and compare each mode and channel range with the fixture chart. Resolve overlaps, invalid ranges and generic modes before using the patch on a rig."
       }

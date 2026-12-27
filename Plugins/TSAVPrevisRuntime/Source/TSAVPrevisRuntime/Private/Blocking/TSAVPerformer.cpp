@@ -253,6 +253,7 @@ FLinearColor ATSAVPerformer::TrackColor(int32 ColorIndex)
  *  pose from stride distance, without accumulating a frame-dependent phase. */
 struct FTSAVPerformerRig
 {
+	FVector Grip=FVector::ZeroVector;
 	enum { Pelvis, Torso, Head, Leg, Shin, Foot, Sleeve, Cuff, SideBones=5, BoneCount=Leg+2*SideBones };
 	enum { Skin, Hair, Jacket, Trousers, Leather, Shirt, Materials };
 	struct FRing
@@ -410,6 +411,7 @@ struct FTSAVPerformerRig
 			const FVector Wrist=Elbow+FVector(WristX,-S*1.5,-FMath::Sqrt(26.*26.-WristX*WristX));
 			Segment(Sleeve+B,Shoulder,Elbow);
 			Segment(Cuff+B,Elbow,Wrist);
+			if(I==1)Grip=Wrist+(Wrist-Elbow).GetSafeNormal()*5.;
 		}
 	}
 
@@ -454,6 +456,11 @@ ATSAVPerformer::ATSAVPerformer()
 	Figure->SetCanEverAffectNavigation(false);
 	Figure->SetCastShadow(true);
 	SetActorEnableCollision(false);
+}
+
+FVector ATSAVPerformer::RightHand() const
+{
+	return GetActorTransform().TransformPosition(Rig?Rig->Grip:FVector(4,26,88));
 }
 
 void ATSAVPerformer::Pose(const FVector& Feet,double Yaw,double StrideCm,double WalkWeight,int32 ColorIndex,

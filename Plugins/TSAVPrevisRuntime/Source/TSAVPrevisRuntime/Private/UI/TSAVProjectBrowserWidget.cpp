@@ -72,6 +72,7 @@ namespace TSAVProjects
 		FString Path;
 		FDateTime Modified;
 		bool bHasBackup = false;
+		bool bDraft = false;
 	};
 
 	/** One modal owns all confirmations so a click can never fall through to the viewport. */
@@ -258,6 +259,17 @@ namespace TSAVProjects
 				const FString Path = FPaths::Combine(Directory, FileName);
 				Items.Add(FFile{Path, Files.GetTimeStamp(*Path), Files.FileExists(*(Path + TEXT(".bak")))});
 			}
+			if(Action==ETSAVProjectAction::Browse)
+			{
+				Paths.Reset();
+				const FString Recovery=Directory/TEXT("Recovery");
+				Files.FindFiles(Paths,*(Recovery/TEXT("*.draft")),true,false);
+				for (const FString& FileName:Paths)
+				{
+					const FString Path=Recovery/FileName;
+					if(Project.IsValid() && Path!=Project->DraftPath())Items.Add(FFile{Path,Files.GetTimeStamp(*Path),false,true});
+				}
+			}
 			Items.Sort([](const FFile& A, const FFile& B)
 			{
 				return A.Modified == B.Modified ? A.Path < B.Path : A.Modified > B.Modified;
@@ -269,8 +281,9 @@ namespace TSAVProjects
 			}
 			for (const FFile& Item : Items)
 			{
-				const FString DisplayName = FPaths::GetBaseFilename(Item.Path);
-				const FString Time = Item.Modified.ToString(TEXT("%Y-%m-%d   %H:%M UTC"));
+				const FString Base=FPaths::GetBaseFilename(Item.Path);
+				const FString DisplayName=Item.bDraft?TEXT("Recovery  /  ")+Base.LeftChop(FMath::Min(33,Base.Len())):Base;
+				const FString Time = Item.Modified.ToString(TEXT("%Y-%m-%d   %H:%M UTC")) + (Item.bDraft?TEXT("   /   Unsaved copy. All show outputs will lock."):TEXT(""));
 				Rows->AddSlot().Padding(0, 0, 0, 4)
 				[
 					SNew(SBorder).BorderImage(Brush()).BorderBackgroundColor(Card).Padding(12, 9)
@@ -294,7 +307,7 @@ namespace TSAVProjects
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 							[
 								Action == ETSAVProjectAction::Browse
-								? Button(TEXT("Open"), [this, Path = Item.Path] { Choose(Path, false); }, Accent)
+								? Button(Item.bDraft?TEXT("Recover draft"):TEXT("Open"), [this, Path = Item.Path] { Choose(Path, false); }, Accent)
 								: Button(TEXT("Use name"), [this, DisplayName] { NameInput->SetText(FText::FromString(DisplayName)); })
 							]
 					]
@@ -353,7 +366,7 @@ namespace TSAVProjects
 			else
 			{
 				const bool bExample=!bRecover && FPaths::IsSamePath(PendingPath,UTSAVProjectSubsystem::LightingPracticePath());
-				if (!(bExample ? Project->OpenLightingPractice() : bRecover ? Project->RecoverProject(PendingPath) : Project->LoadProject(PendingPath)))
+				if (!(PendingPath.EndsWith(TEXT(".draft")) ? Project->OpenDraft(PendingPath) : bExample ? Project->OpenLightingPractice() : bRecover ? Project->RecoverProject(PendingPath) : Project->LoadProject(PendingPath)))
 				{
 					bProtect = false;
 					bReplace = false;

@@ -5,6 +5,7 @@
 #include "CollisionQueryParams.h"
 #include "Core/TSAVUnits.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "Timeline/TSAVTimeline.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Scene/TSAVFurnitureCatalog.h"
 #include "Stage/TSAVStage.h"
@@ -273,7 +274,8 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
                 auto Seating=Device(TEXT("Furniture"),TEXT("seat"),TEXT("Chair"),S.Count);
                 Seating->SetBoolField(TEXT("powered"),false);
                 Contacts(Seating,Piece->GetSeatContacts(),TEXT("seats"));
-                Seating->SetNumberField(TEXT("seatsPerRow"),S.Columns*FMath::Max(1,PerTable));
+                Seating->SetNumberField(TEXT("seatsPerTable"),PerTable);
+            Seating->SetNumberField(TEXT("seatsPerRow"),S.Columns*FMath::Max(1,PerTable));
                 if(PerTable>0)
                 {
                     const bool Desk=S.Kind==ETSAVEventPiece::Classroom,Long=S.Kind==ETSAVEventPiece::Communal;
@@ -582,6 +584,20 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
         }
     }
     Scene->SetObjectField(TEXT("room"),ImportedBounds?ImportedBounds.ToSharedRef():Room);
+    if (auto* Time=GetWorld()->GetSubsystem<UTSAVTimeline>()) for (const auto& P:Time->GetData().Props)
+    {
+        auto Item=MakeShared<FJsonObject>();
+        Item->SetStringField(TEXT("id"),P.Id.ToString());
+        Item->SetStringField(TEXT("name"),P.Name);
+        Item->SetStringField(TEXT("key"),TEXT("blocking:")+(P.Name.StartsWith(TEXT("Handheld"))?FString(TEXT("mic")):P.Name.StartsWith(TEXT("Tablet"))?FString(TEXT("tablet")):FString(TEXT("folder"))));
+        Item->SetStringField(TEXT("model"),P.Name);
+        Item->SetStringField(TEXT("category"),TEXT("Props"));
+        Item->SetNumberField(TEXT("qty"),1);
+        Item->SetBoolField(TEXT("powered"),false);
+        Item->SetBoolField(TEXT("part"),true);
+        Loc(Item,P.Keys.IsEmpty()?FVector::ZeroVector:P.Keys[0].Position);
+        Devices.Add(MakeShared<FJsonValueObject>(Item));
+    }
     Scene->SetArrayField(TEXT("devices"),Devices);
     return Scene;
 }
@@ -605,7 +621,7 @@ void UTSAVPlanningSubsystem::Deinitialize()
 }
 FString UTSAVPlanningSubsystem::OpenPlanner(bool Launch,FString Department)
 {
-    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa") || Department==TEXT("crew") || Department==TEXT("analysis") || Department==TEXT("truck"))?Department:FString();
+    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa") || Department==TEXT("crew") || Department==TEXT("floor") || Department==TEXT("analysis") || Department==TEXT("truck"))?Department:FString();
     if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Restore the complete app package.");
     if(!Listener)
     {
@@ -827,6 +843,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
                 TEXT("changesheets.js"),TEXT("changesheets.css"),TEXT("seals.js"),TEXT("seals.css"),
                 TEXT("network.js"),TEXT("network.css"),TEXT("trace.js"),TEXT("trace.css"),
+                TEXT("logistics.js"),TEXT("logistics.css"),TEXT("fieldtools.js"),TEXT("fieldtools.css"),TEXT("floor.js"),TEXT("floor.css"),
                 TEXT("warehouse.js"),TEXT("warehouse.css"),TEXT("business.js"),TEXT("business.css")};
             if(Files.Contains(Name))
             {

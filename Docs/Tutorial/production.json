@@ -27,6 +27,18 @@
         "body": "Try **Rotate front fills 90 degrees on the deck**. After **Build event**, check the view from the first row and look for cabinets obstructing the lectern or stairs."
       },
       {
+        "title": "Prepare guest returns",
+        "body": "In **Show Operations > Signal & cabling > Mix-minus**, select what each guest should hear. Remove flagged self-returns, then check the actual console routing independently."
+      },
+      {
+        "title": "Assign communications",
+        "body": "Under **Intercom**, set talk, listen and call permissions by station. Keep backstage channels private to the correct roles. Review headset quantities and issue a station card to each operator."
+      },
+      {
+        "title": "Measure each output",
+        "body": "Under **Lip-sync**, record whether audio arrives early or late and by how many milliseconds for each destination. Use the worksheet to adjust the appropriate device. Add the retest as a separate reading to keep the original."
+      },
+      {
         "title": "Refine one side",
         "body": "Select a hang and choose **Edit audio equipment**. Adjust an individual joint and watch the **Down** column recalculate. Choose **Apply changes** to update that hang or **Place as new** to add a separate stack."
       }
@@ -124,6 +136,18 @@
       {
         "title": "Trace a failed connection",
         "body": "In **Cable trace**, scan either end. Connect the next segment by ID and record the exact patch ports. Log a fault and inspect the affected path, case and spare locations. Check out any replacement in Assets & returns. Retest before logging a pass."
+      },
+      {
+        "title": "Prepare a loom",
+        "body": "In **Show Operations > Signal & cabling > Cable looms**, set trunk length, order each end and enter tail lengths. Review the assembly card and branch labels before taping. Swapping two tails keeps the other cable IDs."
+      },
+      {
+        "title": "Set up the printer",
+        "body": "In **Printers**, choose a printer and tape size, print the reference at actual size and enter its measured length and margins. Apply the profile to this booking. Remeasure the corrected strip and scan a sample pair before printing the job."
+      },
+      {
+        "title": "Build a rack",
+        "body": "Under **Racks**, choose a linked endpoint, starting U and device height. A 2U receiver at U5 occupies U5 and U6. Put the next device at U7. Compare the front and rear elevations to the patch."
       },
       {
         "title": "Prepare the pull",
@@ -236,6 +260,30 @@
       {
         "title": "Close out the show",
         "body": "In **Financials > Timecards**, record a completed shift with a break and overtime. Open **Post-show**, enter final revenue and expenses, then compare the original estimate, approved plan and actual results. Export the report."
+      },
+      {
+        "title": "Share a kit between rooms",
+        "body": "Under **Trucks & field > Room transfers**, select reserved equipment and record both leads and the travel time. Check the receiver's call against the earliest arrival, then print the slip. Use the warehouse clock for transfers and dock times."
+      },
+      {
+        "title": "Replace a technician",
+        "body": "Open **Show & crew > Crew handoff**. Check the alternate's conflicts before moving calls, tasks and responsibilities. Review both packets before sending them. Arrange changes to personal flights and rentals separately."
+      },
+      {
+        "title": "Queue a tentative booking",
+        "body": "Under **Warehouse > Holds**, set a contact and expiration for tentative equipment. Check other requests for the same stock. When a hold ends, verify availability and confirm the next request explicitly."
+      },
+      {
+        "title": "Price individual days",
+        "body": "Under **Financials > Day rates**, select equipment and classify prep, travel, dark and show days. Two full days and a half-rate prep day on a $100 item should cost $250 when travel is free. Refresh the estimate and verify the full reservation."
+      },
+      {
+        "title": "Count the shelf",
+        "body": "Use **Warehouse > Cycle counts** to start a blind count. Scan each tag once. Reconcile checkouts and returns made during the count, review any loose stock variance and approve adjustments."
+      },
+      {
+        "title": "Account for supplies and damage",
+        "body": "Under **Warehouse > Consumables**, issue batteries to the show and return unused packs. Use **Financials > Claims** for a damaged serial. Enter the evidence reference, cost and recovery. Check the remaining balance in the report and keep the asset in service until repaired."
       },
       {
         "title": "Keep a recoverable copy",
@@ -357,6 +405,10 @@
         "body": "Return to **Loads & patch**. Assign known circuits, then try **Balance unassigned** for the rest. Review the proposed breaker and leg for each item. The planning target controls warnings."
       },
       {
+        "title": "Rehearse a lost feed",
+        "body": "In **Show Operations > Signal & cabling > Power loss**, check device dependencies before simulating the loss of a feed. Try removing the LED processor feed while leaving cabinets powered. Confirm the picture is affected, then restore the simulation. This is an offline check."
+      },
+      {
         "title": "Review the schedule",
         "body": "Check **Circuit schedule** for overloaded breakers, feeders and service legs. Choose **Export schedule CSV** for the electrical review. Ask the electrician to confirm the patch, inrush, voltage drop and through-current limits."
       }
@@ -386,6 +438,14 @@
       {
         "title": "Read the proposed order",
         "body": "Inspect the tiers and compare **Load order** with the crew’s unloading sequence. Use **Find cases** to locate an item. Check loose gear, door clearance, rejected cases and missing weights. After editing a case, choose **Save & repack**."
+      },
+      {
+        "title": "Reserve a bay",
+        "body": "In **Show Operations > Trucks & field > Dock bookings**, add unload time and clearance. Compare another bay or the next free window if an arrival overlaps. Reissue the driver's copy after moving a stop."
+      },
+      {
+        "title": "Walk the route",
+        "body": "Open **Venue access** and check your largest case against doors, elevators and turns along the route. Disable tipping where a case must stay upright. Measure any unverified turns at the venue."
       },
       {
         "title": "Prepare the handoff",

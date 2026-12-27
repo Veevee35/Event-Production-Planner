@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 // Interchange specifications: https://gdtf-share.com/help/developers/
 #include "Lighting/TSAVRigExchange.h"
+#include "Project/TSAVProjectSubsystem.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVDMXFixture.h"
 #include "TSAVDMXPatchPlan.h"
@@ -243,7 +244,8 @@ namespace TSAVRigExchange
 		TArray<TSAVDMXPatchPlan::FRange> Selected,Occupied,Plan;
 		for (int32 I=0; I<Count.X*Count.Y; ++I) Selected.Add({FName(*FGuid::NewGuid().ToString()),TEXT("New fixture"),Universe,Address,Mode->ChannelSpan});
 		for (TActorIterator<ATSAVDMXFixture> It(World); It; ++It) if (const auto* P=It->GetFixturePatch()) Occupied.Add({It->GetFName(),It->GetActorNameOrLabel(),P->GetUniverseID(),P->GetStartingChannel(),P->GetChannelSpan()});
-		if (!TSAVDMXPatchPlan::Build(Selected,Occupied,Universe,Address,Plan,Error)) return false;
+		FTSAVVenuePatch::Append(World,Occupied);
+	if (!TSAVDMXPatchPlan::Build(Selected,Occupied,Universe,Address,Plan,Error)) return false;
 		const FString Snapshot=Template?Template->CaptureTSAVState():FString(); TArray<ATSAVDMXFixture*> Staged; bool bCommitted=false;
 		ON_SCOPE_EXIT { if (!bCommitted) for (auto* Actor : Staged) Actor->Destroy(); };
 		for (int32 I=0; I<Plan.Num(); ++I) {

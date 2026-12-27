@@ -109,7 +109,7 @@ namespace TSAVSwitch
 		FTSAVCameraKey StartPose,EndPose;
 		float Duration=2,Elapsed=0;
 		bool OnProgram() const;
-		void Recall(const FString& Name,bool bTimed);
+		void Recall(const FString& Name,bool bTimed,bool bFocusOnly=false);
 		void StopRecall();
 		void AdvanceRecall(float Delta);
 #if !UE_BUILD_SHIPPING

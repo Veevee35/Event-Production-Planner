@@ -2,7 +2,9 @@
 (()=>{
 const inventory=globalThis.TSAVInventory||require('./inventory.js');
 const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
-const demandOf=line=>Math.max(0,count(line?.qty)-count(line?.ordered));
+const ownedDraw=line=>Math.max(0,count(line?.qty)-count(line?.ordered));
+// Only confirmed lines go to the picking, seal and checkout workflows.
+const demandOf=line=>line?.tentative?0:ownedDraw(line);
 const available=product=>Number.isSafeInteger(product.owned)&&product.owned>=0
   ?Math.max(0,product.owned-count(product.service)-count(product.reserved)-count(product.quarantined)):null;
 const validStamp=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&
@@ -30,8 +32,11 @@ function rentalCounts(show){
 }
 function linesFor(show){
   const rentals=rentalCounts(show);
-  return new Map((show?.items||[]).map(i=>[i.key,rentals.has(i.key)?
-    {...i,ordered:count(i.ordered)+rentals.get(i.key),rented:rentals.get(i.key)}:i]));
+  const holds=new Map((show?.logistics?.holds||[]).filter(h=>h.status!=='Confirmed').map(h=>[h.key,h]));
+  return new Map((show?.items||[]).map(i=>{
+    const line=rentals.has(i.key)?{...i,ordered:count(i.ordered)+rentals.get(i.key),rented:rentals.get(i.key)}:i;
+    return [i.key,holds.has(i.key)?{...line,tentative:holds.get(i.key)}:line];
+  }));
 }
 function assetTotals(db){
   const totals=new Map();
@@ -69,7 +74,9 @@ function analyze(db,selected,now){
     for(const item of active.values()){
       const {key}=item;
       if(!products.has(key))products.set(key,{key,name:item.name||key,category:item.category||'Other',owned:null});
-      if(scheduledNow)reserve(key,demandOf(item),show.start,show.end);
+      const h=item.tentative;
+      if(h&&!now)now=warehouseTime(db);
+      if(scheduledNow&&(!h||h.status==='Held'&&h.expires>now))reserve(key,ownedDraw(item),show.start,show.end);
     }
     // Scans fulfill the scheduled pull. Only reserve physical units outside
     // that window, or the excess if the design was reduced after checkout.
@@ -123,6 +130,11 @@ function balance(product,line,other){
 }
 function setReservation(show,key,qty,ordered){
   let item=show.items.find(line=>line.key===key);
+  // A request belongs to its current pull. A cleared manual line and a
+  // linked zero-quantity override both end that request. Do not carry an
+  // expired or released request onto a later addition of the same SKU.
+  if((!qty||!item?.qty)&&show.logistics?.holds?.some(h=>h.key===key))
+    show.logistics.holds=show.logistics.holds.filter(h=>h.key!==key);
   if(!item){
     if(!qty&&!ordered)return;
     item={key};show.items.push(item);
@@ -297,7 +309,7 @@ function render(ctx,root){
   }
   function productRow(p,i,pull){
     const line=lines.get(p.key),other=quantity(p),{free,missing}=balance(p,line,other);
-    const status=!dated?flag('warn','Undated'):missing===null?flag('warn','Count needed'):
+    const status=line?.tentative?flag('warn',line.tentative.status==='Held'&&line.tentative.expires<=warehouseTime(db)?'Expired':line.tentative.status):!dated?flag('warn','Undated'):missing===null?flag('warn','Count needed'):
       missing?flag('bad','Need '+missing):flag('ok',line?.qty?'Covered':'Removed');
     const cols=pull?[''+count(line.qty)+(line.manual?'<small>Manual</small>':''),count(line.ordered),dated?free??'?':'—',status]:
       [e(p.owned??'Unknown'),(available(p)??'?')+'<small>'+stockNote(p)+'</small>',
@@ -319,7 +331,7 @@ function render(ctx,root){
     const p=existing||{key:'stock:'+ctx.uid(),category:'Other',owned:null};
     const item=show?.items.find(i=>i.key===p.key),other=peak.get(p.key),linked=show?.project&&item?.manual&&item.sourceQty!=null;
     const rented=lines.get(p.key)?.rented||0;
-    const unused=existing&&!p.tagged&&!db.kits?.some(k=>k.lines.some(line=>line.key===p.key))&&
+    const unused=existing&&!db.cycleCounts?.some(c=>c.key===p.key)&&!db.rateCards?.some(c=>c.key===p.key)&&!p.tagged&&!db.kits?.some(k=>k.lines.some(line=>line.key===p.key))&&
       !db.shows.some(s=>s.items.some(i=>i.key===p.key)||s.rentals?.some(r=>r.key===p.key));
     const field=(k,title,value,num=false,optional=false)=>'<label class="field">'+title+
       '<input name="'+k+'" value="'+e(value??'')+'" '+(num?'type="number" min="0" max="10000000" step="1"':'maxlength="250"')+

@@ -219,11 +219,15 @@ function closeout(db,s){
   const repairs=sum(tickets.map(t=>Number.isFinite(t.parts)?t.parts:0));
   const recorded=s.actuals;
   const costs={...recorded?.costs,Labor:pay.cost};
-  if(recorded)costs.Other=amount(costs.Other+repairs);
+  // Linked repair parts are already in repairs. Include only the remaining
+  // incident cost and credit payments actually received.
+  const ledger=(root.TSAVLogistics||require('./logistics.js')).actuals(db,s);
+  if(recorded)costs.Other=amount(costs.Other+repairs+ledger.adjustment+ledger.supplies);
   const cost=recorded?sum(categories.map(k=>costs[k])):null;
   const profit=recorded?amount(recorded.revenue-cost):null;
   const trips=A.reconciliation(db,s);
   const issues=[
+    ...ledger.claims.map(c=>['Claim',c.label,money(c.loss)+' loss / '+money(c.paid)+' recovered / '+money(c.balance)+' outstanding']),
     ...trips.filter(t=>t.result!=='Returned').map(t=>[t.result,t.barcode,t.note]),
     ...tickets.map(t=>['Service',t.title,t.status+' / '+money(t.parts||0)]),
     ...T.rows(s).filter(t=>t.status==='Fault').map(t=>['Line fault',t.id,t.notes]),
@@ -233,7 +237,7 @@ function closeout(db,s){
   if(pay.open)issues.push(['Labor',pay.open+' open shifts','Only completed shifts contribute to actuals.']);
   if(planned.hours&&!pay.list.length)issues.push(['Labor','No timecards','Enter actual hours before relying on margin.']);
   for(const c of pay.list)if(!c.rate)issues.push(['Labor',c.person,'Zero rate on '+times(c.clockIn)+'. Verify labor cost.']);
-  return {planned,pay,costs,cost,profit,repairs,issues,trips,recorded,workers:workerRows(planned,pay)};
+  return {planned,pay,costs,cost,profit,repairs,ledger,issues,trips,recorded,workers:workerRows(planned,pay)};
 }
 
 const cell=(tag,s)=>'<'+tag+'>'+esc(s)+'</'+tag+'>';
@@ -532,7 +536,7 @@ function reportTable(r){
 function reportNote(r){
   const incomplete=!r.recorded||r.issues.some(issue=>issue[0]==='Labor');
   return [incomplete?'Provisional results.':'',r.recorded?'Reviewed by '+r.recorded.prepared+'.':'Enter revenue and nonlabor costs to calculate actual profit.',
-    'Labor includes completed shifts. '+money(r.repairs)+' in service parts is added to Other.',
+    'Labor includes completed shifts. Other includes '+money(r.repairs)+' in service parts, '+money(r.ledger.supplies)+' in supplies and '+money(r.ledger.adjustment)+' in net claim adjustments. Outstanding claims '+money(r.ledger.balance)+'.',
     r.recorded?payout(r):'',r.recorded?.notes].filter(Boolean).join(' ');
 }
 function payout(r){
@@ -571,7 +575,7 @@ function report(ctx,work){
         (s.originalEstimate?'':notice('Saving actuals locks a copy of the current budget as the original estimate for this report.'))+
         two(text('prepared','Reviewed by',a?.prepared,true),num('revenue','Actual revenue ($)',a?.revenue??''))+
         two(inputs[0],inputs[1])+two(inputs[2],inputs[3])+two(inputs[4],inputs[5])+
-        '<p>Exclude labor and service parts. Completed timecards and ticket parts are counted automatically.</p>'+
+        '<p>Exclude labor, ticket parts, claims, recoveries and supplies. Planner counts these automatically.</p>'+
         area('notes','Lessons learned and follow-up',a?.notes),
         'Save actuals',v=>commit(ctx,s,{originalEstimate:p.base,actuals:{prepared:v.prepared.trim(),revenue:+v.revenue,notes:v.notes,
           costs:Object.fromEntries(keys.map((k,n)=>[k,+v['expense'+n]]))}},'Actuals saved.'));

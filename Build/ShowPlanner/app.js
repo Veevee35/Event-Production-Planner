@@ -43,7 +43,7 @@ window.TSAVUnits?.enableMath(document,(message,field)=>{
  dialog.append(error);
  setTimeout(()=>error.remove(),3600);
 });
-const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack',crew:'Crew packets',analysis:'Design checks'};
+const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack',crew:'Crew packets',floor:'Floor plan',analysis:'Design checks'};
 const detached=new Set();
 const here=key=>windowKey?windowKey===key:!detached.has(key);
 let stateBase={},renderBase={};
@@ -313,7 +313,7 @@ function go(key){
  page.replaceChildren();
  // A fresh container keeps event listeners on the previous department isolated.
  const el=document.createElement('section');page.append(el);
- const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,analysis:window.TSAVAnalysis}[key];
+ const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,floor:window.TSAVFloor,analysis:window.TSAVAnalysis}[key];
  const before=snapshot(ctx.state);
  if(key==='overview')overview(el);
  else {const fn=module.render(el,ctx);if(typeof fn==='function')cleanup=fn}
@@ -412,6 +412,7 @@ function overview(el){
     if(!page.querySelector('button'))throw Error('No controls in '+key);
     if(key==='analysis')window.TSAVAnalysis.review(page);
     if(key==='crew')window.TSAVCrew.review(page,ctx);
+    if(key==='floor')window.TSAVFloor.review(page,ctx);
    }
    go('overview');
    const file=await download('Check-test.csv',new Blob(['Name,Quantity\r\nTest,3']));

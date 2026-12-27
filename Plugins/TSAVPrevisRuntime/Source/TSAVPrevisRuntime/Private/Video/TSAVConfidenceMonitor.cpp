@@ -1,6 +1,11 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Video/TSAVConfidenceMonitor.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
@@ -97,6 +102,7 @@ bool ATSAVConfidenceMonitor::Configure(float InDiagonalInches)
 {
     if (!FMath::IsFinite(InDiagonalInches) || InDiagonalInches < 32 || InDiagonalInches > 85) return false;
     DiagonalInches = InDiagonalInches;
+    if (SpeakerOverlay) RefreshSpeaker();
     const TSAVConfidencePrivate::FPanel Panel(DiagonalInches);
     const double W = Panel.Width, H = Panel.Height;
     Glass->SetRelativeLocationAndRotation(Panel.Centre, Panel.Tilt);
@@ -158,6 +164,125 @@ bool ATSAVConfidenceMonitor::Configure(float InDiagonalInches)
     }
     return true;
 }
+
+
+double ATSAVConfidenceMonitor::RemainingSeconds() const
+{
+	return bTiming ? Deadline-FPlatformTime::Seconds() : HeldSeconds;
+}
+
+FString ATSAVConfidenceMonitor::SpeakerClock() const
+{
+	if (!bHasTimer) return TEXT("Speaker");
+	const double Left=RemainingSeconds();
+	const int32 T=FMath::CeilToInt(FMath::Min(FMath::Abs(Left),359999.));
+	return FString::Printf(TEXT("%s%02d:%02d"),Left<0.?TEXT("+"):TEXT(""),T/60,T%60);
+}
+
+void ATSAVConfidenceMonitor::StartSpeaker(int32 Seconds)
+{
+	HeldSeconds=FMath::Clamp(Seconds,1,86400);
+	Deadline=FPlatformTime::Seconds()+HeldSeconds;
+	bTiming=bHasTimer=true;
+	RefreshSpeaker();
+}
+
+void ATSAVConfidenceMonitor::PauseSpeaker()
+{
+	if (!bHasTimer) return;
+	if (bTiming) HeldSeconds=RemainingSeconds();
+	else Deadline=FPlatformTime::Seconds()+HeldSeconds;
+	bTiming=!bTiming;
+}
+
+void ATSAVConfidenceMonitor::ExtendSpeaker(int32 Seconds)
+{
+	if (!bHasTimer) return;
+	HeldSeconds=FMath::Min(RemainingSeconds()+Seconds,86400.);
+	if (bTiming) Deadline=FPlatformTime::Seconds()+HeldSeconds;
+}
+
+void ATSAVConfidenceMonitor::PromptSpeaker(const FString& Message)
+{
+	Prompt=Message.TrimStartAndEnd().Left(96);
+	RefreshSpeaker();
+}
+
+void ATSAVConfidenceMonitor::ClearSpeaker()
+{
+	Prompt.Reset();
+	bTiming=bHasTimer=false;
+	HeldSeconds=Deadline=0.;
+	RefreshSpeaker();
+}
+
+void ATSAVConfidenceMonitor::RefreshSpeaker()
+{
+	if (!SpeakerActive())
+	{
+		if (SpeakerOverlay)
+		{
+			SpeakerOverlay->DestroyComponent();
+			SpeakerOverlay=nullptr;
+		}
+		return;
+	}
+	if (!SpeakerOverlay)
+	{
+		// Draw a separate in-world layer. Captures, IMAG and switcher inputs still
+		// see the underlying confidence feed and never the speaker's private cues.
+		SpeakerOverlay=NewObject<UWidgetComponent>(this,NAME_None,RF_Transient);
+		SpeakerOverlay->SetupAttachment(Glass);
+		SpeakerOverlay->SetWidgetSpace(EWidgetSpace::World);
+		SpeakerOverlay->SetDrawSize(FVector2D(1280,180));
+		SpeakerOverlay->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SpeakerOverlay->SetCanEverAffectNavigation(false);
+		SpeakerOverlay->SetCastShadow(false);
+		SpeakerOverlay->SetHiddenInSceneCapture(true);
+		SpeakerOverlay->SetVisibleInRayTracing(false);
+		SpeakerOverlay->bVisibleInReflectionCaptures=false;
+		SpeakerOverlay->SetWindowFocusable(false);
+		SpeakerOverlay->SetRedrawTime(.1f);
+		SpeakerOverlay->SetBlendMode(EWidgetBlendMode::Opaque);
+		SpeakerOverlay->SetBackgroundColor(FLinearColor(.008f,.015f,.024f));
+		const TWeakObjectPtr<ATSAVConfidenceMonitor> Self(this);
+		SpeakerOverlay->SetSlateWidget(SNew(SHorizontalBox)
+			+SHorizontalBox::Slot().FillWidth(.32f).VAlign(VAlign_Center).Padding(14)
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+					[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",60))
+						.ColorAndOpacity_Lambda([Self]{return FSlateColor(Self.IsValid() && Self->IsOverrun()?
+							FLinearColor(1.f,.065f,.04f):FLinearColor(.22f,1.f,.75f));})
+						.Text_Lambda([Self]{return Self.IsValid()?FText::FromString(Self->SpeakerClock()):FText::GetEmpty();})]]
+			+SHorizontalBox::Slot().FillWidth(.68f).VAlign(VAlign_Center).Padding(10)
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+					[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",36))
+						.WrapTextAt(830.f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+						.ColorAndOpacity(FLinearColor::White)
+						.Text_Lambda([Self]{return Self.IsValid()?FText::FromString(Self->SpeakerPrompt()):FText::GetEmpty();})]]);
+		SpeakerOverlay->RegisterComponent();
+	}
+	const TSAVConfidencePrivate::FPanel Panel(DiagonalInches);
+	SpeakerOverlay->SetRelativeScale3D(FVector(Panel.Width/1280.));
+	SpeakerOverlay->SetRelativeLocation(FVector(2.6,0,-.375*Panel.Height));
+}
+
+#if !UE_BUILD_SHIPPING
+bool ATSAVConfidenceMonitor::VerifySpeaker()
+{
+	StartSpeaker(60);
+	ExtendSpeaker(120);
+	PromptSpeaker(TEXT("Wrap after this slide."));
+	const bool bPrivate=SpeakerOverlay && SpeakerOverlay->bHiddenInSceneCapture &&
+		RemainingSeconds()>175. && RemainingSeconds()<=180. && Prompt==TEXT("Wrap after this slide.");
+	PauseSpeaker();
+	const double Hold=RemainingSeconds();
+	ExtendSpeaker(-200);
+	const bool bOver=IsOverrun() && SpeakerClock().StartsWith(TEXT("+")) && RemainingSeconds()==Hold-200.;
+	PauseSpeaker();
+	ClearSpeaker();
+	return bPrivate && bOver && !SpeakerActive() && !SpeakerOverlay;
+}
+#endif
 
 FString ATSAVConfidenceMonitor::CaptureTSAVState() const
 {

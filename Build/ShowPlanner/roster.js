@@ -132,7 +132,7 @@ function itinerary(db,show,m){
     .sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id))
     .map(e=>({id:e.id,type:e.type,title:e.title,start:e.start,end:e.end,allDay:!!e.allDay,
       location:e.location||'',destination:e.destination||'',vehicle:e.vehicle||'',reference:e.reference||'',notes:e.notes||'',clocks:clocks(db,show,e)}));
-  return {name:m.name,role:m.role||'',show:show.name,venue:show.venue||'',warehouse:warehouse(db),venueZone:venue(db,show),events,tasks};
+  return {name:m.name,role:m.role||'',show:show.name,venue:show.venue||'',warehouse:warehouse(db),venueZone:venue(db,show),events,tasks,...(m.handoff?{handoff:m.handoff}:{})};
 }
 function packet(db,show,m){
   const data=itinerary(db,show,m);
@@ -146,7 +146,7 @@ function log(m,action,date){
   (m.history??=[]).push({action,date});
 }
 function issue(m,p,now=new Date().toISOString()){
-  if(!p.events.length&&!p.tasks.length&&!m.issued)throw Error('Assign an activity or task before issuing a packet.');
+  if(!p.events.length&&!p.tasks.length&&!m.issued&&!p.handoff)throw Error('Assign an activity or task before issuing a packet.');
   if(!p.issued){
     Object.assign(m,{revision:p.revision,issued:p.snapshot,issuedAt:now,ackAt:''});
     log(m,'Issued packet R'+p.revision,now);
@@ -164,7 +164,7 @@ function problems(m,p){
   if(m.status!=='accepted')out.push(m.status==='declined'?'Declined':'Acceptance pending');
   if(m.availability!=='available')out.push(m.availability==='unavailable'?'Unavailable':'Availability unknown');
   if(p.events.some(e=>(m.from&&e.start<m.from)||(m.to&&(e.end>m.to||e.start>=m.to))))out.push('Outside availability');
-  if(!p.events.length&&!p.tasks.length)out.push('No assignments');
+  if(!p.events.length&&!p.tasks.length&&!p.handoff)out.push('No assignments');
   else if(p.changed)out.push('Packet changed');
   else if(!p.issued)out.push('Packet not issued');
   else if(!p.acknowledged)out.push('Receipt pending');
@@ -224,6 +224,7 @@ function when(e){
 function itineraryHTML(p){
   const compact=fields=>fields.filter(Boolean).map(txt).join(' · ');
   return '<div class="crew-times">Warehouse · '+txt(p.warehouse)+' &nbsp; / &nbsp; Venue · '+txt(p.venueZone)+'</div>'+
+    (p.handoff?'<article><strong>Handoff</strong><div>'+compact([p.handoff.at.replace('T',' '),p.handoff.message,...p.handoff.roles])+'</div></article>':'')+
     p.events.map(e=>'<article><strong>'+txt(when(e))+'</strong><div><b>'+txt(e.title)+'</b> <small>'+txt(e.type)+'</small>'+
       '<p>'+compact([[e.location,e.destination].filter(Boolean).join(' → '),e.vehicle,e.reference])+'</p>'+
       (e.clocks?'<p class="crew-zone">'+txt(e.clocks)+'</p>':'')+
@@ -240,7 +241,7 @@ function printPacket(p){
     '@media(max-width:580px){article{display:block}}@media print{body{padding:0;font-size:10pt}h3{break-after:avoid}}</style>'+
     '<small>Personal itinerary · Revision '+p.revision+'</small><h1>'+txt(p.name)+'</h1><p>'+txt(p.role)+'</p>'+
     '<h2>'+txt(p.show)+'</h2><p>'+txt(p.venue)+'</p>'+itineraryHTML(p)+
-    (!p.events.length&&!p.tasks.length?'<h3>All previous assignments for this show are withdrawn.</h3>':'');
+    (!p.events.length&&!p.tasks.length&&(!p.handoff||p.handoff.direction==='out')?'<h3>All previous assignments for this show are withdrawn.</h3>':'');
 }
 function personalCalendar(show,m,p){
   // A unique UID namespace avoids collisions with the master calendar.
@@ -292,7 +293,7 @@ function render(ctx,work){
       ${member.notes?'<p class="crew-notes">Private notes · '+txt(member.notes)+'</p>':''}
       ${member.history?.length?'<details><summary>Confirmation history</summary>'+
         [...member.history].reverse().map(h=>'<p>'+txt(history(h.date))+' · '+txt(h.action)+'</p>').join('')+'</details>':''}
-      <div class="row roster-actions">${button('issue',issueLabel,'primary',p.events.length||p.tasks.length||member.issued?'':'disabled')}
+      <div class="row roster-actions">${button('issue',issueLabel,'primary',p.events.length||p.tasks.length||p.handoff||member.issued?'':'disabled')}
         ${ctx.ics?button('ics','Personal ICS','',p.events.length?'':'disabled'):''}
         ${button('receipt','Record acknowledgment','',p.issued&&!p.acknowledged?'':'disabled')}</div>
       <p>Issue saves a printable HTML packet in Exports. Share it separately. Record acknowledgment when the person confirms this revision.</p>

@@ -55,13 +55,20 @@ function mergeSnapshot(before,after){
   const identity=t=>[t.name,t.department,t.who,t.due,t.requires];
   const tasks=after.tasks.map(t=>{
     const prev=old.get(t.id);
+    if(prev?.handoffFrom!==undefined&&prev.handoffFrom===t.who&&prev.name===t.name&&prev.department===t.department)
+      t={...t,who:prev.who,handoffFrom:prev.handoffFrom};
     return prev?.localDone!==undefined&&prev.sourceDone===!!t.done&&same(identity(t),identity(prev))?
       {...t,done:prev.localDone,localDone:prev.localDone,sourceDone:prev.sourceDone}:{...t,sourceDone:!!t.done};
   });
   tasks.push(...rows(before?.tasks).filter(t=>t.local&&!tasks.some(k=>k.id===t.id)));
   const plan=root.TSAVCrew.taskPlan(tasks);
   for(const t of tasks)if(t.done&&!plan.get(t.id).complete)t.done=t.localDone=false;
-  return {...after,tasks};
+  const leads={...after.leads};
+  for(const [role,l] of Object.entries(leads)){
+    const prev=before?.leads?.[role];
+    if(prev?.handoffFrom!==undefined&&prev.handoffFrom===l.lead)leads[role]={...l,lead:prev.lead,handoffFrom:prev.handoffFrom};
+  }
+  return {...after,tasks,...(after.leads?{leads}:{})};
 }
 function localProduction(){return {tasks:[],cases:[],cables:[],routes:[],power:[],checks:{},leads:{}}}
 function snapshot(ctx,payload){
@@ -70,7 +77,7 @@ function snapshot(ctx,payload){
   const {vehicle,custom,cases=[]}=ctx.state.truck||{};
   const truck={vehicle,custom,cases:cases.map(({id,tag,length,width,rotate,allow,accepts,floor,top,group})=>({id,tag,length,width,rotate,allow,accepts,floor,top,group}))};
   const warnings=mod=>mod.issues(ctx).map(i=>i.message).filter(Boolean).slice(0,250);
-  return {cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
+  return {field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
     truck,checks:payload.checks||{},routes:warnings(root.TSAVCable),power:warnings(root.TSAVPower)};
 }
 function setDone(show,id,value){
@@ -114,6 +121,13 @@ function readiness(db,s,projects,checks){
     ['Network','network',root.TSAVNetwork,'Port links and traffic'],
     ['Cable trace','trace',root.TSAVTrace,'Patch continuity and fault checks']
   ])if(mod)group(title,page,mod.issues(db,s),detail);
+  // Only show additional workflow cards when there is something to resolve.
+  const checksByTool={'transfers': 'Room transfers', 'docks': 'Dock bookings', 'handoff': 'Crew handoff', 'holds': 'Holds', 'counts': 'Cycle counts', 'supplies': 'Consumables', 'rates': 'Day rates', 'claims': 'Claims', 'looms': 'Cable looms', 'printers': 'Printers', 'access': 'Venue access', 'racks': 'Racks', 'outage': 'Power loss', 'returns': 'Mix-minus', 'comms': 'Intercom', 'lipsync': 'Lip-sync'};
+  for(const [key,title] of Object.entries(checksByTool)){
+    const mod=['transfers', 'docks', 'handoff', 'holds', 'counts', 'supplies', 'rates', 'claims'].includes(key)?root.TSAVLogistics:root.TSAVFieldTools;
+    const items=mod?.issues(db,s,key);
+    if(items?.length)group(title,key,items,'Follow up before departure');
+  }
   return groups;
 }
 function ready(ctx,work){
@@ -181,6 +195,7 @@ function cost(line){
 function summary(db,s){
   const {lines=[],revenue=0}=s.budget||{};
   const all=lines.map(line=>({...line,amount:cost(line)}));
+  if(s.logistics?.rates?.length)(root.TSAVLogistics||require('./logistics.js')).applyRates(db,s,all);
   for(const r of root.TSAVAssets.costs(db,s))all.push({category:'Cross-rental',name:r.name,amount:round(r.amount),linked:true});
   const totals=new Map();
   for(const line of all)totals.set(line.category,round((totals.get(line.category)||0)+line.amount));
@@ -197,8 +212,8 @@ function budget(ctx,work){
   const candidates=[...root.TSAVBooking.linesFor(s).values()].filter(i=>i.qty>i.ordered&&stock.has(i.key));
   const showCrew=s.roster||[];
   const units={Equipment:'Units',Labor:'People',Hotel:'Room nights','Per diem':'Person days',Transportation:'Trips or miles',Other:'Units'};
-  const spec=l=>l.linked?'Confirmed order':l.category==='Labor'?l.qty+' × ('+l.hours+' h + '+l.ot+' OT × '+l.factor+') × '+money(l.rate):l.qty+' × '+money(l.rate);
-  const missing=manual.filter(l=>!l.rate).length;
+  const spec=l=>l.schedule|| (l.linked?'Confirmed order':l.category==='Labor'?l.qty+' × ('+l.hours+' h + '+l.ot+' OT × '+l.factor+') × '+money(l.rate):l.qty+' × '+money(l.rate));
+  const missing=v.all.filter(l=>!l.linked&&!l.schedule&&!l.rate).length;
   work.innerHTML=banner('Production budget','USD estimates. Confirmed cross-rental quotes flow in automatically. Use internal cost for owned gear.',
     btn('csv','Budget CSV')+btn('price','Set revenue')+btn('new','+ Cost','primary'))+
     '<div class="op-tiles">'+card('Client revenue',money(v.revenue),'Before tax')+card('Production cost',money(v.cost),v.all.length+' line items')+
@@ -207,7 +222,7 @@ function budget(ctx,work){
       btn('gear','Sync equipment','',!candidates.length&&!manual.some(l=>l.origin==='gear'))+btn('people','Sync crew','',!showCrew.length&&!manual.some(l=>l.origin==='people'))+'</div></div>'+
     (missing?'<div class="ops-note">'+missing+' lines have zero rates. Check them before quoting.</div>':'')+
     '<div class="op-bars">'+[...v.totals.entries()].map(([k,n])=>'<div><span>'+esc(k)+'</span><strong>'+money(n)+'</strong><i style="width:'+(100*n/(v.cost||1))+'%"></i></div>').join('')+'</div></div>'+
-    (v.all.length?table(['Category','Description','Calculation','Cost',''],v.all.map((l,i)=>'<tr><td>'+esc(l.category)+'</td><td>'+esc(l.name)+'</td><td>'+esc(spec(l))+'</td><td>'+money(l.amount)+'</td><td>'+btn(l.linked?'rental':'edit'+i,l.linked?'View rental':'Edit','small')+'</td></tr>').join('')):'<div class="op-empty">Add costs or import the booking’s crew and gear. For two hotel rooms over three nights enter 6 room nights.</div>');
+    (v.all.length?table(['Category','Description','Calculation','Cost',''],v.all.map((l,i)=>'<tr><td>'+esc(l.category)+'</td><td>'+esc(l.name)+'</td><td>'+esc(spec(l))+'</td><td>'+money(l.amount)+'</td><td>'+btn(l.schedule?'rates':l.linked?'rental':'edit'+i,l.schedule?'Rate calendar':l.linked?'View rental':'Edit','small')+'</td></tr>').join('')):'<div class="op-empty">Add costs or import the booking’s crew and gear. For two hotel rooms over three nights enter 6 room nights.</div>');
   function persist(lines=manual,revenue=v.revenue){
     s.budget={revenue,lines};document.getElementById('modal').close();ctx.save('Budget updated.');
   }
@@ -254,6 +269,7 @@ function budget(ctx,work){
     if(a==='gear'||a==='people')sync(a);
     if(a==='new'||a.startsWith('edit'))edit(a==='new'?-1:+a.slice(4));
     if(a==='rental')ctx.go('rentals');
+    if(a==='rates')ctx.go('rates');
     if(a==='csv')ctx.csv('Production-budget.csv',[['Show',s.name],['Category','Line','Units','Rate USD','Regular hours','Overtime hours','Multiplier','Cost USD'],
       ...v.all.map(r=>[r.category,r.name,r.qty,r.rate,...(r.category==='Labor'?[r.hours,r.ot,r.factor]:['','','']),r.amount]),
       ['Revenue USD',v.revenue],['Total cost USD',v.cost],['Gross profit USD',v.profit],['Margin %',v.margin?.toFixed(2)??'']]);

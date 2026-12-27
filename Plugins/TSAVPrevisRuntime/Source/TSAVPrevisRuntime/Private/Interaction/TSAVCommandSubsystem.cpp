@@ -390,6 +390,7 @@ bool UTSAVCommandSubsystem::FindFreePatch(UWorld* World, int32 Span, int32& Univ
 		const int32 Start = (Patch->GetUniverseID() - 1) * 512 + Patch->GetStartingChannel() - 1;
 		Used.Emplace(Start, Start + Patch->GetChannelSpan());
 	}
+	FTSAVVenuePatch::Reserve(World,Used);
 	Used.Sort([](FIntPoint A, FIntPoint B) { return A.X < B.X; });
 	int32 Candidate = (Universe - 1) * 512 + Address - 1;
 	auto FitUniverse = [&]() { if (Candidate % 512 + Span > 512) Candidate += 512 - Candidate % 512; };

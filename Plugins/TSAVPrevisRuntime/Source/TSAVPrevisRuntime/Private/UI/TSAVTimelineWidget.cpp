@@ -684,8 +684,8 @@ namespace TSAVTimelineUI
 		{
 			auto Manual=[this]{return Show.IsValid()&&!Show->Chase();};
 			auto CanSeek=[this,Manual]{return Manual()&&!Show->RecordingCamera();};
-			auto PlayKey=Button(TEXT("Play"),[this]{Lanes->Follow(); Show->Play();},Mint);
-			PlayKey->SetEnabled(TAttribute<bool>::CreateLambda([this,Manual]{return Manual()&&!Show->Playing();}));
+			auto PlayKey=Button(TEXT("Play / Go"),[this]{Lanes->Follow(); Show->Play();},Mint,TEXT("Play or release a manual hold. Fixed cues keep their original show time."));
+			PlayKey->SetEnabled(TAttribute<bool>::CreateLambda([this,Manual]{return Manual()&&(!Show->Playing()||Show->Holding());}));
 			auto PauseKey=Button(TEXT("Pause"),[this]{Show->Pause();});
 			PauseKey->SetEnabled(TAttribute<bool>::CreateLambda([this,Manual]{return Manual()&&Show->Playing();}));
 			auto NextKey=Button(TEXT("Next cue"),[this]{Show->Next();Lanes->Follow();});
@@ -723,7 +723,7 @@ namespace TSAVTimelineUI
 						return FSlateColor(Show.IsValid()&&Show->RecordingCamera()?Amber:Mint);
 					}).Font(Font(10)).Text_Lambda([this]{
 						if(Show.IsValid()&&Show->RecordingCamera())return Txt(TEXT("REC CAM"));
-						return Txt(Show.IsValid()&&Show->Chase()?TEXT("MTC"):Show.IsValid()&&Show->Playing()?TEXT("PLAYING"):TEXT("READY"));
+						return Txt(Show.IsValid()&&Show->Chase()?TEXT("MTC"):Show.IsValid()&&Show->Holding()?TEXT("HOLD"):Show.IsValid()&&Show->Playing()?TEXT("PLAYING"):TEXT("READY"));
 					})]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this]{if(Host.IsValid())Host->RemoveFromParent();},Key,
 					TEXT("Close the timeline. Playback and armed MIDI ports stay active."))];
@@ -917,7 +917,7 @@ namespace TSAVTimelineUI
 					[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(93)[Label(Show->Format(Item.Seconds))]]
 						+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(72)[Label(Titles[Lane],Colors[Lane])]]
-						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Label(Item.Name)]
+						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Label((Item.bHoldBefore?FString(TEXT("[HOLD] ")):Item.bFixedTime?FString(TEXT("[FIXED] ")):FString())+Item.Name)]
 						+SHorizontalBox::Slot().AutoWidth()[Label(Summary(Item),Muted,9,false)]];
 				Rows->AddSlot().Padding(0,0,0,4)[Row];
 				if(Selected==Id)Rows->ScrollDescendantIntoView(Row,false);
@@ -1111,6 +1111,35 @@ namespace TSAVTimelineUI
 			Form->AddSlot().AutoHeight().Padding(0,5,0,0)[Hint(TEXT("Recording again replaces only the time you record. Playback moves the virtual camera only."))];
 			RehearsalTakes(Track);
 		}
+		TSharedRef<SWidget> PropMenu(FGuid Character)
+		{
+			auto Menu=SNew(SScrollBox);
+			for(const FString Name:{FString(TEXT("Handheld microphone")),FString(TEXT("Tablet")),FString(TEXT("Presentation folder"))})
+			{
+				const FString Title=Name+FString::Printf(TEXT(" %d"),Show->GetData().Props.Num()+1);
+				Option(Menu,TEXT("+ ")+Title,[this,Character,Title]{Show->GiveProp({},Character,Title);});
+			}
+			for(const auto& Prop:Show->GetData().Props)
+			{
+				const auto Id=Prop.Id;
+				FString Owner=TEXT("Offstage");
+				for(const auto& K:Prop.Keys)if(K.Seconds<=Show->Position()+.000001)
+				{
+					Owner=K.Label;
+					for(const auto& Row:Show->GetData().Performers)if(Row.Id==K.Holder)Owner=Row.Name;
+				}
+				Menu->AddSlot().Padding(4,10,4,4)[Label(Prop.Name+TEXT(" / ")+Owner,Mint)];
+				Option(Menu,TEXT("Give to selected character here"),[this,Id,Character]{Show->GiveProp(Id,Character,TEXT("Transfer"));});
+				Menu->AddSlot()[Combo([]{return FString(TEXT("Place on a set piece here"));},[this,Id]{
+					auto Pieces=SNew(SScrollBox);
+					for(const auto& Entry:Show->PropTargets())Option(Pieces,Entry.Value,[this,Id,Entry]{Show->GiveProp(Id,Entry.Key,Entry.Value,true);});
+					return Popup(Pieces,360);
+				})];
+				for(const auto& K:Prop.Keys)
+					Option(Menu,TEXT("Remove handoff  /  ")+Show->Format(K.Seconds)+TEXT("  ")+K.Label,[this,Id,At=K.Seconds]{Show->RemovePropKey(Id,At);});
+			}
+			return Popup(Menu,365);
+		}
 		void Blocking(const FTrack& Track)
 		{
 			const auto Id=Track.Id;
@@ -1142,6 +1171,7 @@ namespace TSAVTimelineUI
 			if(Recorded)Form->AddSlot().AutoHeight().Padding(0,4,0,0)[Hint(TEXT("A new take replaces only the time you record on this row."))];
 			auto Manage=SNew(SHorizontalBox);
 			if(Recorded)Manage->AddSlot().AutoWidth()[Button(TEXT("Archive"),[this]{Prompt=EPrompt::Clear;bDirty=true;})];
+			Manage->AddSlot().AutoWidth().Padding(5,0)[Combo([]{return FString(TEXT("Props"));},[this,Id]{return PropMenu(Id);},Amber)];
 			Manage->AddSlot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Remove character"),[this]{Prompt=EPrompt::Delete;bDirty=true;},TSAVDialog::Danger)];
 			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Manage];
 			RehearsalTakes(Track);
@@ -1176,6 +1206,18 @@ namespace TSAVTimelineUI
 				Edit(TEXT("Name"),Item.Name,[](FCue& Cue,const FString& Value){Cue.Name=Value;}),
 				Edit(TEXT("Start   /   HH:MM:SS:FF or seconds"),Show->Format(Item.Seconds),
 					[this](FCue& Cue,const FString& Value){TimeValue(Value,Cue.Seconds,Cue.Seconds);}),.55f)];
+			Form->AddSlot().AutoHeight().Padding(0,0,0,8)[Combo([Item]{
+				return FString(Item.bHoldBefore?TEXT("Hold for Go before this cue"):Item.bFixedTime?TEXT("Fixed show time"):TEXT("Flexible timing"));
+			},[this,Item]{
+				auto Choices=SNew(SScrollBox);
+				auto Set=[this,Item](int32 Mode){
+					auto Copy=Item; Copy.bHoldBefore=Mode==1; Copy.bFixedTime=Mode==2; Save(Copy);
+				};
+				Option(Choices,TEXT("Flexible / follow holds"),[Set]{Set(0);});
+				Option(Choices,TEXT("Hold for Go / internal clock"),[Set]{Set(1);});
+				Option(Choices,TEXT("Fixed / run during holds"),[Set]{Set(2);});
+				return Popup(Choices);
+			},Amber)];
 			if(Item.Type==EType::Audio)
 			{
 				Form->AddSlot().AutoHeight()[Pair(

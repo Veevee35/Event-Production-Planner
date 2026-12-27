@@ -469,6 +469,8 @@ namespace TSAVEdit
 		TSet<AActor*> Ignore(Staged);
 		for (const auto& Item:Live) Ignore.Add(Item.Value);
 		TSet<int32> Used;
+		if (auto* Venue=FTSAVVenuePatch::For(Staged[0]->GetWorld())) for (const auto& B:Venue->Blocks)
+			for (int32 N=B.Y;N<=B.Z;++N) Used.Add((B.X-1)*512+N-1);
 		auto Reserve=[&](ATSAVDMXFixture* Light,bool bFixed)
 		{
 			const auto* Patch=Light->GetFixturePatch();

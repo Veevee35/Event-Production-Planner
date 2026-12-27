@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLightPatchWidget.h"
+#include "Project/TSAVProjectSubsystem.h"
 #include "UI/TSAVCalculation.h"
 
 #include "TSAVPrevisRuntime.h"
@@ -95,7 +96,7 @@ namespace TSAVPatchUI
 	struct FCell
 	{
 		int32 Row=INDEX_NONE;
-		bool bConflict=false,bPreview=false,bPicked=false;
+		bool bVenue=false,bConflict=false,bPreview=false,bPicked=false;
 		FString Label;
 	};
 
@@ -166,8 +167,8 @@ namespace TSAVPatchUI
 			for(int32 I=0;I<512;++I)
 			{
 				const FCell& C=Cells[I];
-				const bool bUsed=C.Row!=INDEX_NONE;
-				const FLinearColor Tone=C.bConflict?FLinearColor(1,.19f,.18f):C.bPicked?Mint:
+				const bool bUsed=C.bVenue || C.Row!=INDEX_NONE;
+				const FLinearColor Tone=C.bConflict?FLinearColor(1,.19f,.18f):C.bVenue?Amber:C.bPicked?Mint:
 					(bUsed?Palette[C.Row%UE_ARRAY_COUNT(Palette)]:Muted);
 				const float X=(I%32)*W,Y=(I/32)*H;
 				const FLinearColor Mark=bInvalid?Amber:Mint;
@@ -211,7 +212,7 @@ namespace TSAVPatchUI
 		FName Adding;
 		TArray<FRange> Plan;
 		FString Query,Preview,Status,HoverText,Counts;
-		int32 Universe=1,Address=1,VisibleProfiles=100;
+		int32 Universe=1,Address=1,VisibleProfiles=100,ReserveEnd=1;
 		bool bNew=false,bChanged=false;
 		float Elapsed=0;
 
@@ -265,6 +266,15 @@ namespace TSAVPatchUI
 			TArray<FRange> Occupied,Pending;
 			for(auto& C:Map->Cells)C={};
 			int32 Used=0,Conflicts=0;
+			FTSAVVenuePatch::Append(Scene(),Occupied);
+			for (const auto& R:Occupied) if(R.Universe==Universe)
+				for(int32 N=R.Address;N<R.Address+R.Span;++N)
+				{
+					auto& Cell=Map->Cells[N-1];
+					Cell.bVenue=true;
+					if(N==R.Address || N%32==1) Cell.Label=TEXT("House");
+					++Used;
+				}
 			for(int32 I=0;I<Fixtures.Num();++I)
 			{
 				const auto& F=Fixtures[I];
@@ -273,7 +283,7 @@ namespace TSAVPatchUI
 				for(int32 N=FMath::Max(F.Start,1);N<=FMath::Min(512,F.Start+F.Span-1);++N)
 				{
 					auto& C=Map->Cells[N-1];
-					if(C.Row==INDEX_NONE)++Used;
+					if(C.Row==INDEX_NONE && !C.bVenue)++Used;
 					else if(!C.bConflict){C.bConflict=true;++Conflicts;}
 					C.Row=I;
 					C.bPicked=Selected.Contains(F.Head);
@@ -330,6 +340,30 @@ namespace TSAVPatchUI
 			const auto* First=Selected.IsEmpty()?nullptr:Find(Selected[0]);
 			Position(First?First->Universe:F.Universe,First?First->Start:F.Start);
 		}
+		void HouseRange(bool bRemove)
+		{
+			if(!Scene() || IsLive())return;
+			auto* Project=Scene()->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+			if(!Project)return;
+			auto& Venue=Project->Venue;
+			if (bRemove)
+			{
+				if(!Venue.Blocks.RemoveAll([this](const FIntVector& B){return Universe==B.X && Address>=B.Y && Address<=B.Z;}))
+				{Status=TEXT("Select an amber address to release that venue range.");return;}
+			}
+			else
+			{
+				if(ReserveEnd<Address || ReserveEnd>512){Status=TEXT("Choose an end address at or above Start.");return;}
+				for(int32 N=Address;N<=ReserveEnd;++N)
+					if(Map->Cells[N-1].bVenue || Map->Cells[N-1].Row!=INDEX_NONE)
+					{Status=TEXT("Select an unused range. Move any fixtures first.");return;}
+				if(Venue.Blocks.Num()>=4096){Status=TEXT("Venue range limit reached.");return;}
+				Venue.Blocks.Emplace(Universe,Address,ReserveEnd);
+			}
+			Project->MarkDirty();
+			Update();
+			Status=bRemove?TEXT("Venue range released."):TEXT("Venue range reserved. Amber addresses are excluded from patching.");
+		}
 		void NextFree()
 		{
 			Refresh();
@@ -351,6 +385,8 @@ namespace TSAVPatchUI
 				const int32 First=(F.Universe-1)*512+F.Start-1;
 				Used.Emplace(First,First+FMath::Clamp(F.Span,1,512));
 			}
+			FTSAVVenuePatch::Reserve(Scene(),Used);
+			Used.Sort([](FIntPoint A,FIntPoint B){return A.X<B.X;});
 			constexpr int32 Limit=63999*512;
 			int32 Start=(Universe-1)*512+Address-1,FirstBlock=0;
 			while(Start<Limit)
@@ -576,7 +612,15 @@ namespace TSAVPatchUI
 							[SNew(STextBlock).Font(Font()).AutoWrapText(true)
 								.ColorAndOpacity_Lambda([this]{return FSlateColor(Map && Map->bInvalid?Amber:White);})
 								.Text_Lambda([this]{return Txt(Preview);})]
-						+SVerticalBox::Slot().FillHeight(1)[SAssignNew(Map,SAddressMap)]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)
+					[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Venue / Start through"),Muted)]
+					+SHorizontalBox::Slot().AutoWidth().Padding(6,0)[SNew(SBox).WidthOverride(72)
+						[SNew(SNumericEntryBox<int32>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).MinValue(1).MaxValue(512)
+						.Value_Lambda([this]{return ReserveEnd;}).OnValueCommitted_Lambda([this](int32 V,ETextCommit::Type){ReserveEnd=V;})]]
+					+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Reserve"),[this]{HouseRange(false);})]
+					+SHorizontalBox::Slot().AutoWidth().Padding(6,0)[Action(TEXT("Release selected range"),[this]{HouseRange(true);})]]
+					+SVerticalBox::Slot().FillHeight(1)[SAssignNew(Map,SAddressMap)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,3)
 							[SNew(STextBlock).Font(Font(10,false)).AutoWrapText(true).ColorAndOpacity(Muted)
 								.Text_Lambda([this]{return Txt(!HoverText.IsEmpty()?HoverText:
@@ -602,7 +646,12 @@ namespace TSAVPatchUI
 					const auto& F=Fixtures[I];
 					HoverText+=FString::Printf(TEXT("%s   /   %03d-%03d   /   %d channels"),*F.Name,F.Start,F.Start+F.Span-1,F.Span);
 				}
-				else HoverText+=TEXT("Free");
+				else if(Map->Cells[N-1].bVenue)
+			{
+				if(auto* Venue=FTSAVVenuePatch::For(Scene()))for(const auto& B:Venue->Blocks)
+					if(B.X==Universe && N>=B.Y && N<=B.Z) HoverText+=FString::Printf(TEXT("Venue reservation %d-%d"),B.Y,B.Z);
+			}
+			else HoverText+=TEXT("Free");
 			};
 			Refresh(true);
 		}
@@ -627,6 +676,20 @@ namespace TSAVPatchUI
 					if(Models.Num()==6)break;
 				}
 			if(Models.Num()<2)return Fail(TEXT("Catalog profiles"));
+			Position(2,101);
+			ReserveEnd=120;
+			HouseRange(false);
+			int32 FreeU=2,FreeA=95;
+			if(!Map->Cells[119].bVenue || !FTSAVVenuePatch::Skip(Scene(),16,FreeU,FreeA) || FreeA!=121)
+				return Fail(TEXT("Venue skip"));
+			TArray<FRange> House,Check;
+			FTSAVVenuePatch::Append(Scene(),House);
+			FString Problem;
+			if(TSAVDMXPatchPlan::Build({{TEXT("Test"),TEXT("Test"),2,95,16}},House,2,95,Check,Problem) ||
+				!Problem.Contains(TEXT("venue reservation")))return Fail(TEXT("Venue overlap"));
+			HouseRange(true);
+			if(Map->Cells[119].bVenue)return Fail(TEXT("Venue release"));
+			UE_LOG(LogTemp,Display,TEXT("TSAV_VENUE_DMX_PASS"));
 			const int32 Initial=Fixtures.Num();
 			for(int32 I=0;I<8;++I)
 			{

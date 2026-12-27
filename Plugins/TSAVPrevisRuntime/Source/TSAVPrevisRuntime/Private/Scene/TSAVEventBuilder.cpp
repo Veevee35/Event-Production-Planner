@@ -2705,7 +2705,7 @@ namespace TSAVEvent
 			const auto* Patch = Light->GetFixturePatch();
 			if (!Patch || !Patch->GetActiveMode()) return false;
 			const int32 Channels = Patch->GetChannelSpan();
-			if (Address + Channels - 1 > 512) { ++Universe; Address = 1; }
+			if (!FTSAVVenuePatch::Skip(Light->GetWorld(),Channels,Universe,Address)) return false;
 			// As in Add light, clone the profile patch without converting sparse or matrix modes.
 			if (!Light->SetIndividualPatchAddress(Universe, Address)) return false;
 			Address += Channels;

@@ -1,10 +1,41 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.28
+## Upgrade to 5.9.29
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Field and show tools in 5.9.29
+
+Start in **Show Operations**. Select the booking and refresh gear from the saved room before building new paperwork. Booking transfers, holds and dock times use warehouse local time. Print or export fresh copies after changes.
+
+| From | What to do |
+|---|---|
+| Trucks & field | In **Room transfers**, schedule a single reserved kit through successive rooms with travel time and two leads. Check the handoff slip. Book a bay in **Dock bookings** and include clearance time. Check case dimensions and permitted orientations against **Venue access**. Measure uncertain turns on site. |
+| Show & crew | Use **Crew handoff** to review conflicts before moving calls, roles and tasks. Check both packets before sending. Personal travel remains with its original owner. |
+| Warehouse | Give tentative **Holds** an owner and expiry. Recheck availability and confirm a queued request explicitly. Use **Cycle counts** to scan blind, review movements and approve corrections. Issue and return **Consumables** separately from rental equipment. |
+| Financials | Select **Day rates** for prep, travel, show and dark days. Refresh the estimate after editing rates. Record a loss or repair, evidence reference and amounts recovered in **Claims**. Release repaired units through maintenance. |
+| Signal & cabling | Use **Cable looms** for numbered branch cards. In **Printers**, print and measure a 100 mm strip, enter margins, apply the printer and tape profile to the booking and verify a second strip. Check front and rear **Racks** by unit. |
+| Signal & cabling | In **Power loss**, verify the dependency list, simulate one outage and restore the view. In **Mix-minus**, remove each guest from their own return. Set **Intercom** permissions and print station cards. Enter measured offsets under **Lip-sync** and log retests separately. These pages model the plan and record measurements. They do not switch power, adjust DSPs or send signals. |
+
+### Place the room and assign guests
+
+In **Show Planner > Floor plan**, choose a datum and scale. Export the HTML and set-out CSV. Use the sheet size shown and print at actual size without margins. Verify the 100 mm line before using offsets. Position dots indicate missing footprint measurements. Dimensions reference object origins.
+
+Export **Seating CSV**, keep Place IDs intact, fill Guest and import it. Use S for a chair or T for a table. Search or select individual places to edit. Save the room. After rebuilding the layout, review the exceptions, select an empty place of the same kind and move the guest. Unmatched or ambiguous seating needs review.
+
+### Rehearse the show
+
+- In **DMX patch**, set universe, Start and the final channel, then **Reserve**. Amber ranges protect venue addresses. Select a reserved range to release it.
+- In **Video switcher**, load a PNG or JPEG, open **Content proof** and mark a logo. Reopen after a map change. Select **Timer** for a confidence monitor to run its private countdown or display a prompt. Prompts are temporary and excluded from Program and captures.
+- In **Camera control**, store two shots on the same camera. Set the first with **Focus now** and use **Pull focus** for the other. Use **Record move** and keep the take to play it back.
+- In **Timeline**, choose **Hold for Go** for a flexible cue on the internal clock. **Play / Go** releases it. Fixed cues keep running. Check for overlaps after a long hold.
+- In **Blocking**, select a character and choose **Props**. Create a microphone, tablet or folder once. At the next handoff, select the new character and give them the existing prop, or put it on a set piece. Scrub both ways to check the exchange.
+
+### Recover work
+
+The app checks for unsaved room edits every 45 seconds outside playback, recording and active character control. After an interruption, look for the UTC timestamp in the project browser and select **Recover draft**. Check the recovered copy with show outputs locked. Save under a new name and verify the patch, devices and cues before enabling anything. Edits after the most recent successful checkpoint may be lost. Keep separate backups of projects and Operations.
 
 ## Field changes and rehearsal in 5.9.28
 

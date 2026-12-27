@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "TSAVLEDWall.h"
+#include "Algo/Reverse.h"
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -1147,6 +1148,19 @@ ETSAVLEDPanelEdgeStyle ATSAVLEDWall::GetPanelEdgeStyle(int32 Column, int32 Row) 
 {
 	const int32 Index = Row * FMath::Clamp(Columns, 1, 64) + Column;
 	return PanelEdgeStyles.IsValidIndex(Index) ? PanelEdgeStyles[Index] : ETSAVLEDPanelEdgeStyle::Square;
+}
+
+TArray<FVector2D> ATSAVLEDWall::ProofFace(int32 Column, int32 Row) const
+{
+	if (!IsPanelEnabled(Column, Row)) return {};
+	auto Face = TSAVLEDWall::Private::MakePanelPolygon(GetPanelEdgeStyle(Column, Row),
+		GetEffectivePanelWidthCm(), GetEffectivePanelHeightCm(), RoundEdgeRadiusMeters);
+	if (!bAudienceOrder)
+	{
+		for (auto& Point : Face) Point.X = 1. - Point.X;
+		Algo::Reverse(Face);
+	}
+	return Face;
 }
 
 bool ATSAVLEDWall::IsPanelEnabled(int32 Column, int32 Row) const

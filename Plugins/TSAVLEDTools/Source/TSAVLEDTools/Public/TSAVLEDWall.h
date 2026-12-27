@@ -347,6 +347,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")
 	ETSAVLEDPanelEdgeStyle GetPanelEdgeStyle(int32 Column, int32 Row) const;
+	/** Audience-facing local UV polygon, shared by the display mesh and proof view. */
+	TArray<FVector2D> ProofFace(int32 Column, int32 Row) const;
 
 	/** False when this grid position is intentionally empty. */
 	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Shape")

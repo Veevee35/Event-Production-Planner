@@ -9,6 +9,7 @@
 #include "UI/TSAVPanelConnections.h"
 #include "Containers/Ticker.h"
 #include "TSAVDialogStyle.h"
+#include "TSAVWindowButtons.h"
 #include "TSAVDragReview.h"
 #include "Core/TSAVUnits.h"
 #include "TSAVPrevisRuntime.h"
@@ -23,8 +24,10 @@
 #include "Widgets/Views/SListView.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Interaction/TSAVPlayerController.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "Project/TSAVPlanningSubsystem.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "UI/TSAVF34Widget.h"
 #include "UI/TSAVStageWidget.h"
@@ -1237,7 +1240,9 @@ namespace TSAVWelcome
 					.IsEnabled_Lambda([this]{return !MapHost || MapHost->GetVisibility()==EVisibility::Collapsed;})
 					[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(TEXT("Event Production Planner"),12,Turquoise,true)]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)[Action(TEXT("Event calendar"),[this]{Schedule(false);})]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)[Action(TEXT("Show inventory"),[this]{Schedule(true);})]
+						+SHorizontalBox::Slot().FillWidth(1)[SNullWidget::NullWidget]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)[Label(TEXT("APP UNITS"),10,Muted,true)]
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,4,0)[Units(TEXT("Feet / lb"),true)]
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,20,0)[Units(TEXT("Metric"),false)]
@@ -2171,6 +2176,12 @@ namespace TSAVWelcome
 				.ButtonColorAndOpacity_Lambda([Feet] { return TSAVUnits::Feet()==Feet ? FLinearColor(.008f,.175f,.18f) : FLinearColor(.055f,.09f,.135f); })
 				.OnClicked_Lambda([this,Feet]{ ChangeUnits(Feet); return FReply::Handled(); })[Label(Name,11,FLinearColor::White,true)];
 		}
+		void Schedule(bool Inventory)
+		{
+			if (Owner.IsValid() && Owner->GetGameInstance())
+				if(auto* Planner=Owner->GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+					Status->SetText(FText::FromString(Planner->OpenSchedule(Inventory)));
+		}
 		TSharedRef<SWidget> Action(const FString& Name,TFunction<void()> Call)
 		{
 			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(12,8)).ButtonColorAndOpacity(FLinearColor(.06f,.1f,.15f))
@@ -2625,5 +2636,9 @@ namespace TSAVWelcome
 
 TSharedRef<SWidget> UTSAVEventWidget::RebuildWidget()
 {
-	return SNew(TSAVWelcome::SEventSetup).Owner(this);
+	return TSAVWindow::WithTitleBar(GetWorld() ? GetWorld()->GetGameViewport() : nullptr,
+		FSimpleDelegate::CreateWeakLambda(this,[this]
+		{
+			UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::Quit);
+		}), SNew(TSAVWelcome::SEventSetup).Owner(this));
 }

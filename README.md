@@ -2,11 +2,13 @@
 
 Plan and preview live events in 3D on Windows.
 
+Use **Event calendar** or **Show inventory** at startup to schedule crew, travel and truck runs and check shared stock before building a room. [Plan a show and catch double bookings](https://veevee35.github.io/Event-Production-Planner/calendar.html).
+
 **[Start the interactive tutorial](https://veevee35.github.io/Event-Production-Planner/)** · [Practice shows](https://veevee35.github.io/Event-Production-Planner/practice.html) · [Keyboard shortcuts](https://veevee35.github.io/Event-Production-Planner/shortcuts.html)
 
 Press **Ctrl+K** in the viewer to find a tool. **Build > Crew packets and labels** links cable ends, tasks and case scans to an issued revision. **Build > Design checks** opens sightlines, clearance, processor, delay and load tools. Before rehearsing, review **Outputs** in the main window. Camera control supports two local XInput operators and the timeline retains earlier movement takes.
 
-Build a 120-seat conference in 33 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing, show playback and blocking. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
+Build a 120-seat conference in 34 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing, show playback and blocking. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
 
 ## Set up custom seating
 
@@ -14,7 +16,7 @@ In **Advanced start > Room** or **Edit show**, choose **Custom seating** to star
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.23 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, use the latest published release that includes both files. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.24 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, use the latest published release that includes both files. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 

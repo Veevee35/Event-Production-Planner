@@ -1,10 +1,27 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.23
+## Upgrade to 5.9.24
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Schedule shows and check stock in 5.9.24
+
+Drag the title bar to move the startup window. Use the top-right controls to minimize, maximize, restore or close it. In a restored window, drag an edge or corner to resize. Closing a changed room still prompts you to save.
+
+Open **Event calendar** or **Show inventory** at startup. From an open room use **Build > Event calendar** or **Build > Show inventory and conflicts**. The separate window lets you plan other shows without changing the current room.
+
+1. Choose **New show** or **Link saved show**. Link a saved design to a new booking or an independent booking you already created. Reusing a room for a second event creates another reservation. Review the proposed equipment before saving. For a complete list from an older design, open and save that room in this version and then choose **Refresh gear**.
+2. Enter the checkout and return dates in warehouse time. Include prep, load, drive time, strike and check-in. Leave both dates blank to estimate a show without reserving equipment. Updating the reservation leaves individual schedule entries at their original times.
+3. In **Inventory > Warehouse**, add products or import stock from CSV. Match the product key across shows. A blank owned count needs verification. Zero means you have none. Outside holds are only for commitments missing from this calendar. Repairs reduce the usable quantity. Confirmed cross-rentals cover just the selected show.
+4. Edit **Total required** on a product to change its reservation. This changes the pull list only. It leaves the room and its embedded inventory alone. A design refresh preserves the shared warehouse and manual quantities, even an explicit zero. Choose **Use saved quantities** to follow the design again.
+5. Open **All conflicts**. If one show takes four radios through noon and another takes three starting at 10 AM, six usable radios leave a two-hour shortage of one. Record a confirmed rental or adjust the actual work and reservation windows. A return at the exact time of checkout frees those units.
+6. In **Calendar**, select **Schedule template** to build around a show date or shift an existing show's schedule to new dates. Review the rows before adding them. Edit entries for crew calls, meals, rehearsal, show times and cuts. Use **Cover work dates** to include work outside the current hold.
+7. Add truck runs, flights and rentals with start and end times. Record airports, flight number, vehicle ID, drivers and riders. Separate names with commas and use the same spelling on each booking. Use the warehouse clock for both ends of a trip and keep airport-local times in Notes. A single-time call marks a moment. Enter a duration to check the whole shift. Review crew and vehicle overlaps across all shows.
+8. **Export CSV** follows the schedule filters. **Export ICS** writes the entire selected show using local wall times. Open it in a calendar set to the warehouse time zone. These exports are snapshots. They do not book travel, contact crew or update an online calendar.
+
+Wait for **Saved locally** before quitting. Shared stock and schedules are local to this Windows account, under **TSAV Projects / Operations / Schedule.json** with a previous copy ending in **.bak**. Use **Files & exports** to make or restore an independent backup. Export files appear in **TSAV Projects / Exports**. A backup contains all shows, so share only the intended schedule or pull list with the crew.
 
 ## Production tools in 5.9.23
 

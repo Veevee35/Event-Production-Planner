@@ -857,6 +857,8 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
 		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
 		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
+		AddMenuEntry(FText::FromString(TEXT("Event calendar")),ETSAVMenuAction::EventCalendar);
+		AddMenuEntry(FText::FromString(TEXT("Show inventory and conflicts")),ETSAVMenuAction::Warehouse);
 		AddMenuEntry(FText::FromString(TEXT("Crew packets and labels")),ETSAVMenuAction::CrewPackets);
 		AddMenuEntry(FText::FromString(TEXT("Design checks")),ETSAVMenuAction::DesignChecks);
 		AddMenuEntry(FText::FromString(TEXT("Truck pack")),ETSAVMenuAction::TruckPack);
@@ -1324,6 +1326,11 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 	case ETSAVMenuAction::FocusMarks:
 	case ETSAVMenuAction::OutputReview:
 		ShowProduction(Action);
+		break;
+	case ETSAVMenuAction::EventCalendar:
+	case ETSAVMenuAction::Warehouse:
+		if (auto* P=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+			ReportExport(P->OpenSchedule(Action==ETSAVMenuAction::Warehouse));
 		break;
 	case ETSAVMenuAction::TruckPack:
 	case ETSAVMenuAction::CrewPackets:

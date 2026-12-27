@@ -260,6 +260,12 @@ void UTSAVPlanningSubsystem::DockDepartment(const FString& Department)
 
 void UTSAVPlanningSubsystem::CloseWindow()
 {
+    if(auto Window=ScheduleWindow.Pin(); Window && FSlateApplication::IsInitialized())
+    {
+        Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
+        Window->RequestDestroyWindow();
+    }
+    ScheduleWindow.Reset(); ScheduleView.Reset();
     if(!PlannerView.IsValid() && !PlannerWindow.IsValid() && Detached.IsEmpty())return;
     auto* Host=TSAVPlannerWindows::Workbench(GetWorld());
     for(auto& Entry:Detached)
@@ -304,7 +310,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         FString Department;
         Input->TryGetStringField(TEXT("tab"),Department);
         const auto* Entry=Detached.Find(Department);
-        auto W=Entry?TSAVPlannerWindows::CurrentWindow(Entry->Browser,Entry->Window):
+        auto W=Department==TEXT("desk")?ScheduleWindow.Pin():Entry?TSAVPlannerWindows::CurrentWindow(Entry->Browser,Entry->Window):
                      TSAVPlannerWindows::CurrentWindow(PlannerView,PlannerWindow);
         if(!W || !W->GetNativeWindow())return false;
         WCHAR Filename[4096]={};
@@ -337,7 +343,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     }
     if(!Input->TryGetStringField(TEXT("text"),Content))return false;
     FString Ext=FPaths::GetExtension(Name);
-    if(Ext!=TEXT("json") && Ext!=TEXT("csv") && Ext!=TEXT("html"))return false;
+    if(Ext!=TEXT("json") && Ext!=TEXT("csv") && Ext!=TEXT("html") && Ext!=TEXT("ics"))return false;
     FString Stem=FPaths::GetBaseFilename(Name);
     for(TCHAR C : Stem)if(!FChar::IsAlnum(C) && C!='-' && C!='_' && C!=' ')return false;
     if(Stem.IsEmpty() || Name!=Stem+TEXT(".")+Ext || !FPaths::ValidatePath(Name))return false;
@@ -356,7 +362,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
 #if !UE_BUILD_SHIPPING
 bool UTSAVPlanningSubsystem::CaptureWindow()
 {
-    auto W=TSAVPlannerWindows::CurrentWindow(PlannerView,PlannerWindow);
+    auto W=ScheduleWindow.IsValid()?ScheduleWindow.Pin():TSAVPlannerWindows::CurrentWindow(PlannerView,PlannerWindow);
     if(!W.IsValid() || !W->IsVisible())return false;
     TArray<FColor> Data;FIntVector Size;
     if(!FSlateApplication::Get().TakeScreenshot(W.ToSharedRef(),Data,Size)||Data.IsEmpty())return false;

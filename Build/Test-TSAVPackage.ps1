@@ -107,6 +107,7 @@ function Invoke-TsavPackageTest {
             'Workbench' {'Inspector.png'}
             'HousePanel' {'LightConsole.png'}
             'ShowPlanner' {'ShowPlanner.png'}
+            'Schedule' {'ShowPlanner.png'}
             'WireMap' {'ShowPlanner.png'}
             'Picker' {'Picker.png'}
             default {'Workspace.png'}
@@ -174,6 +175,7 @@ if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Imports' @('TSAV_ROOM_SEATING_PASS','TSAV_IMPORT_PASS','TSAV_ROOM_SURFACES_PASS','cardinalWalls=4 customYaw=1','TSAV_CEILING_CHAINS_PASS','TSAV_ROOM_PLACEMENT_PASS') @('-ExecCmds=tsav.ValidateImportsAndQuit')
     Invoke-TsavPackageTest 'Audio' @('TSAV_AUDIO_PASS','TSAV_PA_ANGLES_PASS','TSAV_PA_HOISTS_PASS') @('-ExecCmds=tsav.ValidateAudioAndQuit')
     Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_FIXTURE_SHARING_PASS','TSAV_SVG_GOBO_PASS','TSAV_MIXED_FADERS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_CTRL_PASS','TSAV_GOBO_RANGE_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
+    if ($Render) { Invoke-TsavPackageTest 'Schedule' @('TSAV_SCHEDULE_PASS','TSAV_SCHEDULE_CAPTURE') @('-TSAVPlannerQA','-TSAVScheduleQA') -UseGPU }
     if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_GEOMETRY_PASS','TSAV_CREW_REVIEW_PASS','TSAV_DESIGN_CHECKS_PASS','TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS','TSAV_PLANNER_TAB_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
     Invoke-TsavPackageTest 'Production' @('TSAV_PLANNER_PASS') @('-TSAVPlannerQA')
 }
@@ -184,7 +186,7 @@ if ($Suite -in 'All','Events') {
         Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_EXTERNAL_INPUTS_PASS','TSAV_SPOUT_OFFLINE_PASS','TSAV_NDI_RECEIVE_SUPPORT','TSAV_CONFIDENCE_PASS','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
         Invoke-TsavPackageTest 'VideoMotion' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA') -UseGPU
         Invoke-TsavPackageTest 'SharpVideo' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA','-TSAVSharpVideoQA') -UseGPU
-        Invoke-TsavPackageTest 'EditShow' @('TSAV_SAMPLE_READY Conference','TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1') @('-TSAVSample=Conference','-TSAVScreens','-TSAVTitleQA') -UseGPU
+        Invoke-TsavPackageTest 'EditShow' @('TSAV_SAMPLE_READY Conference','TSAV_STARTUP_WINDOW_PASS builder=3 prompt=3 unsaved=1','TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1') @('-TSAVSample=Conference','-TSAVScreens','-TSAVTitleQA') -UseGPU
         Invoke-TsavPackageTest 'Welcome' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens') -UseGPU
         Invoke-TsavPackageTest 'FOHStairs' @('TSAV_WORKSPACE_SCREEN') @('-TSAVWelcome','-TSAVScreens','-TSAVAdvancedPanel=FOH','-TSAVFOHStage') -UseGPU
         $Backdrop = @('-TSAVWelcome','-TSAVScreens','"-TSAVAdvancedPanel=LED backdrop"','-TSAVBackdropCurve','-TSAVDrape','-TSAVDrapeWidth=1370','-TSAVUplights=32','-TSAVSideOffset=91.44')
@@ -264,6 +266,7 @@ if ($Render) {
     New-Item -ItemType Directory -Force -Path $Guide | Out-Null
     Copy-Item -LiteralPath (Join-Path $TsavRoot 'Docs\Standalone.md') -Destination $Windows -Force
     if ($Suite -in 'Production','All') {
+        Copy-Item -LiteralPath (Join-Path $TsavReview 'Schedule\Saved\ShowPlanner.png') -Destination (Join-Path $Guide 'Calendar.png') -Force
         Copy-Item -LiteralPath (Join-Path $TsavReview 'HousePanel\Saved\LightConsole.png') -Destination (Join-Path $Guide 'HouseLights.png') -Force
         foreach ($Shot in 'LightConsole','LightPatch') {
             Copy-Item -LiteralPath (Join-Path $TsavReview "Workbench\Saved\$Shot.png") -Destination $Guide -Force

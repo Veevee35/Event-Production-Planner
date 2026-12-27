@@ -33,6 +33,27 @@
 
 namespace TSAVWorkspaceCapture
 {
+	static TSharedPtr<SWidget> StartupControls(const TSharedPtr<SWidget>& Widget)
+	{
+		if (!Widget || !Widget->GetVisibility().IsVisible()) return nullptr;
+		auto* Children=Widget->GetChildren();
+		if (!Children) return nullptr;
+		if (Widget->GetTag()==TEXT("TSAVStartupControls"))
+		{
+			if (Children->Num()!=3) return nullptr;
+			for (int32 Index=0; Index<3; ++Index)
+			{
+				const auto Button=Children->GetChildAt(Index);
+				const auto Size=Button->GetCachedGeometry().GetLocalSize();
+				if (Button->GetType()!=TEXT("SButton") || Size.X<39.f || Size.Y<29.f) return nullptr;
+			}
+			return Widget;
+		}
+		for (int32 Index=0; Index<Children->Num(); ++Index)
+			if (auto Result=StartupControls(Children->GetChildAt(Index))) return Result;
+		return nullptr;
+	}
+
 	// Windows asks Slate for these same non-client zones on WM_NCHITTEST.
 	static bool CheckResizeZones(SWindow& Window,bool bResizable)
 	{
@@ -134,14 +155,32 @@ namespace TSAVWorkspaceCapture
 					{
 						FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Workspace.png")),true,false);
 					}
-					else if (Step==2)
+					else if (Step==2 || Step==3)
 					{
 						TArray<UUserWidget*> Builders;
 						UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Builders,UTSAVEventWidget::StaticClass(),true);
 						if (Builders.Num()==1 && !World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->EventSetup.IsEmpty())
 						{
+							if (Step==2)
+							{
+								// Exercise the visible builder buttons, not the editor row behind it.
+								auto Controls=StartupControls(Builders[0]->GetCachedWidget());
+								if (!Controls) { FPlatformMisc::RequestExit(false); return false; }
+								World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->MarkDirty();
+								StaticCastSharedRef<SButton>(Controls->GetChildren()->GetChildAt(2))->SimulateClick();
+								++Step;
+								return true;
+							}
+							TArray<UUserWidget*> Prompts;
+							UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Prompts,UTSAVProjectBrowserWidget::StaticClass(),true);
+							if (Prompts.Num()!=1 || !StartupControls(Prompts[0]->GetCachedWidget()))
+							{
+								FPlatformMisc::RequestExit(false);
+								return false;
+							}
+							UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_STARTUP_WINDOW_PASS builder=3 prompt=3 unsaved=1"));
+							Prompts[0]->RemoveFromParent();
 							Builders[0]->RemoveFromParent();
-							World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->MarkDirty();
 							Click(2);
 							if (UTSAVProjectBrowserWidget::IsOpen(Player))
 								UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1"));

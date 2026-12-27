@@ -131,6 +131,49 @@
     ]
   },
   {
+    "id": "calendar",
+    "title": "Schedule a show and catch double bookings",
+    "intro": "The ballroom truck returns at noon on Thursday. Another crew needs radios at 10 AM. Schedule both shows and find out how many radios you need to rent for those two hours.",
+    "image": "Calendar.png",
+    "caption": "Choose a date in Month to see that day's work and gear holds. Full schedule puts prep, travel, show calls and returns in time order.",
+    "steps": [
+      {
+        "title": "Start with the warehouse dates",
+        "body": "At startup choose **Event calendar** or **Show inventory**. From a room, use **Build > Event calendar** or **Build > Show inventory and conflicts**. Choose **New show**, name it Ballroom, enter the venue and reserve gear from Tuesday at 9 AM through Thursday at noon. You can leave dates blank while estimating, but undated shows do not reserve gear."
+      },
+      {
+        "title": "Bring in a saved design",
+        "body": "For an existing project, use **Link saved show** and choose its .tsav file to create the booking. After a design change, save the room and choose **Refresh gear**. Older projects may need to be opened, saved again and refreshed to pick up the full count. The calendar and shared warehouse stay with this Windows user, separate from the .tsav file."
+      },
+      {
+        "title": "Build the running order",
+        "body": "Select Ballroom and choose **Schedule template**. Pick Wednesday as the show day and review the proposed rows before adding them. Check Tuesday's show prep and truck loading, then Wednesday's load-in, crew call, meals, rehearsal, show, strike and crew cut. Include the return run and warehouse check-in. Use **Cover work dates** if work extends beyond the reservation."
+      },
+      {
+        "title": "Book drivers, rentals and flights",
+        "body": "Use **+ Add entry** for a **Vehicle rental** from pickup to return. Use the same **Vehicle ID** on each **Truck run** and enter the drivers and riders. For a **Crew flight**, enter both airports, the flight number and passengers. Convert both ends of the trip to warehouse time and put airport-local times in **Notes**."
+      },
+      {
+        "title": "Check crew and vehicle overlaps",
+        "body": "Separate names with commas and spell them consistently across shows. Give each assignment a start and end time so Planner can check the whole shift. A single crew call or cut marks just that moment. Choose **All shows** and **Full schedule**, then open an overlap warning to review the two assignments."
+      },
+      {
+        "title": "Reserve four of six radios",
+        "body": "In **Show inventory**, select Ballroom. Choose **+ Product**, name it Practice radio and enter 6 for **Owned** and 4 for **Total required**. Choose **Save product**. The warehouse deducts **Out for repair** and **Outside holds** from owned stock. Only count holds that are missing from this calendar. A blank owned count means the stock still needs verification."
+      },
+      {
+        "title": "Find the two-hour shortage",
+        "body": "Create a second show called Breakout, reserving gear from Thursday at 10 AM to Friday at noon. In **Warehouse**, find the existing Practice radio and choose **Edit**. Set **Total required** to 3 and save. Open **All conflicts**. Both shows draw seven units from a stock of six between 10 AM and noon on Thursday."
+      },
+      {
+        "title": "Resolve the conflict and hand off the schedule",
+        "body": "On Breakout, record one confirmed rental under **Cross-rent booked**. Review **This show** and export **Pull list CSV**. Back in the calendar, select Ballroom and check the activity and search filters before choosing **Export CSV** for the crew or **Export ICS** for a calendar app."
+      }
+    ],
+    "check": "Confirm Ballroom still draws four radios and Breakout draws two from the warehouse. The one-unit shortage should clear. If the truck returns late, extend the reservation through check-in and review conflicts again before releasing the pull lists.",
+    "gallery": []
+  },
+  {
     "id": "inventory",
     "title": "Turn the room into a pull list",
     "intro": "Compare what the design calls for with the gear available on the show date. Work through one shortage before exporting the warehouse list.",

@@ -110,6 +110,8 @@ enum class ETSAVMenuAction : uint8
 	CrewPackets,
 	DesignChecks,
 	TruckPack,
+	EventCalendar,
+	Warehouse,
 
 };
 

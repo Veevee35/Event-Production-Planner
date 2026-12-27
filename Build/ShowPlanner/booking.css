@@ -1,0 +1,81 @@
+.bk-panel {
+  display:grid;
+  gap:16px;
+  grid-template-columns:minmax(0,1fr);
+}
+.bk-heading {min-width:0;overflow-wrap:anywhere}
+.bk-heading h2 {margin:0 0 4px}
+.bk-heading .muted,.bk-help,.bk-foot {font-size:.88rem}
+.bk-notice {
+  background:#392d20;
+  border-left:3px solid var(--warn);
+  padding:10px 14px;
+  color:#ffdaab;
+  border-radius:4px;
+  font-size:.91rem;
+  overflow-wrap:anywhere;
+}
+.bk-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.bk-tabs button {
+  text-align:left;
+  color:var(--ink);
+  flex:1 1 155px;
+  font-size:1rem;
+  border-radius:9px;
+  padding:12px 15px;
+  background:var(--surface);
+  border-color:var(--line);
+}
+.bk-tabs button[aria-pressed=true] {
+  border-color:var(--accent);
+  background:#113337;
+  box-shadow:inset 0 -2px var(--accent);
+}
+.bk-tabs strong {float:right;font-size:1.1rem;font-variant-numeric:tabular-nums}
+.bk-tabs small {display:block;font-weight:400;font-size:.84rem;clear:both;margin-top:4px}
+.bk-list {
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--surface);
+  padding:14px;
+}
+.bk-list input[type=search] {width:min(345px,100%)}
+.bk-list [hidden] {display:none}
+.bk-list .scroll {max-height:65vh}
+.bk-help {margin:10px 0 12px}
+.bk-list th {position:sticky;top:0;background:var(--dim);z-index:1}
+.bk-list th,.bk-list td {white-space:normal}
+.bk-list td {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bk-list td:first-child {width:32%;min-width:115px}
+.bk-list td:last-child {text-align:right}
+.bk-list .pill {white-space:nowrap}
+.bk-list button[data-show] {overflow-wrap:anywhere;text-align:left}
+.bk-list .row {gap:7px}
+.bk-empty {border-top:1px solid var(--line);padding:20px 4px 8px;color:var(--muted)}
+.bk-foot {display:block;margin-top:10px}
+.bk-paging {justify-content:flex-end;margin-top:14px}
+.bk-dialog {width:min(690px,96vw)}
+.bk-dialog .scroll {max-height:52vh}
+.bk-dialog h2,.bk-dialog td,.bk-dialog h3,.bk-dialog p {overflow-wrap:anywhere}
+.bk-dialog section {padding:14px;background:var(--field);border-radius:9px;margin:14px 0}
+.bk-dialog section input {background:var(--surface)}
+.bk-dialog h3,.bk-dialog p {margin:0 0 4px}
+.bk-dialog p,.bk-dialog output {font-size:.91rem}
+.bk-fields {display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:10px 0}
+.bk-fields input {width:100%}
+.bk-dialog output:not(:empty) {margin-top:9px;display:block}
+.bk-dialog button[data-follow] {margin-bottom:8px}
+@media(max-width:760px) {
+  .bk-list {padding:10px}
+  .bk-list th,.bk-list td {padding:8px 6px}
+  .bk-list .push {display:none}
+  .bk-tabs button {padding:10px}
+}
+@media(max-width:480px) {
+  .bk-fields {grid-template-columns:1fr}
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event calendar and inventory</title>
+<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/desk.css">
+<link rel="stylesheet" href="/booking.css"><link rel="stylesheet" href="/calendar.css">
+</head><body>
+<header class="ops-bar">
+  <div class="ops-brand"><span class="eyebrow">Event Production Planner</span><strong>Show planning</strong></div>
+  <nav class="row" aria-label="Planning tools"><button id="calendar">Calendar</button><button id="inventory">Inventory</button></nav>
+  <div class="row"><span id="sync" role="status">Opening schedule…</span><button id="files" class="small">Files &amp; exports</button></div>
+</header>
+<div id="problem" role="alert" hidden></div>
+<div id="desk" hidden>
+  <div class="ops-toolbar">
+    <div class="row"><label for="show">Show</label><select id="show"></select><button id="edit">Edit show</button></div>
+    <div class="row"><button id="refresh">Refresh gear</button><button id="link">Link saved show</button><button id="new" class="primary">New show</button></div>
+  </div>
+  <div id="summary" class="ops-meta"></div>
+  <div id="warnings" role="status" hidden></div>
+  <main id="work"></main>
+</div>
+<dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
+<script src="/units.js"></script><script src="/inventory.js"></script><script src="/power.js"></script><script src="/cable.js"></script>
+<script src="/booking.js"></script><script src="/calendar.js"></script><script src="/desk.js"></script>
+</body></html>

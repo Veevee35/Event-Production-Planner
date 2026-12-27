@@ -16,6 +16,8 @@ public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
     FString OpenPlanner(bool Launch=true, FString Department=FString());
+    FString OpenSchedule(bool Inventory=false);
+    void SavedShowChanged();
     bool IsCableOverlayVisible() const { return bOverlay; }
     FString ToggleOverlay();
     void CablesChanged();
@@ -39,6 +41,9 @@ private:
     bool bOverlay=true;
     TWeakPtr<class SWindow> PlannerWindow;
     TWeakPtr<class SWebBrowser> PlannerView;
+    TWeakPtr<SWindow> ScheduleWindow;
+    TWeakPtr<SWebBrowser> ScheduleView;
+    bool HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code);
     struct FDepartmentWindow
     {
         TWeakPtr<SWindow> Window;

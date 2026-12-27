@@ -2,6 +2,7 @@
 #include "UI/TSAVProjectBrowserWidget.h"
 
 #include "TSAVDialogStyle.h"
+#include "TSAVWindowButtons.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -17,6 +18,7 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
@@ -100,8 +102,9 @@ namespace TSAVProjects
 			ChildSlot
 			[
 				SNew(SBorder).BorderImage(Brush()).BorderBackgroundColor(FLinearColor(0.004f, 0.009f, 0.017f, 0.83f))
-				.HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(14)
+				.Padding(14)
 				.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
 				[
 					SNew(SBox).WidthOverride(745).MaxDesiredHeight(610)
 					[
@@ -188,9 +191,27 @@ namespace TSAVProjects
 							]
 						]
 					]
-				]
+				]]
 			];
 			if (!bProtect) Refresh();
+		}
+
+		void RequestQuit()
+		{
+			// A browser is already open, so use this same modal to protect changes.
+			// Never continue a pending open/new action when the user chose to exit.
+			if (!Player.IsValid() || !Project.IsValid() || Action == ETSAVProjectAction::Quit) return;
+			if (!Project->IsDirty())
+			{
+				StartOrQuit(Player.Get(), ETSAVProjectAction::Quit, Project.Get());
+				return;
+			}
+			Action = ETSAVProjectAction::Quit;
+			bProtect = true;
+			bReplace = false;
+			PendingPath.Reset();
+			Message.Reset();
+			OnComplete = OnCancel;
 		}
 
 	private:
@@ -416,7 +437,7 @@ TSharedRef<SWidget> UTSAVProjectBrowserWidget::RebuildWidget()
 			.Padding(20, 12)[TSAVProjects::Label(Receipt, 12, TSAVProjects::Accent, true)]];
 	}
 	if (!GetOwningPlayer()) return SNullWidget::NullWidget;
-	return SNew(TSAVProjects::SProjectBrowser).Player(GetOwningPlayer()).Action(InitialAction)
+	auto Dialog = SNew(TSAVProjects::SProjectBrowser).Player(GetOwningPlayer()).Action(InitialAction)
 		.OnCancel(FSimpleDelegate::CreateWeakLambda(this, [this] { RemoveFromParent(); }))
 		.OnComplete(FSimpleDelegate::CreateWeakLambda(this, [this]
 		{
@@ -431,6 +452,8 @@ TSharedRef<SWidget> UTSAVProjectBrowserWidget::RebuildWidget()
 			RemoveFromParent();
 			OnFinished.ExecuteIfBound();
 		}));
+	return TSAVWindow::WithTitleBar(GetWorld() ? GetWorld()->GetGameViewport() : nullptr,
+		FSimpleDelegate::CreateSP(Dialog, &TSAVProjects::SProjectBrowser::RequestQuit), Dialog);
 }
 
 FReply UTSAVProjectBrowserWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

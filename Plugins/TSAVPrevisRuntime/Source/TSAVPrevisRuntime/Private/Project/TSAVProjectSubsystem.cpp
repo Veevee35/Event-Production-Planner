@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Project/TSAVProjectSubsystem.h"
+#include "Project/TSAVPlanningSubsystem.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Timeline/TSAVTimeline.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -285,6 +286,19 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 	ProjectJson->SetStringField(TEXT("name"), ProjectName);
 	Root->SetObjectField(TEXT("project"), ProjectJson);
 	Root->SetStringField(TEXT("showPlan"), PlanJson);
+	// A read-only pull list for the startup calendar. Retain the endpoint positions
+	// used for cable lengths, without embedding audience or wall geometry twice.
+	if (auto* Planning = GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+	{
+		auto Inventory = Planning->Snapshot();
+		for (const auto& Value : Inventory->GetArrayField(TEXT("devices")))
+		{
+			auto Part = Value->AsObject();
+			for (const TCHAR* Key : {TEXT("seats"), TEXT("furniturePoints"), TEXT("cabinetMap"), TEXT("panelGrid"), TEXT("cabinets"), TEXT("jointAnglesDeg")})
+				Part->RemoveField(Key);
+		}
+		Root->SetObjectField(TEXT("inventoryScene"), Inventory);
+	}
 	if (!EventSetup.IsEmpty()) Root->SetStringField(TEXT("eventSetup"), EventSetup);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
@@ -372,6 +386,7 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 
 	CurrentProjectPath = TargetPath;
 	bDirty = false;
+	if (auto* Planning = GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>()) Planning->SavedShowChanged();
 	OnProjectChanged.Broadcast();
 	return true;
 }

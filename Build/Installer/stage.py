@@ -26,6 +26,8 @@ exe='LiveEventTest/Binaries/Win64/LiveEventTest-Win64-Shipping.exe'
 required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'LiveEventTest/Content/Paks/LiveEventTest-Windows.ucas','LiveEventTest/Content/Paks/LiveEventTest-Windows.utoc',
 'ShowPlanner/index.html','ShowPlanner/app.js','ShowFixtures/Models.bin','ShowFixtures/Fixtures.json',
+'ShowPlanner/desk.html','ShowPlanner/desk.js','ShowPlanner/desk.css','Guide/Calendar.png',
+'ShowPlanner/booking.js','ShowPlanner/booking.css','ShowPlanner/calendar.js','ShowPlanner/calendar.css',
 'ShowFixtures/Fixtures.csv','ShowFixtures/OutputRanges.json','TSAVModelTools/TSAVSketchUp.exe',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}

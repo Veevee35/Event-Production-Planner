@@ -5,9 +5,12 @@
 #include "Engine/GameViewportClient.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SWindowTitleBarArea.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SWindow.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace TSAVWindow
 {
@@ -111,5 +114,34 @@ namespace TSAVWindow
 			];
 		}
 		return Row;
+	}
+
+	// Startup dialogs cover the editor title bar. Keep the native drag region and
+	// controls outside their scale boxes so they stay usable in a small window.
+	inline TSharedRef<SWidget> WithTitleBar(TWeakObjectPtr<UGameViewportClient> Viewport,
+		FSimpleDelegate Close, const TSharedRef<SWidget>& Content)
+	{
+		if (GIsEditor || !Viewport.IsValid()) return Content;
+		auto Title = SNew(SWindowTitleBarArea).Visibility(EVisibility::Visible)
+			.VAlign(VAlign_Center).Padding(FMargin(14,0,8,0))
+			.RequestToggleFullscreen_Lambda([Viewport]
+			{
+				if (Viewport.IsValid()) Viewport->HandleToggleFullscreenCommand();
+			})
+			[SNew(STextBlock).Visibility(EVisibility::HitTestInvisible)
+				.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),12))
+				.ColorAndOpacity(TSAVDialog::Accent).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				.Text(FText::FromString(TEXT("Event Production Planner")))];
+		Title->SetGameWindow(Viewport->GetWindow());
+		auto Controls = Buttons(Viewport,MoveTemp(Close));
+		Controls->SetTag(TEXT("TSAVStartupControls"));
+		return SNew(SVerticalBox)
+			+SVerticalBox::Slot().AutoHeight()
+			[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")))
+				.BorderBackgroundColor(TSAVDialog::Chrome).Padding(0)
+				[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().FillWidth(1)[Title]
+					+SHorizontalBox::Slot().AutoWidth().Padding(0,6,6,6)[Controls]]]
+			+SVerticalBox::Slot().FillHeight(1)[Content];
 	}
 }

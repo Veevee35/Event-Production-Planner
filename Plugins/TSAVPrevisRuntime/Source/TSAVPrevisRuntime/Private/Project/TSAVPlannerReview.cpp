@@ -100,6 +100,14 @@ namespace TSAVPlanReview
             {
                 if(!Setup(W)){UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_PLANNER_FAIL"));FPlatformMisc::RequestExit(false);return false;}
                 UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PLANNER_PASS"));
+                if(FParse::Param(FCommandLine::Get(),TEXT("TSAVScheduleQA")))
+                {
+                    if(!Doc->SaveProject(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ScheduleQA/Production check.tsav"))))
+                    {
+                        UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_SCHEDULE_SAVE_FAIL"));FPlatformMisc::RequestExit(false);return false;
+                    }
+                    API->OpenSchedule(true);
+                }
                 if(FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerWindowQA")))
                 {
                     UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PLAN_WINDOW %s"),*API->OpenPlanner(true,TEXT("power")));
@@ -110,6 +118,15 @@ namespace TSAVPlanReview
                     if(!URL.StartsWith(TEXT("http://127.0.0.1:"))){UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_PLAN_SERVER_FAIL %s"),*URL);FPlatformMisc::RequestExit(false);return false;}
                     FFileHelper::SaveStringToFile(URL,*(FPaths::ProjectSavedDir()/TEXT("PlannerLocal.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
                 }
+            }
+            if(FParse::Param(FCommandLine::Get(),TEXT("TSAVScheduleQA")))
+            {
+                if(!Step)Step=1;
+                const auto Folder=UTSAVProjectSubsystem::GetProjectsDirectory()/TEXT("Exports");
+                if(FPlatformTime::Seconds()-Start<60. &&
+                   (!IFileManager::Get().FileExists(*(Folder/TEXT("Event-schedule.ics"))) || ++Step<45))return true;
+                if(API->CaptureWindow())UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SCHEDULE_CAPTURE"));
+                FPlatformMisc::RequestExit(false);return false;
             }
             if(FParse::Param(FCommandLine::Get(),TEXT("TSAVPlannerBridge")))
             {

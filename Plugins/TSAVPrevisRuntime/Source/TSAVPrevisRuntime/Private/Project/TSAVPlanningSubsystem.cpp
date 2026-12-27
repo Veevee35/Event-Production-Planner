@@ -632,7 +632,11 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     auto Out=MakeShared<FJsonObject>();
     const FString Session=Doc->PlanSession.ToString();
     if(PlannerSession!=Doc->PlanSession){PlannerSession=Doc->PlanSession;LastPlannerEdit=0;}
-    if(Path==TEXT("/api/load") || Path==TEXT("/api/scene"))
+    if(Path.StartsWith(TEXT("/api/desk/")))
+    {
+        if(!HandleSchedule(Path,Body,Out,Code))return false;
+    }
+    else if(Path==TEXT("/api/load") || Path==TEXT("/api/scene"))
     {
         Out->SetObjectField(TEXT("scene"),Snapshot());
         if(Path==TEXT("/api/load"))
@@ -686,7 +690,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         if(!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
         if(!ControlWindow(Request)){Code=400;return false;}
     }
-    else if((Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && HasPlannerViews())
+    else if((Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && (HasPlannerViews() || ScheduleView.IsValid()))
     {
         if(!HandleFiles(Path,Body,Out,Code))return false;
     }
@@ -790,7 +794,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -807,7 +811,8 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
             const FString Name=Path==TEXT("/")?TEXT("index.html"):Path.Mid(1);
             static const TSet<FString> Files={TEXT("index.html"),TEXT("coverage.js"),TEXT("coverage.css"),TEXT("units.js"),TEXT("app.js"),TEXT("app.css"),TEXT("power.js"),TEXT("power.css"),
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
-                TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css")};
+                TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
+                TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css")};
             if(Files.Contains(Name))
             {
                 Mime=Name.EndsWith(TEXT(".js"))?TEXT("text/javascript"):Name.EndsWith(TEXT(".css"))?TEXT("text/css"):TEXT("text/html");

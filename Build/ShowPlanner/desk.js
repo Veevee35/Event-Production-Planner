@@ -1,0 +1,476 @@
+// Event calendar and shared warehouse. These records belong to the local user,
+// independently of any active scene, undo stack, planning tab or Save As.
+(function(root){
+'use strict';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>crypto.randomUUID();
+const count=v=>Number.isSafeInteger(v)&&v>=0;
+const valid=v=>typeof v==='string'&&/^[1-9]\d{3}-\d\d-\d\dT\d\d:\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'Z'))&&new Date(v+'Z').toISOString().slice(0,16)===v;
+function validate(db){
+  function list(arr,key){
+    const seen=new Set();
+    if(!Array.isArray(arr))throw Error('Missing schedule records.');
+    for(const r of arr){
+      const k=r?.[key];
+      if(typeof k!=='string'||!k.trim()||seen.has(k))throw Error('Missing or duplicate record ID.');
+      seen.add(k);
+    }
+    return seen;
+  }
+  const stock=list(db.stock,'key');
+  for(const p of db.stock){
+    if(typeof p.name!=='string'||typeof p.category!=='string'||(p.owned!=null&&!count(p.owned))||
+      !count(p.reserved??0)||!count(p.service??0))throw Error('Invalid warehouse product.');
+  }
+  list(db.shows,'id');
+  for(const s of db.shows){
+    if((s.project&&typeof s.project!=='string')||typeof s.name!=='string'||!s.name.trim()||((s.start||s.end)&&(!valid(s.start)||!valid(s.end)||s.start>=s.end)))
+      throw Error('Set both checkout and return, with return after checkout. Leave both blank to plan without reserving.');
+    list(s.items,'key');
+    for(const i of s.items)if(!stock.has(i.key)||!count(i.qty)||!count(i.ordered))throw Error('Invalid reservation.');
+    list(s.events,'id');
+    for(const e of s.events){
+      if(!valid(e.start)||!valid(e.end)||e.start>e.end||typeof e.title!=='string'||typeof e.type!=='string')throw Error('Invalid event schedule.');
+      for(const f of ['people','location','vehicle','destination','reference','notes'])if(e[f]!=null&&typeof e[f]!=='string')throw Error('Invalid event details.');
+    }
+  }
+  return db;
+}
+function legacyDevices(objects){
+  const devices=[];
+  for(const {kind,id,data:d={}} of objects){
+    const add=(category,key,name,qty=1)=>devices.push({category,key,name,id,qty,x:0,y:0,z:0});
+    if(kind==='TSAVCameraActor')d.type===3?add('Video','ptz-camera','PTZ camera'):add('Video','camera','Camera');
+    if(kind==='TSAVVideoSwitcher')add('Video','switcher','Video switcher');
+    if(kind==='TSAVAudioActor'&&d.modelId)add('Audio','pa:'+d.modelId,d.modelId,d.count||1);
+    if(kind==='TSAVDMXFixture'&&d.properties?.FixtureDefinitionId){
+      const model=d.properties.FixtureDefinitionId;add('Lighting','light:'+model,model);
+    }
+    if(kind==='TSAVEventScenery'&&d.count){
+      if(['Seats','Chevron','Rounds','Communal','Cabaret','Classroom'].includes(d.kind))add('Furniture','seat','Chair',d.count);
+      if(d.kind==='Classroom')add('Furniture','desk','Classroom desk',d.count);
+      if(d.kind==='Communal')add('Furniture','banquet','Banquet table',Math.ceil(d.count/8));
+      if(d.kind==='Rounds'||d.kind==='Cabaret')add('Furniture','round','Round table',Math.ceil(d.count/(d.kind==='Rounds'?8:6)));
+      if(d.kind==='CameraRiser')add('Staging','set:4 x 4 ft camera riser','4 x 4 ft camera riser');
+      if(d.kind==='OperatorDeck')add('Staging','set:4 x 4 ft operator deck','4 x 4 ft operator deck');
+    }
+  }
+  return devices;
+}
+function readGear(payload,inventory){
+  const legacy=!payload.scene;
+  const scene=payload.scene||{devices:legacyDevices(payload.legacy)};
+  const state={...payload.state};
+  // Old rooms lack endpoint coordinates. Never estimate physical cable lengths
+  // at the origin. The operator receives a persistent incomplete-count warning.
+  if(legacy)delete state.cable;
+  const ctx={state,scene,uid,esc};
+  ctx.baseItems=()=>inventory.collect(ctx,false);
+  ctx.items=()=>inventory.collect(ctx,true);
+  const records=new Map((state.inventory?.list||[]).map(p=>[p.key,p]));
+  const products=ctx.items().filter(r=>r.qty||records.has(r.key)).map(r=>{
+    const p=records.get(r.key)||{};
+    const owned=count(p.owned)?p.owned:null;
+    const qty=Math.ceil(r.qty),ordered=Math.floor(r.ordered);
+    if(!count(qty)||!count(ordered)||!r.key)throw Error('Check gear quantities in the saved show.');
+    return {key:r.key,name:r.name,category:r.category,qty,ordered,owned,
+      service:count(p.service)?p.service:0,reserved:count(p.reserved)?p.reserved:0,
+      stockId:p.stockId||'',location:p.location||'',vendor:p.vendor||''};
+  });
+  return {products,legacy,stamp:payload.stamp,identity:payload.project.id,title:payload.project.name,leads:payload.leads||{}};
+}
+// Refresh only generated quantities. Local edits (including explicit zero)
+// survive a changed design. One project's stock can never replace common stock.
+function mergeGear(db,show,data,project){
+  const products=new Map(db.stock.map(p=>[p.key,p]));
+  const prior=new Map(show.items.map(i=>[i.key,i]));
+  const items=[];
+  for(const {qty,ordered,...p} of data.products){
+    if(!products.has(p.key)){products.set(p.key,p);db.stock.push(p)}
+    const old=prior.get(p.key);
+    if(qty||ordered||old?.manual)items.push({...old,key:p.key,sourceQty:qty,sourceOrdered:ordered,
+      qty:old?.manual?old.qty:qty,ordered:old?.manual?old.ordered:ordered});
+    prior.delete(p.key);
+  }
+  for(const old of prior.values())if(old.manual)items.push({...old,sourceQty:0,sourceOrdered:0});
+  Object.assign(show,{project,stamp:data.stamp,identity:data.identity,legacy:data.legacy,items});
+}
+function ics(show,now=new Date()){
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tenth Son//Event Production Planner//EN','CALSCALE:GREGORIAN'];
+  const text=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\r\n?|\n/g,'\\n').replace(/[,;]/g,'\\$&');
+  const stamp=now.toISOString().slice(0,19).replace(/[-:]/g,'')+'Z';
+  const dt=(name,v,day)=>name+(day?';VALUE=DATE:'+v.slice(0,10).replace(/-/g,''):':'+v.replace(/[-:]/g,'')+'00');
+  for(const e of [...show.events].sort((a,b)=>a.start.localeCompare(b.start))){
+    const where=[e.location||show.venue,e.destination].filter(Boolean).join(' → ');
+    const info=[e.people,e.vehicle,e.reference,e.notes].filter(Boolean).join('\n');
+    lines.push('BEGIN:VEVENT','UID:'+text(show.id+'-'+e.id)+'@event-production-planner','DTSTAMP:'+stamp,
+      dt('DTSTART',e.start,e.allDay),'SUMMARY:'+text(show.name+' / '+e.title));
+    if(e.end>e.start)lines.push(dt('DTEND',e.end,e.allDay));
+    if(where)lines.push('LOCATION:'+text(where));
+    if(info)lines.push('DESCRIPTION:'+text(info));
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  // Wrap by UTF-8 octets without splitting a code point.
+  const encoder=new TextEncoder();
+  return lines.map(line=>{
+    let n=0,r='';
+    for(const ch of line){
+      const size=encoder.encode(ch).length;
+      if(n+size>75){r+='\r\n ';n=1}
+      n+=size;r+=ch;
+    }
+    return r;
+  }).join('\r\n')+'\r\n';
+}
+if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,mergeGear,ics};return}
+
+const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
+const [token,initial]=location.hash.slice(1).split('!');
+let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',pending,writing,failed,timer;
+const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download};
+function toast(message){
+  clearTimeout(timer);$('toast').textContent=message;$('toast').hidden=false;
+  timer=setTimeout(()=>$('toast').hidden=true,4000);
+}
+async function call(path,payload){
+  const opts={headers:{'X-TSAV':token}};
+  if(payload){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload)}
+  const res=await fetch('/api/'+path,opts);
+  if(!res.ok)throw Error(res.status===409?'A newer copy exists. Check the saved version before making more edits.':
+    res.status===422?'Unable to read the file or check its format and size. The previous schedule is kept in Operations as Schedule.json.bak.':
+    'Could not complete this operation. Check file access and available disk space.');
+  return res.json();
+}
+async function pick(name){
+  const reply=await call('pick',{name,tab:'desk'});
+  if(reply.issue)throw Error(reply.issue);
+  return reply.text==null?null:new Blob([reply.text]);
+}
+async function download(name,blob){
+  try{
+    const result=await call('export',{name,text:await blob.text()});
+    toast('Saved '+result.file+' in Exports');
+    return result.file;
+  }catch(e){toast(e.message)}
+}
+function csv(name,rows){
+  const cell=value=>{
+    let s=String(value??'');
+    if(typeof value==='string'&&/^[\s\x00-\x1f]*[=+@-]/.test(s))s="'"+s;
+    return '"'+s.replaceAll('"','""')+'"';
+  };
+  return download(name,new Blob([rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));
+}
+function backup(){
+  return download('Schedule-backup.json',new Blob([JSON.stringify({format:'tsav-operations-1',db:ctx.db})]));
+}
+function problem(err){
+  failed=err;$('sync').textContent='Changes not saved';$('problem').hidden=false;
+  $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button> <button id="recover">Export working copy</button> <button id="reload">Reload saved copy</button>';
+  $('retry').onclick=()=>pending?flush():load();
+  $('recover').onclick=backup;
+  $('reload').onclick=()=>confirmAction('Reload saved copy?','Any unsaved edits in this window will be discarded. Export a working copy first to keep them.',()=>location.reload(),'Reload');
+}
+// Serialize writes, retaining the latest full copy even on a failed revision check.
+async function flush(){
+  if(writing)return writing;
+  failed=null;$('problem').hidden=true;
+  writing=(async()=>{
+    try{
+      while(pending){
+        const snapshot=pending;
+        $('sync').textContent='Saving…';
+        const {tag:next}=await call('desk/save',{tag,db:validate(snapshot)});
+        tag=next;if(pending===snapshot)pending=null;
+      }
+      $('sync').textContent='Saved locally';
+    }catch(e){problem(e)}
+  })();
+  try{await writing}finally{writing=null}
+}
+function save(message){
+  ctx.db.selected=ctx.show?.id||'';
+  pending=JSON.parse(JSON.stringify(ctx.db));
+  render();
+  if(message)toast(message);
+  if(!failed)flush();
+}
+function select(id){
+  ctx.show=ctx.db.shows.find(s=>s.id===id)||null;
+  render();
+}
+function go(key){
+  if(!tag||document.querySelector('dialog[open]'))return;
+  section=key==='inventory'?'inventory':'calendar';render();
+  window.scrollTo(0,0);
+}
+function showList(){
+  return [...ctx.db.shows].sort((a,b)=>(a.start||'~').localeCompare(b.start||'~')||a.name.localeCompare(b.name));
+}
+function title(s){
+  return s.name+' · '+(s.start?s.start.slice(0,10):'Dates pending');
+}
+function warnings(){
+  const stale=[],partial=[],missing=[];
+  for(const s of ctx.db.shows){
+    if(!s.project)continue;
+    const file=projects.find(p=>p.name===s.project);
+    if(!file)missing.push(s.name);
+    else if(file.stamp!==s.stamp)stale.push(s.name);
+    if(s.legacy)partial.push(s.name);
+  }
+  const notes=[];
+  if(missing.length)notes.push('Missing linked files for '+missing.join(', ')+'. Last recorded quantities still apply.');
+  if(stale.length)notes.push('Saved design changed for '+stale.join(', ')+'. Choose each show and Refresh gear to recheck quantities.');
+  if(partial.length)notes.push('Partial inventory for '+partial.join(', ')+'. Older saves omit assemblies and cable lengths. Open and save each room again, then Refresh gear.');
+  const reduced=ctx.db.shows.filter(s=>s.items.some(i=>i.manual&&i.qty<i.sourceQty));
+  if(reduced.length)notes.push('Manual pull below the saved design for '+reduced.map(s=>s.name).join(', ')+'. Check the reduced quantities before loading.');
+  const unplanned=ctx.db.shows.filter(s=>!s.start&&s.items.some(i=>i.qty));
+  if(unplanned.length)notes.push('No gear hold until dates are set for '+unplanned.map(s=>s.name).join(', ')+'.');
+  $('warnings').textContent=notes.join(' ');$('warnings').hidden=!notes.length;
+}
+function render(){
+  const {db,show}=ctx;
+  $('desk').hidden=false;
+  for(const key of ['inventory','calendar'])$(key).setAttribute('aria-current',key===section?'page':'false');
+  $('show').innerHTML=showList().map(s=>'<option value="'+esc(s.id)+'">'+esc(title(s))+'</option>').join('')||'<option>No bookings yet</option>';
+  if(show)$('show').value=show.id;
+  $('show').disabled=!show;$('edit').hidden=!show;$('refresh').hidden=!show?.project;
+  const gear=ctx.gearConflicts=TSAVBooking.conflicts(db);
+  const shortage=gear.filter(c=>c.shortage!==null).length,unknown=gear.length-shortage;
+  const crew=TSAVCalendar.conflicts(db).length;
+  const details=[show?.venue,show?.project].filter(Boolean).join('  /  ')||(!show?'Create a show or link a saved design to start planning.':'Independent booking');
+  $('summary').innerHTML='<span>'+esc(details)+'</span><div class="row"><span>All shows</span>'+
+    '<button id="stockCount" class="'+(gear.length?'ops-attention':'')+'">'+shortage+' gear shortages'+(unknown?' · '+unknown+' unverified':'')+'</button>'+
+    '<button id="overlapCount" class="'+(crew?'ops-attention':'')+'">'+crew+' crew / vehicle overlaps</button>'+
+    (show&&section==='calendar'?'<button id="ics" title="All entries for the selected show, in warehouse time">Export ICS</button>':'')+'</div>';
+  $('stockCount').onclick=()=>{go('inventory');work.querySelector('[data-bk="issues"]')?.click()};
+  $('overlapCount').onclick=()=>{
+    go('calendar');ctx.ui.calendar.all=true;render();
+    const panel=work.querySelector('details.cal-alert');if(panel)panel.open=true;
+  };
+  if($('ics'))$('ics').onclick=exportICS;
+  warnings();
+  work.replaceChildren();
+  work.onclick=null;work.onchange=null;work.oninput=null;
+  (section==='calendar'?TSAVCalendar:TSAVBooking).render(ctx,work);
+}
+function exportICS(){
+  const s=ctx.show;
+  if(!s?.events.length){toast('Add schedule entries to this show before exporting.');return}
+  return download('Event-schedule.ics',new Blob([ics(s)],{type:'text/calendar'}));
+}
+function openDialog(title,body,action,submit,extra=''){
+  modal.innerHTML='<form><h2>'+esc(title)+'</h2>'+body+'<output role="alert"></output><footer>'+extra+
+    '<button type="button" id="cancel">'+(action?'Cancel':'Done')+'</button>'+
+    (action?'<button class="primary" type="submit">'+esc(action)+'</button>':'')+'</footer></form>';
+  const form=modal.querySelector('form');
+  $('cancel').onclick=()=>modal.close();
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!submit)return;
+    const button=form.querySelector('[type="submit"]');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{await submit(Object.fromEntries(new FormData(form)))}
+    catch(error){form.querySelector('output').textContent=error.message}
+    finally{button.disabled=false}
+  };
+  if(!modal.open)modal.showModal();
+  modal.scrollTop=0;return form;
+}
+function confirmAction(title,copy,action,label){
+  openDialog(title,'<p>'+esc(copy)+'</p>',label,()=>{modal.close();action()});
+}
+function blank(){return {id:uid(),name:'',venue:'',start:'',end:'',project:'',items:[],events:[]}}
+function gearTable(db,after,before){
+  const names=new Map(db.stock.map(p=>[p.key,p.name]));
+  const original=new Map(before.items.map(i=>[i.key,i]));
+  const target=new Map(after.items.map(i=>[i.key,i]));
+  const keys=[...new Set([...target.keys(),...original.keys()])];
+  if(!keys.length)return '<p>No product lines found. Add products in Inventory.</p>';
+  const line=key=>{
+    const old=original.get(key),next=target.get(key);
+    return '<tr><td>'+esc(names.get(key))+(next?.manual?' <small>Manual quantity retained</small>':'')+'</td><td>'+
+      (old?.qty||0)+'</td><td>'+(next?.sourceQty||0)+'</td><td>'+(next?.qty||0)+'</td><td>'+(next?.ordered||0)+'</td></tr>';
+  };
+  return '<details><summary>Review '+keys.length+' product lines</summary><div class="scroll" style="max-height:240px">'+
+    '<table><thead><tr><th>Product</th><th>Prior pull</th><th>Design</th><th>New pull</th><th>Rented</th></tr></thead><tbody>'+
+    keys.map(line).join('')+'</tbody></table></div></details>';
+}
+function editShow(id,source){
+  const current=ctx.db.shows.find(s=>s.id===id);
+  const original=current||blank(),s={...original};
+  if(source&&!current)s.name=source.data.title;
+  const field=(title,name,type='text')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" maxlength="130" value="'+esc(s[name])+'"'+(name==='name'?' autofocus required':'')+'></label>';
+  const info=source?'<p>'+esc(source.name)+' · '+source.data.products.filter(p=>p.qty).length+' product lines. Existing warehouse counts and manual edits stay in place.</p>'+
+    (source.data.legacy?'<div class="ops-note">Partial list from an older show. Open and save the design again to include complete assemblies and cable lengths.</div>':''):'';
+  const preview={stock:[...ctx.db.stock],shows:ctx.db.shows.filter(x=>x!==current)};
+  const candidate={...s};
+  if(source)mergeGear(preview,candidate,source.data,source.name);
+  preview.shows.push(candidate);
+  const changes=source?gearTable(preview,candidate,original):'';
+  const calls=source?Object.entries(source.data.leads).filter(([,v])=>valid(v?.call?.replace?.(' ','T'))):[];
+  const control=current&&!source?'<button type="button" class="danger ops-left" id="remove">Remove booking</button>':'';
+  const form=openDialog(source?(current?'Refresh linked gear':'Link saved show'):current?'Edit show':'New show',info+
+    field('Show name','name')+field('Venue','venue')+
+    '<div class="ops-two">'+field('Gear checkout / prep','start','datetime-local')+field('Checked back in','end','datetime-local')+'</div>'+
+    '<p>Use warehouse time. Reserve through the return, including travel and strike. Leave both dates blank for a tentative show. Changing these dates leaves existing schedule entries in place.</p>'+
+    '<div class="ops-preview" aria-live="polite"></div>'+changes+
+    (calls.length?'<label class="ops-check"><input type="checkbox" name="calls"> Add '+calls.length+' dated crew calls from this show</label>':'')+
+    '<label>Production notes<textarea name="notes" rows="2" maxlength="5000">'+esc(s.notes)+'</textarea></label>',
+    source?'Save and link':'Save show',values=>{
+      Object.assign(s,{name:values.name.trim(),venue:values.venue.trim(),start:values.start,end:values.end,notes:values.notes.trim()});
+      if(!s.name)throw Error('Enter a show name.');
+      validate({shows:[s],stock:ctx.db.stock});
+      if(source){
+        mergeGear(ctx.db,s,source.data,source.name);
+        if(values.calls)for(const [department,v] of calls){
+          const start=v.call.replace(' ','T'),title=department+' crew call';
+          if(!s.events.some(e=>e.type==='call'&&e.title===title&&e.start===start))
+            s.events.push({id:uid(),type:'call',title,start,end:start,people:v.lead||'',location:s.venue});
+        }
+      }
+      if(!current)ctx.db.shows.push(s);else Object.assign(current,s);
+      ctx.show=current||s;
+      if(s.start!==form.elements.start.defaultValue)delete ctx.ui.calendar;
+      modal.close();save('Show updated. Review the availability checks above.');
+    },control);
+  const checkDates=()=>{
+    candidate.start=form.elements.start.value;candidate.end=form.elements.end.value;
+    const result=form.querySelector('.ops-preview');
+    if(!candidate.items.length||!valid(candidate.start)||!valid(candidate.end)||candidate.end<=candidate.start){result.innerHTML='';return}
+    const issues=TSAVBooking.conflicts(preview).filter(i=>i.ids.includes(candidate.id));
+    const shorts=issues.filter(i=>i.shortage!==null);
+    const detail=shorts.slice(0,4).map(i=>esc(i.name)+' · short '+i.shortage+' on '+esc(i.start.replace('T',' '))+
+      ' – '+esc(i.end.replace('T',' '))).join('<br>');
+    result.innerHTML=issues.length?'<div class="ops-note"><strong>'+shorts.length+' shortages · '+(issues.length-shorts.length)+
+      ' unverified stock counts</strong> for these dates. Saving keeps the booking open for review.'+(detail?'<br>'+detail:'')+'</div>':
+      '<p>Warehouse stock covers these reserved quantities.</p>';
+  };
+  form.elements.start.onchange=form.elements.end.onchange=checkDates;
+  checkDates();
+  if($('remove'))$('remove').onclick=()=>confirmAction('Remove this booking?',
+    'Remove '+s.name+', its schedule and reservations from this calendar? The saved room and warehouse stock stay intact.',()=>{
+      ctx.db.shows=ctx.db.shows.filter(x=>x.id!==id);
+      ctx.show=showList()[0]||null;save('Booking removed.');
+    },'Remove booking');
+}
+
+async function list(){
+  projects=(await call('desk/list')).projects;warnings();
+}
+async function source(name){
+  const response=await call('desk/gear',{name});
+  return {name,data:readGear(response,TSAVInventory)};
+}
+async function link(){
+  try{
+    await list();
+    if(!projects.length)return openDialog('Link saved show','<p>No projects found. Save a room in Event Production Planner first, or use New show to plan independently.</p>');
+    const choice=ctx.show&&!ctx.show.project?'<option value="'+esc(ctx.show.id)+'">Link to '+esc(ctx.show.name)+'</option>':'';
+    const form=openDialog('Link saved show','<p>Read the equipment list from a saved design. This leaves the original file unchanged.</p>'+
+      '<label>Saved project<select name="file">'+projects.map(p=>'<option>'+esc(p.name)+'</option>').join('')+'</select></label>'+
+      '<label>Booking<select name="destination"><option value="">Create a new booking</option>'+choice+'</select></label><p id="linked"></p>',
+      'Review gear',async values=>{
+        const selected=await source(values.file);
+        if(modal.open&&form.isConnected)editShow(values.destination,selected);
+      });
+    form.elements.file.onchange=()=>{
+      const used=ctx.db.shows.filter(s=>s.project===form.elements.file.value);
+      $('linked').textContent=used.length?'Already used by '+used.map(title).join(', ')+'. To revise an existing booking, select it and choose Refresh gear. A new booking reserves equipment again.':'';
+    };
+    form.elements.file.onchange();
+  }catch(e){toast(e.message)}
+}
+async function refresh(){
+  const s=ctx.show;
+  try{
+    await list();
+    if(!projects.some(p=>p.name===s.project))throw Error('Return the saved file to TSAV Projects before refreshing.');
+    const selected=await source(s.project);
+    if(ctx.show!==s||modal.open)return;
+    if(s.identity&&s.identity!==selected.data.identity)throw Error('This filename now belongs to a different show. Restore the original file to refresh this booking.');
+    if(!s.legacy&&selected.data.legacy)throw Error('Open this older room and save it again before refreshing its inventory.');
+    editShow(s.id,selected);
+  }catch(e){toast(e.message)}
+}
+function files(){
+  openDialog('Files & exports','<p>Schedules and warehouse counts are stored locally for this Windows account in TSAV Projects / Operations. A schedule backup includes all bookings and stock, separately from room files.</p>'+
+    '<div class="ops-files"><button id="backupDb" type="button">Export backup</button><button type="button" id="restoreDb">Restore backup</button>'+
+    '<button type="button" id="openFolder">Exports folder</button></div>'+
+    '<p>Export ICS includes the full selected show in warehouse time. Export CSV in Calendar follows your filters. Inventory has stock and pull list exports.</p>');
+  $('backupDb').onclick=()=>{modal.close();backup()};
+  $('openFolder').onclick=()=>{modal.close();call('folder',{}).catch(e=>toast(e.message))};
+  $('restoreDb').onclick=async()=>{
+    try{
+      const file=await pick('json');if(!file)return;
+      const data=JSON.parse(await file.text());
+      if(data.format!=='tsav-operations-1')throw Error('Choose a schedule backup from Files & exports.');
+      const fresh=validate(data.db);
+      confirmAction('Restore schedule backup?','Replace the current warehouse and calendar with '+fresh.shows.length+' shows and '+fresh.stock.length+' products? The existing schedule will be backed up first.',()=>{
+        ctx.db=fresh;ctx.ui={};ctx.show=fresh.shows[0]||null;save('Backup restored.');
+      },'Restore');
+    }catch(e){modal.querySelector('output').textContent=e.message}
+  };
+}
+$('files').onclick=files;$('files').disabled=true;
+$('calendar').onclick=()=>go('calendar');$('inventory').onclick=()=>go('inventory');
+$('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
+$('link').onclick=link;$('refresh').onclick=refresh;
+$('show').onchange=e=>select(e.target.value);
+root.addEventListener('tsavsection',e=>{go(e.detail);list().catch(e=>toast(e.message))});
+root.addEventListener('tsavprojects',()=>list().catch(e=>toast(e.message)));
+root.addEventListener('focus',()=>{if(tag)list().catch(e=>toast(e.message))});
+TSAVUnits.enableMath(document,toast);
+async function load(){
+  try{
+    const result=await call('desk/load');
+    ctx.db=validate(result.db||{shows:[],stock:[]});projects=result.projects;tag=result.tag;
+    ctx.show=ctx.db.shows.find(s=>s.id===ctx.db.selected)||showList()[0]||null;
+    failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent='Saved locally';
+    render();
+    if(result.review)await review();
+  }catch(error){console.error(error.message,error.stack);problem(error)}
+}
+// This flag is set only in an unattended Development build using ScheduleQA.
+// Exercise the native file bridge, form controls and stale-writer rejection.
+async function review(){
+  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+  const info=await source('Production check.tsav');
+  check(!info.data.legacy&&info.data.products.some(p=>p.key==='seat'&&p.qty===96),'Missing saved project quantities');
+  const old=tag;
+  editShow(null,info);
+  const form=modal.querySelector('form');
+  const today=new Date(),day=new Date(Date.UTC(today.getFullYear(),today.getMonth(),15)).toISOString().slice(0,10);
+  const rows=TSAVCalendar.template(day);
+  form.elements.name.value='Ballroom';form.elements.venue.value='Convention Center';
+  form.elements.start.value=rows[0].start;form.elements.end.value=rows.at(-1).end;
+  form.requestSubmit();
+  await writing;
+  check(!failed&&tag!==old,'Booking did not persist');
+  go('inventory');
+  TSAVBooking.review(ctx,work);
+  go('calendar');
+  TSAVCalendar.review(ctx,work);
+  const s=ctx.show;
+  for(const p of ctx.db.stock)p.owned=10000;
+  s.events=rows.map(r=>({...r,id:uid()}));
+  s.events.find(r=>r.type==='truck').vehicle='Truck 02';
+  Object.assign(ctx.ui.calendar,{day,view:'month',all:true});
+  save();
+  await writing;
+  const persisted=await call('desk/load');
+  check(!failed&&persisted.db.shows[0].events.length===rows.length&&persisted.tag===tag,'Reload failed');
+  let stale=false;
+  try{await call('desk/save',{tag:old,db:ctx.db})}catch(e){stale=e.message.includes('newer copy')}
+  check(stale,'Expected stale write rejection');
+  check(document.body.scrollWidth<=innerWidth+2,'Calendar viewport overflow');
+  check(await exportICS(),'Calendar export failed');
+  $('toast').hidden=true;
+  console.log('TSAV_SCHEDULE_PASS linked, saved, conflicts, calendar, stock, stale edits and ICS');
+}
+load();
+})(globalThis);
+

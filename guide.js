@@ -188,3 +188,23 @@ if(id==="backdrop"){
   }
   fields.forEach(f=>{f.oninput=update;f.required=true;f.title="1 to "+f.max});update();
 }
+
+const filterTools=$("#filtertools");
+if(filterTools)filterTools.addEventListener("input",()=>{
+  const terms=filterTools.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  $("#workflows").hidden=!!terms.length;
+  let count=0;
+  for(const section of all("#toolmenu section")){
+    const group=$("h3",section).textContent.toLowerCase();
+    let visible=0;
+    for(const row of all("a",section)){
+      const lesson=lessons.find(l=>l.url===row.getAttribute("href"));
+      const value=[group,row.textContent,lesson?.title].join(" ").toLowerCase();
+      row.hidden=!terms.every(w=>value.includes(w));
+      if(!row.hidden) visible++;
+    }
+    count+=visible;
+    section.hidden=!visible;
+  }
+  $("#toolcount").textContent=terms.length?(count?count+" matching "+(count===1?"tool":"tools"):"No matches. Try a shorter name."):"";
+});

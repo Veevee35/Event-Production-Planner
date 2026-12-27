@@ -4,6 +4,10 @@ $ErrorActionPreference='Stop'
 $Root=Split-Path $PSScriptRoot -Parent
 if (!(Test-Path -LiteralPath (Join-Path $Windows 'LiveEventTest.exe'))) { throw "Missing launcher in $Windows" }
 $UI=Join-Path $Windows 'ShowPlanner'
+New-Item -ItemType Directory -Force -Path $UI | Out-Null
+$Compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $Compiler /nologo /target:exe /optimize+ /nowarn:0649 /reference:System.Web.Extensions.dll "/out:$UI\PlannerMail.exe" "$Root\Build\ShowMail\PlannerMail.cs"
+if ($LASTEXITCODE) { throw 'Unable to build the crew mail helper' }
 $Guide=Join-Path $Windows 'Guide'
 $Pack=Join-Path $Windows 'ShowFixtures'
 & (Join-Path $PSScriptRoot 'Restore-FixtureModels.ps1')

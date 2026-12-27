@@ -319,7 +319,8 @@ function render(ctx,root){
     const p=existing||{key:'stock:'+ctx.uid(),category:'Other',owned:null};
     const item=show?.items.find(i=>i.key===p.key),other=peak.get(p.key),linked=show?.project&&item?.manual&&item.sourceQty!=null;
     const rented=lines.get(p.key)?.rented||0;
-    const unused=existing&&!p.tagged&&!db.shows.some(s=>s.items.some(i=>i.key===p.key)||s.rentals?.some(r=>r.key===p.key));
+    const unused=existing&&!p.tagged&&!db.kits?.some(k=>k.lines.some(line=>line.key===p.key))&&
+      !db.shows.some(s=>s.items.some(i=>i.key===p.key)||s.rentals?.some(r=>r.key===p.key));
     const field=(k,title,value,num=false,optional=false)=>'<label class="field">'+title+
       '<input name="'+k+'" value="'+e(value??'')+'" '+(num?'type="number" min="0" max="10000000" step="1"':'maxlength="250"')+
       (optional?'':' required')+'></label>';

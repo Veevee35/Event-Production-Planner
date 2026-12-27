@@ -1,0 +1,11 @@
+.op-card.biz-brand{flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;border-left:6px solid var(--accent);gap:14px}
+.biz-brand strong{font-size:1.1rem}
+.biz-brand p{margin:3px 0 0}
+.op-table td:has([data-biz]){width:1%;min-width:172px}
+.op-table td .row button[data-biz]{white-space:nowrap}
+.op-tile button[data-biz]{align-self:start;margin-top:auto}
+#modal input.biz-color{width:100%;height:40px;padding:4px}
+#modal .biz-thirds{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#modal .biz-preview{color:var(--accent);font-size:.94rem;font-variant-numeric:tabular-nums;background:var(--bg);padding:10px 14px;border-radius:var(--radius);margin:14px 0}
+#modal .biz-when{margin:4px 0}
+@media(max-width:630px){#modal .biz-thirds{grid-template-columns:1fr;gap:0}}

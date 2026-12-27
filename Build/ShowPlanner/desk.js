@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -140,10 +140,13 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
 let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
-const pages={calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
+let session=null,base,checking=false,connecting=false;
+const departments=[...document.querySelectorAll('[data-tabs]')];
+const pages={team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
+  proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
   fleet:TSAVFleet,labels:TSAVFleet,ready:TSAVOperations,budget:TSAVOperations,mobile:TSAVOperations,history:TSAVOperations};
 const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
-  openDialog,confirmAction,call,refresh,list,ics,get projects(){return projects},get page(){return section}};
+  openDialog,confirmAction,call,refresh,list,ics,connect,commit,idle:()=>!writing&&!failed&&!pending&&!checking&&!connecting,get session(){return session},get projects(){return projects},get page(){return section}};
 function toast(message){
   clearTimeout(timer);$('toast').textContent=message;$('toast').hidden=false;
   timer=setTimeout(()=>$('toast').hidden=true,4000);
@@ -191,26 +194,74 @@ function problem(err){
   }
   failed=err;$('sync').textContent='Changes not saved';$('problem').hidden=false;
   $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button> <button id="recover">Export working copy</button> <button id="reload">Reload saved copy</button>';
-  $('retry').onclick=()=>pending?flush():load();
+  $('retry').onclick=()=>pending?flush():reloadSaved();
   $('recover').onclick=backup;
-  $('reload').onclick=()=>confirmAction('Reload saved copy?','Any unsaved edits in this window will be discarded. Export a working copy first to keep them.',()=>location.reload(),'Reload');
+  $('reload').onclick=()=>confirmAction('Reload saved copy?','Any unsaved edits in this window will be discarded. Export a working copy first to keep them.',reloadSaved,'Reload');
+}
+async function reloadSaved(){
+  try{
+    const latest=session?{...await TSAVTeam.job(call,{action:'load',id:session.id}),projects}:await call('desk/load');
+    applySaved(latest,ctx.show?.id);pending=null;
+  }catch(e){problem(e)}
+}
+async function connect(action){
+  if(writing||pending||failed||connecting||TSAVTeam.busy)throw Error('Finish saving before switching workspaces.');
+  connecting=true;
+  try{
+    const old=session;
+    const target=action==='leave'?null:await TSAVTeam.job(call,{action});
+    if(target&&!target.id)return;
+    const data=target?(action==='new'?{...await TSAVTeam.job(call,{action:'create',id:target.id,db:validate(ctx.db)}),db:ctx.db,projects}:
+      {...await TSAVTeam.job(call,{action:'load',id:target.id}),projects}):await call('desk/load');
+    if(target)validate(data.db);
+    session=target;ctx.ui={};TSAVTeam.reset();applySaved(data);
+    $('team').textContent=session?'Team connected':'Team sync';
+    $('sync').title=session?.path||'Local workspace';
+    if(old)call('desk/team',{action:'close',id:old.id}).catch(()=>{});
+  }finally{connecting=false}
+}
+async function commit(){
+  if(failed||pending||writing)throw Error('Finish saving before sending.');
+  save();await writing;
+  if(failed||pending)throw Error('Delivery paused. Resolve the unsaved changes first.');
 }
 // Serialize writes, retaining the latest full copy even on a failed revision check.
+function guardEditors(locked){
+  for(const el of document.querySelectorAll('#desk,.ops-bar button,.tm-groups,.ops-pages'))el.inert=locked;
+}
+// A three-way merge can replace the booking object. Do not let a form
+// capture the pre-merge object and then silently submit to a detached copy.
+document.addEventListener('click',e=>{
+  if((session&&writing||connecting)&&e.target.closest?.('#desk,.ops-bar button,.tm-groups,.ops-pages')){
+    e.stopImmediatePropagation();e.preventDefault();toast('Finishing shared changes. Try again when saved.');
+  }
+},true);
 async function flush(){
   if(writing)return writing;
   failed=null;$('problem').hidden=true;
+  if(session)guardEditors(true);
   writing=(async()=>{
     try{
       while(pending){
         const snapshot=pending;
         $('sync').textContent='Saving…';
-        const result=await call('desk/save',{tag,db:validate(snapshot)});
+        const result=session?await TSAVTeam.write(call,session.id,tag,snapshot,base,validate):await call('desk/save',{tag,db:validate(snapshot)});
+        if(session){
+          if(result.db!==snapshot){
+            const merged=pending===snapshot?result.db:validate(TSAVTeam.merge(snapshot,pending,result.db));
+            if(pending!==snapshot)pending=merged;
+            const selected=ctx.show?.id;
+            ctx.db=JSON.parse(JSON.stringify(merged));ctx.show=ctx.db.shows.find(s=>s.id===selected)||ctx.db.shows[0]||null;
+            render();toast('Merged edits from another operator.');
+          }
+          base=result.db;
+        }
         tag=result.tag;scheduleStamp=result.scheduleStamp;if(pending===snapshot)pending=null;
       }
-      $('sync').textContent='Saved locally';
+      $('sync').textContent=session?'Shared / saved':'Saved locally';
     }catch(e){problem(e)}
   })();
-  try{await writing}finally{writing=null}
+  try{await writing}finally{writing=null;guardEditors(false)}
 }
 function save(message){
   ctx.db.selected=ctx.show?.id||'';
@@ -224,7 +275,7 @@ function select(id){
   render();
 }
 function go(key){
-  if(!tag||document.querySelector('dialog[open]'))return;
+  if(!tag||session&&writing||connecting||document.querySelector('dialog[open]'))return;
   section=Object.hasOwn(pages,key)?key:'calendar';render();
   window.scrollTo(0,0);
 }
@@ -256,6 +307,12 @@ function warnings(){
 function render(){
   const {db,show}=ctx;
   $('desk').hidden=false;
+  for(const group of departments){
+    const tabs=group.dataset.tabs.split(' '),active=tabs.includes(section);
+    group.setAttribute('aria-pressed',String(active));
+    for(const key of tabs)$(key==='team'?'openTeam':key).hidden=!active;
+  }
+  $('openTeam').setAttribute('aria-current',section==='team'?'page':'false');
   for(const key of Object.keys(pages))$(key).setAttribute('aria-current',key===section?'page':'false');
   $('show').innerHTML=showList().map(s=>'<option value="'+esc(s.id)+'">'+esc(title(s))+'</option>').join('')||'<option>No bookings yet</option>';
   if(show)$('show').value=show.id;
@@ -385,12 +442,29 @@ function editShow(id,source){
 }
 
 async function list(){
-  const original=tag;
+  const original=tag,connected=session;
   const result=await call('desk/list');
   projects=result.projects;warnings();
   // A hidden calendar can outlive edits made in another instance. Never
   // redraw over an editor or discard a pending local change.
-  const idle=()=>original===tag&&!writing&&!pending&&!failed&&!document.querySelector('dialog[open]');
+  const idle=()=>connected===session&&!connecting&&original===tag&&!writing&&!pending&&!failed&&!TSAVTeam.busy&&!document.querySelector('dialog[open]');
+  if(connected){
+    if(!idle()||checking)return;
+    checking=true;
+    try{
+      const remote=await TSAVTeam.job(call,{action:'poll',id:connected.id});
+      if(!idle())return;
+      if(remote.tag===tag){$('sync').textContent='Shared / saved';return}
+      const editing=()=>work.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select,[contenteditable]');
+      if(editing()){$('sync').textContent='Shared / update waiting';return}
+      const latest=await TSAVTeam.job(call,{action:'load',id:connected.id});
+      if(!idle()||editing())return;
+      applySaved({...latest,projects},ctx.show?.id);
+      toast('Shared changes received.');
+    }catch(error){if(idle())$('sync').textContent='Shared / connection interrupted';throw error}
+    finally{checking=false}
+    return;
+  }
   if(!original||!idle()||result.scheduleStamp===scheduleStamp)return;
   const latest=await call('desk/load');
   if(!idle())return;
@@ -474,6 +548,10 @@ function files(){
     '<p>Export ICS includes the full selected show. Timed entries adjust to your calendar’s local zone. Export CSV in Calendar follows your filters. Inventory has stock and pull list exports.</p>');
   $('backupDb').onclick=()=>{modal.close();backup()};
   $('openFolder').onclick=()=>{modal.close();call('folder',{}).catch(e=>toast(e.message))};
+  if(session){
+    $('restoreDb').disabled=true;
+    modal.querySelector('p').textContent='Back up the shared team database to this PC. To restore it, open a local workspace and create a new share.';
+  }
   $('restoreDb').onclick=async()=>{
     try{
       const fresh=await readBackup();if(!fresh)return;
@@ -485,6 +563,10 @@ function files(){
 }
 $('files').onclick=files;$('files').disabled=true;
 for(const key of Object.keys(pages))$(key).onclick=()=>go(key);
+for(const group of departments)group.onclick=()=>go(group.dataset.tabs.split(' ')[0]);
+$('openTeam').onclick=()=>go('team');
+setInterval(()=>TSAVTeam.tick(ctx),11000);
+setInterval(()=>{if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list().catch(()=>{})},2000);
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;
 $('show').onchange=e=>select(e.target.value);
@@ -495,9 +577,9 @@ TSAVUnits.enableMath(document,toast);
 function applySaved(result,selected){
   let db;
   try{db=validate(result.db??{shows:[],stock:[]})}catch(e){throw Object.assign(e,{status:422})}
-  ctx.db=db;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
+  ctx.db=db;base=session?JSON.parse(JSON.stringify(db)):undefined;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
   ctx.show=ctx.db.shows.find(s=>s.id===(selected||db.selected))||showList()[0]||null;
-  failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent='Saved locally';
+  failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent=session?'Shared / saved':'Saved locally';
   render();
 }
 async function load(){
@@ -528,6 +610,10 @@ async function review(){
   TSAVAssets.review(ctx,work);
   TSAVFleet.review(ctx,work);
   TSAVRoster.review(ctx,work);
+  TSAVWarehouse.review(ctx,work);
+  TSAVBusiness.review(ctx,work);
+  await TSAVTeam.review(ctx);
+  console.log('TSAV_TEAM_PASS shared edits, mail helper, warehouse and show finances');
   const versions=(await call('desk/history',{action:'list',name:info.name})).versions;
   check(versions.length>1&&versions[1].id.endsWith('.rev'),'Missing project revision');
   const archived={name:info.name,id:versions[1].id};

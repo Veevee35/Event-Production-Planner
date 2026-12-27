@@ -356,6 +356,10 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         FString Reader;
         if(!FFileHelper::LoadFileToString(Reader,*(FPaths::RootDir()/TEXT("ShowPlanner/field.js"))) &&
            !FFileHelper::LoadFileToString(Reader,*(FPaths::ProjectDir()/TEXT("Build/ShowPlanner/field.js"))))return false;
+        FString Scanner;
+        if(!FFileHelper::LoadFileToString(Scanner,*(FPaths::RootDir()/TEXT("ShowPlanner/jsQR.js"))) &&
+           !FFileHelper::LoadFileToString(Scanner,*(FPaths::ProjectDir()/TEXT("Build/ShowPlanner/jsQR.js"))))return false;
+        Reader=Scanner+TEXT("\n;\n")+Reader;
         const FString Nonce=FGuid::NewGuid().ToString(EGuidFormats::Digits);
         Content.ReplaceInline(TEXT("<"),TEXT("\\u003c"),ESearchCase::CaseSensitive);
         Content=FString::Printf(TEXT("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-%s'; base-uri 'none'; form-action 'none'\"><title>Field guide</title><body><script type=application/json id=packet>%s</script><main id=field></main><script nonce=\"%s\">%s</script></body></html>"),*Nonce,*Content,*Nonce,*Reader);

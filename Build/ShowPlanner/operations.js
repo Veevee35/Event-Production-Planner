@@ -94,6 +94,7 @@ function readiness(db,s,projects,checks){
     ...gear.map(c=>c.name+' · '+(c.shortage==null?'count unverified':'short '+c.shortage)+' · '+times(c.start)+' to '+times(c.end)),
     ...s.items.filter(i=>i.manual&&i.qty<i.sourceQty).map(i=>(stock.get(i.key)||i.key)+' · pull is below the design')],s.items.length+' line items');
   group('Returns & rentals','assets',root.TSAVAssets.issues(db,s),'Serialized equipment and booked rentals');
+  if(root.TSAVWarehouse)group('Warehouse','maintenance',root.TSAVWarehouse.issues(db,s),'Service tickets and receiving');
   const calendar=root.TSAVCalendar.conflicts(db).filter(c=>c.ids.includes(s.id));
   group('Schedule','calendar',[!s.events.length&&'No schedule entries.',root.TSAVCalendar.gearSpan(s)&&'The work extends outside the gear hold.',
     ...calendar.map(c=>c.name+(c.outsideRental?' outside rental':' overlaps')+' · '+times(c.start)+' to '+times(c.end))],s.events.length+' entries');
@@ -330,17 +331,36 @@ async function history(ctx,work){
 // A field guide contains the selected booking only. No stock prices,
 // address book, room model, file paths or active Planner credentials.
 function taskKey(t){return JSON.stringify([t.name,t.department,t.who,t.due,t.requires||[],!!t.done])}
+// Compact, stable equipment IDs for the same printer as case labels.
+function equipmentCode(id){
+  let a=0x811c9dc5,b=5381;
+  for(const c of id){a=Math.imul(a^c.codePointAt(0),16777619);b=Math.imul(b,33)^c.codePointAt(0)}
+  return 'EQ-'+[a,b].map(n=>(n>>>0).toString(36).toUpperCase().padStart(7,'0')).join('');
+}
+function equipment(db,s){
+  const names=new Map(db.stock.map(p=>[p.key,p.name])),pull=new Set(s.items.filter(i=>i.qty).map(i=>i.key));
+  return (db.assets||[]).filter(a=>a.showId===s.id||(!a.showId&&a.condition==='ready'&&pull.has(a.key))).map(a=>({
+    id:a.id,code:equipmentCode(a.id),name:names.get(a.key),barcode:a.barcode,serial:a.serial,location:a.location,out:a.showId===s.id,
+    before:JSON.stringify([a.key,a.barcode,a.serial,a.showId,a.condition,a.location,a.history.length,a.history.at(-1)?.when])
+  }));
+}
+function tags(units){
+  const qr=root.TSAVCrewQR;
+  return '<style>@page{size:76mm 25mm;margin:0}body{margin:0;font:10pt system-ui}article{display:flex;box-sizing:border-box;width:76mm;height:25mm;align-items:center;gap:2mm;padding:1mm;overflow:hidden}article+article{break-before:page}svg{flex:none;width:22mm;height:22mm}div{overflow-wrap:anywhere}</style>'+
+    units.map(u=>'<article>'+qr.svg(u.code)+'<div><b>'+esc(u.barcode)+'</b><br>'+esc(u.name)+'<br><small>'+esc(u.serial)+'</small></div></article>').join('');
+}
 function mobileData(db,s,issued=new Date().toISOString()){
   const {trips,cables}=root.TSAVFleet.mobile(db,s);
   const events=s.events.map(e=>({id:e.id,title:e.title,type:e.type,start:e.start,end:e.end,vehicle:e.vehicle,
     location:e.location,destination:e.destination,people:e.people,clocks:root.TSAVRoster.clocks(db,s,e)})).sort((a,b)=>a.start.localeCompare(b.start));
   const tasks=tasksOf(s).map(t=>({id:t.id,name:t.name,department:t.department,who:t.who,due:t.due,done:!!t.done,requires:t.requires||[],key:taskKey(t)}));
-  return {version:1,id:s.id,show:s.name,venue:s.venue,issued,warehouse:root.TSAVRoster.warehouse(db),events,trips,cables,tasks};
+  return {version:1,id:s.id,show:s.name,venue:s.venue,issued,warehouse:root.TSAVRoster.warehouse(db),events,trips,cables,tasks,units:equipment(db,s)};
 }
 function progress(s,data){
   assert(data?.format==='planner-field-1'&&data.id===s.id,'Choose a progress file for this booking.');
   distinct(data.tasks,'id');distinct(data.lines,'code');
-  assert((data.tasks.length||data.lines.length)&&str(data.initials)&&data.initials.trim()&&data.initials.length<=24,'No signed changes in this file.');
+  distinct(data.units??[],'id');
+  assert((data.tasks.length||data.lines.length||data.units?.length)&&str(data.initials)&&data.initials.trim()&&data.initials.length<=24,'No signed changes in this file.');
   const next=JSON.parse(JSON.stringify(s)),pending=new Map(data.tasks.map(t=>[t.id,t]));
   const tasks=tasksOf(next);
   for(const item of data.tasks){
@@ -367,32 +387,51 @@ function progress(s,data){
   if(updates.length)root.TSAVFleet.recordBatch(next,updates);
   return next;
 }
+// Replay all scans against a private copy. Recheck checkout limits and serial
+// history before applying any task, cable or unit to the live booking.
+function reconcile(db,s,file){
+  const next=progress(s,file);
+  if(!file.units?.length)return {next,assets:db.assets};
+  const preview={...db,assets:JSON.parse(JSON.stringify(db.assets||[])),shows:db.shows.map(row=>row.id===s.id?next:row)};
+  const byId=new Map(equipment(preview,next).map(u=>[u.id,u]));
+  for(const scan of file.units){
+    const unit=byId.get(scan.id);
+    assert(unit&&unit.before===scan.before&&scan.code===unit.code,'Tagged equipment changed. Export a fresh field guide.');
+    assert(unit.out?['return','damaged'].includes(scan.action):scan.action==='checkout','Invalid equipment movement.');
+    const changed=root.TSAVAssets.scan(preview,next,unit.barcode,scan.action,{note:'Field guide / '+file.initials});
+    assert(changed.id===unit.id,'Equipment label mismatch.');
+  }
+  root.TSAVAssets.validate(preview);
+  return {next,assets:preview.assets};
+}
 function mobile(ctx,work){
   const {db,show:s}=ctx;
   if(!s){work.innerHTML=banner('Offline field guide','Take a copy of one booking to the dock or venue.')+empty;return}
   const data=mobileData(db,s);
   work.innerHTML=banner('Offline field guide','One self-contained HTML file for a phone, tablet or laptop. No server or sign-in.',
-    btn('import','Import field results')+btn('export','Export phone guide','primary'))+
+    btn('tags','Print asset QR labels','',!data.units.length)+btn('import','Import field results')+btn('export','Export phone guide','primary'))+
     '<div class="op-tiles">'+card('Truck runs',data.trips.length,data.trips.reduce((n,t)=>n+t.cases.length,0)+' case assignments')+
     card('Cable lines',data.cables.length,'A and B endpoints')+card('Tasks',data.tasks.length,data.events.length+' calendar entries')+'</div>'+
-    '<div class="op-split"><article class="op-card"><h3>1 · Take it offline</h3><p>Transfer the HTML to the crew device. Save it to the device and open it in a browser that runs local HTML. Test it in airplane mode before departure. File preview apps may disable controls.</p><p>Includes names, movements and line notes. Share only with the assigned team. No prices, contact list or booking references are included.</p></article>'+
-    '<article class="op-card"><h3>2 · Bring back results</h3><p>Search the manifests, scan a label with a keyboard scanner or check off assigned tasks. Enter initials on the phone and save a results file. Transfer that JSON back here and review before importing.</p><p>Results apply to this booking only. Re-export the guide after a schedule or patch change.</p></article></div>';
+    '<div class="op-split"><article class="op-card"><h3>1 · Take it offline</h3><p>Transfer the HTML to the crew device. Save it to the device and open it in a browser that runs local HTML. Test it in airplane mode before departure. File preview apps may disable controls.</p><p>Includes names, movements, line notes and eligible tagged stock for this pull. Print asset QR labels on 76 x 25 mm stock at 100%. Share only with the assigned team. No prices, contact list or booking references are included.</p></article>'+
+    '<article class="op-card"><h3>2 · Bring back results</h3><p>Scan equipment or cable QR codes with the camera or a photo. Review each result before recording it. Use one guide per checkout or return pass. Enter initials on the phone and save a results file. Transfer that JSON back here and review before importing.</p><p>Results apply to this booking only. Re-export the guide after a schedule or patch change.</p></article></div>';
   work.onclick=async e=>{
     const a=e.target.closest('[data-op]')?.dataset.op;if(!a)return;
     try{
+      if(a==='tags')return ctx.download('Equipment-labels.html',new Blob([tags(data.units)]));
       if(a==='export'){
         const r=await ctx.call('export',{name:'Field-guide.html',offline:true,text:JSON.stringify(mobileData(db,s))});
         ctx.toast('Saved '+r.file+' in Exports');
       }else{
         const f=await ctx.pick('json');if(!f||ctx.show!==s||ctx.page!=='mobile')return;
-        const file=JSON.parse(await f.text()),next=progress(s,file);
+        const file=JSON.parse(await f.text()),{next}=reconcile(db,s,file);
         validate({shows:[next]});
-        ctx.openDialog('Import field results?','<p>Apply '+file.tasks.length+' completed tasks and '+file.lines.length+' line checks by '+esc(file.initials)+' to '+esc(s.name)+'?</p><ul>'+
+        ctx.openDialog('Import field results?','<p>Apply '+(file.units?.length||0)+' equipment scans, '+file.tasks.length+' completed tasks and '+file.lines.length+' line checks by '+esc(file.initials)+' to '+esc(s.name)+'?</p><ul>'+
+          (file.units||[]).map(t=>'<li>'+esc(db.assets.find(u=>u.id===t.id).barcode+' / '+t.action)+'</li>').join('')+
           file.tasks.map(t=>'<li>'+esc(tasksOf(next).find(x=>x.id===t.id).name)+'</li>').join('')+
           file.lines.map(i=>'<li>'+esc(i.code+' · '+i.status+' '+i.notes)+'</li>').join('')+'</ul>','Apply results',()=>{
             assert(s===ctx.show&&db===ctx.db,'Booking changed. Please review again.');
-            const verified=progress(s,file);
-            Object.assign(s,verified);document.getElementById('modal').close();ctx.save('Field results applied.');
+            const verified=reconcile(db,s,file);
+            if(file.units?.length)db.assets=verified.assets;Object.assign(s,verified.next);document.getElementById('modal').close();ctx.save('Field results applied.');
           });
       }
     }catch(err){ctx.toast(err.message)}
@@ -401,7 +440,7 @@ function mobile(ctx,work){
 function render(ctx,work,page){
   ({ready,budget,mobile,history})[page](ctx,work);
 }
-const api={render,validate,localProduction,snapshot,mergeSnapshot,readiness,setDone,summary,cost,mobileData,progress,differences};
+const api={render,validate,localProduction,snapshot,mergeSnapshot,readiness,setDone,summary,cost,mobileData,progress,reconcile,equipmentCode,tags,differences};
 root.TSAVOperations=api;
 if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

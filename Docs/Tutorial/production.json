@@ -190,6 +190,34 @@
         "body": "Scan returns, inspect missing units and record damage in **Assets & returns**. Close each cross-rental return. Save a change to a practice room, then open **Revisions** to compare versions and restore a separate copy. The last 20 earlier saves are kept per project."
       },
       {
+        "title": "Connect a second planner",
+        "body": "Use **Team sync** to create a shared copy on a restricted Windows file server. Have a second operator join that .planner-team file. Edit different bookings, wait for the save and watch the other view update. Rejoin after restarting. The share includes crew and budget data. Keep local room files on the design computer."
+      },
+      {
+        "title": "Make a kit and route the pick",
+        "body": "Choose **Warehouse > Kits**. Package radios with batteries, charging docks and a spare. Add to the show and assign the case to a truck. Under **Trucks & field > Picking**, set bin locations, follow the route and record staged quantities."
+      },
+      {
+        "title": "Receive and maintain equipment",
+        "body": "Use **Warehouse > Purchase orders** to turn a confirmed quote into a printable order. Log accepted and refused quantities. In **Maintenance**, open a ticket for a returned damaged unit, record parts and assign the next inspection. Keep it on hold until signoff."
+      },
+      {
+        "title": "Plan the load and scan it",
+        "body": "Set stacking and unload order in **Truck runs**. Use measured values in **Axles & balance** for a rigid two-support vehicle and verify the estimates on scales. Export QR labels and the **Field guide**. On a phone, choose **Scan QR** or **Use photo**, check the match and record the movement or cable test. Import results before exporting the return guide."
+      },
+      {
+        "title": "Prepare the client estimate",
+        "body": "In **Financials > Proposals**, add branding and terms. Compare three packages with optional upgrades. Apply the chosen price to Budget. Use **Change orders** to record a revised scope and check the impact before approval."
+      },
+      {
+        "title": "Send individual crew messages",
+        "body": "In **Show & crew > Crew messages**, set up an SMTP account and preview each personal message. Only send to confirmed addresses. Optional automatic emails use a reviewed recipient list for this session. They include invitations, updates and a reminder for unacknowledged revisions. Record replies in Crew."
+      },
+      {
+        "title": "Close out the show",
+        "body": "In **Financials > Timecards**, record a completed shift with a break and overtime. Open **Post-show**, enter final revenue and expenses, then compare the original estimate, approved plan and actual results. Export the report."
+      },
+      {
         "title": "Keep a recoverable copy",
         "body": "Wait for **Saved locally**, then use **Files & exports > Export backup** before a large stock import. A backup contains every booking and the shared warehouse. If the schedule becomes unreadable, choose **Recover schedule** and review the counts before restoring the previous copy or choosing an exported backup. Planner preserves the original file in Operations."
       }

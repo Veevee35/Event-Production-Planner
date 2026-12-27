@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
 #include "TSAVHistory.h"
+#include "TSAVTeam.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Framework/Application/SlateApplication.h"
@@ -225,6 +226,7 @@ namespace TSAVSchedule
 bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
     if (!ScheduleView.IsValid())return false;
+    if (Path==TEXT("/api/desk/team"))return TSAVTeam::Handle(ScheduleWindow.Pin(),Body,Out,Code,TSAVSchedule::Reviewing());
     if (Path==TEXT("/api/desk/history"))return TSAVHistory::Request(TSAVSchedule::Directory(),TSAVSchedule::Read(Body),Out,Code);
     if (Path==TEXT("/api/desk/gear"))return TSAVSchedule::Gear(TSAVSchedule::Read(Body),Out,Code);
     if (Path==TEXT("/api/desk/list"))

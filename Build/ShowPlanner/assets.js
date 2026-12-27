@@ -107,6 +107,7 @@ function scan(db,show,code,action,opts={}){
     asset.showId=show.id;booking=show;
     asset.location=location||show.venue||show.name;
   }else if(action==='repair'){
+      check(opts.ticket===true||!db.tickets?.some(t=>t.assetId===asset.id&&t.status!=='closed'),'Close the repair ticket in Maintenance first.');
     check(!asset.showId&&asset.condition!=='ready','Only damaged or missing assets can be restored.');
     asset.condition='ready';asset.location=location||asset.home;
   }else{
@@ -162,6 +163,7 @@ function transition(show,r,action,quoteId='',when=new Date(),db={}){
     check(stamp>=r.pickedAt,'Return cannot be earlier than pickup.');
     r.status='returned';r.returnedAt=stamp;
   }else if(action==='cancel'){
+    check(!show.orders?.some(o=>o.rentalId===r.id&&o.receipts.some(row=>row.accepted>0)),'This PO has received equipment. Reconcile the rental before cancellation.');
     check(['request','confirmed'].includes(r.status),'Only open requests and uncollected rentals can be cancelled.');
     r.status='cancelled';r.quoteId='';
   }else throw Error('Unknown rental action.');

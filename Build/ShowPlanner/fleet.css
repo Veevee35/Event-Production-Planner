@@ -19,6 +19,18 @@
 .fl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,31%);gap:15px;align-items:start}
 .fl-detail{padding:14px;background:#0b1727;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .fl-detail .fl-warn{font-size:.89rem}
+.fl-balance{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:13px}
+.fl-centers{width:100%;max-height:120px}
+.fl-centers text{text-anchor:middle;dominant-baseline:middle;fill:var(--muted);font:600 15px system-ui}
+.fl-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px}
+.fl-meter{background:#0b1727;padding:12px;display:grid;gap:5px;border:1px solid var(--line);border-radius:7px}
+.fl-meter strong,.fl-meter progress{color:var(--accent);accent-color:var(--accent)}
+.fl-meter.fl-over{border-color:var(--warn)}
+.fl-meter.fl-over strong,.fl-meter.fl-over progress{color:var(--warn);accent-color:var(--warn)}
+.fl-meter progress{display:block;height:10px;width:100%;border:0}
+.fl-meter span{color:var(--muted);font-size:.87rem}
+.fl .fl-scroll [data-fl=policy]{display:block;margin-top:6px}
+.fl-dialog label[hidden]{display:none}
 .fl-trips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px}
 .fl-trips:empty{display:none}
 .fl-trips button{display:grid;text-align:left;align-content:start;gap:3px;padding:13px;white-space:normal;overflow-wrap:anywhere;font-size:.92rem;font-weight:400}

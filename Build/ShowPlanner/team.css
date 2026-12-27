@@ -1,0 +1,12 @@
+.tm-groups{display:flex;align-items:stretch;gap:4px;padding:0 18px;background:#0b1726;overflow:auto;border-bottom:1px solid var(--line)}
+.tm-groups button{white-space:nowrap;border:0;border-radius:0;font-size:.96rem;font-weight:600;background:none;padding:11px 16px;color:var(--muted);box-shadow:none}
+.tm-groups button:hover{color:var(--ink);background:#142940}
+.tm-groups button[aria-pressed=true]{color:var(--ink);background:#142940;box-shadow:inset 0 -3px #53dacc}
+.ops-pages{background:#102036;padding-block:7px}
+.ops-pages button{font-size:.9rem}
+.ops-pages button[aria-current=page]{box-shadow:none}
+#team[aria-current=page]{border-color:var(--accent)}
+.tm-path,.tm-letter{overflow-wrap:anywhere;white-space:pre-wrap}
+.tm-letter{font:inherit;padding:12px;color:var(--muted);background:#0a1726;border-radius:8px}
+.op-card ol{margin:8px 0;padding-left:20px;line-height:1.6}
+@media(max-width:810px){.tm-groups{padding:0 8px;gap:0}.tm-groups button{font-size:.85rem;padding:10px 8px}}

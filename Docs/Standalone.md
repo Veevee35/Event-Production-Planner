@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.26
+## Upgrade to 5.9.27
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -44,6 +44,21 @@ Select the booking in **Show operations**. Save design changes in the room befor
 9. Scan gear back into **Assets & returns**, review missing items and record damage. Mark repaired units ready only after inspection. Close each vendor return separately.
 
 **Revisions** compares saved room objects and settings. Each project retains up to 20 earlier saves in its adjacent Revisions folder, in addition to the normal backup. Restore to a separate room file, then open and inspect it before linking a booking. Copy the project, its external media, the revision folder and the Operations backup when moving computers. The room history does not restore the warehouse database or external media.
+
+### Team operations in 5.9.27
+
+Use the department tabs across the top of Show operations. The first row selects a department. The second row opens its tools.
+
+- **Project & sync > Team sync**. The first operator chooses **Create shared copy** on a restricted Windows or SMB file share. This copies all bookings, contacts, rates and warehouse records to a new .planner-team file. Everyone else chooses **Join workspace** and selects that same file. All participants need write access to the folder and the same Planner version. Cloud sync folders do not provide the required locking. Each participant can edit the whole operations database. Opening another room does not change the workspace.
+- While connected, Planner checks for changes every two seconds and waits for open forms. Separate edits merge on save. If two changes conflict, export your working copy, reload the saved version, review both and reapply the intended edit. A failed write stays pending until you retry or explicitly reload. Use **Files & exports** for backups. To leave, choose **Return to local**. Rejoin after restarting. 3D projects, room revisions and exports stay on the originating computer.
+- **Show & crew > Crew messages**. Add one email address per person in Crew. Configure a STARTTLS SMTP server and sender in **Mail settings**. The Windows helper uses SMTP relay or username and app password authentication. Cloud accounts that require OAuth need a compatible relay. Settings stay in memory until cleared, switched to another workspace or the application exits. Preview messages and attachments before sending. A sent record means the mail server accepted it. Record replies and acknowledgments in Crew.
+- **Automate messages** requires separate approval for the displayed show and recipients. While the session is active, Planner prepares invitations, schedule changes and one receipt reminder after 24 hours. The instructions must stay unchanged for a minute. Changes saved by other operators count. The app skips new or renamed contacts and changed addresses. Stop automation before a large reschedule. Check delivery history before retrying an uncertain delivery.
+- **Warehouse > Kits**. Build a reusable bill of materials or start from a pull. Include the case, fixtures, cable, hardware and spares. Add it to a show and optionally create a packed case for each kit. Use **Maintenance** to open repair tickets, assign a technician, track parts, schedule the next inspection and release an inspected unit with signoff.
+- **Warehouse > Purchase orders**. Confirm a cross-rental quote, create an order, export it for the vendor and log accepted and refused quantities. Partial receipts leave the remaining balance open. Complete pickup and return on the same rental.
+- **Trucks & field > Truck runs**. Use **Axles & balance** to enter measured empty axle weights, actual ratings and support positions from the bulkhead. Enter a negative position in front of it. Set case stacking rules and unload order. Check the distribution diagram at departure and after each delivery. These are static estimates for a rigid vehicle with two supports, assuming uniform case contents. Verify loads on scales. Use **Picking** to set bins, follow alternating aisle directions by truck and record partial picks. Checkout is a separate scan.
+- **Trucks & field > Field guide**. Export and print equipment labels for eligible stock on the selected pull. Open the guide in a browser that supports local scripts. Use **Scan QR** or **Use photo** for a unit or cable end. Confirm the movement or test before saving. QR decoding stays on the device. Transfer the results file to the planner for review. Export a fresh guide between checkout and return.
+- **Financials > Proposals**. Set branding, client details, expiration, pricing tiers and terms. Add packages from gear or kits, offer options and transfer the selected selling price to Budget. Export printable HTML. In **Change orders**, record the client's request and review schedule, cost and gear effects before approving. Approvals adjust reservations and the selected appointment. Handle room changes and staff scheduling separately.
+- **Financials > Timecards**. Clock in and out in venue time, record breaks and set overtime terms per shift. **Post-show** compares the original estimate, approved plan and actuals. Enter final revenue and nonlabor invoices. Review paid hours, service parts, damage and open issues. The first approval or actuals entry freezes the original estimate.
 
 ## Production tools in 5.9.23
 

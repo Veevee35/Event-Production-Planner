@@ -54,7 +54,7 @@ struct UTSAVTimeline::FRun
 	TSet<int32> HighControllers;
 	FTSAVTimelineBinding Learning;
 	int32 NextIndex=0, NextFixed=0, Conflicts=0;
-	double HeldAt=0., Shift=0., ReleasedAt=-1.;
+	double HeldAt=0., Shift=0., ReleasedAt=-1., FixedThrough=0.;
 	TSet<FGuid> FixedSent;
 	double LastTick=0, LastPacket=0, LastCode=-1;
 	bool bFullLocate=false;
@@ -146,6 +146,7 @@ void UTSAVTimeline::Pause()
 	if(Holding())
 	{
 		Run->Shift+=FMath::Max(0.,FPlatformTime::Seconds()-Run->HeldAt);
+		FixedCues(Cursor+Run->Shift);
 		Run->HeldAt=0.;
 	}
 	if (RecordingCamera()) { EndCameraMove(); return; }
@@ -325,7 +326,7 @@ bool UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
 	{
 		auto* Show=ATSAVLightingShow::Find(GetWorld());
 		if (Show && Show->IsBlind()) { Note=TEXT("Blind is holding lighting. Timeline lighting cue skipped."); return false; }
-		if (!Show || !Show->TimelineGo(C.StackId,C.SceneId,float(Late))) { Note=TEXT("Missing lighting scene / ")+C.Name; return false; }
+		if (!Show || !Show->TimelineGo(C.StackId,C.SceneId,float(Late),C.bFixedTime)) { Note=TEXT("Missing lighting scene / ")+C.Name; return false; }
 		break;
 	}
 	case ETSAVCueType::Video:
@@ -438,19 +439,27 @@ void UTSAVTimeline::ScheduledCue(const FTSAVTimelineCue& C,double Seconds,double
 
 void UTSAVTimeline::FixedCues(double Through)
 {
-	if (bChase || (Run->Shift==0. && !Holding()))return;
+	if (bChase || !Holding())return;
 	const double Start=FPlatformTime::Seconds();
+	auto* Show=ATSAVLightingShow::Find(GetWorld());
+	auto AdvanceFixed=[&](double To)
+	{
+		if (Show && To>Run->FixedThrough) Show->TimelineAdvance(float(To-Run->FixedThrough),true);
+		Run->FixedThrough=FMath::Max(Run->FixedThrough,To);
+	};
 	Run->NextFixed=FMath::Max(Run->NextFixed,Run->NextIndex);
 	while(Data.Cues.IsValidIndex(Run->NextFixed) && Data.Cues[Run->NextFixed].Seconds<=Through+1.e-6)
 	{
 		const auto& C=Data.Cues[Run->NextFixed++];
 		if (C.bFixedTime && !Run->FixedSent.Contains(C.Id))
 		{
+			AdvanceFixed(C.Seconds);
 			ScheduledCue(C,Through,Start);
 			Run->FixedSent.Add(C.Id);
 			if (Holding())Note=TEXT("HOLD / Fixed cue reached: ")+C.Name+TEXT(". Press Go to continue.");
 		}
 	}
+	AdvanceFixed(Through);
 }
 
 void UTSAVTimeline::ResumeHold()
@@ -490,15 +499,38 @@ void UTSAVTimeline::AdvanceTo(double Seconds)
 	};
 	// Split a long frame at every event boundary. A cue at zero or at a
 	// resume point must fire once, even when multiple lanes share that time.
-	while (Data.Cues.IsValidIndex(Run->NextIndex) && Data.Cues[Run->NextIndex].Seconds<=Seconds+1.e-6)
+	while (Data.Cues.IsValidIndex(Run->NextIndex))
 	{
-		const auto& C=Data.Cues[Run->NextIndex++];
+		const auto& C=Data.Cues[Run->NextIndex];
+		if (C.bFixedTime && Run->FixedSent.Contains(C.Id)) { ++Run->NextIndex; continue; }
+		// After a hold, interleave by effective show time. A fixed cue
+		// later in the list can now precede a deferred flexible cue.
+		if (!bChase && Run->Shift>0.)
+		{
+			Run->NextFixed=FMath::Max(Run->NextFixed,Run->NextIndex);
+			while (Data.Cues.IsValidIndex(Run->NextFixed) && !Data.Cues[Run->NextFixed].bFixedTime) ++Run->NextFixed;
+			if (Data.Cues.IsValidIndex(Run->NextFixed))
+			{
+				const auto& Fixed=Data.Cues[Run->NextFixed];
+				const double Due=Fixed.Seconds-Run->Shift;
+				if (Due<=Seconds+1.e-6 && Due<=C.Seconds)
+				{
+					AdvanceLights(FMath::Max(Cursor,Due));
+					ScheduledCue(Fixed,Seconds+Run->Shift,FrameStart);
+					Run->FixedSent.Add(Fixed.Id);
+					++Run->NextFixed;
+					continue;
+				}
+			}
+		}
+		if(C.Seconds>Seconds+1.e-6) break;
+		++Run->NextIndex;
 		AdvanceLights(FMath::Max(Cursor,C.Seconds));
-		if (C.bFixedTime && Run->FixedSent.Contains(C.Id)) continue;
 		if (C.bHoldBefore && !bChase && !RecordingCamera() && !RecordingMovement() && Run->ReleasedAt!=C.Seconds)
 		{
 			--Run->NextIndex;
-			Run->HeldAt=FPlatformTime::Seconds();
+			Run->HeldAt=FPlatformTime::Seconds()-FMath::Max(0.,Seconds-Cursor);
+			Run->FixedThrough=Cursor+Run->Shift;
 			Run->ReleasedAt=-1;
 			for(auto It=Run->Active.CreateIterator();It;++It)
 			{
@@ -599,7 +631,6 @@ void UTSAVTimeline::Tick(float DeltaSeconds)
 		FixedCues(Cursor+Run->Shift+FMath::Max(0.,Now-Run->HeldAt));
 		return;
 	}
-	FixedCues(Target+Run->Shift);
 	AdvanceTo(FMath::Min(86400.,Target));
 	if (!bPlaying) return;
 	QueueAudio();
@@ -920,13 +951,22 @@ bool UTSAVTimeline::VerifyTimeline(FString& Error)
 	Run->bSimulate=true;
 	Pulse.Seconds=1.; Pulse.bHoldBefore=true;
 	Program.Seconds=40.; Program.bFixedTime=true;
-	if(!SaveCue(Pulse) || !SaveCue(Program))return Fail(TEXT("Hold setup"));
+	Scenes[0].Seconds=6.; Scenes[0].bFixedTime=true;
+	Scenes[1].Seconds=48.; Scenes[1].bFixedTime=true;
+	if(!SaveCue(Pulse) || !SaveCue(Program) || !SaveCue(Scenes[0]) || !SaveCue(Scenes[1]))return Fail(TEXT("Hold setup"));
 	Play();AdvanceTo(1.);
 	if(!Holding() || !Run->Sent.IsEmpty())return Fail(TEXT("Early sting"));
+	FixedCues(8.);
+	if(!Holding() || Show->GetCurrentCue()!=1 || !FMath::IsNearlyEqual(Show->GetCueTime(),2.f) ||
+		Cursor!=1. || !Run->Sent.IsEmpty()) return Fail(TEXT("Fixed lighting clock during hold"));
 	Run->HeldAt-=45.;
-	Play();AdvanceTo(41.);
+	Play();AdvanceTo(3.5);
+	if(Show->GetCurrentCue()!=2 || !FMath::IsNearlyEqual(Show->GetCueTime(),float(3.5+Run->Shift-48.),.001f))
+		return Fail(TEXT("Fixed lighting clock after hold"));
+	UE_LOG(LogTemp,Display,TEXT("TSAV_FIXED_LIGHT_PASS"));
+	AdvanceTo(41.);
 	if(Holding() || Run->Sent.Num()!=2 || Run->Sent[0].Status!=0xc3 || Run->Sent[1].Status!=0x93 ||
-		Run->Shift<45. || Run->Conflicts!=1)return Fail(TEXT("Hold or fixed duplicate"));
+		Run->Shift<45. || Run->Conflicts!=2 || Run->Observations.Num()!=4)return Fail(TEXT("Hold or fixed duplicate"));
 	UE_LOG(LogTemp,Display,TEXT("TSAV_HOLD_PASS"));
 	Restore({});
 	const FGuid Lead=AddPerformer(),Guest=AddPerformer();

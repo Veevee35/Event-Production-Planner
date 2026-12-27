@@ -1,0 +1,362 @@
+[
+  {
+    "id": "contacts",
+    "title": "Build your customer and vendor directory",
+    "intro": "Create one customer and one rental partner. Connect them to a practice show so you can follow the booking from the first quote through payment.",
+    "image": "Contacts6.png",
+    "caption": "The directory keeps company details, agreement rates and booking history together.",
+    "steps": [
+      {
+        "title": "Choose the account",
+        "body": "In **Show operations > Financials > Customers & vendors**, select **+ Organization**. Enter Hall Productions as a **Client**. Add a contact, billing address and payment days. Use **Both** for a company you also hire gear from."
+      },
+      {
+        "title": "Separate private notes",
+        "body": "Use the terms field for wording that may appear on an invoice. Keep your office notes in **Internal notes**. Set a client labor rate of $60 per hour with a 1.5 overtime multiplier."
+      },
+      {
+        "title": "Agree on equipment rates",
+        "body": "Select **+ Rate** and choose a product from warehouse inventory. Enter $100 a day for the camera kit. A zero rate means the product is included. Missing prices require review when you bill by usage."
+      },
+      {
+        "title": "Link the booking",
+        "body": "Select the practice booking at the top. Choose the account and **Set as client**. Select **Copy to proposal** to transfer the name, contact and terms. Check the header before sharing a proposal."
+      },
+      {
+        "title": "Connect a rental partner",
+        "body": "Add Lake Rentals as a **Vendor** and choose **Link vendor**. Set equipment rates if agreed. Under **Show and order history**, open a related show to review its invoices or bills. Keep the spelling consistent on quotes and purchase orders."
+      }
+    ],
+    "check": "Switch bookings. The customer record should remain available, while the billing client and vendor links should follow the selected booking."
+  },
+  {
+    "id": "budget",
+    "title": "Estimate a show and set revenue",
+    "intro": "Build a working budget for a conference. Start with internal costs, then enter the selling price and check the expected profit.",
+    "image": "Budget6.png",
+    "caption": "The production budget separates equipment, labor and travel costs from revenue.",
+    "steps": [
+      {
+        "title": "Start from the booking",
+        "body": "Open the correct booking under **Show operations > Financials > Budget**. If the room changed, save the room and review **Refresh gear** before syncing costs."
+      },
+      {
+        "title": "Import required lines",
+        "body": "Choose **Sync equipment** and **Sync crew**. Review which imported lines will be replaced. Edit the new lines to enter your rates. Check any line with a zero cost. Confirmed cross-rentals enter the budget automatically."
+      },
+      {
+        "title": "Price the crew",
+        "body": "Enter two technician lines with eight regular hours at $40 and no overtime. Use the crew names you expect on timecards. Enter overtime hours separately when needed."
+      },
+      {
+        "title": "Include travel",
+        "body": "Use **+ Cost** for transportation, hotels and per diem. For two rooms over three nights, enter six room nights at your nightly rate. Remove those practice lines before testing the result below."
+      },
+      {
+        "title": "Check and export",
+        "body": "Use **Set revenue** to enter $1,200, or apply the chosen proposal tier under **Proposals**. Review the totals before choosing **Budget CSV**. Keep this internal cost sheet with the production team."
+      }
+    ],
+    "check": "With only the two technician lines and $1,200 revenue, the estimate should show $640 labor and $560 gross profit."
+  },
+  {
+    "id": "rates",
+    "title": "Price prep, travel and show days",
+    "intro": "Reserve the camera kit from prep through return while charging a different amount for each type of day.",
+    "image": "Budget6.png",
+    "caption": "Use the rate calendar to check the cost carried into Budget for each piece of equipment.",
+    "steps": [
+      {
+        "title": "Choose a dated pull",
+        "body": "Under **Show operations**, reserve one kit for four calendar days. Set the return to midnight immediately after day four. Confirm the quantity under **Warehouse > Inventory**."
+      },
+      {
+        "title": "Assign a daily rate",
+        "body": "Open **Financials > Day rates** and choose **Apply daily rate**. Select the kit and enter $100. Use the company rate option only when you want a reusable price."
+      },
+      {
+        "title": "Set day factors",
+        "body": "In **Day percentages**, use 50 percent for prep, 0 percent for travel and 100 percent for show days. Choose a separate dark-day percentage if a venue holds equipment overnight without an event."
+      },
+      {
+        "title": "Mark the dates",
+        "body": "Choose **Set date range**. Mark day one as prep, day two as travel and days three and four as show days. Check the billable day count. Use **Pricing CSV** for the working calculation."
+      },
+      {
+        "title": "Compare selling prices",
+        "body": "Review the **Budget** rate calendar line. For client usage invoices, set the agreed customer rate separately in **Customers & vendors**. The same day weights can apply to a different price."
+      }
+    ],
+    "check": "The budget should show $250 for one kit. Inventory should reserve that kit across all four days, including the free travel day."
+  },
+  {
+    "id": "rentals",
+    "title": "Cover a shortage with a cross-rental",
+    "intro": "Compare two vendor offers for a missing camera kit and verify the rental covers the full reservation.",
+    "image": "Contacts6.png",
+    "caption": "A linked vendor with a price agreement can supply a quote for an open rental request.",
+    "steps": [
+      {
+        "title": "Check the shortfall",
+        "body": "Open **Show operations > Warehouse > Cross-rentals**. Review **Warehouse shortages** for the selected show. Verify unknown owned quantities in Inventory before treating them as shortages."
+      },
+      {
+        "title": "Request the gear",
+        "body": "Choose a shortage or **+ Request**. Check product, quantity, pickup and return. Allow time for prep and travel. Export the request CSV to share it. Creating the request does not contact a vendor."
+      },
+      {
+        "title": "Compare like dates",
+        "body": "Use **+ Quote** for a supplier's per-unit quote and fees. To use an agreement, open **Financials > Customers & vendors**, select the supplier and use **Quote rental**. Enter the chargeable days and fees and check the total."
+      },
+      {
+        "title": "Confirm the supplier",
+        "body": "Compare the full prices and pickup windows. Choose **Confirm** beside the selected quote. Only a confirmed hire covering the whole gear hold reduces the required in-house pull."
+      },
+      {
+        "title": "Track custody",
+        "body": "If the order uses a purchase order, receive the items on that order. Otherwise choose **Record pickup**. Use **Record return** after the vendor takes the gear back."
+      }
+    ],
+    "check": "Confirm one kit against a shortage of one. Review both inventory and Budget. The shortage should disappear and the quote cost should appear once."
+  },
+  {
+    "id": "orders",
+    "title": "Issue a purchase order and receive equipment",
+    "intro": "Turn a confirmed rental into a vendor document, then record a delivery that arrives in two parts.",
+    "image": "Invoices6.png",
+    "caption": "Match vendor bills to purchase orders under Invoices so the post-show review can check the balance.",
+    "steps": [
+      {
+        "title": "Find the confirmed rental",
+        "body": "Open **Show operations > Warehouse > Purchase orders**. If the quote is missing, check **Cross-rentals** to see whether it has been confirmed or already has an order."
+      },
+      {
+        "title": "Prepare a vendor copy",
+        "body": "Choose **Create PO**. Check the unique number, buyer, terms, delivery address, quantity and vendor. Save the order and select **Export PO**. Review the printable document before sharing it."
+      },
+      {
+        "title": "Receive part of the shipment",
+        "body": "Choose **Receive**. Enter the warehouse time and receiver. For a four-unit order with one rejected case, record three accepted and one refused. Explain the refusal. Check that one unit remains open."
+      },
+      {
+        "title": "Receive the replacement",
+        "body": "Use **Receive** again for the last accepted unit. Keep **Orders CSV** and **Receiving CSV** with the show records. Confirm the rental now reflects custody and record the eventual supplier return."
+      },
+      {
+        "title": "Match the invoice",
+        "body": "Open **Financials > Invoices > + Bill**. Choose the PO and check the suggested vendor and total. The PO and its bill document one expense. Avoid adding a second copy to the working budget."
+      }
+    ],
+    "check": "Four accepted units should close the delivery. The refusal should remain visible in the receiving history."
+  },
+  {
+    "id": "proposals",
+    "title": "Present three pricing options",
+    "intro": "Turn the internal estimate into a client proposal. Compare the base package with an optional screen and a premium lighting package.",
+    "image": "Contacts6.png",
+    "caption": "Use the client record to populate proposal contact details and terms before adding packages.",
+    "steps": [
+      {
+        "title": "Prepare the header",
+        "body": "Open **Show operations > Financials > Proposals > Brand & terms**. Enter your company, customer, reference, expiry, accent color and terms. Confirm the spelling matches the billing client."
+      },
+      {
+        "title": "Create a common package",
+        "body": "Use **+ Package**. Start with a kit, gear from the pull or a custom description. Add the base production package to all tiers. Enter the selling price you want the client to see."
+      },
+      {
+        "title": "Build alternatives",
+        "body": "Add a lighting package to the premium tier. Offer the extra screen as an optional upgrade. Use **Include** and **Exclude** to compare the totals with and without that screen."
+      },
+      {
+        "title": "Share a clean copy",
+        "body": "Choose **Export proposal** and open the HTML to verify that the right options and terms appear. To collect an online response, use the client review tools under **Project & sync**. Review the decision before billing."
+      },
+      {
+        "title": "Set the chosen amount",
+        "body": "Select **Use for budget** for the chosen tier and verify revenue in Budget. Once the original estimate is locked, use a change order to record additional scope or credits."
+      }
+    ],
+    "check": "Compare the exported proposal with your internal budget. Private pay rates and production margin should appear only in the internal records."
+  },
+  {
+    "id": "changes",
+    "title": "Track a client change without losing the estimate",
+    "intro": "Add a breakout room, adjust a crew call and preserve the original quote for the post-show comparison.",
+    "image": "Budget6.png",
+    "caption": "The working budget supplies the baseline before the first approved change.",
+    "steps": [
+      {
+        "title": "Record the request",
+        "body": "In **Show operations > Financials > Change orders**, select **+ Request**. Enter the client, scope and date. Include the additional equipment, labor hours and other costs separately from the client price."
+      },
+      {
+        "title": "Adjust the schedule",
+        "body": "Select an existing appointment when the change affects timing. Check the old and proposed times. Additional hours describe a labor requirement. Assign the actual people and shifts in the schedule separately."
+      },
+      {
+        "title": "Review the decision",
+        "body": "Choose **Client copy** to prepare the client-facing record. After receiving a decision, select **Review**. Enter the decision maker and choose **Approve and apply** or decline. Approval locks the original estimate and commits the specified pull and appointment changes."
+      },
+      {
+        "title": "Follow the consequences",
+        "body": "Check inventory, truck runs, crew availability and revision packets. Make any physical changes to the 3D room and review the refreshed design. Issue affected paperwork and confirm receipt."
+      },
+      {
+        "title": "Bill only once",
+        "body": "Contract invoices add approved changes to the chosen package. If a contract invoice already exists, use **Bill changes** for new approved items. For a credit, record an additional signed change instead of editing the original decision."
+      }
+    ],
+    "check": "An approved $300 addition to a $1,200 original estimate should produce an approved plan of $1,500 while preserving the original $1,200 amount."
+  },
+  {
+    "id": "timecards",
+    "title": "Record regular hours, breaks and overtime",
+    "intro": "Follow a technician through an overnight shift and check the cost against your estimate.",
+    "image": "Report6.png",
+    "caption": "The post-show labor breakdown compares planned hours and costs with completed shifts.",
+    "steps": [
+      {
+        "title": "Set the venue clock",
+        "body": "Check the booking's venue time zone. Open **Show operations > Financials > Timecards**. Choose **Clock in** for a current shift or **Enter shift** for a completed shift."
+      },
+      {
+        "title": "Identify the worker",
+        "body": "Use the same full name as the crew and labor budget. Enter the role, hourly cost, regular-hour threshold and overtime multiplier from the agreed terms. Review each shift separately."
+      },
+      {
+        "title": "Deduct a break",
+        "body": "Use **Break** and **Resume** for a live shift. For manual entry, record unpaid minutes once. Avoid counting a timed break again as an additional deduction."
+      },
+      {
+        "title": "Close overnight work",
+        "body": "Use **Clock out** or enter the end time with the next day's date. Review overlapping timecard warnings across bookings. Completed shifts contribute to the report. Open shifts keep the figures provisional."
+      },
+      {
+        "title": "Review the result",
+        "body": "Use **Export CSV** for your records. Under **Post-show**, compare planned and paid hours. Customer invoicing uses the customer agreement rate, separate from internal labor costs."
+      }
+    ],
+    "check": "Try a 10.5-hour shift with a 30-minute break, $40 per hour, eight regular hours and 1.5 times overtime. Expect 10 paid hours and $440 labor cost."
+  },
+  {
+    "id": "invoices",
+    "title": "Invoice a show and record payments",
+    "intro": "Choose one billing method, compare every line against the agreement, then record a deposit and final settlement.",
+    "image": "Invoices6.png",
+    "caption": "Client invoices, recorded payments and outstanding balances follow the selected booking.",
+    "steps": [
+      {
+        "title": "Choose the client",
+        "body": "Use **Show operations > Financials > Customers & vendors** to set the client. Open **Invoices > New invoice**. Check the company name, unique number, issue date, due date and terms."
+      },
+      {
+        "title": "Bill a package",
+        "body": "For a fixed contract, select **Proposal + approved changes** and the accepted tier. Confirm any portal approval matches the current customer and amount. Record a separate approval reference for an external decision or adjustment. Unselected options stay off the invoice."
+      },
+      {
+        "title": "Or bill by usage",
+        "body": "For a time-and-materials agreement, use **Equipment and completed timecards**. Check the reserved quantities, weighted days, hourly selling rate and overtime. Enter a zero day rate for included gear. Changed gear and hours are already in the totals. Review additional charges or credits separately."
+      },
+      {
+        "title": "Issue a copy",
+        "body": "Check the line preview, adjustment and terms. Choose **Issue invoice**, then **Print** to export the HTML for review. No payment is collected or email sent by this action. Use **Review** for internal approval details."
+      },
+      {
+        "title": "Record receipts",
+        "body": "Choose **Payment** for each amount received. Enter a date and unique receipt reference without bank or card details. Use **Export CSV** for the ledger. A new printable copy reflects the remaining balance."
+      },
+      {
+        "title": "Correct an unpaid invoice",
+        "body": "Use **Void** with a reason and reviewer on an unpaid document. Void any unpaid supplementary invoices first. The original number and document remain in history. Keep paid invoices and reconcile corrections separately."
+      }
+    ],
+    "check": "For a $1,025 invoice, record $135 and $890 as separate receipts. The statement should show paid in full, with both payments preserved."
+  },
+  {
+    "id": "bills",
+    "title": "Reconcile vendor charges",
+    "intro": "Record outside equipment, transportation and hotel costs before closing the job.",
+    "image": "Invoices6.png",
+    "caption": "The vendor bill list identifies the supplier, category, payment status and linked purchase order.",
+    "steps": [
+      {
+        "title": "Register the supplier",
+        "body": "In **Financials > Customers & vendors**, add the organization as a vendor using the same name as the approved quote. Open the relevant booking and link the vendor."
+      },
+      {
+        "title": "Enter a bill",
+        "body": "Choose **Financials > Invoices > + Bill**. Select the purchase order to prefill the supplier, expense category and amount. For an unrelated invoice, use **Independent expense** and select a cost category."
+      },
+      {
+        "title": "Verify the document",
+        "body": "Enter the vendor's invoice reference, date and actual total. Use one consolidated bill per purchase order. Check any difference from the ordered amount with the supplier."
+      },
+      {
+        "title": "Track settlement",
+        "body": "Leave the payment date empty while a bill is open. Choose **Edit** to add the date after payment. Check the payable total and the supplier's history."
+      },
+      {
+        "title": "Review actuals",
+        "body": "In **Post-show > Enter actuals**, compare suggested totals with the records. If a bill arrived after you entered actuals, choose **Edit actuals** and update the relevant expense total once."
+      }
+    ],
+    "check": "An unpaid $300 hotel bill should appear in payables. After recording payment, the payable balance decreases while the $300 expense remains."
+  },
+  {
+    "id": "claims",
+    "title": "Resolve loss and damage",
+    "intro": "Connect a damaged asset to its service cost, evidence and any recovery from the client.",
+    "image": "Report6.png",
+    "caption": "The post-show report includes service parts, incident costs and recorded recoveries.",
+    "steps": [
+      {
+        "title": "Record the damaged return",
+        "body": "Open **Warehouse > Assets & returns** and record the affected tag and damage. Open or update the service ticket with parts and inspection information. Keep damaged gear out of the available pool."
+      },
+      {
+        "title": "Open the claim",
+        "body": "Choose **Financials > Claims > Add claim**. Select the incident and related ticket. Enter an evidence or document reference that the team can use to locate the original record."
+      },
+      {
+        "title": "Record the full cost",
+        "body": "Include parts in the total loss. Enter the amount billed and the money received separately. Update the claim after new work on the service ticket or after a reimbursement arrives."
+      },
+      {
+        "title": "Review recovery",
+        "body": "Use **Claims CSV** for follow-up. Compare the amounts in **Post-show**. Avoid entering ticket parts, claim adjustments or the reimbursement a second time in actual expenses. Return the asset to service only after inspection."
+      }
+    ],
+    "check": "Record a $600 repair with $400 received. The report should show $200 net loss, even if the service ticket already includes part of the $600."
+  },
+  {
+    "id": "report",
+    "title": "Close the show and explain variances",
+    "intro": "Compare the original estimate, approved changes and actual results with a named reviewer.",
+    "image": "Report6.png",
+    "caption": "Closeout review identifies unmatched work, outstanding charges and figures still requiring confirmation.",
+    "steps": [
+      {
+        "title": "Collect records",
+        "body": "Under **Show operations > Financials > Post-show**, check timecards, approved changes, vendor bills, client payments, damaged returns and open tickets. Resolve any missing shift before relying on the margin."
+      },
+      {
+        "title": "Enter actual figures",
+        "body": "Choose **Enter actuals**. Verify revenue and the expense suggestions. Enter zero for unused categories. Leave labor, ticket parts, claims, recoveries and consumables out of manual expense totals because Planner calculates them separately."
+      },
+      {
+        "title": "Investigate the differences",
+        "body": "Read **Closeout review**. Return to **Timecards** for missing calls and to **Invoices** for unpaid or unmatched amounts. Correct the underlying entry, then use **Edit actuals** to update recorded revenue and expense totals when needed."
+      },
+      {
+        "title": "Document exceptions",
+        "body": "Use **Explain** for a verified cancellation, shorter shift or external settlement. Record the reviewer and evidence. Changed amounts can require fresh review. A client balance still due must be reconciled through payment."
+      },
+      {
+        "title": "Share the internal report",
+        "body": "Record incidents and owners with **+ Issue**. Review the labor comparison, profit and follow-up items. Use **Printable report** or **Export CSV** for the internal review meeting. Keep individual pay data private."
+      }
+    ],
+    "check": "Budget two named technicians at eight hours and $40 per hour. With $1,200 revenue and no other costs, one missing timecard should keep profit provisional. With both shifts and billing settled, verify $560 gross profit."
+  }
+]

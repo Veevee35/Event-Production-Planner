@@ -1,0 +1,14 @@
+.sv{display:grid;gap:16px}
+.sv h2,.sv h3{margin-top:0}
+.sv-login{display:grid;gap:14px}
+.sv-login label:not(.row){display:grid;gap:5px}
+.sv-login input{min-width:0}
+.sv-login output{color:var(--warn)}
+.sv-status{color:var(--accent);margin:0}
+.sv .op-card{overflow-wrap:anywhere;min-width:0}
+.sv .op-card p,.sv-tier p{line-height:1.55}
+.sv details summary{cursor:pointer;padding:6px 0}
+.sv .sv-review{padding:12px 0;border-top:1px solid var(--line)}
+.sv-review p{white-space:pre-line}
+.sv-image img{max-width:100%;height:auto;max-height:55vh}
+.sv-tier{max-height:180px;overflow:auto;background:var(--surface);padding:0 12px 12px;border:1px solid var(--line);border-radius:8px}

@@ -1,0 +1,164 @@
+[
+  {
+    "id": "server",
+    "title": "Start a shared production server",
+    "intro": "Try two operators on a practice booking. The server stores Operations in a central SQLite database. Planner still opens your local calendar when it starts.",
+    "image": "Server6.png",
+    "caption": "Production server asks for an address and a private access key. The checkbox copies the entire local Operations database to an empty server.",
+    "steps": [
+      {
+        "title": "Choose the starting copy",
+        "body": "In **Show Operations > Files & exports**, export a backup on the PC with the current calendar and warehouse. Confirm the bookings and rates before sharing them. Keep a separate copy of your rooms and media."
+      },
+      {
+        "title": "Prepare the host",
+        "body": "On a dedicated Windows account with Python 3.10 or newer, extract **ShowServer > PlannerServer.zip** from the installation folder. Open a terminal in the extracted folder. Run `python server.py init` once. Store the administrator key privately. The database defaults to the account’s PlannerServer folder."
+      },
+      {
+        "title": "Test locally",
+        "body": "Run `python server.py serve` and keep the terminal open. On that PC, choose **Show Operations > Project & sync > Production server**. Leave the local address unchanged and paste the key. For this exercise leave the checkbox clear to start with an empty calendar. Choose **Sign in** and create a practice booking."
+      },
+      {
+        "title": "Start with real data",
+        "body": "When initializing your actual production server, check **For a new empty server** before its first sign-in only if you want to copy the whole current Operations workspace. Only an administrator can initialize an empty server. Later sign-ins load the existing shared data."
+      },
+      {
+        "title": "Connect other devices",
+        "body": "For other PCs or phones, have your administrator set up a trusted HTTPS certificate for the host name and restrict access to the team network. Stop the local server with `Ctrl+C`. Follow the HTTPS example in the included README. Use the full HTTPS address in Planner and on phones. Never share an administrator key with field staff."
+      },
+      {
+        "title": "Check a concurrent edit",
+        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner checks every two seconds. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
+      }
+    ],
+    "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
+  },
+  {
+    "id": "accesskeys",
+    "title": "Give each operator the right access",
+    "intro": "Assign one key per person. Use the narrowest role that covers the job and set a short expiration for temporary crews.",
+    "image": "Server6.png",
+    "caption": "An administrator signs into the desktop workspace first. Field and client keys work in a browser at the same server address.",
+    "steps": [
+      {
+        "title": "Select the booking",
+        "body": "Sign in as an administrator and choose the show from the booking selector. Open **Production server > Create access key**. Enter a name, role and number of valid days."
+      },
+      {
+        "title": "Choose desktop access",
+        "body": "**Administrator** and **Planner** can read and edit every booking, pay rate, contact and financial record. Administrators also grant or revoke keys and review the activity log. Use these roles only for trusted staff."
+      },
+      {
+        "title": "Choose a booking role",
+        "body": "**Technician** sees the published field guide and sends tasks, line checks, notes and photos. **Warehouse** adds tagged equipment and sealed case scans. **Client** sees only an estimate and design issued to that particular key. These roles are limited to the selected booking."
+      },
+      {
+        "title": "Deliver the key privately",
+        "body": "Choose **Create private key**. Copy the key while it is displayed and provide the server address separately. Tell field and client users to visit the address in a browser on a trusted device. Use **Access & history** to confirm the role, booking and expiry."
+      },
+      {
+        "title": "End access",
+        "body": "Choose **Revoke** beside a key that is no longer needed. Have the user sign out. A revoked key cannot make new requests. Previously displayed or copied information cannot be recalled."
+      }
+    ],
+    "check": "A technician can open the guide for one booking but cannot open a desktop calendar, see tagged equipment scans or read a client proposal."
+  },
+  {
+    "id": "fieldreports",
+    "title": "Send scans, line checks and photos from a phone",
+    "intro": "Send one report at a time to the production desk. The desk reviews each report before it changes equipment custody, the patch checklist or a task.",
+    "image": "Calendar.png",
+    "caption": "The selected show determines which calls and truck runs go into a published field guide. Reissue after the work changes.",
+    "steps": [
+      {
+        "title": "Publish a field copy",
+        "body": "On a connected desk, refresh the linked design and check tasks, cable labels, tagged items and crew calls. Select **Project & sync > Production server > Publish field guide**. The guide includes names and movements. Confirm the correct booking and assigned field accounts."
+      },
+      {
+        "title": "Find today's work",
+        "body": "Open the server address on a phone, enter your technician or warehouse key and choose **Sign in**. Check the show name and issue time. Use **Schedule** for calls and **Trucks** for runs and cases. Times use the displayed warehouse zone."
+      },
+      {
+        "title": "Check a cable or asset",
+        "body": "Use **Scan QR** to photograph an end label or search its ID in **Lines**. Choose **Pass** or **Fault**, enter notes and use **Send report**. Warehouse users can also use **Gear** for checkout, return or damaged items. Use the desk to inspect broken seals."
+      },
+      {
+        "title": "Report completed work",
+        "body": "Choose **Tasks > Complete**. Report prerequisites first. Use **Add note or photo** for a separate issue or attach a photo to a report. Inspect the image before sending and avoid including bystanders or private paperwork."
+      },
+      {
+        "title": "Work through a network interruption",
+        "body": "Keep the signed-in page open. Pending reports stay in this browser and retry on reconnection. Choose **Retry sending** if needed. After closing the browser, sign back in online with the same key on that device to retry. A new issue can make an old report stale. Review it with the lead before discarding it. For a fully offline start use the exported **Field guide** instead."
+      },
+      {
+        "title": "Reconcile on the desk",
+        "body": "Choose **Refresh inbox** and open **Photo** when present. Select **Review**. Apply a valid report or mark it reviewed without changing the booking. Keep an unresolved report pending with **Cancel**. Check duplicates and conflicts individually. Applying a valid report records the reviewer."
+      },
+      {
+        "title": "Confirm with the crew",
+        "body": "After applying scans or changing the plan choose **Update field guide**. On the phone choose **Refresh** to load the new copy and see **My recent reports**. A submitted report still needs desk review. Verify the desk applied a checkout before reporting its return."
+      }
+    ],
+    "check": "A practice task changes once after review. A duplicate submission can be reviewed separately without losing an unrelated cable fault."
+  },
+  {
+    "id": "clientreview",
+    "title": "Request a client decision on a design and estimate",
+    "intro": "Publish one proposal tier with a design description and optional rendering. Each client decision belongs to a particular issued copy.",
+    "image": "Server6.png",
+    "caption": "The planner uses Production server from the desktop. The recipient reviews a limited copy through a booking-specific client key.",
+    "steps": [
+      {
+        "title": "Prepare the price",
+        "body": "Choose the correct company contact. Under **Financials > Proposals**, match the client company name, choose your currency amounts, check package details and confirm terms and expiry. Unselected optional upgrades are shown separately from the total."
+      },
+      {
+        "title": "Issue to the intended person",
+        "body": "Ask the administrator to create a client key for this booking. Choose **Production server > Preview & issue**, verify the recipient and choose a tier. Add the design scope and optionally choose or paste a rendering. Inspect the image and package text before **Issue to this client**. A new issue supersedes the preceding client copy."
+      },
+      {
+        "title": "Review as a client",
+        "body": "Visit the server address in a browser with the assigned key. Check the package, design, total, options and terms. Choose **Request changes** and explain the revision, or **Approve design & estimate**. Review the confirmation before submitting. A network connection is required."
+      },
+      {
+        "title": "Read the response",
+        "body": "On the desk use **Refresh inbox** to see the response. Log requested changes under **Change orders** and update the design, linked booking and proposal. Use **Issue new review** for the revised terms. Confirm an approval is current before generating an invoice."
+      },
+      {
+        "title": "Close a publication",
+        "body": "Use **Withdraw all published copies** to stop access to both the field guide and client copy for this booking. Use **Access & history** to revoke a single account instead. An approved response remains in the server record."
+      }
+    ],
+    "check": "In a practice booking, approve one tier and edit the estimate. The desk requires another review before treating the revised price as approved."
+  },
+  {
+    "id": "serverbackup",
+    "title": "Back up, restore and disconnect a shared workspace",
+    "intro": "Keep an independent copy of the central database as well as your room files. Rehearse recovery on a separate host before depending on a backup.",
+    "image": "Server6.png",
+    "caption": "A restarted desk begins with local data. Sign in to the intended server before entering changes.",
+    "steps": [
+      {
+        "title": "Keep separate backups",
+        "body": "Use **Files & exports > Export backup** for the current Operations data. Keep copies of room projects, source models and media. The Operations export does not contain the server account table, published images, inbox attachments or audit log."
+      },
+      {
+        "title": "Back up the server",
+        "body": "On the server host in the extracted folder run `python server.py backup --out practice-backup.sqlite3`. Use a fresh name for every backup. Restrict access to the backup because it contains the complete shared workspace. If using a custom database, pass the same `--db` path for every command."
+      },
+      {
+        "title": "Test a restore",
+        "body": "Close editing forms, wait for saves and sign out of the test desk. Copy the backup file to a separate recovery folder. Start the copy locally with `python server.py serve --db practice-backup.sqlite3 --port 8792` from that folder using the extracted server files. Use port 8792 on the test desk. Check bookings, attachments, approvals and access keys."
+      },
+      {
+        "title": "Return to service",
+        "body": "Keep the current database intact. Reconcile work after the backup, including revoked keys and missed phone submissions. Stop the test instance and point the regular service at the verified replacement using `--db`. Use the trusted HTTPS configuration for remote devices. Have each operator sign in again."
+      },
+      {
+        "title": "Handle connection errors",
+        "body": "If a desk reports unsaved edits, choose **Retry** after the server returns. Export the working copy before reloading a newer revision. Reapply conflicting edits deliberately. Choose **Sign out** to return to the local copy only after shared changes have saved."
+      }
+    ],
+    "check": "The test copy opens with the expected bookings and approvals. The original production database remains untouched."
+  }
+]

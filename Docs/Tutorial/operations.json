@@ -1,0 +1,208 @@
+[
+  {
+    "id": "impact",
+    "title": "Trace a design change through the show",
+    "image": "Impact6.png",
+    "caption": "The booking review shows affected departments, open findings and the cost of the current pull and crew.",
+    "intro": "Try widening an LED wall after issuing the crew packet. Compare what changed with what still needs someone's attention.",
+    "check": "After recording the review, the change count resets. Check that unresolved findings still appear in Readiness.",
+    "steps": [
+      {
+        "title": "Save a starting point",
+        "body": "In **Show Planner > Change impact**, select **Set room reference**. Save the room. In **Event calendar**, use **Link saved show** to connect it to a practice booking. Check the dates and quantities. Select the booking in **Show & crew > Change impact** and record a starting review if needed."
+      },
+      {
+        "title": "Change the wall",
+        "body": "Add one column of panels in the room. Use **Refresh room** in Show Planner and revisit **Change impact**. Compare direct changes with the areas below them. Expand an incoming change to see why you need to check it. Use **Review CSV** for the design meeting."
+      },
+      {
+        "title": "Trace the work",
+        "body": "Recheck the processor map, data ports, rigging, power chains and cable paths. Check panel quantities, spare stock and case space. The links show modeled relationships. Confirm route feasibility and vendor commitments separately."
+      },
+      {
+        "title": "Update the booking",
+        "body": "Save the room. Use **Open Operations**, select the same booking and choose **Refresh gear**. Check the proposed quantities and stock conflicts. Choose **Update equipment and labor costs with this link** only after reviewing the estimate. Repeat for each booking using this room."
+      },
+      {
+        "title": "Decide what to reissue",
+        "body": "In the booking's **Change impact** tab, follow each area to its tool. Check **Review cost update**, manual lines, rentals and approved prices. Reissue changed packets and request fresh approval where needed. Use **Export review** to share the findings."
+      },
+      {
+        "title": "Record the decision",
+        "body": "Choose **Record review**, enter the reviewer and decision and confirm. This starts a new booking comparison. Reset the room reference separately and save when the design is accepted. Documents, billing and field work keep their own status."
+      }
+    ],
+    "gallery": [
+      {
+        "image": "RoomImpact6.png",
+        "caption": "Show Planner compares the room with the last reference you set. The Operations review tracks each linked booking separately."
+      }
+    ]
+  },
+  {
+    "id": "ready",
+    "title": "Check readiness before dispatch",
+    "image": "Ready6.png",
+    "caption": "Readiness groups the selected booking's findings by department and tracks tasks.",
+    "intro": "Run this check on the show leaving the warehouse. Give unresolved work to an owner and review it again before departure.",
+    "check": "Find one issue in its source tool, fix it and run the check again. Verify the other open items stay visible.",
+    "steps": [
+      {
+        "title": "Start from current data",
+        "body": "Save the latest room with this build. Select the dated booking in **Event calendar**, choose **Refresh gear** and inspect the difference. Check the linked file and venue before confirming."
+      },
+      {
+        "title": "Run the review",
+        "body": "Go to **Show & crew > Readiness**. Choose **Check files again** with the media drives attached. Look for unverified stock, schedule overlaps, missing patches and engineering findings. Open a flagged department to see the details."
+      },
+      {
+        "title": "Plan the fix",
+        "body": "Choose **+ Task**, describe the work and assign it. Check any prerequisite tasks. Complete the prerequisite before closing dependent work. Review **Change impact** when a correction affects other teams."
+      },
+      {
+        "title": "Recheck the paperwork",
+        "body": "Refresh the booking after further room edits. Review the current packets, confirmations, line checks and truck assignment. Use **Export checks** to capture the open items for the lead. Test actual signal paths on the equipment."
+      }
+    ],
+    "gallery": []
+  },
+  {
+    "id": "floor",
+    "title": "Mark out the room and seat guests",
+    "image": "SeatingPlan6.png",
+    "caption": "The floor plan uses a selected datum, numbered seats and a searchable guest list.",
+    "intro": "Create a scaled plan, then use the same place IDs for a guest list and a seating change.",
+    "check": "Print at 100% and measure the 100 mm reference line. Search for a reassigned guest and check the revised position.",
+    "steps": [
+      {
+        "title": "Choose a reference",
+        "body": "In **Show Planner > Floor plan**, set **Datum** to the stage or another identifiable object. Select a scale, toggle reference labels and check the dimensions. Positions use object origins. A point can represent an item without a measured footprint."
+      },
+      {
+        "title": "Export the set-out",
+        "body": "Choose **Set-out CSV** for coordinates and **Export scaled plan** for the drawing. Check the paper size. Print the HTML at actual size with no margins or automatic scaling."
+      },
+      {
+        "title": "Import names",
+        "body": "Choose **Seating CSV**. Keep the Place IDs and fill Guest. An S identifies a chair and a T a table. A blank Guest clears that assignment. Use **Import CSV**, then inspect the green places. Select or search for a place to edit it."
+      },
+      {
+        "title": "Repair a seating change",
+        "body": "Save the room, change the layout and return to Floor plan. Select a guest under exceptions, choose an empty place of the same kind and confirm. Use **Print exceptions** for outstanding moves. Save again."
+      }
+    ],
+    "gallery": []
+  },
+  {
+    "id": "handoff",
+    "title": "Replace a crew member",
+    "image": "Handoff6.png",
+    "caption": "Crew handoff shows the replacement action and the history for this booking.",
+    "intro": "Transfer a technician's future calls and outstanding work. Review personal travel with each person separately.",
+    "check": "Check both personal packets, then inspect the handoff record to confirm who owns the remaining work.",
+    "steps": [
+      {
+        "title": "Prepare the roster",
+        "body": "In **Show & crew > Crew**, add the departing technician and their alternate. Check availability, travel time and the alternate's existing shifts."
+      },
+      {
+        "title": "Preview the transfer",
+        "body": "Open **Crew handoff > Review replacement**. Choose the technician, alternate and cutoff for future calls. Read the list of matching calls, lead roles and tasks. Open tasks and matching lead roles transfer immediately."
+      },
+      {
+        "title": "Resolve overlaps",
+        "body": "Adjust competing calls before proceeding. Flights and rentals stay with the original person. Arrange travel separately and get the alternate's acceptance."
+      },
+      {
+        "title": "Apply and confirm",
+        "body": "Choose **Apply handoff**. Check the calendar, completed work and transferred tasks. Use **Print record**. Issue revised personal and department packets and collect new acknowledgments."
+      }
+    ],
+    "gallery": []
+  },
+  {
+    "id": "access",
+    "title": "Check cases against a venue route",
+    "image": "Access6.png",
+    "caption": "Venue access compares the cases in the show with one or more measured routes.",
+    "intro": "Check the largest case from loading dock to ballroom. Leave missing measurements blank until someone verifies them.",
+    "check": "Verify a large case against every step of one continuous route. Send the report and any unmeasured turns to the dock lead.",
+    "steps": [
+      {
+        "title": "Identify the cases",
+        "body": "Open **Trucks & field > Truck runs**. Check the case dimensions and allowed orientations. Include wheels and handles. Use the intended truck and booking."
+      },
+      {
+        "title": "Describe a route",
+        "body": "Go to **Venue access** and choose **New route**. Name the entrance and destination. Choose **Add step** for each opening, turn or elevator. Record the landmark and usable clearance in the displayed units."
+      },
+      {
+        "title": "Compare options",
+        "body": "Order the steps with **Earlier**. Add alternate routes separately. Inspect **Case comparison**. A case must fit through a complete path. Verify flagged turns and handling space at the venue."
+      },
+      {
+        "title": "Share the check",
+        "body": "Export the full CSV if the preview is truncated. Print the report. Confirm elevator capacity and site restrictions with the venue and adjust the dock booking or repack before dispatch."
+      }
+    ],
+    "gallery": []
+  },
+  {
+    "id": "mobile",
+    "title": "Review an offline crew return",
+    "image": "FieldGuide6.png",
+    "caption": "Field guide exports a standalone file for a crew member and imports their results on the desk.",
+    "intro": "Use this workflow for a site without network access. A connected phone can also submit reports through the optional production server.",
+    "check": "Apply one valid change and leave a second item for review. Check the task or scan history and retain the original return file.",
+    "steps": [
+      {
+        "title": "Prepare a handoff",
+        "body": "In **Trucks & field > Field guide**, verify the show, departures, cable lines and assigned work. Print asset QR labels where needed. Choose **Export phone guide**. Transfer it privately to the assigned person."
+      },
+      {
+        "title": "Test before leaving",
+        "body": "Open the HTML in a browser that runs scripts in local files. Try airplane mode. Search the schedule, cases, equipment and cables. If camera access is unavailable, enter the printed code manually."
+      },
+      {
+        "title": "Save the results",
+        "body": "Check a line, record equipment movement or mark a task complete. Keep one file per operator and booking. Enter initials, choose **Save results** and return the resulting JSON to the desk."
+      },
+      {
+        "title": "Resolve individual entries",
+        "body": "Select the same booking and choose **Import field results**. Inspect the reason on each row. Choose **Export review CSV** to track exceptions. Deselect results you want to defer. Include required tasks and keep sealed cases together."
+      },
+      {
+        "title": "Confirm the selection",
+        "body": "Choose **Apply selected** and inspect the affected records. Keep the original file until the exceptions are resolved. Reissue a guide whenever the plan changes."
+      }
+    ],
+    "gallery": []
+  },
+  {
+    "id": "history",
+    "title": "Compare saves and recover a room",
+    "image": "History6.png",
+    "caption": "Choose a room and two saved versions. Restoring an earlier save creates another project.",
+    "intro": "Use room revisions for design changes and a separate Operations backup for bookings, contacts and warehouse data.",
+    "check": "Open the restored copy, compare it with the current design and confirm the active booking still points to the intended room.",
+    "steps": [
+      {
+        "title": "Compare two revisions",
+        "body": "Open **Project & sync > Revisions**. Select the saved room and choose the earlier and later versions. Use **Compare saves**. Check changed objects, settings and planning records."
+      },
+      {
+        "title": "Restore a working copy",
+        "body": "Choose **Restore earlier as a copy**. Confirm the selected version. Open the new .tsav file in Planner and check media, object positions and patching before linking any booking."
+      },
+      {
+        "title": "Keep a complete backup",
+        "body": "Up to 20 prior room saves are retained. Copy the room, Revisions folder, linked models and media independently. In **Files & exports**, export the local Operations backup. The backup includes every booking in that workspace."
+      },
+      {
+        "title": "Recover the calendar separately",
+        "body": "Use **Restore backup** only after checking which workspace it will replace. If the calendar cannot load, use **Recover schedule** to review the previous copy or an exported backup. For Production server use the server backup process instead."
+      }
+    ],
+    "gallery": []
+  }
+]

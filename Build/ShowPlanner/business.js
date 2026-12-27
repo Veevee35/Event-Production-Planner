@@ -213,6 +213,7 @@ function workerRows(planned,pay){
   }
   return [...workers.values()].map(w=>[w.name,amount(w.hours),amount(w.actual),amount(w.ot),amount(w.estimate),amount(w.cost),amount(w.cost-w.estimate)]);
 }
+const office=()=>root.TSAVOffice||(typeof require==='function'?require('./office.js'):null);
 function closeout(db,s){
   const planned=estimate(db,s),pay=labor(s);
   const tickets=(db.tickets||[]).filter(t=>t.showId===s.id);
@@ -235,9 +236,15 @@ function closeout(db,s){
     ...(s.incidents||[]).map(t=>[t.status,t.title,[t.owner,t.notes].filter(Boolean).join(' / ')])
   ];
   if(pay.open)issues.push(['Labor',pay.open+' open shifts','Only completed shifts contribute to actuals.']);
-  if(planned.hours&&!pay.list.length)issues.push(['Labor','No timecards','Enter actual hours before relying on margin.']);
   for(const c of pay.list)if(!c.rate)issues.push(['Labor',c.person,'Zero rate on '+times(c.clockIn)+'. Verify labor cost.']);
-  return {planned,pay,costs,cost,profit,repairs,ledger,issues,trips,recorded,workers:workerRows(planned,pay)};
+  const checks=office()?.reconcile(db,s,planned,pay)||[];
+  const pending=checks.filter(c=>!c.ack);
+  if(planned.hours&&!pay.list.length&&(!office()||pending.some(c=>c.type==='Labor')))
+    issues.push(['Labor','No timecards','Enter actual hours before relying on margin.']);
+  if(planned.hours&&pay.list.length&&amount(pay.regular+pay.ot)<planned.hours&&pending.some(c=>c.type==='Labor'))
+    issues.push(['Labor','Missing hours',pending.filter(c=>c.type==='Labor').map(c=>c.title).join(', ')+' / Match the planned shifts to completed timecards.']);
+  const provisional=!recorded||pending.length>0||issues.some(row=>row[0]==='Labor');
+  return {planned,pay,costs,cost,profit,repairs,ledger,issues,trips,recorded,workers:workerRows(planned,pay),checks,provisional};
 }
 
 const cell=(tag,s)=>'<'+tag+'>'+esc(s)+'</'+tag+'>';
@@ -525,6 +532,8 @@ function reportRows(r){
 }
 const reportHead=['USD / hours','Original','Approved plan','Actual','Actual − plan'];
 const issueHead=['Record','Item','Details'];
+const checkHead=['Check','Source','Difference','Review'];
+const checkRows=r=>r.checks.map(x=>[x.type,x.title,x.details,x.ack?x.ack.by+' / '+x.ack.reason+' / '+x.ack.at:'Pending']);
 const workerHead=['Crew / role','Planned h','Paid h','OT h','Plan USD','Actual USD','Variance USD'];
 function workerTable(r){
   return table(workerHead,r.workers.map(([name,h,a,ot,plan,actual,variance])=>[name,h,a,ot,money(plan),money(actual),delta(variance)]));
@@ -534,7 +543,7 @@ function reportTable(r){
   return table(reportHead,formatted);
 }
 function reportNote(r){
-  const incomplete=!r.recorded||r.issues.some(issue=>issue[0]==='Labor');
+  const incomplete=r.provisional;
   return [incomplete?'Provisional results.':'',r.recorded?'Reviewed by '+r.recorded.prepared+'.':'Enter revenue and nonlabor costs to calculate actual profit.',
     'Labor includes completed shifts. Other includes '+money(r.repairs)+' in service parts, '+money(r.ledger.supplies)+' in supplies and '+money(r.ledger.adjustment)+' in net claim adjustments. Outstanding claims '+money(r.ledger.balance)+'.',
     r.recorded?payout(r):'',r.recorded?.notes].filter(Boolean).join(' ');
@@ -545,7 +554,8 @@ function payout(r){
 function reportHtml(s,r){
   const h='Post-show report';
   return paper(s.name+' / '+h,clientHeader(s,s.proposal||blankQuote(),h+' / Internal')+
-    '<p>'+esc(reportNote(r))+'</p>'+reportTable(r)+(r.workers.length?'<h2>Labor</h2>'+workerTable(r):'')+'<h2>Operations</h2><p>'+r.trips.length+' serialized checkouts. '+
+    '<p>'+esc(reportNote(r))+'</p>'+reportTable(r)+(r.checks.length?'<h2>Closeout review</h2>'+table(checkHead,checkRows(r)):'')+
+    (r.workers.length?'<h2>Labor</h2>'+workerTable(r):'')+'<h2>Operations</h2><p>'+r.trips.length+' serialized checkouts. '+
     hrs(r.pay.ot)+' overtime.</p>'+(r.issues.length?table(issueHead,r.issues):'<p>No recorded issues.</p>'));
 }
 function report(ctx,work){
@@ -554,26 +564,44 @@ function report(ctx,work){
   const damaged=r.trips.filter(t=>t.result==='Damaged').length;
   work.innerHTML=title('Post-show report','Compare the original estimate, approved scope and recorded actuals.',
     button('csv','Export CSV')+button('print','Printable report')+button('actuals',a?'Edit actuals':'Enter actuals','primary'))+
-    tiles(tile('Recorded gross profit',a?money(r.profit):'Pending',a?delta(profitDelta)+' vs plan / '+pct(r.profit,a.revenue):'Enter actuals to compare',profitDelta<0),
+    tiles(tile(r.provisional?'Provisional gross profit':'Recorded gross profit',a?money(r.profit):'Pending',a?delta(profitDelta)+' vs plan / '+pct(r.profit,a.revenue):'Enter actuals to compare',profitDelta<0||r.provisional),
       tile('Labor vs plan',delta(payDelta),hrs(pay.ot)+' overtime / '+pay.open+' open shifts',payDelta>0||pay.open>0),
       tile('Damaged returns',damaged,r.trips.length+' serialized checkouts / '+money(r.repairs)+' parts',damaged>0))+
+    panel('Closeout review',r.checks.length?table(checkHead,checkRows(r),i=>{
+      const row=r.checks[i];
+      return (row.type==='Labor'?small('cards','Timecards'):small('invoices','Invoices'))+(row.hard?'':row.ack?small('reopen-'+i,'Reopen'):small('resolve-'+i,'Explain'));
+    })+'<p>Correct missing entries first. Record an explanation for a cancellation, an external settlement or a verified variance. Changed amounts require fresh review.</p>':
+      '<p>'+(a?'No unmatched charges or planned shifts.':'Enter actuals to compare bills and invoices.')+'</p>',small('invoices','Invoices & bills'))+
     panel('Financial results',reportTable(r)+'<p>'+esc(reportNote(r))+'</p>',small('cards','Timecards')+small('budget','Budget'))+
     (r.workers.length?panel('Labor by crew member or role',workerTable(r)+'<p>Names match budget descriptions and change orders. Unmatched roles and crew appear separately.</p>'):'')+
     panel('Operations log',r.issues.length?table(issueHead,r.issues):'<p>No recorded issues.</p>',small('add','+ Issue'))+
     (incidents.length?panel('Issue follow-up',incidents.map((v,i)=>'<div class="op-line"><span>'+esc(v.title)+' / '+esc(v.owner)+'</span><div class="row"><span class="op-badge '+(v.status==='Resolved'?'green':'amber')+'">'+esc(v.status)+'</span>'+small('edit-'+i,'Edit')+'</div></div>').join('')):'');
   actions(work,ctx,(k,i)=>{
-    if(k==='cards'||k==='budget')return ctx.go(k==='cards'?'timecards':'budget');
+    if(k==='cards'||k==='budget'||k==='invoices')return ctx.go(k==='cards'?'timecards':k);
+    if(k==='resolve'||k==='reopen'){
+      const row=r.checks[i];
+      if(!row||row.hard)return;
+      const rest=(s.closeoutChecks||[]).filter(c=>c.id!==row.id);
+      if(k==='reopen')return commit(ctx,s,{closeoutChecks:rest},'Reopened for review.');
+      ctx.openDialog('Explain variance',notice(row.title+' / '+row.details)+text('by','Reviewed by','',true)+area('reason','Evidence or reason',''),
+        'Accept variance',v=>{
+          required(nonempty(v.by)&&nonempty(v.reason),'Record who reviewed it and why.');
+          const review={id:row.id,title:row.title,at:new Date().toISOString(),by:v.by.trim(),reason:v.reason.trim()};
+          commit(ctx,s,{closeoutChecks:[...rest,review]},'Variance reviewed.');
+        });return;
+    }
     if(k==='csv')return ctx.csv('Post-show-report.csv',[[s.name,'Internal report'],[reportNote(r)],reportHead,...reportRows(r),
-      ['Overtime hours',amount(pay.ot)],['Damaged returns',damaged],['Service parts',r.repairs],[],workerHead,...r.workers,[],issueHead,...r.issues]);
+      ['Overtime hours',amount(pay.ot)],['Damaged returns',damaged],['Service parts',r.repairs],[],checkHead,...checkRows(r),[],workerHead,...r.workers,[],issueHead,...r.issues]);
     if(k==='print')return saveHtml(ctx,'Post-show-report',reportHtml(s,r));
     if(k==='actuals'){
       const keys=categories.filter(k=>k!=='Labor');
       const rentals=sum(A.costs(db,s).map(v=>v.amount));
-      const inputs=keys.map((name,n)=>num('expense'+n,name+' ($)',a?.costs[name]??(name==='Cross-rental'?rentals:'')));
+      const bills=office()?.billTotals(s)||{},invoices=office()?.billing(s,''),invoiceValue=invoices?.active.length?invoices.total:'';
+      const inputs=keys.map((name,n)=>num('expense'+n,name+' ($)',a?.costs[name]??(bills[name]||(name==='Cross-rental'?rentals:''))));
       const form=ctx.openDialog('Record actual costs',
-        '<p>Use final costs in USD. Enter 0 for unused categories. Confirmed rental costs are suggested on first entry. Enter invoiced amounts if different.</p>'+
+        '<p>Use final costs in USD. Enter 0 for unused categories. Check the initial suggestions from issued invoices, vendor bills and confirmed rentals against your records.</p>'+
         (s.originalEstimate?'':notice('Saving actuals locks a copy of the current budget as the original estimate for this report.'))+
-        two(text('prepared','Reviewed by',a?.prepared,true),num('revenue','Actual revenue ($)',a?.revenue??''))+
+        two(text('prepared','Reviewed by',a?.prepared,true),num('revenue','Actual revenue ($)',a?.revenue??invoiceValue))+
         two(inputs[0],inputs[1])+two(inputs[2],inputs[3])+two(inputs[4],inputs[5])+
         '<p>Exclude labor, ticket parts, claims, recoveries and supplies. Planner counts these automatically.</p>'+
         area('notes','Lessons learned and follow-up',a?.notes),

@@ -43,7 +43,7 @@ window.TSAVUnits?.enableMath(document,(message,field)=>{
  dialog.append(error);
  setTimeout(()=>error.remove(),3600);
 });
-const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack',crew:'Crew packets',floor:'Floor plan',analysis:'Design checks'};
+const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack',crew:'Crew packets',floor:'Floor plan',engineering:'Engineering',impact:'Change impact',analysis:'Design checks'};
 const detached=new Set();
 const here=key=>windowKey?windowKey===key:!detached.has(key);
 let stateBase={},renderBase={};
@@ -313,7 +313,7 @@ function go(key){
  page.replaceChildren();
  // A fresh container keeps event listeners on the previous department isolated.
  const el=document.createElement('section');page.append(el);
- const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,floor:window.TSAVFloor,analysis:window.TSAVAnalysis}[key];
+ const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,floor:window.TSAVFloor,engineering:window.TSAVEngineering,impact:window.TSAVImpact.planner,analysis:window.TSAVAnalysis}[key];
  const before=snapshot(ctx.state);
  if(key==='overview')overview(el);
  else {const fn=module.render(el,ctx);if(typeof fn==='function')cleanup=fn}
@@ -333,8 +333,8 @@ nav.onclick=e=>{
 function overview(el){
  const all=ctx.items().filter(i=>i.qty>0), shortage=all.filter(i=>i.shortage>0);
  const paths=TSAVCable.paths(ctx), rig=TSAVPA.loads(ctx);
- const problems={inventory:ctx.scene.devices.filter(d=>d.review).map(d=>({level:'warn',message:d.name+' / '+d.review})),cable:TSAVCable.issues(ctx),pa:TSAVPA.issues(ctx),rigging:TSAVRigging.issues(ctx),power:TSAVPower.issues(ctx),truck:TSAVTruck.issues(ctx)};
- const detail={inventory:'Match the build against available stock and resolve cross-rentals.',cable:'Trace the route, select runs and check lengths.',coverage:'Check aim and splay from the audience. Preview changes before applying.',pa:'Check each array, bumper and estimated cable load.',rigging:'Connect equipment to F34 and review motor loads.',power:'Assign loads, confirm breakers and check each leg.',truck:'Assign equipment to cases and fit the vehicle.',crew:'Issue numbered crew packets, print cable labels and scan cases.',analysis:'Check sightlines, trim, delay and swaps. Print LED processor packets.'};
+ const problems={inventory:ctx.scene.devices.filter(d=>d.review).map(d=>({level:'warn',message:d.name+' / '+d.review})),cable:TSAVCable.issues(ctx),pa:TSAVPA.issues(ctx),rigging:TSAVRigging.issues(ctx),engineering:TSAVEngineering.issues(ctx),power:TSAVPower.issues(ctx),truck:TSAVTruck.issues(ctx)};
+ const detail={inventory:'Match the build against available stock and resolve cross-rentals.',cable:'Trace the route, select runs and check lengths.',coverage:'Check aim and splay from the audience. Preview changes before applying.',pa:'Check each array, bumper and estimated cable load.',rigging:'Connect equipment to F34 and review motor loads.',power:'Assign loads, confirm breakers and check each leg.',truck:'Assign equipment to cases and fit the vehicle.',crew:'Issue numbered crew packets, print cable labels and scan cases.',floor:'Set out the room and resolve guest assignments.',engineering:'Review acoustic, rigging, electrical and routing calculations.',impact:'Trace design changes from equipment to crew and costs.',analysis:'Check sightlines, trim, delay and swaps. Print LED processor packets.'};
  let html='<div class="spread"><div><small class="eyebrow">PRODUCTION &nbsp; / &nbsp; '+esc(ctx.scene.name)+'</small><h1>From room to load-in</h1></div><div class="row"><button id="restore">Import plan</button><button class="primary" id="pull">Export pull list</button></div></div>';
  html+='<div class="metrics">'+[['Equipment lines',all.length,'Room and additions'],['Shortages',shortage.length,'Product lines to source'],['Cable paths',paths.length,'Including multi-line runs'],['PA groups',rig.length,'Flown or stacked']].map(([title,n,sub])=>'<div class="card"><span class="muted">'+title+'</span><strong>'+n+'</strong><small>'+sub+'</small></div>').join('')+'</div>';
  html+='<div class="grid2"><div class="card"><h2>Plan the show</h2>';
@@ -413,6 +413,8 @@ function overview(el){
     if(key==='analysis')window.TSAVAnalysis.review(page);
     if(key==='crew')window.TSAVCrew.review(page,ctx);
     if(key==='floor')window.TSAVFloor.review(page,ctx);
+    if(key==='engineering')await window.TSAVEngineering.review(page,ctx);
+    if(key==='impact')window.TSAVImpact.planner.review(page,ctx);
    }
    go('overview');
    const file=await download('Check-test.csv',new Blob(['Name,Quantity\r\nTest,3']));

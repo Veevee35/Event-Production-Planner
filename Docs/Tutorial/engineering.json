@@ -1,0 +1,226 @@
+[
+  {
+    "id": "engineering",
+    "title": "Map sound at listener positions",
+    "intro": "Use one test frequency to compare front-row and rear-row coverage. Repeat at other frequencies to see how the result changes.",
+    "image": "Engineering6.png",
+    "caption": "Sound studies use the current cabinet positions and aiming angles. Select a listener on the map to inspect level, timing and phase.",
+    "steps": [
+      {
+        "title": "Prepare a practice room",
+        "body": "Place speakers and seating, confirm cabinet angles in **PA coverage**, then choose **Sound study**. You can also open **Show planner > Engineering > Sound**. With no chairs, the map samples a level grid inside the room bounds."
+      },
+      {
+        "title": "Prepare a response",
+        "body": "Select a speaker group. Each line needs six numbers in order. Enter frequency in Hz, on-axis level in dB SPL at the test distance, horizontal and vertical angles at −6 dB, source phase in degrees and air loss in dB per meter. Use 360 for omnidirectional behavior. Each cabinet in that group uses the same response."
+      },
+      {
+        "title": "Try a synthetic signal",
+        "body": "For a practice calculation only, enter `1000,100,360,360,0,0` at 1 m with zero gain and delay. Choose **Estimated** and label it Practice. For real work, use measurements or manufacturer data at the intended drive level. Record the source and use consistent phase references across groups."
+      },
+      {
+        "title": "Enable the intended sources",
+        "body": "Select **Include group in calculation** and **Save response**. **Copy to same model** also fills groups without a response, with their gain trim and delay reset to zero. Review each group before combining them. Unsaved and disabled groups contribute no sound."
+      },
+      {
+        "title": "Calculate one frequency",
+        "body": "Choose a frequency present in all enabled responses. Set height above the listener surface, sound speed and the individual cabinet level that counts toward overlap. Choose **Calculate map**. Hover or click a seat to check its modeled level and earliest arrival."
+      },
+      {
+        "title": "Compare phase and energy",
+        "body": "Leave **Sum phase-locked tones** off to sum independent sources by energy. Enable it for a coherent tone and recalculate. In a synthetic test, two identical sources at equal distance and phase add about 6 dB in tone mode and 3 dB in independent mode. Try a 0.5 ms delay on one group at 1,000 Hz."
+      },
+      {
+        "title": "Export and verify",
+        "body": "Choose **Export listeners CSV** for both modes, first arrival, phase difference, obstruction count and overlap. Near-source distance gain is capped at the reference distance. The model uses point sources and fitted off-axis patterns. It excludes reflections, diffraction and array coupling. Verify the result in the venue."
+      }
+    ],
+    "check": "For one synthetic omnidirectional source at listener height with no losses, points at 1 m and 2 m should read approximately 100 and 94 dB SPL. Compare numbers across maps because the color scale adjusts on each pass."
+  },
+  {
+    "id": "obstacles",
+    "title": "Check walls, balconies and audience areas",
+    "intro": "Compare a clear path with a listener behind a partition. Use a separate height range for each obstacle so the same geometry can guide cable routing.",
+    "image": "Obstacles6.png",
+    "caption": "Room zones use world coordinates. Enter the center and full extents of each box, including its vertical position.",
+    "steps": [
+      {
+        "title": "Make a baseline",
+        "body": "Save and map a single speaker response in **Engineering > Sound**. Leave scenery and venue loss at zero. Export the listener CSV before adding boxes."
+      },
+      {
+        "title": "Place a partition",
+        "body": "Choose **Edit obstacles > New zone**. Name it Partition and set **Treatment** to Wall. Enter the world coordinates at the center of the wall and its full depth along X, width along Y and height along Z. Copy positions from the room with the same origin and displayed units."
+      },
+      {
+        "title": "Check the vertical placement",
+        "body": "A 2 m partition resting on a floor at Z = 0 has a center at Z = 1 m. Model a balcony slab using its actual thickness and elevation. Use Audience to mark the occupied volume of a seating area. Keep unrelated paths outside these boxes."
+      },
+      {
+        "title": "Record an insertion loss",
+        "body": "Enter the loss in dB for one crossing at the test frequency, choose the origin and record the sheet or measurement. For a synthetic comparison, enter 8 dB and choose **Estimated**. Select **Save zone**. Each intersected box adds its loss once per source-to-listener path."
+      },
+      {
+        "title": "Compare listener paths",
+        "body": "Choose **Sound map** and calculate again at the same frequency. With one cabinet and one crossing, the listener behind the partition should lose 8 dB. A clear path should stay unchanged. Revise the loss for each frequency you investigate."
+      },
+      {
+        "title": "Include additional geometry",
+        "body": "A positive **Scenery loss per path** applies one loss to a path blocked by modeled scenic or equipment bounds. A positive **Venue loss per path** requests a collision trace against the imported room. If the trace fails, verify the imported mesh. Avoid modeling the same surface twice."
+      },
+      {
+        "title": "Reuse the zone for routing",
+        "body": "Choose **Route cable**. Routes avoid wall, balcony, audience, obstacle and keep-clear boxes at intersecting heights. Tray and ramp boxes attract routes. Give a routing-only box zero insertion loss so it leaves sound unchanged. Save the room when finished."
+      }
+    ],
+    "check": "Inspect one affected seat and one clear seat. Raise the practice partition above the ray and recalculate. The affected seat should return to its baseline."
+  },
+  {
+    "id": "reactions",
+    "title": "Compare pickup reactions and bridle legs",
+    "intro": "Study a straight, level run with additional distributed loading. Keep the supplemental calculation separate from equipment already assigned to the run.",
+    "image": "Reactions6.png",
+    "caption": "The reaction table separates the supported beam load, motor allowance and forces on a symmetric pair of bridle legs.",
+    "steps": [
+      {
+        "title": "Verify the source run",
+        "body": "In **Truss & motors**, check the section count, support positions, chain and motor weights, load stations and linked equipment. Enter venue point limits. Select **Beam study** or use **Engineering > Rigging**. Correct missing weights and invalid stations before relying on the result."
+      },
+      {
+        "title": "Check model assumptions",
+        "body": "The worksheet models a straight, level, unscaled, continuous beam of uniform stiffness with 2 to 48 distinct vertical supports at the same elevation. It spreads structure and truss extras uniformly. It does not calculate effects of joints, movement, unequal support heights or changing stiffness."
+      },
+      {
+        "title": "Add a practice strip",
+        "body": "On a practice run at least 6 m long, enter `2,6,5` under **Additional strips**. This adds 5 kg per meter between stations 2 and 6 m, for 20 kg total. The strip rows always use meters and kg/m. Enter separate rows for other intervals. Omit any loads already assigned."
+      },
+      {
+        "title": "Inspect the supports",
+        "body": "Choose **Preview**. Review reaction at each pickup, support load including motor and chain, peak bending moment and its station. An uplift warning invalidates the assumed load case. Additional strips stay in this study and do not create equipment, change the pull or replace the original truss worksheet."
+      },
+      {
+        "title": "Check a symmetric bridle",
+        "body": "If every pickup uses the same equal-leg arrangement, enter the leg angle measured from horizontal and the applicable individual leg limit. Read each leg and horizontal component separately. Leave the angle blank to omit this check. Refer mixed or asymmetric configurations to your rigger."
+      },
+      {
+        "title": "Compare a documented row",
+        "body": "Choose a full-span uniform load or centered point load only for an exact published match with two end supports. Enter the published span and net payload rating in kg/m or kg as shown, then identify the product, manufacturer and table revision. An unmatched arrangement needs separate review."
+      },
+      {
+        "title": "Preserve the review",
+        "body": "Select **Save study** and **Export reactions CSV**. Inspect any flags again after equipment moves. Have a qualified rigger verify the load case, actual support conditions and manufacturer limits. This worksheet provides a static planning estimate."
+      }
+    ],
+    "check": "With two end supports on a 10 m practice run, compare the original reactions with a centered `2,8,5` strip. The added 30 kg should raise each reaction by 15 kg. A third support should prevent a two-support table comparison."
+  },
+  {
+    "id": "voltage",
+    "title": "Check voltage drop and simultaneous start",
+    "intro": "Choose a loaded final circuit and review its estimated end voltage, continuous current and short-duration surge against documented limits.",
+    "image": "Voltage6.png",
+    "caption": "The circuit study uses the assigned current at the nominal supply voltage. Enter the conductor and connector data for that physical path.",
+    "steps": [
+      {
+        "title": "Choose a loaded breaker",
+        "body": "Assign the loads in **Power** first. Resolve invalid assignments, then choose **Drop and surge** or **Engineering > Electrical**. Select the final branch by name. A dedicated upstream subfeed is excluded from this list."
+      },
+      {
+        "title": "Set the length",
+        "body": "Link a power run to follow its planned required length or longer physical stock. Alternatively, set a manual one-way length in the displayed units. The two-conductor model accounts for the return. For a balanced three-phase circuit, the result uses line-to-line voltage."
+      },
+      {
+        "title": "Enter conductor data",
+        "body": "Enter hot resistance and reactance in Ω/km, lagging displacement power factor, upstream voltage loss and the maximum allowed percentage drop for the study. Use the conductor and load data for the planned installation. Distinguish displacement power factor from the true power factor used for equipment input watts."
+      },
+      {
+        "title": "Set the limiting current",
+        "body": "Enter the cable or site cap and the lowest connector limit. The worksheet uses the lowest of these and the branch breaker rating. Check adapters and every intervening connection independently."
+      },
+      {
+        "title": "Check the start pulse",
+        "body": "Enter the simultaneous inrush multiple of running current, the pulse duration in milliseconds and the limit at that same duration. Use comparable current definitions from the device data and protection curve. This simplified check does not model staggered startups or full protection coordination."
+      },
+      {
+        "title": "Try a synthetic calculation",
+        "body": "On a practice two-conductor circuit drawing 12 A at 120 V, use a 50 m one-way length, R of 3 Ω/km, X of 0, displacement PF of 1 and upstream loss of 0. These are example inputs only. Choose **Estimated** and **Preview** after filling the remaining study fields."
+      },
+      {
+        "title": "Save the worksheet",
+        "body": "Review separate warnings for drop, continuous limits and inrush. Set the origin and source, choose **Save study** and **Export circuit CSV**. Recheck when the cable or assignment changes. A qualified electrician should review actual supply, protection, conductor temperature, unbalance and harmonics."
+      }
+    ],
+    "check": "The practice calculation should show 3.6 V drop, 3% of the nominal supply and 116.4 V at the load. With a synthetic 5× pulse multiplier the study should show 60 A at the entered duration."
+  },
+  {
+    "id": "routing",
+    "title": "Route around the room before changing cable stock",
+    "intro": "Preview an existing cable run around obstacles and compare the proposed length with the current route. Apply only after reviewing the bends and stock.",
+    "image": "Routes6.png",
+    "caption": "The proposal is green and the old path is dashed amber. Red boxes mark exclusions. Blue boxes show preferred trays and ramps.",
+    "steps": [
+      {
+        "title": "Choose the route",
+        "body": "Open **Cable paths**, select a run, confirm both endpoints and choose **Route study**. You can also use **Engineering > Routing**. Keep LED panel wiring in its dedicated editor. Record the original run if you need a comparison later."
+      },
+      {
+        "title": "Map the available corridors",
+        "body": "Open **Edit obstacles**. Use **Keep clear** for doorways or required clear paths. Enter wall and audience footprints where imported meshes and chairs lack routing envelopes. Use **Tray** or **Ramp** to favor a corridor. Set its center Z and height to intersect the proposed route plane."
+      },
+      {
+        "title": "Define the cable path",
+        "body": "Choose **Route cable**. Enter route height, wall and obstacle gap, cost per bend, end loop at each end and extra length percentage. A larger bend cost favors fewer turns. Enable **Prefer room perimeter** to discourage interior spans."
+      },
+      {
+        "title": "Separate power and signal",
+        "body": "Enter the desired **Power / signal gap** to avoid opposing runs. Zero disables this check. Split mixed bundles before using a positive gap. If a vertical drop conflicts, reconsider the physical connection point or route height before previewing again."
+      },
+      {
+        "title": "Review the plan",
+        "body": "Choose **Preview route**. The solver uses horizontal and vertical plan segments between drops. It can avoid equipment envelopes except attached endpoint devices. It does not trace the full imported building mesh. Inspect doorways, floor crossings and actual clearance in the venue."
+      },
+      {
+        "title": "Verify the cable stock",
+        "body": "Compare **Proposed**, **Required** and **Change**. Check each line for cable length, stock, ports and media limits. Correct errors before applying. Use **Export bends CSV** to review coordinates without editing the room."
+      },
+      {
+        "title": "Apply and refresh",
+        "body": "Select **Apply to Cable paths**. This replaces intermediate bends, including existing follow points. Ports, endpoints and cable identities remain in the run. Confirm the 3D path, save the room and refresh gear in the linked booking. Recheck packing and affected paperwork."
+      }
+    ],
+    "check": "Place a keep-clear box across a straight run. Preview should detour or explain the blockage. Verify that the original run remains intact until you apply. After moving another power cable across a protected signal run, review the new conflict."
+  },
+  {
+    "id": "evidence",
+    "title": "Track the source of an equipment rating",
+    "intro": "Record the basis of a product weight or electrical input value. Detect a later change before relying on an old reference.",
+    "image": "Evidence6.png",
+    "caption": "Each reference belongs to an exact product key, field and value. A manufacturer label records the operator’s source selection.",
+    "steps": [
+      {
+        "title": "Choose a nonzero value",
+        "body": "Open **Inventory**, select a product, record a unit weight, watts or VA and save the product. Select **Rating sources** or open **Engineering > Evidence**. Identify the product and the specific field. The evidence ledger uses kg, W and VA."
+      },
+      {
+        "title": "Classify the evidence",
+        "body": "Choose **Manufacturer** for documented product specifications and record the sheet and revision. Choose **Measured** for a field check and record the test and date. Use **Estimated** when the number remains provisional."
+      },
+      {
+        "title": "Record the current value",
+        "body": "Choose **Record value**. A reference belongs to one rating. Record weight and electrical input separately if both are known. A changed or missing value needs review. Estimates remain visible as open checks."
+      },
+      {
+        "title": "Check another department",
+        "body": "Review the mass source in **Inventory** or on linked equipment in **Truss & motors**. For an electrical value, choose the inventory rating as its basis under **Power**. A manually overridden input needs its own verification."
+      },
+      {
+        "title": "Review a substitution",
+        "body": "For a practice product, change the weight in Inventory and reopen **Evidence**. Compare the previous value with the new number. Check the replacement data sheet or measurement before recording the revised value. Save the room and refresh the linked booking."
+      },
+      {
+        "title": "Export outstanding checks",
+        "body": "Filter the visible list by product, key or source. **Export all values CSV** includes every eligible field, even those outside the filter. Send unclassified, changed or estimated entries to the responsible department for review."
+      }
+    ],
+    "check": "Record a mass source, then change only that product’s mass. Confirm the mass entry needs review and an unchanged VA reference keeps its original source."
+  }
+]

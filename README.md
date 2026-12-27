@@ -2,6 +2,8 @@
 
 Plan and preview live events in 3D on Windows.
 
+**Windows 6.0.0** adds [cross-department change review](https://veevee35.github.io/Event-Production-Planner/impact.html), [engineering studies](https://veevee35.github.io/Event-Production-Planner/engineering.html), [invoicing](https://veevee35.github.io/Event-Production-Planner/invoices.html) and an [optional production server](Build/ShowServer/README.md) with mobile reporting and client reviews. [Browse all tools and workflows](https://veevee35.github.io/Event-Production-Planner/tools.html).
+
 Use **Event calendar** or **Show inventory** at startup to schedule crew, travel and truck runs and check shared stock before building a room. [Plan a show and catch double bookings](https://veevee35.github.io/Event-Production-Planner/calendar.html).
 
 Use the **Show operations** tabs to register equipment, scan returns, compare cross-rentals, issue personal crew schedules, prepare multi-truck loads and print QR labels. Check the budget and departure readiness, take the field guide offline or recover a prior room revision. [Follow the Windows operations guide](Docs/Standalone.md#run-a-show-from-prep-through-return).
@@ -22,7 +24,7 @@ In **Advanced start > Room** or **Edit show**, choose **Custom seating** to star
 
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.29 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, use the latest published release that includes both files. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 6.0.0 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, use the latest published release that includes both files. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 

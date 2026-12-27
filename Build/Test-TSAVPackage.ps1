@@ -163,7 +163,7 @@ if ($Suite -in 'All','Production') {
         Invoke-TsavPackageTest 'ArtPanel' @('TSAV_ART_PANEL_PASS') @('-TSAVArtPanelQA') -UseGPU
         Invoke-TsavPackageTest 'SceneStack' @('TSAV_STACK_PANEL_PASS','TSAV_STACK_STABLE_PASS','TSAV_SCENE_COPY_PASS','TSAV_PROGRAMMER_FADERS_PASS','TSAV_BLIND_PANEL_PASS') @('-TSAVStackPanelQA') -UseGPU
         Invoke-TsavPackageTest 'Settings' @('TSAV_SAMPLE_READY Conference','TSAV_SETTINGS_PASS','TSAV_PRODUCTION_TOOLS_PASS') @('-TSAVSample=Conference','-TSAVScreens','-TSAVSettingsQA') -UseGPU
-        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_SYNC_REPORT_PASS','TSAV_HOLD_PASS','TSAV_PROP_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS','TSAV_FREE_CAMERA_PASS','TSAV_FREE_CAMERA_LOCK_PASS','TSAV_CAMERA_MOVES_PASS','TSAV_DUAL_CAMERA_PASS') @('-TSAVTimelineQA') -UseGPU
+        Invoke-TsavPackageTest 'Timeline' @('TSAV_TIMELINE_PASS','TSAV_SYNC_REPORT_PASS','TSAV_HOLD_PASS','TSAV_FIXED_LIGHT_PASS','TSAV_PROP_PASS','TSAV_TIMELINE_MEDIA_PASS','TSAV_BLOCKING_INPUT_PASS','TSAV_BLOCKING_PASS','TSAV_FREE_CAMERA_PASS','TSAV_FREE_CAMERA_LOCK_PASS','TSAV_CAMERA_MOVES_PASS','TSAV_DUAL_CAMERA_PASS') @('-TSAVTimelineQA') -UseGPU
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\Blocking.png'))) { throw 'Missing Blocking review image' }
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCamera.png'))) { throw 'Missing free camera review image' }
         if (!(Test-Path -LiteralPath (Join-Path $TsavReview 'Timeline\Saved\FreeCameraLocked.png'))) { throw 'Missing locked camera review image' }
@@ -181,8 +181,8 @@ if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Imports' @('TSAV_ROOM_SEATING_PASS','TSAV_IMPORT_PASS','TSAV_ROOM_SURFACES_PASS','cardinalWalls=4 customYaw=1','TSAV_CEILING_CHAINS_PASS','TSAV_ROOM_PLACEMENT_PASS') @('-ExecCmds=tsav.ValidateImportsAndQuit')
     Invoke-TsavPackageTest 'Audio' @('TSAV_AUDIO_PASS','TSAV_PA_ANGLES_PASS','TSAV_PA_HOISTS_PASS') @('-ExecCmds=tsav.ValidateAudioAndQuit')
     Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_FIXTURE_SHARING_PASS','TSAV_SVG_GOBO_PASS','TSAV_MIXED_FADERS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_CTRL_PASS','TSAV_GOBO_RANGE_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
-    if ($Render) { Invoke-TsavPackageTest 'Schedule' @('TSAV_SCHEDULE_PASS','TSAV_OPERATIONS_PASS','TSAV_TEAM_PASS','TSAV_FIELD_PASS','TSAV_WORKFLOW_PASS','TSAV_SCHEDULE_CAPTURE') @('-TSAVPlannerQA','-TSAVScheduleQA') -UseGPU }
-    if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_GEOMETRY_PASS','TSAV_CREW_REVIEW_PASS','TSAV_FLOOR_PASS','TSAV_DESIGN_CHECKS_PASS','TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS','TSAV_PLANNER_TAB_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
+    if ($Render) { Invoke-TsavPackageTest 'Schedule' @('TSAV_SCHEDULE_PASS','TSAV_OPERATIONS_PASS','TSAV_TEAM_PASS','TSAV_FIELD_PASS','TSAV_WORKFLOW_PASS','TSAV_OFFICE_PASS','TSAV_PROJECT_REVIEW_PASS','TSAV_SCHEDULE_CAPTURE') @('-TSAVPlannerQA','-TSAVScheduleQA') -UseGPU }
+    if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_GEOMETRY_PASS','TSAV_CREW_REVIEW_PASS','TSAV_FLOOR_PASS','TSAV_ENGINEERING_PASS','TSAV_IMPACT_PASS','TSAV_DESIGN_CHECKS_PASS','TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS','TSAV_PLANNER_TAB_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
     Invoke-TsavPackageTest 'Production' @('TSAV_PLANNER_PASS') @('-TSAVPlannerQA')
 }
 if ($Suite -in 'All','Events') {

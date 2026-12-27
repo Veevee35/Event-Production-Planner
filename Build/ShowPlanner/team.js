@@ -5,9 +5,10 @@
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const object=x=>x!=null&&typeof x==='object'&&!Array.isArray(x);
 // Separate bookings merge independently, but a warehouse unit is shared.
-// A merge that makes overlapping holds compete for the same stock needs a
-// person to resolve the requests. Never evict another operator's reservation.
-function checkSharedHolds(latest,combined){
+// A shortage knowingly entered by an operator can be planned for cross-rental.
+// A *new* shortage produced only by combining concurrent pulls must stop
+// before writing. Check the quantities for each show, not just total demand.
+function checkSharedHolds(latest,local,combined){
   if(!Array.isArray(combined.shows)||!Array.isArray(combined.stock))return;
   const claims=new Map();
   for(const s of combined.shows)for(const h of s.logistics?.holds||[]){
@@ -15,19 +16,24 @@ function checkSharedHolds(latest,combined){
     if(!claims.has(h.key))claims.set(h.key,new Set());
     claims.get(h.key).add(s.id);
   }
-  if(!claims.size)return;
   const booking=root.TSAVBooking||require('./booking.js');
   const now=booking.warehouseTime(combined);
-  const relevant=db=>booking.analyze(db,undefined,now).issues.filter(
-    c=>c.ids.some(id=>claims.get(c.key)?.has(id)));
+  const relevant=db=>Array.isArray(db?.shows)&&Array.isArray(db.stock)?booking.analyze(db,undefined,now).issues:[];
   const issues=relevant(combined);
   if(!issues.length)return;
   // An unrelated edit must still be able to save when an existing shortage
   // already needs attention. Only reject a new or increased commitment.
-  const prior=Array.isArray(latest.shows)&&Array.isArray(latest.stock)?relevant(latest):[];
+  const prior=relevant(latest),mine=relevant(local);
   for(const c of issues){
-    if(prior.some(p=>p.key===c.key&&p.start<=c.start&&p.end>=c.end&&p.demand>=c.demand&&
-        (p.available===null||c.available!==null&&p.available<=c.available)&&c.ids.every((id,i)=>p.units[p.ids.indexOf(id)]>=c.units[i])))continue;
+    const covered=p=>p.key===c.key&&p.start<=c.start&&p.end>=c.end&&p.demand>=c.demand&&
+        (p.available===null||c.available!==null&&p.available<=c.available)&&c.ids.every((id,i)=>p.units[p.ids.indexOf(id)]>=c.units[i]);
+    if(prior.some(covered))continue;
+    if(!c.ids.some(id=>claims.get(c.key)?.has(id))){
+      if(mine.some(covered))continue;
+      const names=combined.shows.filter(s=>c.ids.includes(s.id)).map(s=>s.name).join(', ');
+      throw Object.assign(Error('Shared stock changed for '+c.name+' from '+c.start.replace('T',' ')+' to '+c.end.replace('T',' ')+
+        ' ('+names+'). '+c.demand+' requested, '+(c.available??'unknown')+' available. Export your copy, reload, then adjust the pull, queue a hold or confirm a rental.'),{status:409});
+    }
     throw Object.assign(Error('Shared stock changed for '+c.name+'. Export your working copy, reload and check the hold queue before retrying.'),{status:409});
   }
 }
@@ -65,13 +71,14 @@ function merge(base,local,remote,path='operations'){
       if(value!==undefined)out.push([key,value]);
     }
     const combined=Object.fromEntries(out);
-    if(path==='operations')checkSharedHolds(remote,combined);
+    if(path==='operations')checkSharedHolds(remote,local,combined);
     return combined;
   }
   return conflict();
 }
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function job(call,request){
+  if(request.action==='server'||String(request.id||'').startsWith('server:'))return root.TSAVServer.job(request);
   const reply=await call('desk/team',request);
   if(!reply.job)return reply;
   for(let n=0;n<335;n++){

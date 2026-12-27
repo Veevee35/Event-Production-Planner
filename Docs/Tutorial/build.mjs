@@ -16,7 +16,14 @@ function emit(name,data){
 const repo="https://github.com/Veevee35/Event-Production-Planner";
 const version=readFileSync(join(root,"Build/Installer/version.txt"),"utf8").trim();
 assert(/^\d+\.\d+\.\d+$/.test(version));
-const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageBuild.png","stage"],["Lighting","LightGobo.png","lighting"],["Video & cameras","LEDRig.png","video"],["Audio & cabling","AudioGallery.png","production"],["Show planning","truck.png","review"]];
+const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageBuild.png","stage"],["Lighting","LightGobo.png","lighting"],["Video & cameras","LEDRig.png","video"],["Audio & cabling","AudioGallery.png","production"],["Show planning","truck.png","review"],
+  ["Production desk","Impact6.png","operations"],
+  ["People & logistics","Roster6.png","people"],
+  ["Warehouse & fleet","Warehouse6.png","warehouse"],
+  ["Signal & labels","Network6.png","signals"],
+  ["Engineering","Engineering6.png","engineering"],
+  ["Sales & finance","Budget6.png","finance"],
+  ["Connected teams","Server6.png","connected"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -54,7 +61,7 @@ function media(name){
 const baseURL="https://veevee35.github.io/Event-Production-Planner/";
 const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
 <header><div class="wrap bar"><a class="brand" href="./"><img src="${media("AppIcon.png")}" width="38" height="38" alt="">Event Production Planner</a>
-<nav id="topnav" aria-label="Site">${[["Tutorial","./"],["Practice files","practice.html"],["Shortcuts","shortcuts.html"]].map(([name,path])=>`<a href="${path}" ${active===name?'aria-current="page"':''}>${name}</a>`).join("")}</nav>
+<nav id="topnav" aria-label="Site">${[["Tutorial","./"],["All tools","tools.html"],["Practice files","practice.html"],["Shortcuts","shortcuts.html"]].map(([name,path])=>`<a href="${path}" ${active===name?'aria-current="page"':''}>${name}</a>`).join("")}</nav>
 <div class="tools"><button data-search class="find js" aria-label="Search the tutorial">${icon("search")}<span>Search lessons</span><kbd>/</kbd></button><a class="github" href="${repo}" aria-label="GitHub repository" title="GitHub repository">${gh}</a><button id="mobile" aria-label="Navigation" aria-controls="topnav" aria-expanded="false">${icon("menu")}</button></div></div></header>`;
 const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search lessons, commands or equipment" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
 const zoom=`<dialog id="zoom"><div class="zoomhead"><span></span><button class="size" aria-label="Toggle actual size">${icon("zoom")} Actual size</button><button aria-label="Close image" data-dismiss>${icon("close")}</button></div><div class="zoomframe"><img alt=""></div></dialog>`;
@@ -79,7 +86,7 @@ const progress=`<div class="progress js"><span id="counter" aria-live="polite"><
 const slideList=[["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
 const slides=slideList.map(([file,title],i)=>`<img class="heroimg" src="${media(file)}" alt="${title} in a 3D show" ${i?'hidden loading="lazy"':'fetchpriority="high"'}>`).join("");
 const chapters=groups.map(g=>`<section id="${g.key}" class="chapter"><a class="cover ${g.key}" href="${g.items[0].url}"><img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">Chapter ${g.n}</span><h3>${esc(g.name)}</h3></a><div>${g.items.map(l=>row(l)).join("")}</div></section>`).join("");
-const intro="Build a 120-seat conference in 3D. Lay out the room, focus the lights, switch cameras and prepare the crew’s equipment list.";
+const intro="Build a 120-seat conference in 3D. Trace design changes, prepare the crew, rehearse the show and close the books.";
 page("index.html","The complete Windows tutorial",intro,`
 <section class="hero"><div class="visual">${slides}</div>
 <div class="wrap"><div class="headline">
@@ -88,7 +95,7 @@ page("index.html","The complete Windows tutorial",intro,`
 <p>${intro}</p>
 <div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a>${installer("download")}</div></div>
 <div class="slides js"><span aria-live="polite" id="viewName">Audience view</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
-<section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2>${progress}</div>
+<section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2><a class="directorylink" href="tools.html">Browse all tools ${icon("right")}</a>${progress}</div>
 <div class="chapters">${chapters}</div>
 <div class="info" id="downloads"><strong>Windows ${version}</strong> &nbsp; <span data-status>Look for v${version} in the public releases. The installer and checksum appear here once both are available.</span> ${installer()}${checksum}</div>
 <div class="info">Written for <strong>Windows ${version}</strong>. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`);
@@ -123,7 +130,7 @@ function lesson(l){
  ${notices[l.id]?`<p class="version"><strong>Version note</strong> ${notices[l.id]}</p>`:""}
  <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
  <div class="ref">${photo(l.image,l.caption,true)}
- ${l.gallery.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
+ ${l.gallery?.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
  ${["cables","scenes"].includes(l.id)?`<a class="sample" href="practice.html#${l.id}">${icon('file')} Open the practice files ${icon('right')}</a>`:""}</div></div>
  ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
  <div class="check"><h2>${icon("check")} Check your work</h2><p>${fmt(l.check)}</p><button class="complete js" aria-pressed="false">${icon("check")} <span>Mark complete</span></button></div>
@@ -152,7 +159,60 @@ const keys=[
  ["Free cam in Blocking",["F / R3 (right stick click)","Enter Free cam or return to Follow"],["C / L3 (left stick click)","Lock the view to move the performer. Press again to move the camera."],["WASD / Left stick","Fly while the performer holds position"],["Mouse / Right stick","Aim camera"],["Q, E / LB, RB","Lower or raise camera"],["Shift / RT","Fly faster"]],
  ["Projects",["Ctrl + S","Save"],["Ctrl + Shift + S","Save as"],["Ctrl + O","Open a project"]]];
 page("shortcuts.html","Keyboard shortcuts","Room, object, aiming, cable, project and Blocking controls for Windows.",`<article class="wrap resource"><div class="eyebrow">Windows reference</div><h1>Keyboard shortcuts</h1><p class="intro">These are the defaults. Choose <a href="workspace.html">Settings</a> on the top bar or <strong>File &gt; Settings</strong>. Under <strong>Keybinds</strong>, choose <strong>3D viewer &amp; editing</strong> for room shortcuts or <strong>Blocking</strong> for keyboard and gamepad buttons.</p><div class="keys">${keys.map(([name,...rows])=>`<section><h2>${name}</h2><dl>${rows.map(([k,v])=>`<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>`).join("")}</div></article>`,"Shortcuts");
-const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
+// Generate the menu guide from the same tabs as the desktop app. Unknown tabs fail the build.
+const appText=file=>readFileSync(resolve(root,"Build/ShowPlanner",file),"utf8");
+const desk=appText("desk.html");
+const directory=[];
+function section(name,items){
+  for (const [title,id] of items){
+    const l=lessons.find(k=>k.id===id);
+    assert(l,"Missing lesson for "+name+" / "+title+" ("+id+")");
+    (l.tools??=[]).push(title,name);
+  }
+  directory.push({name,items});
+}
+section("Start & design",[
+ ["Quick start and Advanced start","start"],["Open, save and edit a show","workspace"],["Settings, graphics and keybinds","workspace"],["3D view, navigation and Present","workspace"],["Tabs and separate windows","workspace"],["Import a venue and set boundaries","venue"],["Seating and custom furniture","seating"],["Stage decks, stairs and risers","stage"],["Truss and motors","truss"],["Drape and masking","drape"],["Front of house","foh"],["Screens and projection","screens"],["LED backdrop, processors and mapping","backdrop"],["PA and front fills","audio"],["Event calendar","calendar"],["Show inventory","stock"]
+]);
+section("Operate & rehearse",[
+ ["Fixture library and gallery","fixtures"],["Light console, groups and aiming","aim"],["House lights","house"],["Light show and scene stacks","scenes"],["Programming, blind edit and effects","programming"],["DMX patch and Art-Net","exchange"],["Laser preview","lasers"],["Camera control and recording","cameras"],["Video switcher and external sources","switcher"],["Multiview","switcher"],["Camera operators","operators"],["Timeline, MIDI, holds and playback","timeline"],["Blocking and props","blocking"],["Rehearsal and sync reports","rehearse"],["Present and save images","review"]
+]);
+const plannerTabs=appText("app.js").match(/const tabs=\{([^}]+)\}/)[1];
+const aliases={overview:"inventory",cable:"cables",pa:"audio",analysis:"checks"};
+const plannerItems=[...plannerTabs.matchAll(/(\w+):'([^']+)'/g)].map(([,k,v])=>[v,aliases[k]||k]);
+assert.equal(plannerItems.length,plannerTabs.split(",").length);
+section("Show Planner",plannerItems);
+section("Engineering studies",[["Sound","engineering"],["Obstacles","obstacles"],["Rigging","reactions"],["Electrical","voltage"],["Routing","routing"],["Evidence","evidence"]]);
+const deskNames=Object.fromEntries([...desk.matchAll(/<button id="(\w+)"[^>]*>([^<]+)<\/button>/g)].map(([,k,v])=>[k,v.replaceAll("&amp;","&")]));
+let deskCount=0;
+for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/button>/g)){
+  section(name.replaceAll("&amp;","&"),tabs.split(" ").map(k=>{
+    const title=deskNames[k==="team"?"openTeam":k];
+    assert(title,"Missing desk tab "+k);
+    deskCount++;
+    return [title,k==="inventory"?"stock":k];
+  }));
+}
+assert(deskCount>=45);
+section("Shared services & accounts",[["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
+const routes=[
+ ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],
+ ["Revise an approved design",["impact","engineering","budget","changes","sheets","clientreview"]],
+ ["Prepare a truck",["assets","kits","picking","access","fleet","docks","ready"]],
+ ["Call the crew",["calendar","roster","handoff","messages","sheets","mobile"]],
+ ["Run a rehearsal",["programming","switcher","blocking","timeline","rehearse","lipsync"]],
+ ["Close out the job",["assets","maintenance","timecards","bills","invoices","report"]]
+];
+const lessonLink=(id,title)=>{const l=lessons.find(x=>x.id===id);assert(l,id);return '<a href="'+l.url+'"><span>'+l.num+'</span>'+esc(title||l.title)+icon("next")+'</a>'};
+const menuCards=(name,links)=>'<section><h3>'+esc(name)+'</h3>'+links.join("")+'</section>';
+page("tools.html","All tools and workflows","Find an Event Production Planner control by menu, or follow a job from design through payment.",
+ '<article class="wrap resource toolbox"><div class="eyebrow">Windows '+version+' / Tool directory</div><h1>All tools</h1>'+
+ '<p class="intro">Start with a workflow or find the menu you have open. Each link leads to a walkthrough with a final check.</p>'+
+ '<div class="toolsearch js"><label for="filtertools">Find a tool</label><input type="search" id="filtertools" placeholder="Try cable, invoice or camera"><span role="status" id="toolcount"></span></div>'+
+ '<div id="workflows"><h2>Follow a workflow</h2><div class="toolgrid">'+routes.map(([name,ids])=>menuCards(name,ids.map(id=>lessonLink(id)))).join("")+'</div></div>'+
+ '<h2>Browse by menu</h2><div class="toolgrid" id="toolmenu">'+directory.map(d=>menuCards(d.name,d.items.map(([title,id])=>lessonLink(id,title)))).join("")+'</div></article>',"All tools");
+console.log(plannerItems.length+" planner tabs, "+deskCount+" Operations tabs, "+routes.length+" walkthrough paths");
+const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[...(l.tools||[]),l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
 emit("catalog.js","const lessons="+JSON.stringify(entries)+";\n");
 emit(".nojekyll","");
 for(const file of ["guide.js","guide.css"])emit(file,read(file));

@@ -13,7 +13,7 @@ const split=x=>clean(x).split(/[,;\n]/).map(clean).filter(Boolean);
 const stamp=x=>clean(x).replace('T',' ');
 const key=r=>r[0]+'/'+r[1];
 const index=rows=>new Map(rows.map(r=>[key(r),r]));
-const kinds=['Show','Lead','Crew','Schedule','Task','Gear','Case','Cable'];
+const kinds=['Show','Lead','Crew','Schedule','Task','Gear','Case','Cable','Dock','Transfer','Loom','Rack','Feed','Access','Return'];
 function validate(db){
   for(const s of db.shows){
     if(s.sheets==null)continue;
@@ -115,6 +115,37 @@ function collect(db,s){
     for(const d of assigned.get(clean(m.name).toLowerCase()))add(d,'Crew',m.id,[m.name,m.role,m.status==='declined'&&'Declined']);
   }
   const common=[];
+  const byCable=new Map(thermal.map(r=>[r.id,r]));
+  for(const loom of s.fieldbook?.looms||[]){
+    for(const [i,leg] of loom.legs.entries()){
+      const r=byCable.get(leg.id);
+      add(r?.department||'General','Loom',JSON.stringify([loom.id,leg.id]),[loom.name,leg.id,'Trunk '+units.fmt(loom.trunk,'length'),
+        'A'+(i+1)+' '+leg.plugA+' '+units.fmt(leg.a,'length'),'B'+leg.slot+' '+leg.plugB+' '+units.fmt(leg.b,'length')]);
+    }
+  }
+  for(const rack of s.fieldbook?.racks||[]){
+    for(const unit of rack.items)add('Truck','Rack',JSON.stringify([rack.id,unit.id]),[rack.name,rack.units+'U',unit.name,unit.side,
+      'U'+unit.start+'-'+(unit.start+unit.size-1)],unit.device);
+  }
+  for(const route of s.fieldbook?.access||[])add('Truck','Access',route.id,[route.name,route.tip?'Tipping permitted':'Upright only',
+    ...route.steps.map(step=>step.name+' / '+step.kind+' / '+[step.width,step.depth,step.height].map(n=>n??'?').join(' x ')+' cm')]);
+  const guests=s.fieldbook?.returns||[];
+  for(const guest of guests)add('Audio','Return',guest.id,[guest.name,guest.room?'Room mix':'No room mix',
+    ...guest.heard.map(id=>guests.find(g=>g.id===id)?.name||'Unknown source')]);
+  const branches=new Map((p.field?.panels||[]).flatMap(a=>a.branches.map(b=>[b.id,a.name+' / '+b.label])));
+  for(const [i,load] of (p.field?.loads||[]).entries())add('Power','Feed',JSON.stringify([load.id,i]),[
+    branches.get(load.branch)||'Unknown breaker',load.qty+' x '+load.name],String(load.branch));
+  for(const e of Roster.fieldCalls(db,s)){
+    const targets=new Set();
+    if(e.type==='Dock')targets.add('Truck');
+    else{
+      const item=e.kind==='product'?stock.get(e.key):[...(p.cases||[]),...(f.extras||[])].find(x=>x.key===e.key);
+      if(item)targets.add(item.department||category(item.category));
+    }
+    for(const name of split(e.people))for(const dept of assigned.get(name.toLowerCase())||[])targets.add(dept);
+    if(!targets.size)targets.add('General');
+    for(const d of targets)add(d,e.type,e.id,[e.title,stamp(e.start)+' - '+stamp(e.end),e.location,e.destination,e.vehicle,e.people,e.notes]);
+  }
   for(const e of events.values()){
     if(e.type==='flight'||e.type==='hotel')continue;
     const people=new Map();

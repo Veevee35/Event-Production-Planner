@@ -352,18 +352,13 @@ bool UTSAVProjectSubsystem::WriteProject(const FString& FilePath,bool bDraft)
 	ProjectJson->SetStringField(TEXT("name"), ProjectName);
 	Root->SetObjectField(TEXT("project"), ProjectJson);
 	Root->SetStringField(TEXT("showPlan"), PlanJson);
-	// A read-only pull list for the startup calendar. Retain the endpoint positions
-	// used for cable lengths, without embedding audience or wall geometry twice.
+	// Use the same geometry for linked operations as the open room.
+	// Saved actor data remains authoritative when the room is reopened.
 	if (auto* Planning = GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
 	{
-		auto Inventory = Planning->Snapshot();
-		for (const auto& Value : Inventory->GetArrayField(TEXT("devices")))
-		{
-			auto Part = Value->AsObject();
-			for (const TCHAR* Key : {TEXT("seats"), TEXT("furniturePoints"), TEXT("cabinetMap"), TEXT("panelGrid"), TEXT("cabinets"), TEXT("jointAnglesDeg")})
-				Part->RemoveField(Key);
-		}
-		Root->SetObjectField(TEXT("inventoryScene"), Inventory);
+		auto Inventory=Planning->Snapshot();
+		Inventory->SetNumberField(TEXT("planningVersion"),2);
+		Root->SetObjectField(TEXT("inventoryScene"),Inventory);
 	}
 	if (!EventSetup.IsEmpty()) Root->SetStringField(TEXT("eventSetup"), EventSetup);
 

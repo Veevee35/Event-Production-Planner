@@ -41,6 +41,7 @@ function validate(db){
       for(const key of ['patch','media','verify'])assert(p.checks?.[key]==null||Array.isArray(p.checks[key])&&p.checks[key].every(str));
       assert(Array.isArray(p.routes)&&p.routes.every(str)&&Array.isArray(p.power)&&p.power.every(str));
     }
+    if(s.production?.audit)for(const a of Object.values(s.production.audit))assert(Array.isArray(a)&&a.every(str),'Invalid design checks.');
     if(s.budget){
       const {revenue,lines}=s.budget;
       assert(amount(revenue));distinct(lines,'id');
@@ -76,8 +77,25 @@ function snapshot(ctx,payload){
   const {sheet}=root.TSAVCrew.draft(ctx);
   const {vehicle,custom,cases=[]}=ctx.state.truck||{};
   const truck={vehicle,custom,cases:cases.map(({id,tag,length,width,rotate,allow,accepts,floor,top,group})=>({id,tag,length,width,rotate,allow,accepts,floor,top,group}))};
-  const warnings=mod=>mod.issues(ctx).map(i=>i.message).filter(Boolean).slice(0,250);
-  return {field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
+  const warnings=mod=>{
+    if(!mod?.issues)return ['Unavailable. Refresh with current Planner.'];
+    try{
+      const items=mod.issues(ctx).map(i=>i.message).filter(Boolean);
+      return items.length>250?[...items.slice(0,250),(items.length-250)+' more issues in the room.']:items;
+    }catch(e){return ['Could not verify. Open the saved plan. '+e.message]}
+  };
+  const audit={
+    'Rigging':warnings(root.TSAVRigging),'PA loads':warnings(root.TSAVPA),'Room truck pack':warnings(root.TSAVTruck),
+    'Engineering':warnings(root.TSAVEngineering),'Model data':ctx.scene.devices.filter(d=>d.review).map(d=>d.name+' / '+d.review)
+  };
+  if(payload.scene.planningVersion!==2)audit.Geometry=['This room uses an earlier snapshot. Save the room again and refresh gear before relying on the design checks.'];
+  const floor=ctx.state.floor;
+  if(floor&&root.TSAVFloor){
+    try{const n=root.TSAVFloor.reconcile(ctx.scene,floor).exceptions.length;
+      if(n)audit.Seating=[n+' guest assignments to review.'];
+    }catch(e){audit.Seating=['Review the seating register. '+e.message]}
+  }
+  return {audit,model:root.TSAVImpact?.room(ctx,payload),field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
     truck,checks:payload.checks||{},routes:warnings(root.TSAVCable),power:warnings(root.TSAVPower)};
 }
 function setDone(show,id,value){
@@ -106,7 +124,11 @@ function readiness(db,s,projects,checks){
   group('Schedule','calendar',[!s.events.length&&'No schedule entries.',root.TSAVCalendar.gearSpan(s)&&'The work extends outside the gear hold.',
     ...calendar.map(c=>c.name+(c.outsideRental?' outside rental':' overlaps')+' · '+times(c.start)+' to '+times(c.end))],s.events.length+' entries');
   group('Crew','roster',root.TSAVRoster.issues(db,s),rows(s.roster).length+' crew members');
-  group('Design','history',[source],s.project||'No room linked');
+  const findings=Object.entries(p.audit||{}).flatMap(([k,v])=>rows(v).map(m=>k+' / '+m));
+  if(!source&&!p.audit&&root.TSAVImpact)findings.push('Refresh gear for the complete engineering review.');
+  group('Design','history',[source,...findings],s.project||'No room linked');
+  if(root.TSAVImpact)group('Change impact','impact',root.TSAVImpact.issues(db,s),'Cross-department review');
+  if(root.TSAVOffice)group('Accounts','invoices',root.TSAVOffice.issues(db,s),'Invoices and cost reconciliation');
   const c=checks||p.checks||{};
   const unverified=source?['Design check pending. '+source]:[];
   group('Patch & power','labels',[...unverified,...rows(c.patch),...p.routes,...p.power,
@@ -432,6 +454,89 @@ function reconcile(db,s,file){
   root.TSAVAssets.validate(preview);
   return {next,assets:preview.assets};
 }
+// Review against a private copy. Keep intact seal scans atomic and let the
+// same dependency planner used by the desk decide which tasks are eligible.
+function reviewField(db,s,file){
+  assert(file?.format==='planner-field-1' && file.id===s.id,'Choose results for this booking.');
+  assert(Array.isArray(file.tasks)&&Array.isArray(file.lines)&&Array.isArray(file.units??[])&&
+    (file.tasks.length||file.lines.length||file.units?.length)&&str(file.initials)&&file.initials.trim()&&file.initials.length<=24,'Choose a signed field file.');
+  const tasks=new Map(tasksOf(s).map(t=>[t.id,t]));
+  const cables=new Map(root.TSAVThermal.rows(s).map(r=>[r.code,r]));
+  const stock=new Map(equipment(db,s).map(u=>[u.id,u]));
+  const changes=[],ok={format:file.format,id:file.id,initials:file.initials,tasks:[],lines:[],units:[]};
+  for(const kind of ['tasks','lines','units']){
+    const groups=new Map();
+    for(const item of file[kind]||[]){
+      const key=kind==='lines'?item?.code:item?.id;
+      assert(str(key)&&key,'Missing field result identifier.');
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(item);
+    }
+    for(const [key,items] of groups){
+      const item=items[0],t=tasks.get(key),r=cables.get(key),u=stock.get(key);
+      const name=kind==='tasks'?t?.name:kind==='lines'?(r?.id||key)+' / '+item.status+' '+(item.notes||''):(u?.barcode||u?.name||key)+' / '+item.action;
+      const row={kind,item,label:name||key,status:'Ready',reason:''};
+      changes.push(row);
+      if(items.some(x=>!same(x,item)))Object.assign(row,{status:'Conflict',reason:'Different results for one ID'});
+      else if(kind==='tasks'){
+        if(!t||taskKey({...t,done:false})!==item.key)Object.assign(row,{status:'Conflict',reason:'Assignment changed or removed'});
+        else if(t.done)Object.assign(row,{status:'Duplicate',reason:'Already complete'});
+      }else if(kind==='lines'){
+        if(r&&item.before!==r.at&&item.status===r.status&&item.notes===r.notes)Object.assign(row,{status:'Duplicate',reason:'Same result already recorded'});
+        else if(!r||item.before!==r.at||!['Pass','Fault'].includes(item.status)||!str(item.notes)||item.notes.length>400||
+          (item.end&&item.end!==r.qrA&&item.end!==r.qrB))Object.assign(row,{status:'Conflict',reason:'Cable changed, label mismatch or invalid reading'});
+      }else if(!u||u.code!==item.code||u.before!==item.before){
+        Object.assign(row,{status:'Conflict',reason:'Equipment moved or seal changed. Check custody.'});
+      }
+      if(items.length>1&&row.status==='Ready')row.reason='Repeated rows combined';
+    }
+  }
+  const pending=new Set(changes.filter(c=>c.status==='Ready'&&c.kind==='tasks').map(c=>c.item.id));
+  const plan=root.TSAVCrew.taskPlan([...tasks.values()].map(t=>pending.has(t.id)?{...t,done:true}:t));
+  for(const c of changes)if(c.kind==='tasks'&&c.status==='Ready'&&!plan.get(c.item.id)?.complete){
+    Object.assign(c,{status:'Conflict',reason:'Waiting on a prerequisite'});
+  }
+  // Retry a rejected batch in smaller groups so a single occupied asset
+  // does not block independent rows. Each successful group carries forward.
+  let scratch=db,current=s;
+  function classify(batch){
+    if(!batch.length)return;
+    const part={...ok,tasks:[],units:[],lines:[]};
+    for(const row of batch)part[row.kind].push(row.item);
+    try{
+      const result=reconcile(scratch,current,part);
+      current=result.next;
+      scratch={...scratch,assets:result.assets,shows:scratch.shows.map(x=>x.id===s.id?current:x)};
+    }catch(error){
+      if(batch.length===1){Object.assign(batch[0],{status:'Conflict',reason:error.message});return}
+      const half=Math.floor(batch.length/2);
+      classify(batch.slice(0,half));classify(batch.slice(half));
+    }
+  }
+  for(const k of ['units','lines'])classify(changes.filter(c=>c.kind===k&&c.status==='Ready'));
+  for(const c of changes)if(c.status==='Ready')ok[c.kind].push(c.item);
+  return {changes,ok};
+}
+function reviewDialog(ctx,db,s,file){
+  const {changes,ok}=reviewField(db,s,file);
+  const ready=changes.filter(c=>c.status==='Ready').length;
+  const summary=ready+' ready / '+changes.filter(c=>c.status==='Duplicate').length+' duplicates / '+changes.filter(c=>c.status==='Conflict').length+' conflicts';
+  const form=ctx.openDialog('Review field results','<p>'+esc(s.name)+' / '+esc(file.initials)+'</p><p>'+summary+'</p>'+
+    '<p>Choose completed work. Keep the original file for unresolved changes. Selected tasks must include their prerequisites. Seals move as one unit.</p>'+
+    table(['Apply','Result','Review'],changes.map((c,i)=>'<tr><td>'+(c.status==='Ready'?'<input type="checkbox" aria-label="Apply '+esc(c.label)+'" name="row'+i+'" checked>':'')+
+      '</td><td>'+esc(c.label)+'</td><td>'+esc([c.status,c.reason].filter(Boolean).join(' / '))+'</td></tr>').join('')),
+    ready?'Apply selected':'',values=>{
+      assert(s===ctx.show&&db===ctx.db,'Booking changed. Please review again.');
+      const selected={...ok,tasks:[],lines:[],units:[]};
+      changes.forEach((c,i)=>{if(c.status==='Ready'&&values['row'+i])selected[c.kind].push(c.item)});
+      assert(selected.tasks.length+selected.lines.length+selected.units.length,'Select at least one result.');
+      const verified=reconcile(db,s,selected);
+      validate({shows:[verified.next]});
+      if(selected.units.length)db.assets=verified.assets;
+      Object.assign(s,verified.next);document.getElementById('modal').close();ctx.save('Selected field results applied.');
+    },'<button type="button" id="fieldLog">Export review CSV</button>');
+  form.querySelector('#fieldLog').onclick=()=>ctx.csv('Field-review.csv',[['Type','Result','Status','Reason'],...changes.map(c=>[c.kind,c.label,c.status,c.reason])]);
+}
 function mobile(ctx,work){
   const {db,show:s}=ctx;
   if(!s){work.innerHTML=banner('Offline field guide','Take a copy of one booking to the dock or venue.')+empty;return}
@@ -453,19 +558,8 @@ function mobile(ctx,work){
         ctx.toast('Saved '+r.file+' in Exports');
       }else{
         const f=await ctx.pick('json');if(!f||ctx.show!==s||ctx.page!=='mobile')return;
-        const file=JSON.parse(await f.text()),{next}=reconcile(db,s,file);
-        validate({shows:[next]});
-        const labels=new Map(data.units.map(u=>[u.id,u.seal?u.name+' / '+u.code:u.barcode]));
-        const fault=file.lines.some(l=>l.status==='Fault');
-        ctx.openDialog('Import field results?','<p>Apply '+(file.units?.length||0)+' equipment scans, '+file.tasks.length+' completed tasks and '+file.lines.length+' line checks by '+esc(file.initials)+' to '+esc(s.name)+'?</p><ul>'+
-          (file.units||[]).map(t=>'<li>'+esc(labels.get(t.id)+' / '+t.action)+'</li>').join('')+
-          file.tasks.map(t=>'<li>'+esc(tasksOf(next).find(x=>x.id===t.id).name)+'</li>').join('')+
-          file.lines.map(i=>'<li>'+esc(i.code+' · '+i.status+' '+i.notes)+'</li>').join('')+'</ul>'+
-          (fault?'<p>Open Cable trace after import to investigate the failed lines.</p>':''),'Apply results',()=>{
-            assert(s===ctx.show&&db===ctx.db,'Booking changed. Please review again.');
-            const verified=reconcile(db,s,file);
-            if(file.units?.length)db.assets=verified.assets;Object.assign(s,verified.next);document.getElementById('modal').close();ctx.save('Field results applied.');
-          });
+        const file=JSON.parse(await f.text());
+        if(ctx.show===s&&ctx.db===db&&ctx.page==='mobile')reviewDialog(ctx,db,s,file);
       }
     }catch(err){ctx.toast(err.message)}
   };
@@ -473,7 +567,7 @@ function mobile(ctx,work){
 function render(ctx,work,page){
   ({ready,budget,mobile,history})[page](ctx,work);
 }
-const api={render,validate,localProduction,snapshot,mergeSnapshot,readiness,setDone,summary,cost,mobileData,progress,reconcile,equipmentCode,tags,differences};
+const api={render,validate,localProduction,snapshot,mergeSnapshot,readiness,setDone,summary,cost,mobileData,progress,reconcile,reviewField,equipmentCode,tags,differences};
 root.TSAVOperations=api;
 if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

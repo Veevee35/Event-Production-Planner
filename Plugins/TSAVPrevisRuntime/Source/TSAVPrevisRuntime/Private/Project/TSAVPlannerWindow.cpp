@@ -34,7 +34,7 @@ namespace TSAVPlannerWindows
         {TEXT("cable"),TEXT("Cable paths")},{TEXT("coverage"),TEXT("PA coverage")},
         {TEXT("pa"),TEXT("PA loads")},{TEXT("rigging"),TEXT("Truss & motors")},
         {TEXT("power"),TEXT("Power")},{TEXT("truck"),TEXT("Truck pack")},
-        {TEXT("crew"),TEXT("Crew packets")},{TEXT("floor"),TEXT("Floor plan")},{TEXT("analysis"),TEXT("Design checks")}};
+        {TEXT("crew"),TEXT("Crew packets")},{TEXT("floor"),TEXT("Floor plan")},{TEXT("engineering"),TEXT("Engineering")},{TEXT("impact"),TEXT("Change impact")},{TEXT("analysis"),TEXT("Design checks")}};
 
     static FTSAVWorkbench* Workbench(UWorld* World)
     {

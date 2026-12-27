@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -139,10 +139,10 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
-let section=['inventory','network','trace'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
+let section=['inventory','network','trace','impact'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 let session=null,base,checking=false,connecting=false;
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
+const pages={impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
   sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
@@ -221,7 +221,7 @@ async function connect(action){
     session=target;ctx.ui={};TSAVTeam.reset();applySaved(data);
     $('team').textContent=session?'Team connected':'Team sync';
     $('sync').title=session?.path||'Local workspace';
-    if(old)call('desk/team',{action:'close',id:old.id}).catch(()=>{});
+    if(old)TSAVTeam.job(call,{action:'close',id:old.id}).catch(()=>{});
   }finally{connecting=false}
 }
 async function commit(){
@@ -255,7 +255,7 @@ async function flush(){
             const merged=pending===snapshot?result.db:validate(TSAVTeam.merge(snapshot,pending,result.db));
             if(pending!==snapshot)pending=merged;
             const selected=ctx.show?.id;
-            ctx.db=JSON.parse(JSON.stringify(merged));ctx.show=ctx.db.shows.find(s=>s.id===selected)||ctx.db.shows[0]||null;
+            ctx.db=JSON.parse(JSON.stringify(merged));TSAVImpact.prime(ctx.db);ctx.show=ctx.db.shows.find(s=>s.id===selected)||ctx.db.shows[0]||null;
             render();toast('Merged edits from another operator.');
           }
           base=result.db;
@@ -268,6 +268,7 @@ async function flush(){
   try{await writing}finally{writing=null;guardEditors(false)}
 }
 function save(message){
+  TSAVImpact.track(ctx.db);
   ctx.db.selected=ctx.show?.id||'';
   pending=JSON.parse(JSON.stringify(ctx.db));
   render();
@@ -306,6 +307,10 @@ function warnings(){
   if(reduced.length)notes.push('Manual pull below the saved design for '+reduced.map(s=>s.name).join(', ')+'. Check the reduced quantities before loading.');
   const unplanned=ctx.db.shows.filter(s=>!s.start&&s.items.some(i=>i.qty));
   if(unplanned.length)notes.push('No gear hold until dates are set for '+unplanned.map(s=>s.name).join(', ')+'.');
+  const impact=ctx.show?TSAVImpact.review(ctx.db,ctx.show):null;
+  $('impact').textContent='Change impact'+(impact?.roots.length?' ('+impact.roots.length+')':'');
+  $('impact').classList.toggle('ops-attention',!!impact?.roots.length);
+  if(impact?.roots.length)notes.push('Review '+impact.roots.length+' changed areas in Show & crew / Change impact.');
   $('warnings').textContent=notes.join(' ');$('warnings').hidden=!notes.length;
 }
 function render(){
@@ -394,7 +399,7 @@ function editShow(id,source){
   const candidate={...s};
   if(source)mergeGear(preview,candidate,source.data,source.name);
   preview.shows.push(candidate);
-  const changes=source?gearTable(preview,candidate,original):'';
+  const changes=source?gearTable(preview,candidate,original)+TSAVImpact.preview(preview,original,candidate):'';
   const calls=source?Object.entries(source.data.leads).filter(([,v])=>valid(v?.call?.replace?.(' ','T'))):[];
   const control=current&&!source?'<button type="button" class="danger ops-left" id="remove">Remove booking</button>':'';
   const form=openDialog(source?(current?'Refresh linked gear':'Link saved show'):current?'Edit show':'New show',info+
@@ -410,6 +415,10 @@ function editShow(id,source){
       validate({...ctx.db,shows:[...ctx.db.shows.filter(x=>x!==current),{...candidate,...s,items:candidate.items}],stock:preview.stock});
       if(source&&new Blob([JSON.stringify(preview)]).size>39000000)throw Error('These details would exceed the 40 MB calendar limit. Back up completed bookings first.');
       if(source){
+        if(values.syncLinked){
+          const choice=TSAVImpact.costs(preview,candidate,uid);
+          s.budget=choice.budget;
+        }
         mergeGear(ctx.db,s,source.data,source.name);
         if(values.calls)for(const [department,v] of calls){
           const start=v.call.replace(' ','T'),title=department+' crew call';
@@ -437,6 +446,9 @@ function editShow(id,source){
   form.elements.start.onchange=form.elements.end.onchange=checkDates;
   checkDates();
   if($('remove'))$('remove').onclick=()=>{
+    if(current.invoices?.length||current.vendorBills?.length){
+      form.querySelector('output').textContent='Preserve this booking for its invoices and bills.';return
+    }
     if(current.logistics?.claims?.length||current.logistics?.usage?.length){
       form.querySelector('output').textContent='Preserve this booking for claims and consumable history.';return
     }
@@ -585,7 +597,7 @@ TSAVUnits.enableMath(document,toast);
 function applySaved(result,selected){
   let db;
   try{db=validate(result.db??{shows:[],stock:[]})}catch(e){throw Object.assign(e,{status:422})}
-  ctx.db=db;base=session?JSON.parse(JSON.stringify(db)):undefined;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
+  ctx.db=db;TSAVImpact.prime(db);base=session?JSON.parse(JSON.stringify(db)):undefined;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
   ctx.show=ctx.db.shows.find(s=>s.id===(selected||db.selected))||showList()[0]||null;
   failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent=session?'Shared / saved':'Saved locally';
   render();
@@ -624,6 +636,10 @@ async function review(){
   for(const tool of [TSAVLogistics,TSAVFieldTools])await tool.review(ctx,work);
   console.log('TSAV_WORKFLOW_PASS hold, supply and field tool checks');
   TSAVBusiness.review(ctx,work);
+  await TSAVOffice.review(ctx,work);
+  go('impact');check(work.querySelector('.im'),'Change impact did not render.');
+  go('server');check(work.querySelector('h2'),'Server setup did not render.');
+  console.log('TSAV_PROJECT_REVIEW_PASS');
   await TSAVTeam.review(ctx);
   console.log('TSAV_TEAM_PASS shared edits, mail helper, warehouse and show finances');
   const versions=(await call('desk/history',{action:'list',name:info.name})).versions;

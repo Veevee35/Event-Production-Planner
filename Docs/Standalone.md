@@ -1,10 +1,35 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.29
+## Upgrade to 6.0.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Planning and connected teams in 6.0.0
+
+Use [All tools](https://veevee35.github.io/Event-Production-Planner/tools.html) for the menu index and walkthroughs. Back up your local Operations data under **Files & exports**. Copy your rooms, revisions, custom models and media separately. Open and save older designs in this build to include their latest project records.
+
+### Follow a change through the show
+
+1. Open **Show Planner > Change impact**. Choose **Set room reference** and save the room. Change an LED wall, refresh the room in the planner and inspect the direct changes and affected departments. Follow the links to recheck rigging, signal, power and cable routes. Export the review CSV.
+2. Save your edits. In **Event calendar**, choose the correct booking and **Refresh gear**. Use **Link saved show** for a first link. Check changes before committing quantities. Updating linked equipment and labor cost lines is optional. Review manual entries separately.
+3. Open **Show & crew > Change impact**. Check related shortages, packing, paperwork, calls and costs. Open **Readiness** for findings, recheck files and review affected documents. Issue updated packets and obtain approvals separately. **Record review** sets the new comparison point for this booking. It leaves open findings and issued documents intact.
+4. The room and the booking each keep a reference. Changes propagate across modeled dependencies. A flag means someone should review that area. Field conditions, outside suppliers and equipment missing from the plan still need independent checks.
+
+### Engineering and rehearsal
+
+In **Show Planner > Engineering**, review sound and obstacle studies, support reactions, branch voltage and startup demand, proposed cable routes and supporting evidence. Supply measured data, check assumptions and keep external sign-offs. Treat these studies as estimates requiring qualified review. Apply proposed routes explicitly. In **Timeline**, rehearse a fixed lighting cue during a hold on another stack. Check the automatic follows and export a **Sync report**.
+
+### From reservations to closeout
+
+Confirm overlapping requests against stock, including changes from other bookings. Reissue changed crew packets. For offline field work, export the phone guide, import results, export the review CSV and apply selected valid results. Resolve conflicts separately. Under **Financials**, maintain customer and vendor contacts, review approved changes, record invoices, payments and vendor costs, then reconcile the post-show report.
+
+### Optional shared service
+
+Local mode remains available. For a shared SQLite Operations database, extract **ShowServer/PlannerServer.zip** from the installed application. Follow the enclosed README on a dedicated host with Python 3.10 or newer. Run `python server.py init` once, keep the key private and start `python server.py serve` for a local trial. Network access requires trusted HTTPS. Setup installs no running service. Use **Project & sync > Production server** to sign in. Importing a local workspace into an empty server copies the entire Operations database. Test with synthetic bookings first.
+
+Desk users with planner or administrator access can see financial information. Issue individual, show-scoped access for field teams and client review. Review incoming changes, replace outdated material, revoke unused keys and test a separate server backup. The service shares Operations records and issued material. Each design, linked asset and revision folder stays on its host PC. Keep the shared workspace and offline field guide workflows distinct.
 
 ## Field and show tools in 5.9.29
 

@@ -1,0 +1,302 @@
+[
+  {
+    "id": "stock",
+    "title": "Reserve warehouse gear and import stock",
+    "intro": "Give a practice booking two receivers. Then use the stock spreadsheet to verify that every booking sees the same count.",
+    "image": "Warehouse6.png",
+    "caption": "The inventory page separates shared counts from the selected show’s pull.",
+    "steps": [
+      {
+        "title": "Set the reservation window",
+        "body": "From **Show operations > Warehouse > Inventory**, choose a test booking. Use **Set dates** or **Edit dates** to cover prep through return. An undated pull stays outside conflict checks."
+      },
+      {
+        "title": "Add a product",
+        "body": "Select **+ Product**. Enter Receiver, Audio and a bin such as A03 / 04. Set **Owned** to 4 and **Total required** to 2. Enter only untagged repairs in **Out for repair**. Leave **Owned** blank for an unknown count or enter zero for none. Choose **Save product**."
+      },
+      {
+        "title": "Prepare the spreadsheet",
+        "body": "Select **Warehouse** and export **Stock CSV**. Keep the column headings and product keys. In a copy, set the receiver’s vendor and verify the owned, service and reserved columns. Save as CSV."
+      },
+      {
+        "title": "Check the merge",
+        "body": "Choose **Import stock** and the edited file. Compare owned before, after and usable. **Merge stock** updates shared stock across shows. Blank owned cells preserve existing counts. A merge leaves show quantities alone."
+      },
+      {
+        "title": "Review shortages",
+        "body": "Choose **This show**. Compare required units with **Free for show**. Use **All conflicts** to find overlapping dates or unknown counts. Select a competing booking to inspect its pull. Enter a confirmed rental just once, through Cross-rentals or the separate manual field."
+      }
+    ],
+    "check": "With no competing bookings, repairs or holds, the pull should show two required and four free for this show. Verify the two units in **Pull list CSV**."
+  },
+  {
+    "id": "assets",
+    "title": "Check individual units out and back in",
+    "intro": "Track two receivers through a practice checkout. Record a damaged return to see how it affects availability.",
+    "image": "Warehouse6.png",
+    "caption": "Inventory holds the product quantity. Assets & returns identifies which units travel.",
+    "steps": [
+      {
+        "title": "Register a barcode",
+        "body": "Open **Warehouse > Assets & returns**. Choose **+ Register unit**, select the receiver and enter RX001, the serial number and home bin. Choose **Save unit** and repeat with RX002. Each tag identifies a unit already in the owned count."
+      },
+      {
+        "title": "Register a batch",
+        "body": "For additional units, download **CSV template**. Keep each product key and add one row per ready unit with unique identifiers. Remove unused rows. Use **Import tags** and check the preview before registering."
+      },
+      {
+        "title": "Send the receivers",
+        "body": "Select the dated booking with two receivers on its pull. Set **Operation** to **Check out**. Scan RX001, press Enter and repeat for RX002. **To return** should show both tags for this booking."
+      },
+      {
+        "title": "Reconcile the return",
+        "body": "Choose **Return in good order** and scan RX001. Switch to **Mark damaged** for RX002. For an unaccounted unit choose **Mark missing** after checking its location. Each scan uses the selected operation until you change it."
+      },
+      {
+        "title": "Review exceptions",
+        "body": "Open **Unavailable** and inspect RX002 under **History**. Use **Maintenance** to document service. Export **Returns CSV** for this booking or **History CSV** for the whole register."
+      }
+    ],
+    "check": "Both tags should leave **To return**. RX002 stays unavailable until restored and the product’s owned count stays the same."
+  },
+  {
+    "id": "kits",
+    "title": "Build a reusable packed kit",
+    "intro": "Create a wireless rack package once and add complete copies to selected bookings.",
+    "image": "Warehouse6.png",
+    "caption": "Use products from the shared warehouse for each component in a kit.",
+    "steps": [
+      {
+        "title": "Start the package",
+        "body": "In **Warehouse > Kits**, choose **+ Kit**. Enter Wireless rack and packing instructions. To start from an existing booking instead, use **From this pull** and remove unrelated lines."
+      },
+      {
+        "title": "List each item",
+        "body": "Select a warehouse product, purpose and unit count. Choose **Add line** for each receiver, antenna, cable and spare. Include a **Case** line to reserve the physical case."
+      },
+      {
+        "title": "Define the packed size",
+        "body": "Check **Send each kit to Truck runs as one packed case**. Enter the outside length, width, height and loaded weight in the displayed units. Select **Save kit**."
+      },
+      {
+        "title": "Apply copies",
+        "body": "Select a practice booking with an empty pull. Choose **Add to show**, enter two kits and review the new totals and shortages. Choose **Add to pull** once. Each application adds to existing quantities."
+      },
+      {
+        "title": "Verify the booking",
+        "body": "Check the manual quantities in Inventory and assign both cases in Truck runs. The design refresh preserves these manual quantities. Later edits to the pull and case manifest are independent."
+      }
+    ],
+    "check": "Two kits with two receivers each should add four receivers and two cases. Editing the template should leave the existing booking unchanged."
+  },
+  {
+    "id": "seals",
+    "title": "Seal and return a packed case",
+    "intro": "Verify the contents of a packed kit, print one case label and handle substitutions without losing the unit history.",
+    "image": "Warehouse6.png",
+    "caption": "Use a packed kit or truck case with tagged gear before opening Sealed cases.",
+    "steps": [
+      {
+        "title": "Choose the case",
+        "body": "Select a booking with confirmed quantities and ready tags. Open **Warehouse > Sealed cases > Verify & seal**. Choose the truck case or packed kit. For a free-form case the scanned tags define the contents."
+      },
+      {
+        "title": "Check the packing list",
+        "body": "Scan one tag or serial per line. Compare the running totals with the manifest. If any unit of a product has a registered tag, every unit of that product in the case needs a tag. Physically count any untagged products and confirm that count. Enter the verifier’s initials and let Planner generate the seal code."
+      },
+      {
+        "title": "Label and check out",
+        "body": "Choose **Verify & seal**, then **QR label**. Print the exported label on 76 × 25 mm stock and attach it to the case. Set **Operation** to **Check out** and scan the seal code. Only tagged units move in the register."
+      },
+      {
+        "title": "Replace a unit",
+        "body": "Use **Swap unit** if a receiver fails. Select its disposition and scan a ready replacement of the same product. Choose **Swap & reseal**. Replace the physical seal and print the new QR label. Retire the old label."
+      },
+      {
+        "title": "Inspect the return",
+        "body": "Check all counted items. For an intact and complete return use **Return all in good order** and scan the code. Otherwise select **Inspect return**, mark each exception and select **Reconcile return**."
+      }
+    ],
+    "check": "Open **Contents**. Check the verifier, tags, substitutions and return status. Damaged or missing units should appear under Unavailable."
+  },
+  {
+    "id": "maintenance",
+    "title": "Record a repair and restore stock",
+    "intro": "Keep a returned receiver out of availability until a technician verifies its repair.",
+    "image": "Warehouse6.png",
+    "caption": "Each service ticket follows a registered unit in warehouse inventory.",
+    "steps": [
+      {
+        "title": "Find the receiver",
+        "body": "Open **Warehouse > Maintenance**. Expand **Damage and inspection queue** and choose **Open ticket** for the damaged receiver. Use **+ Ticket** for a ready unit due for service. Reconcile checked-out or sealed equipment first."
+      },
+      {
+        "title": "Assign the job",
+        "body": "Enter the fault or inspection, technician and repair due date. Select **Place on hold**. Check the warehouse count before promising a replacement to another show."
+      },
+      {
+        "title": "Update the record",
+        "body": "Choose **Update**, record work performed and enter the cumulative **Parts cost to date**. If a second part costs $5 after a $12 part, enter $17. Set **Next inspection** and choose **Save update**."
+      },
+      {
+        "title": "Sign off",
+        "body": "After testing, choose **Close and restore** as the status. Enter the technician and verification notes, then save. The unit returns to its home location."
+      }
+    ],
+    "check": "Filter tickets to **Closed** and open **History**. Check the test result, total parts cost and inspection date. Verify the tag is available again."
+  },
+  {
+    "id": "holds",
+    "title": "Manage a tentative equipment request",
+    "intro": "Two shows need the same receivers. Hold a quantity while a client decides, then release it or confirm the booking.",
+    "image": "Warehouse6.png",
+    "caption": "The show’s dates and owned draw determine which bookings compete for inventory.",
+    "steps": [
+      {
+        "title": "Prepare a dated pull",
+        "body": "In Inventory add gear and set checkout and return times. Normal pulls are confirmed. On **Warehouse > Holds**, compare **Owned draw** and **Available to this show**. A fully rented line needs no owned hold."
+      },
+      {
+        "title": "Set a deadline",
+        "body": "Select **Make tentative** on the requested product. Enter an owner and a future expiry using warehouse time. Choose **Request hold**. A held line reserves capacity temporarily. A queued line keeps the request without consuming stock."
+      },
+      {
+        "title": "Review the competition",
+        "body": "Read **Competing shows** and export **Queue CSV**. If a second overlapping request is queued, use the first booking to release any unneeded hold. Select **Refresh** on the waiting booking and check availability."
+      },
+      {
+        "title": "Convert the request",
+        "body": "Choose **Confirm** while the request is live and stock is available. An earlier overlapping request in the queue takes precedence. Use **Renew** to request a new expiry after a hold lapses."
+      },
+      {
+        "title": "Clear an unused request",
+        "body": "Select **Release** for a tentative request that the client declined. Released and expired lines remain visible without reserving stock. Use Inventory to remove the line if no longer required."
+      }
+    ],
+    "check": "Compare the active booking’s **This show** status and Picking route. Only confirmed units should appear for picking. If a Team save encounters a conflicting reservation, export your working copy, reload and check the competing show before retrying."
+  },
+  {
+    "id": "counts",
+    "title": "Audit stock with a blind cycle count",
+    "intro": "Reconcile shelf quantities against the register while keeping expected counts hidden from the counter.",
+    "image": "Warehouse6.png",
+    "caption": "A count starts with one product that already has an owned quantity in Inventory.",
+    "steps": [
+      {
+        "title": "Choose a product",
+        "body": "Open **Warehouse > Cycle counts**. Select **Start count**, choose the shelf and product, enter the name of the person counting and select **Start**. Gather the shelf stock for the whole product, including overflow bins."
+      },
+      {
+        "title": "Scan individual tags",
+        "body": "Choose **Scan** and enter a barcode or serial number. Select **Save scan** for each ready unit on the shelf. Exclude checked-out, sealed and unavailable tags. Use **Cancel** inside the scanner to close it. Saved scans remain."
+      },
+      {
+        "title": "Count loose stock",
+        "body": "Choose **Reconcile**. Enter only the untagged units counted. Select **Review variance** to compare the opening balance, net shelf movement, expected and observed quantities."
+      },
+      {
+        "title": "Resolve exceptions",
+        "body": "Scan overlooked tags or reconcile missing units under Assets & returns. If the stock record changed and Planner prompts a restart, cancel the count from the table and start again."
+      },
+      {
+        "title": "Approve the adjustment",
+        "body": "Check **Proposed owned** before entering the reviewer under **Approved by**. Select **Approve adjustment** only after reviewing all differences. This updates stock for every booking."
+      }
+    ],
+    "check": "Download **Audit CSV** and compare the reviewer and variance against Inventory. If two tagged units and two loose units are all present, the owned count should be four."
+  },
+  {
+    "id": "supplies",
+    "title": "Issue consumables and reverse unused quantities",
+    "intro": "Track AA batteries bought for $1 each, issue 16 to a show and return four unused batteries.",
+    "image": "Warehouse6.png",
+    "caption": "Track batteries and tape separately from returnable equipment in the Warehouse section.",
+    "steps": [
+      {
+        "title": "Set an opening balance",
+        "body": "Open **Warehouse > Consumables**. Choose **Add supply**. Name the item AA battery, enter 24 starting units, $1 per unit and a reorder threshold of 8. Choose **Save supply**."
+      },
+      {
+        "title": "Issue to the booking",
+        "body": "Select the test booking. Use **Issue**, enter 16 and record the person handling the stock. Confirm **Issue**. Eight batteries remain, so the row should show **Reorder**."
+      },
+      {
+        "title": "Return the unused portion",
+        "body": "Find the original issue under the booking name. Select **Return unused**, enter four and the handler, then choose **Return**. The credit uses the original issue cost even if the current unit price has changed."
+      },
+      {
+        "title": "Check costs and replenish",
+        "body": "Export **Usage CSV** and open **Post-show** to review the cost under Other. When new supplies arrive, use **Receive / edit**. Enter only the number just received and update the price and reorder threshold as needed."
+      }
+    ],
+    "check": "Before replenishment the example leaves 12 batteries available and $12 charged to this booking. Check the two usage entries before adding any manual expenses."
+  },
+  {
+    "id": "fleet",
+    "title": "Schedule trucks and review each load",
+    "intro": "Split a show between two outbound trucks, set unloading priorities and prepare separate return plans and manifests.",
+    "image": "Fleet6.png",
+    "caption": "Each departure has its own vehicle, case assignments, diagram and balance review.",
+    "steps": [
+      {
+        "title": "Schedule the first truck",
+        "body": "Open **Trucks & field > Truck runs**. Choose **Add departure**. Enter the run name, leg, vehicle ID, drivers and riders, warehouse departure and arrival times, origin and destination. Use the crew names from the roster."
+      },
+      {
+        "title": "Check each vehicle",
+        "body": "Enter usable cargo dimensions, door opening and payload limit in the displayed units. Select **Save departure**. Add the second truck and check both runs in Calendar. Use **Trip & vehicle** to correct a run. Changing its leg releases its cases."
+      },
+      {
+        "title": "Set axle data",
+        "body": "For a rigid vehicle with two supports, open **Axles & balance**. Enter axle positions measured from the front cargo wall toward the rear door. Use a negative front position for an axle ahead of that wall. Enter measured ready-to-drive empty axle weights and vehicle ratings. Choose **Save axle setup**. This model excludes trailers and multi-axle combinations."
+      },
+      {
+        "title": "Prepare the cases",
+        "body": "Review the linked Truck pack and packed kits. For an additional item choose **Add case** and enter its outside dimensions and loaded weight. Add the corresponding stock to Inventory separately. Extra cases create no holds."
+      },
+      {
+        "title": "Plan the first drop",
+        "body": "Use **Case rules** on a case that needs to come off first. Set the unload point and wave 1. Use wave 2 for the later drop. Check **Must sit on the floor** where needed. Only enter **Allow on lid** and **Maximum lid load** for rated cases. Choose **Apply rules**."
+      },
+      {
+        "title": "Split the load",
+        "body": "Assign a case from its **Departure** menu. Use **Distribute unassigned** for the remainder. Select each truck and review the diagram, payload warnings and axle estimates. Check remaining axle loads between drops. Filter **Left off**, use **Release overflow** and reassign those cases."
+      },
+      {
+        "title": "Check access and print",
+        "body": "Sort by **Unload order**. Resolve blocked cases or wave conflicts and review each load again. Export **CSV** and **Load sheet** separately for each departure. Repeat the assignments and rules for the return leg."
+      }
+    ],
+    "check": "Verify each expected case appears once per leg. Review the unload sequence with the driver. The static estimate assumes uniform contents and a level deck. Verify actual weights and ratings before departure."
+  },
+  {
+    "id": "picking",
+    "title": "Stage a pull in warehouse order",
+    "intro": "Use truck departures, aisle and shelf to route a pick, then hand off staged units for checkout.",
+    "image": "Fleet6.png",
+    "caption": "Assign packed cases to departures in Truck runs before starting the picking route.",
+    "steps": [
+      {
+        "title": "Choose a run",
+        "body": "Open **Trucks & field > Picking**. Check **Units picked**, **Unassigned** and **Location gaps**. Use **Departure** to select one truck or **Staging / unassigned** to locate work still waiting for a truck."
+      },
+      {
+        "title": "Fill bin gaps",
+        "body": "Select **Location** beside a product. Enter aisle A03 and shelf 04, or leave both blank to use an Inventory location such as A03 / 04. The bin applies to the product across bookings. Choose the vehicle for loose units. Packed cases follow Truck runs."
+      },
+      {
+        "title": "Walk the route",
+        "body": "Select the departure again and set **Progress** to **Remaining**. Use **Route CSV** for the filtered list. Follow stops in order. Shelf direction reverses on alternating aisles. Confirmed cross-rentals are received separately."
+      },
+      {
+        "title": "Save a partial pick",
+        "body": "Choose **Pick**, enter the total physically staged and the picker’s initials. Choose **Save count**. If two of four are ready, record two. When the last two arrive, use **Update** and enter four. Zero resets the stop."
+      },
+      {
+        "title": "Recheck before checkout",
+        "body": "Review changed rows after any quantity, location or departure changes. Recount affected stops. Choose **Scan checkout** for individual serialized units or use Sealed cases for an intact verified case."
+      }
+    ],
+    "check": "Select **All trucks** and **Remaining**. Investigate unfinished stops and unassigned units. Verify the checked-out tags separately in Assets & returns because staging records physical picking only."
+  }
+]

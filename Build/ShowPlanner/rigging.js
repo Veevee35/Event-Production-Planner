@@ -253,14 +253,14 @@ function render(root,ctx){
   function equipment(){
     const {items,r}=run;
     return `<section class="card"><div class="spread"><h2>Suspended equipment</h2>
-      <div class="row">${button("inventory","Inventory weights")}${button("pa","PA loads")}${button("cable","Cable routes")}</div></div>
+      <div class="row">${button("study","Beam study")}${button("inventory","Inventory weights")}${button("pa","PA loads")}${button("cable","Cable routes")}</div></div>
       <p class="muted">Select each group or route once. Enter its center of mass in ${u.imperial?"feet":"meters"} along this run. ${r.arcDeg?"Arc positions start at the midpoint. Adjust each station.":"Initial positions project onto the straight run. Check each one."} PA includes its own cable and hardware. For routes, enter only the additional share supported here.</p>
       ${picker()}
       ${items.length?`<div class="scroll"><table><thead><tr><th>Item</th><th>Station (${u.suffix("length")})</th><th>Equipment</th><th>Cable</th><th>Extra hardware (${u.suffix("mass")})</th><th>Known weight</th><th></th></tr></thead>
         <tbody>${items.map(({g,link,cable,extra,mass,missing,valid})=>`<tr>
         <td><b>${e(g.name)}</b><small>${e(g.category)} × ${g.qty}</small>${missing.length?`<small class="warn">Review ${e(missing.join(", "))}</small>`:""}</td>
         <td class="${valid?"":"bad"}">${link.integrated?station(link.station):number("station",g.id,link.station,g.name+" station",run.length)}</td>
-        <td>${kg(g.body)}${g.hardware?"<small>+ "+kg(g.hardware)+" hardware</small>":""}</td>
+        <td>${kg(g.body)}${g.d?.key&&g.unit&&!g.route?"<small>"+e(global.TSAVEngineering?.evidence(ctx,g.d.key,"massKg",g.unit)||"Unclassified")+"</small>":""}${g.hardware?"<small>+ "+kg(g.hardware)+" hardware</small>":""}</td>
         <td>${kg(cable)}${g.route?`<label class="field">Route share %${number("share",g.id,link.share,g.name+" route share",100)}</label><small>${g.share}% on PA</small>`:""}</td>
         <td>${number("extra",g.id,extra,g.name+" extra hardware")}</td><td>${weight(mass)}</td><td>${link.integrated?(g.d.drape?"Drape header":"LED header"):button("remove","Remove",g.id)}</td></tr>`).join("")}</tbody></table></div>`:
         '<p class="muted">Only the truss and its own hardware are counted so far.</p>'}
@@ -345,6 +345,7 @@ function render(root,ctx){
     const el=event.target.closest("button[data-rg-act]");
     if(!el)return;
     const {rgAct:act,rgId:id}=el.dataset;
+    if(act==="study"){ctx.engineeringMode="rigs";ctx.engineeringFocus=current;return ctx.go("engineering")}
     if(act==="export")return ctx.csv("Rigging-weights.csv",exportRows(analyze(ctx)));
     if(["inventory","pa","cable"].includes(act))return ctx.go(act);
     if(act==="remove")state.links=state.links.filter(l=>l.id!==id);

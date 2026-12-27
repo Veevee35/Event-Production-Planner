@@ -4,6 +4,8 @@
 
 ## Maintain the lessons
 
+**All tools** draws the Show Planner tabs and Operations departments from the application. Keep the native menu index, walkthrough links and any tab aliases in build.mjs in sync. A missing guide target fails the build. The release workflow leaves downloads on the public release list until both assets are available.
+
 Edit the JSON lessons in this folder. Keep the existing IDs so links and progress saved in the browser keep working. Step text supports bold labels and inline keyboard keys. Add new screenshots to the guide folder or here. Check for real venue, customer, network and account information before committing.
 
 Use the two synthetic sample projects under `practice`. Both contain virtual cameras with VISCA disabled. The cable example matches all 84 route IDs in the guide CSV. Keep these fixtures independent from operator projects and strip discovered sources from any replacement samples.

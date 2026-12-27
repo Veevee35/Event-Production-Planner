@@ -663,7 +663,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       const kpi=(name,count,style="")=>`<div><span>${name}</span><strong class="${style}">${esc(count)}</strong></div>`;
       return `<div class="row pw-split"><div><h1>Power distribution</h1>
         <p class="muted">Plan shared feeds, enter maximum input ratings and check each breaker and line.</p></div>
-        ${btn("csv","Export schedule CSV","","")}</div>
+        ${btn("study","Drop and surge")}${btn("csv","Export schedule CSV","","")}</div>
         <section class="card pw-summary">
           ${kpi("Known demand",format(x.va/1000)+" kVA")}
           ${kpi("Missing data",x.missing,x.missing?"warn":"")}
@@ -885,7 +885,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
             return `<tr data-line="${esc(u.key)}">
               <td><b>${esc(u.name)}</b><small>${esc(u.item.category)} · ${u.qty} required</small></td>
               <td>${select("unit",u.key,u.name+" basis",u.mode,ratingTypes)}</td>
-              <td>${u.passive?"—":stock?u.value||"Unknown":num("value",u.key,u.name+" input value",r.value||"")}</td>
+              <td>${u.passive?"—":stock?u.value||"Unknown":num("value",u.key,u.name+" input value",r.value||"")}${stock&&u.value?"<small>"+esc(globalThis.TSAVEngineering?.evidence(ctx,u.key,u.watts?"watts":"va",u.value)||"Unclassified")+"</small>":""}</td>
               <td>${u.watts?num("pf",u.key,u.name+" true power factor",r.pf||"",'max="1"'):"—"}</td>
               <td>${u.passive?"—":select("input",u.key,u.name+" voltage",u.input,inputs)}</td>
               <td>${u.passive?"No AC":u.reason?`<span class="warn">${esc(u.reason)}</span>`:`<b>${format(u.amps)} A</b><small>${format(u.va)} VA</small>`}</td>
@@ -1074,6 +1074,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       notice="";
       let changed=false;
       switch(act) {
+        case "study":ctx.engineeringMode="circuits";return ctx.go("engineering");
         case "csv":ctx.csv("Power-schedule.csv",exportRows(x));return;
         case "ledCSV":ctx.csv("LED-panel-circuits.csv",ledRows(x));return;
         case "ledPrev":groupPage--;break;

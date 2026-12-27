@@ -100,7 +100,7 @@ namespace TSAVHistory
             Sections->SetStringField(Key,Signature(Child(Doc,Key)));
         Sections->SetStringField(TEXT("builder"),LexToString(FCrc::StrCrc32(*Field(Doc,TEXT("eventSetup")))));
         const auto Plan=Child(Read(Field(Doc,TEXT("showPlan"))),TEXT("state"));
-        for(const TCHAR* Key:{TEXT("cable"),TEXT("truck"),TEXT("inventory"),TEXT("power"),TEXT("crew")})
+        for(const TCHAR* Key:{TEXT("cable"),TEXT("truck"),TEXT("inventory"),TEXT("power"),TEXT("crew"),TEXT("floor"),TEXT("rigging"),TEXT("engineering"),TEXT("coverage"),TEXT("pa"),TEXT("analysis")})
             Sections->SetStringField(Key,Signature(Child(Plan,Key)));
         Out->SetObjectField(TEXT("sections"),Sections);
         Out->SetNumberField(TEXT("cues"),Members(Child(Doc,TEXT("timeline")),TEXT("cues")).Num());
@@ -167,6 +167,13 @@ namespace TSAVHistory
     void Preflight(const FDoc& Root,const TSharedRef<FJsonObject>& Out)
     {
         auto Checks=MakeShared<FJsonObject>();
+        // Compact revision signatures let linked bookings invalidate work
+        // without storing the show file or path to imported media in Operations.
+        auto Revisions=MakeShared<FJsonObject>();
+        for (const TCHAR* Key:{TEXT("settings"),TEXT("timeline"),TEXT("lighting"),TEXT("houseLights")})
+            Revisions->SetStringField(Key,Signature(Child(Root,Key)));
+        Revisions->SetStringField(TEXT("builder"),LexToString(FCrc::StrCrc32(*Field(Root,TEXT("eventSetup")))));
+        Out->SetObjectField(TEXT("revisions"),Revisions);
         FRows Patch,Media,Verify;
         auto Warn=[](FRows& Rows,const FString& Message){if(Rows.Num()<300)Rows.Add(MakeShared<FJsonValueString>(Message));};
         TSet<int64> Used;

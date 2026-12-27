@@ -621,7 +621,7 @@ void UTSAVPlanningSubsystem::Deinitialize()
 }
 FString UTSAVPlanningSubsystem::OpenPlanner(bool Launch,FString Department)
 {
-    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa") || Department==TEXT("crew") || Department==TEXT("floor") || Department==TEXT("analysis") || Department==TEXT("truck"))?Department:FString();
+    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa") || Department==TEXT("crew") || Department==TEXT("impact") || Department==TEXT("engineering") || Department==TEXT("floor") || Department==TEXT("analysis") || Department==TEXT("truck"))?Department:FString();
     if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Restore the complete app package.");
     if(!Listener)
     {
@@ -704,7 +704,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         const auto Request=Parse(Body);
         FString Expected, Page;
         if (!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
-        if (!Request->TryGetStringField(TEXT("page"),Page) || (Page!=TEXT("network") && Page!=TEXT("trace"))){Code=400;return false;}
+        if (!Request->TryGetStringField(TEXT("page"),Page) || (Page!=TEXT("network") && Page!=TEXT("trace") && Page!=TEXT("impact"))){Code=400;return false;}
         Out->SetStringField(TEXT("message"),OpenSchedule(false,FName(*Page)));
     }
     else if(Path==TEXT("/api/window") && HasPlannerViews())
@@ -843,7 +843,9 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
                 TEXT("changesheets.js"),TEXT("changesheets.css"),TEXT("seals.js"),TEXT("seals.css"),
                 TEXT("network.js"),TEXT("network.css"),TEXT("trace.js"),TEXT("trace.css"),
-                TEXT("logistics.js"),TEXT("logistics.css"),TEXT("fieldtools.js"),TEXT("fieldtools.css"),TEXT("floor.js"),TEXT("floor.css"),
+                TEXT("logistics.js"),TEXT("logistics.css"),TEXT("fieldtools.js"),TEXT("fieldtools.css"),
+                TEXT("engineering.js"),TEXT("engineering.css"),TEXT("impact.js"),TEXT("impact.css"),
+                TEXT("server.js"),TEXT("server.css"),TEXT("office.js"),TEXT("office.css"),TEXT("floor.js"),TEXT("floor.css"),
                 TEXT("warehouse.js"),TEXT("warehouse.css"),TEXT("business.js"),TEXT("business.css")};
             if(Files.Contains(Name))
             {
@@ -852,7 +854,8 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
             }
         }
         FTCHARToUTF8 D(*Data);
-        FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length());
+        FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'%s\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length(),
+            Path==TEXT("/desk.html")?TEXT("; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"):TEXT(""));
         FTCHARToUTF8 Enc(*Meta);
         C.Response.Append(reinterpret_cast<const uint8*>(Enc.Get()),Enc.Length());
         C.Response.Append(reinterpret_cast<const uint8*>(D.Get()),D.Length());

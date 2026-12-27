@@ -30,6 +30,8 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'ShowPlanner/PlannerMail.exe','ShowPlanner/team.js','ShowPlanner/team.css','ShowPlanner/field.js','ShowPlanner/jsQR.js',
 'ShowPlanner/logistics.js','ShowPlanner/logistics.css','ShowPlanner/fieldtools.js','ShowPlanner/fieldtools.css',
 'ShowPlanner/floor.js','ShowPlanner/floor.css',
+'ShowPlanner/engineering.js','ShowPlanner/engineering.css','ShowPlanner/impact.js','ShowPlanner/impact.css',
+'ShowPlanner/office.js','ShowPlanner/office.css','ShowPlanner/server.js','ShowPlanner/server.css','ShowServer/PlannerServer.zip',
 'ShowPlanner/changesheets.js','ShowPlanner/changesheets.css','ShowPlanner/seals.js','ShowPlanner/seals.css',
 'ShowPlanner/network.js','ShowPlanner/network.css','ShowPlanner/trace.js','ShowPlanner/trace.css',
 'ShowPlanner/business.js','ShowPlanner/business.css','ShowPlanner/warehouse.js','ShowPlanner/warehouse.css',
@@ -37,11 +39,12 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'ShowFixtures/Fixtures.csv','ShowFixtures/OutputRanges.json','TSAVModelTools/TSAVSketchUp.exe',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}
-allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','TSAVModelTools','Guide','FixtureReview',
+allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSAVModelTools','Guide','FixtureReview',
 'NOTICES.txt','Standalone.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue
+    if rel.parts[0]=='ShowServer' and rel.as_posix()!='ShowServer/PlannerServer.zip':continue
     if path.is_symlink() or not path.resolve().is_relative_to(source): raise RuntimeError(rel)
     if path.suffix.lower() in {'.pdb','.cmd','.bat','.log','.dmp','.tsavmodel','.ps1','.key','.py','.cpp','.crt','.pem'}: raise RuntimeError(rel)
     if path.suffix.lower()=='.tsav' and rel.as_posix() not in required: raise RuntimeError(rel)

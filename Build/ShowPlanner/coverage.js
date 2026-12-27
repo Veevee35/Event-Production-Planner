@@ -292,7 +292,7 @@ function render(el,ctx){
  const sel=available.map(v=>'<option value="'+e(v.id)+'" '+(v.id===d.id?'selected':'')+'>'+e(v.name)+'</option>').join('');
  const disabled=editable?'':' disabled';
  el.innerHTML='<div class="spread"><div><h1>PA coverage</h1><p class="muted">Check grille aim against a flat listener plane. Colors show angular reach only. SPL, phase, reflections and obstacles are excluded.</p></div>'+
-  '<div class="row">'+btn('csv','Aim CSV')+btn('load','PA loads')+'</div></div>'+
+  '<div class="row">'+btn('sound','Sound study')+btn('csv','Aim CSV')+btn('load','PA loads')+'</div></div>'+
   '<div class="cv-body"><div class="cv-left"><div class="card"><div class="spread"><h2>Listener map</h2>'+
   '<div class="row">'+btn('probe','Probe','small')+btn('zone','Draw audience','small')+btn('move','Move stack','small')+btn('resetZone','Reset area','small')+'</div></div>'+
   '<p class="muted" data-help></p><canvas class="cv-map" width="1200" height="730" aria-label="Top view of listener plane, cabinet axes and audience coverage"></canvas>'+
@@ -470,6 +470,7 @@ function render(el,ctx){
    fields.forEach(f=>f.disabled=false);$('.cv-map').style.pointerEvents='';busy=false;b('apply').textContent='Apply to room';
   }
  };
+ b('sound').onclick=()=>{ctx.engineeringMode='sound';ctx.engineeringFocus=d.id;ctx.go('engineering')};
  b('load').onclick=()=>ctx.go('pa');
  b('csv').onclick=()=>{
   const titles=['Group','Model','Status','Box','Splay (deg)','Down (deg)','Yaw (deg)','Grille X','Grille Y','Grille Z','Listener Z','Axis range','Hit X','Hit Y','Inside audience','Assumed H (deg)','Assumed V (deg)'];

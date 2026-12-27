@@ -257,3 +257,21 @@ button[aria-pressed=true]:not(.slides button){border-color:var(--mint)}
  .row{padding:3px}.cover{margin-top:25px}.walk li,figure,.check,.chapter{break-inside:avoid}
  img{max-height:12cm}.hero{background:white}.headline{width:100%}.hero .wrap{padding:0;min-height:auto}.hero h1{font-size:38px}
 }
+
+/* Keep long menu names and department lists readable on small screens. */
+.toolbox .toolgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(305px,100%),1fr));gap:16px;align-items:start}
+.toolbox .toolgrid section{display:block;padding:16px 20px 8px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.toolbox .toolgrid section h3{margin:0 0 8px;font-size:18px;letter-spacing:-.35px}
+.toolbox .toolgrid a{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15px}
+.toolbox .toolgrid a span{font:13px var(--mono);color:var(--mint)}
+.toolbox .toolgrid a svg{margin-left:auto;color:var(--dim);width:15px;flex-shrink:0}
+.toolbox .toolgrid a:hover{color:var(--mint)}
+.toolbox [hidden]{display:none!important}
+.toolbox h2{margin:38px 0 18px}
+.enabled .toolsearch{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-weight:600}
+.toolsearch input{background:var(--card);padding:10px 14px;border:1px solid #495065;border-radius:9px;width:min(100%,360px);font-weight:400}
+.toolsearch span{font-weight:400;color:var(--mint)}
+#topnav a{white-space:nowrap}
+@media(max-width:1050px){.bar{gap:18px}#topnav{gap:14px}.find span,.find kbd{display:none}}
+@media(max-width:480px){.enabled #topnav{flex-wrap:wrap;gap:0 12px;justify-content:space-around}#topnav a{font-size:13px;line-height:40px}}
+.directorylink{color:var(--mint);display:inline-flex;align-items:center;gap:7px;margin-right:auto;font-weight:600}.section-title{gap:16px;flex-wrap:wrap}

@@ -25,7 +25,7 @@ async function host(data,key=''){
  let context;
  const render=(_,ctx)=>{context=ctx};
  Object.assign(win,{TSAVInventory:{render,collect:()=>[]},TSAVPower:{render,issues:()=>[]},TSAVCable:{paths:()=>[],issues:()=>[]},
-  TSAVPA:{issues:()=>[],loads:()=>[]},TSAVRigging:{issues:()=>[]},TSAVTruck:{issues:()=>[]},scrollTo(){}});
+  TSAVPA:{issues:()=>[],loads:()=>[]},TSAVRigging:{issues:()=>[]},TSAVTruck:{issues:()=>[]},TSAVEngineering:{render,issues:()=>[]},TSAVImpact:{planner:{render}},scrollTo(){}});
  const emit=(name,detail)=>win.dispatchEvent(new CustomEvent(name,{detail}));
  const fetch=async(url,opts)=>{
   assert.equal(opts.headers['X-TSAV'],'session-token');

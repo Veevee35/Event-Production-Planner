@@ -1,0 +1,198 @@
+[
+  {
+    "id": "roster",
+    "title": "Build a crew roster and personal itinerary",
+    "intro": "Give a driver a truck run and a meal break. Check availability, record the invitation response and issue a personal schedule.",
+    "image": "Roster6.png",
+    "caption": "The selected crew member’s card shows availability, response, packet revision and assignments.",
+    "steps": [
+      {
+        "title": "Create or import a person",
+        "body": "Open **Show operations > Show & crew > Crew** for your booking. Select **+ Crew member**. If you already named people in Calendar or linked tasks, choose **Review names**, keep individual names only and use **Add selected**."
+      },
+      {
+        "title": "Set the work window",
+        "body": "Enter the same full name you use in Truck runs, a role such as Driver and one email address under **Phone or email** if using Crew messages. Set **Availability**, **Available from** and **Available until** in warehouse time. Keep internal details under **Private notes**."
+      },
+      {
+        "title": "Assign the schedule",
+        "body": "Under **Schedule assignments**, check the person’s truck run. Keep **Include unassigned calls, meals, cuts and show times** selected for shared events. Naming one person on an otherwise shared meal limits it to the people assigned."
+      },
+      {
+        "title": "Check linked tasks",
+        "body": "Select any **Linked room tasks** for this itinerary and choose **Save member**. These selections leave the original room file unchanged. Verify the itinerary shows the trip, shared meal and any dock appointment entered under this driver’s name."
+      },
+      {
+        "title": "Record the response",
+        "body": "Use **Edit & assign** to record **Invited**, **Accepted** or **Declined** after contact. Availability and acceptance are separate. Resolve any **Outside availability** warning before issuing final instructions."
+      },
+      {
+        "title": "Issue the packet",
+        "body": "Choose **Issue & export R1** for the first printable itinerary and **Personal ICS** for the calendar file. Share the exports with the recipient. Use **Record acknowledgment** after they confirm the current revision."
+      }
+    ],
+    "check": "Review **Confirmation history**. A later change to this driver’s bay should show **Update ready**. Check **Roster CSV** for the team’s current responses."
+  },
+  {
+    "id": "messages",
+    "title": "Preview invitations and schedule updates",
+    "intro": "Review a personal email before enabling delivery. You can complete the preview without configuring an outgoing mail account.",
+    "image": "Messages6.png",
+    "caption": "Crew messages shows each person’s suggested message and the booking’s delivery history.",
+    "steps": [
+      {
+        "title": "Prepare the roster",
+        "body": "Open **Show & crew > Crew messages**. Use **Open crew** to enter one email address per person. People marked declined or unavailable are excluded. Keep a new member at **Not invited** to preview their first invitation."
+      },
+      {
+        "title": "Inspect messages without sending",
+        "body": "Choose **Preview invitations**, **Preview updates** or **Pending receipts**. Open a recipient’s name and check personal assignments, shared events and travel details. A calendar file accompanies scheduled events. Close the preview if practicing."
+      },
+      {
+        "title": "Configure the sender",
+        "body": "For authorized delivery, open **Mail settings**. Enter the From address, SMTP host and port for a STARTTLS server. Enter the login and app password, or leave both blank for a relay that permits it. Choose **Use for this session**."
+      },
+      {
+        "title": "Deliver and verify",
+        "body": "Preview the batch again. Verify the sender, the listed recipients, skipped names and schedule revisions. Use the send button only when ready. Planner sends separately and stops at the first error. Check **Delivery history** before trying again."
+      },
+      {
+        "title": "Handle interrupted deliveries",
+        "body": "If a delivery remains in sending after an interruption, check with the sender first. Use **Mark uncertain** when the outcome cannot be established. Confirm whether the recipient already has the message before resending. Record replies in Crew."
+      },
+      {
+        "title": "Choose whether to automate",
+        "body": "For a live booking, **Automate messages** lists the people and addresses you are approving. **Enable automatic sending** allows invitations and schedule changes after a minute without edits and one receipt reminder after 24 hours. Other operators’ edits can trigger mail. Keep this Planner session open and visible."
+      }
+    ],
+    "check": "Check the approved booking and addresses. Use **Stop automatic mail** before changing recipients. **Clear login**, switching workspaces or restarting ends automation. Previewing alone should leave delivery history unchanged."
+  },
+  {
+    "id": "sheets",
+    "title": "Issue department revisions and track receipts",
+    "intro": "Send a full first issue, change a bay assignment and prepare updated paperwork for the people affected.",
+    "image": "Sheets6.png",
+    "caption": "The department list tracks issue numbers separately from the personal packets below it.",
+    "steps": [
+      {
+        "title": "Save the first issue",
+        "body": "Open **Show & crew > Revision packets**. Choose a department such as Truck. Review the initial instructions and choose **Issue & export R1**. The successful export saves the department’s baseline. Share the printable file from Exports."
+      },
+      {
+        "title": "Record the first receipt",
+        "body": "When the department lead confirms the copy, choose **Record receipt**, enter the person under **Confirmed by** and save. Use **Recent issues** to verify who received each revision."
+      },
+      {
+        "title": "Change one assignment",
+        "body": "In **Trucks & field > Dock bookings**, change the booked bay and save. Return to Revision packets. Review the new Truck entry, including the driver and times. Check the other affected departments and the driver’s personal packet."
+      },
+      {
+        "title": "Prepare the change sheet",
+        "body": "Compare additions, updates and removals against the prior issue. **Sheet CSV** exports the selected department. **All changes CSV** combines pending changes. For affected cable labels use **Print changed labels** when offered."
+      },
+      {
+        "title": "Issue the revision",
+        "body": "Choose **Issue & export R2**. The change sheet lists differences. Keep the original and any earlier change sheets available for recipients who missed an issue. Use **Reprint** for another copy of an unchanged revision."
+      },
+      {
+        "title": "Update individual itineraries",
+        "body": "Under **Personal packets** choose **Issue packet** or **Reissue packet**. Each personal file replaces that person’s previous schedule. Share it separately and record receipt after confirmation. Select **Show all** to include current receipts."
+      }
+    ],
+    "check": "After the lead and driver confirm, record both receipts. Check that an unrelated department still has its earlier revision and receipt. Exporting a file alone never sends an email."
+  },
+  {
+    "id": "team",
+    "title": "Share Operations through a Windows file server",
+    "intro": "Connect two workstations to one shared operations file and practice resolving a competing reservation.",
+    "image": "Team6.png",
+    "caption": "Team sync displays the active workspace path and distinguishes the shared file from this PC’s local schedule.",
+    "steps": [
+      {
+        "title": "Choose the people and folder",
+        "body": "Open **Project & sync > Team sync**. Use the same Planner version on each PC and a restricted Windows or SMB share that supports file locking. Everyone with access to this workspace can edit its bookings, contacts, costs, warehouse and schedules."
+      },
+      {
+        "title": "Back up and create a copy",
+        "body": "Use **Files & exports > Export backup** first. From the PC holding the starting operations data choose **Create shared copy > Choose location** and save a new `.planner-team` file in the shared folder. The PC keeps its local database."
+      },
+      {
+        "title": "Join from another workstation",
+        "body": "On the second PC choose **Join workspace > Choose file** and select that same file. Compare the paths and counts. Mail credentials and 3D room files stay local. Refresh linked designs on the PC that holds the original room."
+      },
+      {
+        "title": "Check separate edits",
+        "body": "In a test booking, have one operator edit a calendar entry and another update a different product location. Finish both forms. Planner checks for changes every two seconds while idle. Use **Check now** to verify both edits."
+      },
+      {
+        "title": "Resolve a competing reservation",
+        "body": "If two operators independently reserve the last available unit on overlapping shows, a stale save may stop with a conflict. Choose **Export working copy**, then **Reload saved copy**. Review **Inventory > All conflicts** before reapplying edits. Adjust the quantity, request a tentative hold or confirm a rental."
+      },
+      {
+        "title": "Leave the shared file",
+        "body": "Back up the shared work with **Files & exports**. Once the save completes, choose **Return to local**. The shared edits remain in the team file. Use **Join workspace** after restarting Planner."
+      }
+    ],
+    "check": "Confirm the local schedule returns when you disconnect. Rejoin the same file and verify the team changes. Use a single shared file for this workflow because cloud-sync folders can create conflicting copies."
+  },
+  {
+    "id": "transfers",
+    "title": "Move a case between rooms",
+    "intro": "Use one wireless rack in a morning session and an afternoon breakout. Check travel time and both leads’ instructions.",
+    "image": "Transfers6.png",
+    "caption": "Room transfers reserves time against equipment already on the booking’s pull.",
+    "steps": [
+      {
+        "title": "Prepare the rack",
+        "body": "In Inventory, confirm the equipment quantity and booking dates. For a packed rack, add a kit with a truck case. Enter the two leads in Crew using their full names."
+      },
+      {
+        "title": "Choose the item",
+        "body": "Open **Trucks & field > Room transfers > New transfer**. Select the case or a product from the pull. Enter one unit for a single case and allow 20 travel minutes."
+      },
+      {
+        "title": "Enter the release",
+        "body": "Set **Release room** to Ballroom and enter the release lead’s roster name. In warehouse time, set **Start of use** to 9 AM and **Release** to noon."
+      },
+      {
+        "title": "Enter the destination",
+        "body": "Set **Receiving room** to Breakout A, enter the receiver’s roster name and choose a time 30 minutes after noon under **Needed at**. Set **End of use** to 3 PM. This plan leaves ten minutes after the move."
+      },
+      {
+        "title": "Review and distribute",
+        "body": "Check the preview for late arrivals, use outside the gear hold or overlapping demand above the confirmed pull. Correct any warnings and choose **Save transfer**. Use **Print** for a handoff with signature lines and **Transfer CSV** for the schedule."
+      }
+    ],
+    "check": "Verify the warehouse pull is unchanged and both leads have the transfer on their personal itineraries. Move the needed time earlier in the editor to see the travel warning, then cancel the test edit."
+  },
+  {
+    "id": "docks",
+    "title": "Book a loading bay and notify the driver",
+    "intro": "Reserve a loading bay for 45 minutes of work and 15 minutes of clearance. Verify the driver’s instructions and avoid overlap with other shows.",
+    "image": "Docks6.png",
+    "caption": "Dock bookings compares the selected show’s appointments with other bookings at the same site.",
+    "steps": [
+      {
+        "title": "Select the vehicle",
+        "body": "Open **Trucks & field > Dock bookings > Book bay**. Choose a **Truck run** or leave **Independent appointment** selected. A linked run fills in available details from its origin, departure, vehicle and crew."
+      },
+      {
+        "title": "Check the driver and site",
+        "body": "Verify **Site**, **Bay**, **Vehicle** and **Driver**. Use the same site and bay spelling across bookings. If the run lists multiple riders, enter the actual driver’s roster name. For a venue appointment, check the site and arrival against the destination."
+      },
+      {
+        "title": "Reserve the full window",
+        "body": "Choose an **Arrival** of 8 AM in warehouse time. Enter 45 **Work minutes** and 15 **Clearance minutes**. Add gate or check-in details in **Driver instructions**. The bay should be clear again at 9 AM."
+      },
+      {
+        "title": "Resolve a clash",
+        "body": "Review **Other bookings** and the live preview. If the bay is occupied, select a suggested next opening or alternate bay. Verify that the new window still works for the truck. Choose **Save appointment**."
+      },
+      {
+        "title": "Share the appointment",
+        "body": "Select **Print** for a driver arrival sheet and **Schedule CSV** for dispatch. Check the driver’s Crew itinerary and the Truck department’s Revision packets. If a truck assignment changes later, use **Edit** to verify the linked run and driver again."
+      }
+    ],
+    "check": "Try a second appointment in the same bay during those 15 clearance minutes. The preview should show the conflict. Cancel the test appointment and verify the original driver’s packet has the correct site, bay and instructions."
+  }
+]

@@ -154,7 +154,7 @@ function render(el,ctx){
   };dialog.showModal()
  }
 
- el.innerHTML='<div class="spread"><h1>Equipment & inventory</h1><div class="row"><button id="audioStore">Audio catalog</button><button id="stockExport">Export stock</button><button id="stockImport">Import stock</button><button id="pullCSV">Pull list CSV</button><button id="newStock" class="primary">+ Product</button></div></div><p class="muted">Select a product to record stock, spares, serial numbers and ratings. Export stock once and import it into your next event. Scene quantities follow the open room.</p>'+
+ el.innerHTML='<div class="spread"><h1>Equipment & inventory</h1><div class="row"><button id="audioStore">Audio catalog</button><button id="references">Rating sources</button><button id="stockExport">Export stock</button><button id="stockImport">Import stock</button><button id="pullCSV">Pull list CSV</button><button id="newStock" class="primary">+ Product</button></div></div><p class="muted">Select a product to record stock, spares, serial numbers and ratings. Export stock once and import it into your next event. Scene quantities follow the open room.</p>'+
  '<div id="stockTotals" class="metrics"></div><div class="card"><div class="row"><input type="search" id="findStock" placeholder="Find model, asset or serial…" aria-label="Search stock"><select id="visibility"><option value="all">All equipment</option><option value="needed">Show requirements</option><option value="short">To cross-rent</option><option value="owned">Warehouse</option></select><button class="small push" id="sampleCSV">Blank CSV template</button></div>'+
  '<div class="scroll space"><table><thead><tr><th>Product / department</th><th>Required</th><th>Owned</th><th>Available</th><th>Booked in</th><th>Still needed</th><th>Unit mass</th><th></th></tr></thead><tbody id="lines"></tbody></table></div></div>';
  const q=k=>el.querySelector('#'+k);
@@ -176,6 +176,7 @@ function render(el,ctx){
    dialog.querySelector('[data-csv]').onclick=()=>{const keys=['key','name','kind','widthMm','heightMm','depthMm','massKg','powered','remoteDC','estimated','source'];ctx.csv('Audio-catalog.csv',[keys.map(k=>heading(k,u).replace(/Mm$/,u.imperial?'In':'Mm')),...models.map(d=>keys.map(k=>k==='massKg'?u.to(d[k],'mass'):k.endsWith('Mm')?u.to(d[k],'detail'):d[k]))])};
    find.oninput=list;list();dialog.showModal();find.focus();
  };
+ q('references').onclick=()=>{ctx.engineeringMode='notes';ctx.go('engineering')};
  q('newStock').onclick=()=>edit({category:'Other',extra:1});
  q('pullCSV').onclick=()=>exportItems(ctx);q('stockExport').onclick=()=>exportItems(ctx,true);
  q('sampleCSV').onclick=()=>ctx.csv('Stock-template.csv',[Object.keys(fields).filter(k=>!['extra','ordered'].includes(k)).map(k=>heading(k,u))]);
@@ -194,7 +195,7 @@ function render(el,ctx){
  const money=need.reduce((s,i)=>s+i.rate*i.toRent,0);
  q('stockTotals').innerHTML=[['Products',need.length,'On the pull list'],['Units required',sum('qty'),'Including spares'],['Cross-rent open',sum('shortage'),open.length+' product lines'],['Rental estimate','$'+money.toLocaleString('en-US',{maximumFractionDigits:2}),need.filter(i=>i.toRent&&!i.rate).length+' unpriced lines']].map(([title,n,sub])=>'<div class="card"><small>'+title+'</small><strong>'+n+'</strong><small>'+sub+'</small></div>').join('');
  const rows=all.filter(r=>(mode==='all'||mode==='needed'&&r.qty||mode==='owned'&&r.owned||mode==='short'&&r.shortage)&&Object.keys(fields).some(k=>String(r[k]??'').toLowerCase().includes(filter)));
- q('lines').innerHTML=rows.map((r,n)=>'<tr><td class="wrap"><strong>'+e(r.name)+'</strong><small>'+e([r.category,r.stockId,r.location].filter(Boolean).join(' · '))+'</small></td><td>'+r.qty+(r.extra?'<small>incl. '+r.extra+' extra</small>':'')+'</td><td>'+r.owned+'</td><td>'+r.available+'</td><td>'+r.ordered+'</td><td><span class="pill '+(r.shortage?'warn':'ok')+'">'+(r.shortage||'Covered')+'</span></td><td>'+(r.massKg?u.fmt(r.massKg,'mass',3):'—')+'</td><td><button class="small" data-edit="'+n+'">Edit</button></td></tr>').join('')||'<tr><td colspan="8">No matching products. Add an item, import a stock CSV or build an event.</td></tr>';
+ q('lines').innerHTML=rows.map((r,n)=>'<tr><td class="wrap"><strong>'+e(r.name)+'</strong><small>'+e([r.category,r.stockId,r.location].filter(Boolean).join(' · '))+'</small></td><td>'+r.qty+(r.extra?'<small>incl. '+r.extra+' extra</small>':'')+'</td><td>'+r.owned+'</td><td>'+r.available+'</td><td>'+r.ordered+'</td><td><span class="pill '+(r.shortage?'warn':'ok')+'">'+(r.shortage||'Covered')+'</span></td><td>'+(r.massKg?u.fmt(r.massKg,'mass',3)+'<small>'+e(globalThis.TSAVEngineering?.evidence(ctx,r.key,'massKg',r.massKg)||'Unclassified')+'</small>':'—')+'</td><td><button class="small" data-edit="'+n+'">Edit</button></td></tr>').join('')||'<tr><td colspan="8">No matching products. Add an item, import a stock CSV or build an event.</td></tr>';
  q('lines').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(rows[b.dataset.edit]))
  }
  update()

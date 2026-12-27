@@ -92,6 +92,7 @@ function dockNotes(db,s,d){
   const out=clashes.length?['Conflicts with '+clashes.map(v=>v.show+' / '+v.vehicle).join(', ')+'. Next opening '+time(next)+
     (alternatives.length?' or use '+alternatives.join(', '):'')+'.']:[];
   if(d.trip&&(!trip||trip.type!=='truck'||trip.vehicle&&trip.vehicle!==d.vehicle))out.push('Verify the linked truck run.');
+  if(trip?.people&&!includes(trip.people,d.driver))out.push('Verify the dock driver against the linked crew assignment.');
   return out;
 }
 
@@ -124,6 +125,27 @@ function handoff(db,s,from,to,when){
   for(const [role,l] of Object.entries(next.production?.leads||{}))if(includes(l.lead,a.name)){
     l.handoffFrom??=l.lead;
     l.lead=replaceName(l.lead,a.name,b.name);roles.push(role);
+  }
+  const moves=[];
+  for(const dock of rows(next.logistics?.docks)){
+    if(dock.arrival>=when&&includes(dock.driver,a.name)){
+      dock.driver=replaceName(dock.driver,a.name,b.name);moves.push('dock/'+dock.id);
+    }
+  }
+  for(const t of rows(next.logistics?.transfers)){
+    let changed=false;
+    for(const [tag,at] of [['releaseBy',t.release],['receiveBy',t.call]]){
+      if(at<when||!includes(t[tag],a.name))continue;
+      t[tag]=replaceName(t[tag],a.name,b.name);changed=true;
+    }
+    if(changed)moves.push('transfer/'+t.id);
+  }
+  for(const e of R.fieldCalls(db,next).filter(e=>moves.includes(e.id))){
+    events.push(e);
+    if(b.from&&e.start<b.from||b.to&&(e.start>=b.to||e.end>b.to))warnings.push(e.title+' falls outside availability.');
+    for(const booking of db.shows)for(const other of booking===s?next.events:booking.events)
+      if(includes(other.people,b.name)&&overlaps(other,e)&&!(booking===s&&next.logistics.docks?.some(d=>'dock/'+d.id===e.id&&d.trip===other.id)))
+        warnings.push(e.title+' overlaps '+other.title+'.');
   }
   const ids=new Set(events.map(e=>e.id));
   for(const conflict of C.conflicts({...db,shows:upsert(db.shows,'id',next)})){

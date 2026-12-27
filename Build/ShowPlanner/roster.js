@@ -120,15 +120,38 @@ function suggestions(show){
     }
   };
   for(const e of show.events||[])add(e.people);
+  for(const d of show.logistics?.docks||[])add(d.driver,'Driver');
+  for(const t of show.logistics?.transfers||[]){add(t.releaseBy);add(t.receiveBy)}
   for(const [role,entry] of Object.entries(show.production?.leads||{}))add(entry.lead,role);
   for(const task of linkedTasks(show))add(task.who,task.department);
   for(const m of show.roster||[])found.delete(norm(m.name));
   return [...found.values()];
 }
+// Use the same printable instructions for department sheets and personal
+// packets. A change only invalidates the receipts of the people affected.
+function fieldCalls(db,show){
+  const output=[];
+  for(const d of show.logistics?.docks||[]){
+    const trip=show.events?.find(e=>e.id===d.trip);
+    output.push({id:'dock/'+d.id,type:'Dock',people:d.driver,vehicle:d.vehicle,location:d.site,
+      title:'Dock / '+d.bay,start:d.arrival,end:iso(value(d.arrival)+(d.duration+d.clear)*60000),
+      notes:[d.duration+' min work + '+d.clear+' min clearance',d.notes,
+        d.trip&&(trip?trip.title+' / '+stamp(trip.start)+' to '+stamp(trip.end):'Linked run missing')].filter(Boolean).join(' / ')});
+  }
+  for(const t of show.logistics?.transfers||[]){
+    const item=t.kind==='case'?[...(show.production?.cases||[]),...(show.fleet?.extras||[])].find(x=>x.key===t.key):
+      db?.stock?.find(x=>x.key===t.key);
+    output.push({id:'transfer/'+t.id,type:'Transfer',people:[t.releaseBy,t.receiveBy].join(', '),key:t.key,kind:t.kind,
+      title:'Transfer / '+t.qty+' x '+(item?.name||t.key),start:t.release,end:t.call,
+      location:t.from,destination:t.to,
+      notes:[t.releaseBy+' to '+t.receiveBy,t.travel+' min travel','Room use '+stamp(t.start)+' to '+stamp(t.end)].join(' / ')});
+  }
+  return output;
+}
 function itinerary(db,show,m){
   const tasks=linkedTasks(show).filter(t=>m.taskIds?m.taskIds.includes(t.id):includes(t.who,m.name))
     .map(({id,name,due,department,done})=>({id,name,due,department,done:!!done}));
-  const events=(show.events||[]).filter(e=>includes(e.people,m.name)||(m.general!==false&&common(e)))
+  const events=[...(show.events||[]),...fieldCalls(db,show)].filter(e=>includes(e.people,m.name)||(m.general!==false&&common(e)))
     .sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id))
     .map(e=>({id:e.id,type:e.type,title:e.title,start:e.start,end:e.end,allDay:!!e.allDay,
       location:e.location||'',destination:e.destination||'',vehicle:e.vehicle||'',reference:e.reference||'',notes:e.notes||'',clocks:clocks(db,show,e)}));
@@ -209,6 +232,17 @@ function assign(show,m,old,selected){
     const keep=names(e.people).filter(name=>norm(name)!==norm(match)&&norm(name)!==norm(m?.name));
     if(now)keep.push(m.name);
     e.people=keep.join(', ');
+  }
+  if(old&&m&&old.name!==m.name){
+    const renamed=value=>names(value).map(n=>norm(n)===norm(old.name)?m.name:n).join(', ');
+    for(const dock of show.logistics?.docks||[])if(includes(dock.driver,old.name))dock.driver=renamed(dock.driver);
+    for(const t of show.logistics?.transfers||[])for(const k of ['releaseBy','receiveBy'])if(includes(t[k],old.name))t[k]=renamed(t[k]);
+    for(const lead of Object.values(show.production?.leads||{}))if(includes(lead.lead,old.name)){
+      lead.handoffFrom??=lead.lead;lead.lead=renamed(lead.lead);
+    }
+    for(const t of linkedTasks(show))if(includes(t.who,old.name)){
+      t.handoffFrom??=t.who;t.who=renamed(t.who);
+    }
   }
   if(!m)show.roster=list.filter(p=>p!==old);
   else if(old)Object.assign(old,m);
@@ -433,7 +467,7 @@ function review(ctx,work){
     return true;
   }finally{render(ctx,work)}
 }
-const api={warehouse,venue,instant,convert,utc,at,airportCode,airport,zoneList,clocks,formatter,validate,suggestions,packet,assign,issue,acknowledge,issues,printPacket,personalCalendar,render,review};
+const api={warehouse,venue,instant,convert,utc,at,airportCode,airport,zoneList,clocks,formatter,validate,suggestions,fieldCalls,packet,assign,issue,acknowledge,issues,printPacket,personalCalendar,render,review};
 root.TSAVRoster=api;
 if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

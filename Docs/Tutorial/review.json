@@ -96,7 +96,7 @@
       },
       {
         "title": "Hold for a speaker",
-        "body": "Use the internal clock. Select a cue and choose **Hold for Go**. Mark the stream start **Fixed**. Rehearse a late entrance, then use **Play / Go** to fire the held cue once. Check for overlap with the fixed cue, which stays on its original clock."
+        "body": "Use the internal clock. Select a cue and choose **Hold for Go**. Mark the stream start **Fixed**. Rehearse a late entrance, then use **Play / Go** to fire the held cue once. Check for overlap with the fixed cue, which stays on its original clock. Put a fixed scene and a flexible scene on separate stacks. During the hold, watch the fixed stack fade and follow. Resume and check the flexible stack continues from its held position. A new trigger on the same stack takes over that stack."
       },
       {
         "title": "Stop, disarm and save",

@@ -1,0 +1,338 @@
+[
+  {
+    "id": "looms",
+    "title": "Build a cable loom from the patch",
+    "intro": "Bundle multiple runs for one pull while keeping both connector positions and the identity of each line.",
+    "image": "Looms6.png",
+    "caption": "A loom shares a trunk length. Each branch has its own tails and can land in a different position at end B.",
+    "steps": [
+      {
+        "title": "Bring across the runs",
+        "body": "Finish routing in **Cable paths**, save the room and select the linked booking in **Show Operations**. Choose **Refresh gear**, then open **Signal & cabling > Cable looms**. Add any missing manual runs in **Cable labels**."
+      },
+      {
+        "title": "Choose lines",
+        "body": "Select **New loom** and name it FOH to stage. Use **Fill from bundle** for an existing bundle or enter cable IDs one per line. Use the cable or port search to find the exact lines."
+      },
+      {
+        "title": "Measure the trunk",
+        "body": "Enter the length of the common section in **Trunk** and the initial length of each breakout in **New tails**. Check the units shown. Existing branches keep their individual settings when you edit a loom."
+      },
+      {
+        "title": "Set the breakouts",
+        "body": "Choose **Edit tails** for a run. Enter both tail lengths and describe each connector and orientation. With a 20 m trunk, 1 m at A and 2 m at B, the branch needs at least 23 m of cable."
+      },
+      {
+        "title": "Reverse two positions",
+        "body": "On the first run, set **Destination position** to B2. The former B2 branch takes B1. Verify that the cable IDs and actual ports are unchanged. This is a physical order change."
+      },
+      {
+        "title": "Make the bench packet",
+        "body": "Resolve short, missing or changed lines before printing. After a patch change, check the new endpoints and save the reviewed loom. Export **Bench card** for assembly, **Branch labels** for identification and **CSV** for a parts check."
+      }
+    ],
+    "check": "Trace the first ID from A1 to its new position at B2. Confirm both connectors, the longest tail and the available cable length before assembly."
+  },
+  {
+    "id": "printers",
+    "title": "Calibrate a thermal label printer",
+    "intro": "Measure a reference strip and verify a single A and B pair before committing a roll of tape.",
+    "image": "Labels6.png",
+    "caption": "The active booking uses its own copy of the printer settings for cable labels.",
+    "steps": [
+      {
+        "title": "Create a profile",
+        "body": "In **Show Operations > Signal & cabling > Printers**, choose **New profile**. Identify the printer and tape, enter the tape width, nominal cut length and printable inset in millimeters. Leave **Measured standard** at 100 for the first pass."
+      },
+      {
+        "title": "Print at actual size",
+        "body": "Select the profile and export **Standard strip**. Open the exported sheet and match the driver paper size to the sheet. Use 100% scale and disable fit to page, additional margins, headers and footers."
+      },
+      {
+        "title": "Measure the feed",
+        "body": "Measure between the centers of the long marks. If the distance is 98 mm, choose **Edit** and enter 98 as the measured standard. Keep the nominal label dimensions unchanged."
+      },
+      {
+        "title": "Verify the correction",
+        "body": "Print **Corrected strip** using the updated page size. Measure again for 100 mm. If the result is still off, check driver scaling and the loaded media before repeating the reference test."
+      },
+      {
+        "title": "Use it for this booking",
+        "body": "Choose **Apply** and confirm the printer under **Current booking**. Reapply after changing a warehouse profile. **Use standard feed** clears the feed correction for this booking."
+      },
+      {
+        "title": "Read both labels",
+        "body": "Choose a **Sample cable**, print **Sample labels**, then scan into **Scan end A** and **Scan end B** in order. Choose **Verify pair**. This checks QR identity and orientation without marking the cable as tested."
+      }
+    ],
+    "check": "The corrected strip measures 100 mm, both codes scan in the right order and the cable retains its previous test status."
+  },
+  {
+    "id": "labels",
+    "title": "Print both ends and record line checks",
+    "intro": "Use one identifier on two distinct end labels. Record a test against the current route so a repatch gets another check.",
+    "image": "Labels6.png",
+    "caption": "Filter the patch list before exporting label pairs. The line check accepts either end or a typed cable ID.",
+    "steps": [
+      {
+        "title": "Choose the booking",
+        "body": "Open **Show Operations > Signal & cabling > Cable labels**. After changing designed runs, save the room and refresh gear in the linked booking. Confirm the ID, signal and both ports."
+      },
+      {
+        "title": "Add a field cable",
+        "body": "Choose **Add cable** for an extra line. Try `SDI-17` from Camera 2 OUT to Panel B IN 4. Set the department, signal or type and case ID, then choose **Save cable**. Use a unique ID of up to 24 characters."
+      },
+      {
+        "title": "Prepare the stock",
+        "body": "Use an applied printer profile or choose a **Tape preset**. For custom media, enter tape width, cut length, edge inset and copies per pair. Resizing the stock or changing the inset resets feed calibration. Review the preview and choose **Save settings**."
+      },
+      {
+        "title": "Print the intended subset",
+        "body": "Filter by department, result, ID, endpoint or case. Select a cable ID and try **One pair**. Check the cut count, then choose **Export pairs** for the visible rows. Use **Next** and repeat for later pages. Match the paper size to the cuts and print at 100% with extra margins and headers off. Attach A at the source and B at the receiving end."
+      },
+      {
+        "title": "Record the test",
+        "body": "Scan either end or type `SDI-17` and choose **Open test**. Verify physical continuity and signal, enter technician initials, select the result, add findings or a replacement ID and choose **Save test**."
+      },
+      {
+        "title": "Close the loop",
+        "body": "Filter for **Fault** and **Pending**. Use **Trace** to investigate. Edit a manual run here or fix a linked route in the room and refresh. Replace obsolete labels after a repatch and test the new connection. Export **Checks CSV** for handoff."
+      }
+    ],
+    "check": "A scan of either end opens the same line and the correct pair of ports. A changed patch requires a fresh test."
+  },
+  {
+    "id": "trace",
+    "title": "Follow a signal through a patch panel",
+    "intro": "Link individual runs through named ports, isolate a bad segment and find a replacement with a suitable length.",
+    "image": "Trace6.png",
+    "caption": "The signal path displays connected runs, port joins and test status. Replacement candidates are shown separately.",
+    "steps": [
+      {
+        "title": "Find the first run",
+        "body": "In **Show Operations > Signal & cabling > Cable trace**, scan a QR code or type an ID and choose **Trace**. You can also choose a failed line or search for a case, port or equipment name."
+      },
+      {
+        "title": "Connect a pair of ports",
+        "body": "Expand **Connect through a patch, device or adapter**. For an incoming line choose **After** end B, enter the outgoing cable ID and describe the path, such as Panel B IN 4 to OUT 4. Choose **Connect ports**. Confirm the connection on the panel first."
+      },
+      {
+        "title": "Follow the chain",
+        "body": "Select each cable ID in **Signal path** and check direction. Use **Before** end A to extend upstream. Inspect **Network paths** for modeled flows using the run. A planned path shown for diagnosis may include a failed link."
+      },
+      {
+        "title": "Isolate the fault",
+        "body": "Choose the affected segment, enter technician initials and describe the fault or port. Choose **Log fault**. Inspect **Find a replacement** for reserved spares and warehouse candidates. Confirm hold dates, stock, connectors and bandwidth before using a candidate."
+      },
+      {
+        "title": "Record the replacement",
+        "body": "Check the spare out in **Assets & returns**. Enter its tag in the notes, choose **Retest due** and run a physical test. Record **Pass** only after the signal is restored. Review **Trace history** and export **Trace CSV**."
+      },
+      {
+        "title": "Recheck changed joins",
+        "body": "After repatching, save the room and choose **Refresh gear**. Under **Verify changed routes**, unlink suspended joins and reconnect only after confirming the revised ports. **Unlink** leaves the cable runs and their tests in place."
+      }
+    ],
+    "check": "Tracing from either side of the panel shows the same two segments in the correct order, with the fault and retest logged against the affected run."
+  },
+  {
+    "id": "racks",
+    "title": "Prepare front and rear rack elevations",
+    "intro": "Place equipment at exact rack positions and keep each mounted device connected to its saved patch.",
+    "image": "Racks6.png",
+    "caption": "A shared list links the front and rear views with cable IDs and ports. U1 sits at the bottom.",
+    "steps": [
+      {
+        "title": "Start a rack",
+        "body": "Open the linked booking in **Show Operations > Signal & cabling > Racks**. Choose **New rack**, name it Video A and set **Capacity** to 12 U for this example."
+      },
+      {
+        "title": "Mount a patched device",
+        "body": "Choose **Add device**. Use **Patch device** to select a receiver by name and ID. Check the panel label. Choose the unlinked option for a drawer, blank or equipment without a saved patch."
+      },
+      {
+        "title": "Reserve the space",
+        "body": "Set **Bottom U** to 5 and **Height** to 2. Choose **Both** under **Reserve** for full-depth equipment. U5 and U6 should be occupied on both faces. Single-face reservations need a manual check of depth, cabling and rear clearance."
+      },
+      {
+        "title": "Resolve a conflict",
+        "body": "A new 1 U panel at U6 overlaps the receiver. Place it at U7 instead. Use **Edit / move** to reposition existing equipment. Inspect the front and rear views after each move."
+      },
+      {
+        "title": "Check the ports",
+        "body": "Compare **Cable IDs and ports** with the actual panel, then open **Cable trace** to follow a run. After a design refresh, investigate **Missing device** entries and select the intended patch device again."
+      },
+      {
+        "title": "Issue the elevation",
+        "body": "Choose **Print rack** for the selected rack. Use **CSV** for the full list across racks including position, face, patch ID and cable details."
+      }
+    ],
+    "check": "The 2 U device occupies U5 and U6 on both faces. The 1 U panel starts at U7 and moving it leaves the receiver’s port assignments intact."
+  },
+  {
+    "id": "network",
+    "title": "Check switch ports, VLANs and traffic",
+    "intro": "Model a camera feed through a managed switch, then test what happens if a link cannot carry the feed.",
+    "image": "Network6.png",
+    "caption": "The map shows device ports. Links and Traffic describe the physical connections and the flows that need them.",
+    "steps": [
+      {
+        "title": "Choose the physical runs",
+        "body": "Open **Show Operations > Signal & cabling > Network**. Inspect **Import cables** for available show lines. Import the relevant runs or select a saved line while adding each link. Avoid creating a second link for the same cable."
+      },
+      {
+        "title": "Describe the hardware",
+        "body": "Use **+ Device** to add any missing camera, managed switch and receiver. Set copper and fiber port counts. Record the actual IGMP snooping and QoS settings. New ports start at 1 Gbps for copper and 10 Gbps for fiber. Change the speeds on **Map** to match the hardware."
+      },
+      {
+        "title": "Assign the network",
+        "body": "In **VLANs**, choose **+ VLAN** and create a practice VLAN 20 named Video. Select each relevant port on **Map**. Use **Access** with VLAN 20 for untagged ends. For a tagged uplink, use **Trunk** and select each carried VLAN at both ends."
+      },
+      {
+        "title": "Patch the devices",
+        "body": "Use **+ Link** to connect the camera to a switch port and a second switch port to the receiver. Select the show cable, devices and ports. Enter a lower negotiated rate if applicable. Check port mode on both ends before saving."
+      },
+      {
+        "title": "Describe a feed",
+        "body": "Choose **+ Flow**. Enter the sender, receiver, protocol, VLAN and total Mbps including overhead. For a practice NDI feed try 120 Mbps. Leave the group empty for unicast. For multicast, add each receiver separately using the same sender, protocol, VLAN, group and rate."
+      },
+      {
+        "title": "Find a bottleneck",
+        "body": "Inspect **Traffic**, **Links** and **Checks**. In a practice copy, cap one link at 100 Mbps and look for the overload. Restore its original rate. If a route is missing, check VLAN membership, port mode and cable faults along the path."
+      },
+      {
+        "title": "Hand off the plan",
+        "body": "Export **Ports CSV** and **Export print plan**. Traffic follows the shortest working VLAN path. Shared multicast traffic counts once per link. Alternate routes exclude primary links and carry no modeled load. Verify actual switch settings, redundancy and failover on site."
+      }
+    ],
+    "check": "The feed reaches the receiver on the expected VLAN. Both links carry the stream and the practice bottleneck clears when sufficient capacity is restored."
+  },
+  {
+    "id": "outage",
+    "title": "Rehearse a power or signal loss",
+    "intro": "Trace how a failed source can interrupt other departments, even when their equipment still has power.",
+    "image": "power.png",
+    "caption": "Saved service and breaker assignments provide the starting point for the Power loss scenario.",
+    "steps": [
+      {
+        "title": "Refresh the design",
+        "body": "Check services, distribution, circuit assignments and cable directions in the room. Save the show and refresh gear on its booking. Open **Show Operations > Signal & cabling > Power loss**."
+      },
+      {
+        "title": "Audit the graph",
+        "body": "Review **Mapped links** and any unlinked cable ends. Check the direction from provider to dependent. A grouped assignment may represent several units without identifying which physical unit is affected."
+      },
+      {
+        "title": "Add a missing link",
+        "body": "Choose **Add dependency**. Enter a clear label and select **Signal** from an LED processor to the wall. Select existing endpoints to retain their device IDs. If a device is missing, enter a new name. Identical manual names refer to the same node."
+      },
+      {
+        "title": "Simulate a loss",
+        "body": "Select the processor under **Unavailable source**. Read the impact and dependency columns for the wall. A loss of picture is possible even if its panels are still powered. Try an upstream power source as a separate scenario."
+      },
+      {
+        "title": "Share and reset",
+        "body": "Export **Scenario CSV** or **Print scenario** while the source is selected. Choose **Restore source** before leaving. The offline preview treats every mapped dependency as required. Check alternative signal paths in **Network** and verify failover separately."
+      }
+    ],
+    "check": "The processor outage reaches the wall through the named signal dependency. Restoring the source clears the scenario and preserves the saved connections."
+  },
+  {
+    "id": "returns",
+    "title": "Build separate mix-minus returns",
+    "intro": "Give each remote guest a return mix that includes the room and other participants while excluding their own delayed voice.",
+    "image": "Audio.png",
+    "caption": "Plan the local audio system first. Use Mix-minus to document the individual sends to each remote destination.",
+    "steps": [
+      {
+        "title": "Define the room bus",
+        "body": "Prepare a local program mix that excludes every remote guest microphone. The **Room mix** column assumes those sources are already excluded. Check the actual console routing before building returns."
+      },
+      {
+        "title": "Add the guests",
+        "body": "Open **Show Operations > Signal & cabling > Mix-minus**. Choose **Add guest** for Guest A and repeat for Guest B. Use names that correspond to the remote sites or console channels."
+      },
+      {
+        "title": "Read across a row",
+        "body": "Each row names the guest who hears that mix. Each column is a source. For Guest A, include Room mix and Guest B, leaving Guest A off. Reverse the guest selections for Guest B."
+      },
+      {
+        "title": "Check for feedback paths",
+        "body": "Review the diagonal for **Own mic** warnings. Choose **Remove own mics** to clear self-sends while retaining the other choices. For a private conversation, also deselect any other sources the recipient should not hear."
+      },
+      {
+        "title": "Verify the returns",
+        "body": "Choose **Print grid** or **CSV** and configure the actual console from the matrix. Have one person speak at a time, monitor each return independently and confirm no guest audio leaks into the room bus used for returns."
+      }
+    ],
+    "check": "Guest A hears the room and Guest B. Guest B hears the room and Guest A. Neither hears a delayed copy of their own microphone."
+  },
+  {
+    "id": "comms",
+    "title": "Assign intercom channels and headsets",
+    "intro": "Set permissions by crew role, reserve headsets and issue a card for each beltpack.",
+    "image": "Comms6.png",
+    "caption": "Talk, Listen and Call are independent permissions. The headset count follows the stations marked for a reservation.",
+    "steps": [
+      {
+        "title": "Create a station",
+        "body": "Open **Show Operations > Signal & cabling > Intercom**. Choose **Add station** and enter Camera 1 or select a name from the crew suggestions. Enter Camera operator as the role and check **Reserve one headset**."
+      },
+      {
+        "title": "Set permissions",
+        "body": "Review the Production channel. For this practice station, enable **Listen** for cues and **Talk** for responses. Leave **Call** off if the operator should not signal the channel. Save the station."
+      },
+      {
+        "title": "Repeat a role",
+        "body": "Choose **Copy role** beside Camera 1. Enter Camera 2 as the new station, check the copied permissions and headset choice, then save. Each station can be edited individually."
+      },
+      {
+        "title": "Add another channel",
+        "body": "Create a Stage manager station. Under **New channel**, enter Backstage and assign the appropriate Talk, Listen or Call rights. Give the channel at least one permission. Check that the camera roles still have access only to Production."
+      },
+      {
+        "title": "Check the pull",
+        "body": "If all three stations reserve headsets, the station count should show three headsets. Review **Inventory** to enter the warehouse count and resolve shortages. Clear the reservation for any station that supplies its own headset."
+      },
+      {
+        "title": "Issue the assignments",
+        "body": "Use **Print beltpack cards** for individual instructions and **CSV** for the channel list. Program the actual intercom and check talk, listen and call in both directions with each operator."
+      }
+    ],
+    "check": "Each camera card only lists Production, the stage manager also has Backstage and the headset pull matches the checked stations."
+  },
+  {
+    "id": "lipsync",
+    "title": "Measure lip-sync at each destination",
+    "intro": "Use a shared flash and click to compare picture and audio arrival, then document the correction and retest.",
+    "image": "Timeline.png",
+    "caption": "Use the same reference cue on each pass. Record measured arrival times separately for each destination in Lip-sync.",
+    "steps": [
+      {
+        "title": "Choose the reference",
+        "body": "Use a test clip with a simultaneous flash and click. Play it through the intended signal chain. Measure both arrivals at the same destination against the same time origin using a suitable meter or recording."
+      },
+      {
+        "title": "Log the first reading",
+        "body": "In **Show Operations > Signal & cabling > Lip-sync**, choose **Log measurement** and enter Main screen. Record picture and audio arrival in milliseconds. Include the reference, equipment and current delay settings in notes. Choose **Add reading**."
+      },
+      {
+        "title": "Interpret the result",
+        "body": "With picture at 80 ms and audio at 0 ms, audio arrives first. The suggested change adds 80 ms to audio. With picture at 0 ms and audio at 20 ms, the suggested change adds 20 ms to picture. These are examples for practicing the calculation."
+      },
+      {
+        "title": "Adjust and retest",
+        "body": "Apply the measured correction on the appropriate downstream equipment. Choose **Retest** for the same destination and add the new readings. Follow only the latest recommendation relative to the settings just measured. Do not apply the previous correction again."
+      },
+      {
+        "title": "Check the stream separately",
+        "body": "Choose **Log measurement** for Stream. Measure the stream output through its own chain and correct it independently. If you change equipment shared by both feeds, measure both destinations again."
+      },
+      {
+        "title": "Save the results",
+        "body": "Review the latest reading per destination and the history. Choose **Print worksheet** for the crew or **Readings CSV** for the full log. The on-screen history shows up to 250 readings."
+      }
+    ],
+    "check": "The original measurements remain in history. Equal picture and audio arrival times on a retest leave no additional correction for that destination."
+  }
+]

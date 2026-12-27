@@ -752,7 +752,7 @@ bool ATSAVLightingShow::Go(int32 Number)
 	return true;
 }
 
-bool ATSAVLightingShow::TimelineGo(FGuid StackId,FGuid SceneId,float Elapsed)
+bool ATSAVLightingShow::TimelineGo(FGuid StackId,FGuid SceneId,float Elapsed,bool bFixed)
 {
 	if (IsBlind()) return false;
 	for (int32 I=0; I<Players.Num(); ++I)
@@ -763,20 +763,23 @@ bool ATSAVLightingShow::TimelineGo(FGuid StackId,FGuid SceneId,float Elapsed)
 		if (!Cue || !Go(Cue->Number)) return false;
 		if (Elapsed>0.f && AdvanceStack(Elapsed)) Flush();
 		Player().bShowClock=true;
+		Player().bFixedClock=bFixed;
 		return true;
 	}
 	return false;
 }
 
-void ATSAVLightingShow::TimelineAdvance(float Seconds)
+void ATSAVLightingShow::TimelineAdvance(float Seconds,bool bOnlyFixed)
 {
 	if (IsBlind() || Seconds<=0.f) return;
 	bool bRefresh=false;
 	for (int32 I=0; I<Players.Num(); ++I)
 	{
 		const TGuardValue<int32> Guard(EvaluatingStack,I);
-		if (!Player().bShowClock) continue;
+		if (!Player().bShowClock || (bOnlyFixed && !Player().bFixedClock)) continue;
+		const bool bFixed=Player().bFixedClock;
 		bRefresh|=AdvanceStack(Seconds);
+		Player().bFixedClock=bFixed;
 		Player().bShowClock=true; // An automatic follow calls GO internally.
 	}
 	if (bRefresh) Flush();

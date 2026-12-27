@@ -924,6 +924,7 @@ function render(root,ctx){
           ${button('walls','LED walls','',ctx.nova?'':'disabled')}
           ${button('csv','Export CSV','',s.runs.length?'':'disabled')}
           ${button('labels','Cable labels')}
+          ${button('route-study','Route study')}
         </div>
       </div>
       <div class="row cb-bar">
@@ -1125,6 +1126,7 @@ function render(root,ctx){
         return;
       }
       if(action==='ports'){managePorts(r?.[el.dataset.portSide||'from']?.id);return;}
+      if(action==='route-study'){ctx.engineeringMode='routes';ctx.engineeringFocus=r?.id;return ctx.go('engineering');}
       if(action==='power'){ctx.openCableLoads=true;return ctx.go('power');}
       if(action==='inventory')return ctx.go('inventory');
       if(action==='csv')return ctx.csv('Cable-schedule.csv',csvRows(ctx));

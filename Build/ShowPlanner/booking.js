@@ -4,25 +4,81 @@ const inventory=globalThis.TSAVInventory||require('./inventory.js');
 const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
 const demandOf=line=>Math.max(0,count(line?.qty)-count(line?.ordered));
 const available=product=>Number.isSafeInteger(product.owned)&&product.owned>=0
-  ?Math.max(0,product.owned-count(product.service)-count(product.reserved)):null;
+  ?Math.max(0,product.owned-count(product.service)-count(product.reserved)-count(product.quarantined)):null;
 const validStamp=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&
   Number.isFinite(Date.parse(s+'Z'))&&new Date(s+'Z').toISOString().slice(0,16)===s;
 const scheduled=show=>Boolean(show&&validStamp(show.start)&&validStamp(show.end)&&show.start<show.end);
 const compare=(a,b)=>a<b?-1:a>b?1:0;
+function warehouseTime(db,instant=new Date()){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:db.warehouseZone||undefined,
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    .formatToParts(instant).map(p=>[p.type,p.value]));
+  return parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute;
+}
+// A managed order is separate from the linked design and manually booked
+// rentals. Project its quantity at read time so refreshing a room cannot
+// duplicate the order or convert a linked quantity into a manual override.
+function rentalCounts(show){
+  const result=new Map();
+  for(const order of show?.rentals||[]){
+    const due=order.status==='returned'?order.returnedAt:order.due;
+    if(!['confirmed','out','returned'].includes(order.status)||!scheduled(show)||
+       order.pickup>show.start||!due||due<show.end)continue;
+    result.set(order.key,(result.get(order.key)||0)+order.qty);
+  }
+  return result;
+}
+function linesFor(show){
+  const rentals=rentalCounts(show);
+  return new Map((show?.items||[]).map(i=>[i.key,rentals.has(i.key)?
+    {...i,ordered:count(i.ordered)+rentals.get(i.key),rented:rentals.get(i.key)}:i]));
+}
+function assetTotals(db){
+  const totals=new Map();
+  for(const unit of db.assets||[]){
+    let row=totals.get(unit.key);
+    if(!row)totals.set(unit.key,row={tagged:0,quarantined:0,checkedOut:0});
+    row.tagged++;
+    if(unit.condition!=='ready')row.quarantined++;
+    if(unit.showId)row.checkedOut++;
+  }
+  return totals;
+}
 
 // Sweep actual checkouts and returns for each product. Charges to other shows
 // are the peak concurrent draw inside this show's window, never the sum of
 // every reservation touching it. All stamps use the desk's local wall clock.
-function analyze(db,selected){
-  const products=new Map(db.stock.map(p=>[p.key,p])),edges=new Map(),issues=[],peak=new Map();
+function analyze(db,selected,now){
+  const totals=assetTotals(db),lines=linesFor(selected);
+  const products=new Map(db.stock.map(p=>[p.key,totals.has(p.key)?{...p,...totals.get(p.key)}:p])),edges=new Map(),issues=[],peak=new Map();
+  const scans=new Map();
+  for(const unit of db.assets||[])if(unit.showId){
+    if(!scans.has(unit.showId))scans.set(unit.showId,new Map());
+    const out=scans.get(unit.showId);
+    out.set(unit.key,(out.get(unit.key)||0)+1);
+  }
+  if(scans.size&&!now)now=warehouseTime(db);
   for(const show of db.shows){
     const scheduledNow=scheduled(show);
-    for(const item of show.items){
-      const {key}=item,units=demandOf(item);
-      if(!products.has(key))products.set(key,{key,name:item.name||key,category:item.category||'Other',owned:null});
-      if(!scheduledNow||!units)continue;
+    const active=show===selected?lines:linesFor(show),out=scans.get(show.id);
+    function reserve(key,units,start,end){
+      if(!units||start>=end)return;
       if(!edges.has(key))edges.set(key,[]);
-      edges.get(key).push({time:show.start,id:show.id,delta:units},{time:show.end,id:show.id,delta:-units});
+      edges.get(key).push({time:start,id:show.id,delta:units},{time:end,id:show.id,delta:-units});
+    }
+    for(const item of active.values()){
+      const {key}=item;
+      if(!products.has(key))products.set(key,{key,name:item.name||key,category:item.category||'Other',owned:null});
+      if(scheduledNow)reserve(key,demandOf(item),show.start,show.end);
+    }
+    // Scans fulfill the scheduled pull. Only reserve physical units outside
+    // that window, or the excess if the design was reduced after checkout.
+    for(const [key,held] of out||[]){
+      if(!scheduledNow||show.end<=now)reserve(key,held,now,'9999-12-31T23:59');
+      else{
+        reserve(key,held,now,show.start);
+        reserve(key,Math.max(0,held-demandOf(active.get(key))),show.start>now?show.start:now,show.end);
+      }
     }
   }
   const hasWindow=scheduled(selected);
@@ -53,7 +109,7 @@ function analyze(db,selected){
     }
   }
   issues.sort((a,b)=>compare(a.start,b.start)||compare(a.name,b.name));
-  return {issues,peak,products};
+  return {issues,peak,products,lines};
 }
 const conflicts=db=>analyze(db).issues;
 
@@ -86,8 +142,10 @@ function followSource(item){
 const stockFields=['key','name','category','owned','service','reserved','stockId','location','vendor'];
 function readStock(db,text){
   const rows=inventory.importRows({state:{inventory:{list:db.stock}},items:()=>db.stock},text,{allowUncounted:true});
+  const totals=assetTotals(db);
   // Discard planner-only columns. Do not let an upload modify a show's pull.
   return rows.map(r=>{
+    if((totals.get(r.key)?.tagged||0)>(r.owned??Infinity))throw Error('Owned cannot be below the number of asset tags for '+r.name+'.');
     if(r.owned!=null&&count(r.reserved)+count(r.service)>r.owned)throw Error('Check outside holds and repair counts for '+r.name+'.');
     return Object.fromEntries(stockFields.map(k=>[k,r[k]??(k==='owned'?null:['reserved','service'].includes(k)?0:'')]));
   });
@@ -106,8 +164,8 @@ const stamp=s=>day(s)+' '+s.slice(11,16);
 const range=(a,b)=>stamp(a)+' – '+(a.slice(0,10)===b.slice(0,10)?b.slice(11,16):stamp(b));
 function render(ctx,root){
   const {db,show,esc:e}=ctx;
-  const {issues,products,peak}=analyze(db,show),shows=new Map(db.shows.map(s=>[s.id,s]));
-  const lines=new Map((show?.items||[]).map(i=>[i.key,i])),dated=scheduled(show);
+  const {issues,products,peak,lines}=analyze(db,show),shows=new Map(db.shows.map(s=>[s.id,s]));
+  const dated=scheduled(show);
   const pulls=[...lines.values()].filter(i=>i.qty||i.ordered);
   const unplanned=db.shows.filter(s=>!scheduled(s)&&s.items.some(i=>demandOf(i)));
   const affected=new Set(issues.filter(i=>i.ids.includes(show?.id)).map(i=>i.key));
@@ -121,7 +179,8 @@ function render(ctx,root){
   const label=id=>shows.get(id)?.name||'Show';
   const flag=(type,text)=>'<span class="pill '+type+'">'+text+'</span>';
   const productName=p=>'<strong>'+e(p.name||p.key)+'</strong><small>'+e([p.category,p.stockId,p.location].filter(Boolean).join(' · ')||p.key)+'</small>';
-  const stockNote=p=>[count(p.service)?p.service+' in repair':'',count(p.reserved)?p.reserved+' held outside':''].filter(Boolean).join(' · ');
+  const stockNote=p=>[count(p.service)?p.service+' in repair':'',count(p.reserved)?p.reserved+' held outside':'',
+    p.quarantined?p.quarantined+' tagged unavailable':'',p.checkedOut?p.checkedOut+' checked out':''].filter(Boolean).join(' · ');
   const button=(key,title,style='')=>'<button type="button" class="'+style+'" data-bk="'+key+'">'+title+'</button>';
   const q=key=>root.querySelector('[data-bk="'+key+'"]');
   const stockCount=all.filter(p=>available(p)===null).length;
@@ -136,7 +195,7 @@ function render(ctx,root){
     '<div class="spread"><div class="bk-heading"><h2>'+e(show?.name||'Shared warehouse')+'</h2><div class="muted">'+
     (show?(dated?'Reserved &nbsp; '+e(range(show.start,show.end)):'Dates pending'):'Choose New show or Link saved show to reserve equipment.')+
     '</div></div><div class="row">'+(show?button('dates',dated?'Edit dates':'Set dates')+button('pullCSV','Pull list CSV'):'')+
-    button('new','+ Product','primary')+'</div></div>'+
+    (ctx.go?button('assets','Asset tags')+(show?button('rentals','Cross-rentals'):''):'')+button('new','+ Product','primary')+'</div></div>'+
     (notices.length?'<div class="bk-notice">'+notices.join('<br>')+'</div>':'')+
     '<div class="bk-tabs">'+(show?button('pull','This show <strong>'+net+'</strong><small>Warehouse units · '+pulls.length+' lines</small>'):'')+
     button('warehouse','Warehouse <strong>'+all.length+'</strong><small>Products · '+stockCount+' uncounted</small>')+
@@ -159,6 +218,8 @@ function render(ctx,root){
       ctx.csv('Show-pull.csv',[['Show','Checkout','Return','Key','Product','Department','Bin','Required','Cross-rent','Warehouse draw','Peak other shows','Free for show','Additional needed','Vendor'],...rows]);
     };
   }
+  if(q('assets'))q('assets').onclick=()=>ctx.go('assets');
+  if(q('rentals'))q('rentals').onclick=()=>ctx.go('rentals');
   q('new').onclick=()=>edit();
   q('import').onclick=async()=>{
     try{
@@ -172,7 +233,7 @@ function render(ctx,root){
       const {dialog,form}=modal('<h2>Merge warehouse stock?</h2><p>'+changed+' existing products and '+(rows.length-changed)+' new products. Stock changes affect every show. Pull quantities stay unchanged.</p>'+
         '<p>Blank Owned cells keep existing counts and leave new products uncounted. Enter 0 to record no stock.</p>'+
         '<div class="scroll"><table><thead><tr><th>Product</th><th>Owned before</th><th>After</th><th>Usable</th></tr></thead><tbody>'+
-        rows.map(p=>'<tr><td>'+productName(p)+'</td><td>'+e(products.get(p.key)?.owned??'-')+'</td><td>'+(p.owned??'Unknown')+'</td><td>'+(available(p)??'?')+'</td></tr>').join('')+'</tbody></table></div>','Merge stock');
+        rows.map(p=>'<tr><td>'+productName(p)+'</td><td>'+e(products.get(p.key)?.owned??'-')+'</td><td>'+(p.owned??'Unknown')+'</td><td>'+(available({...products.get(p.key),...p})??'?')+'</td></tr>').join('')+'</tbody></table></div>','Merge stock');
       form.onsubmit=event=>{event.preventDefault();mergeStock(db,rows);dialog.close();openMode('warehouse');ctx.save('Stock updated for all shows.');};
     }catch(error){ctx.toast(error.message)}
   };
@@ -256,19 +317,22 @@ function render(ctx,root){
   }
   function edit(existing){
     const p=existing||{key:'stock:'+ctx.uid(),category:'Other',owned:null};
-    const item=lines.get(p.key),other=peak.get(p.key),linked=show?.project&&item?.manual&&item.sourceQty!=null;
-    const unused=existing&&!db.shows.some(s=>s.items.some(i=>i.key===p.key));
+    const item=show?.items.find(i=>i.key===p.key),other=peak.get(p.key),linked=show?.project&&item?.manual&&item.sourceQty!=null;
+    const rented=lines.get(p.key)?.rented||0;
+    const unused=existing&&!p.tagged&&!db.shows.some(s=>s.items.some(i=>i.key===p.key)||s.rentals?.some(r=>r.key===p.key));
     const field=(k,title,value,num=false,optional=false)=>'<label class="field">'+title+
       '<input name="'+k+'" value="'+e(value??'')+'" '+(num?'type="number" min="0" max="10000000" step="1"':'maxlength="250"')+
       (optional?'':' required')+'></label>';
     const {dialog,form}=modal('<h2>'+e(p.name||'New product')+'</h2>'+
       (show?'<section><h3>'+e(show.name)+'</h3><small>'+(dated?e(range(show.start,show.end)):'No dates · this pull does not reserve stock yet')+'</small>'+
-        '<div class="bk-fields">'+field('qty','Total required',item?.qty??0,true)+field('ordered','Cross-rent booked',item?.ordered??0,true)+'</div>'+
+        '<div class="bk-fields">'+field('qty','Total required',item?.qty??0,true)+field('ordered','Cross-rent booked separately',item?.ordered??0,true)+'</div>'+
+        (rented?'<p>'+rented+' more booked in Cross-rentals. Leave those out of the manual count.</p>':'')+
         (item&&(item.qty||item.ordered)?'<button type="button" class="small" data-clear>Clear this pull</button> ':'')+
         (linked?'<button type="button" class="small" data-follow>Use saved quantities ('+count(item.sourceQty)+' required, '+count(item.sourceOrdered)+' rented)</button>':'')+
         (other?'<p class="muted">'+other.qty+' units in use by '+e(other.ids.map(label).join(', '))+' at '+e(stamp(other.at))+'.</p>':'')+
         '<output data-preview aria-live="polite"></output></section>':'')+
       '<h3>Shared warehouse</h3><small>Changes below affect all shows. Leave Owned blank if uncounted.</small>'+
+      (p.tagged?'<p>'+p.tagged+' units tagged, including '+p.quarantined+' unavailable. Enter only untagged repairs below.</p>':'')+
       '<div class="bk-fields">'+field('name','Product',p.name)+field('category','Department',p.category||'Other',false,true)+
        field('owned','Owned',p.owned,true,true)+field('service','Out for repair',p.service??0,true)+field('reserved','Outside holds',p.reserved??0,true)+
        field('location','Warehouse / bin',p.location,false,true)+field('stockId','Stock code',p.stockId,false,true)+field('vendor','Rental supplier',p.vendor,false,true)+'</div>'+
@@ -289,9 +353,10 @@ function render(ctx,root){
     function preview(){
       const stock=read();
       error.textContent=!existing&&products.has(stock.key)?'This product key exists. Edit the matching warehouse line.':
+        stock.owned!==null&&p.tagged>stock.owned?'Owned cannot be below the number of registered asset tags.':
         stock.owned!==null&&stock.service+stock.reserved>stock.owned?'Repair and outside holds exceed the owned count.':'';
       if(!show||!dated)return;
-      const out=form.querySelector('[data-preview]'),{free,missing}=balance(stock,line(),other?.qty||0);
+      const out=form.querySelector('[data-preview]'),raw=line(),{free,missing}=balance({...stock,quarantined:p.quarantined},{...raw,ordered:raw.ordered+rented},other?.qty||0);
       out.className=missing===null?'warn':missing?'bad':'ok';
       out.textContent=missing===null?'Count stock before confirming this pull.':
         (free??'Unknown')+' free for this show · '+(missing?missing+' more needed':'Request covered');
@@ -367,7 +432,7 @@ function review(ctx,root){
   }finally{render(ctx,root)}
   return true;
 }
-const api={render,review,conflicts,analyze,balance,readStock,mergeStock,setReservation,followSource};
+const api={render,review,conflicts,analyze,balance,readStock,mergeStock,setReservation,followSource,warehouseTime,assetTotals,linesFor,rentalCounts,available,demandOf};
 if(typeof module!=='undefined')module.exports=api;
 else globalThis.TSAVBooking=api;
 })();

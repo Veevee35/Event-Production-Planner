@@ -1,0 +1,154 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const Assets=require('../ShowPlanner/assets.js');
+const Booking=require('../ShowPlanner/booking.js');
+const Desk=require('../ShowPlanner/desk.js');
+const time=d=>'2028-03-'+String(d).padStart(2,'0')+'T12:00';
+const booking=(id,qty,start,end)=>({name:'Show '+id,id,start:time(start),end:time(end),venue:'Arena',
+  items:[{key:'radio',qty,ordered:0}],events:[]});
+function fixture(){
+  const s=booking('first',2,1,4),next=booking('next',2,4,6);
+  const db={warehouseZone:'UTC',stock:[{name:'Radio',category:'Comms',key:'radio',owned:2}],shows:[s,next]};
+  const tag=(barcode,serial=idFor(barcode))=>Assets.register(db,{key:'radio',barcode,serial,home:'Bay 9'});
+  function idFor(barcode){return 'SN-'+barcode}
+  return {db,s,next,tag};
+}
+test('Tagged gear is a subset of owned stock. Serial and barcode matches are unambiguous.',()=>{
+  const {db,tag}=fixture();
+  const a=tag('001');
+  assert.equal(a.location,'Bay 9');
+  assert.throws(()=>tag('001'),/already/);
+  assert.throws(()=>tag(' sn-001 '),/already/);
+  assert.throws(()=>tag('002','001'),/already/);
+  tag('002');
+  assert.throws(()=>tag('003'),/count/);
+  assert.equal(db.stock[0].owned,2);
+  assert.equal(Booking.available(Booking.analyze(db).products.get('radio')),2);
+  assert.throws(()=>Booking.readStock(db,'key,owned\nradio,1'),/tags/);
+  assert.equal(Desk.validate(db),db);
+});
+test('Scans consume scheduled units once and cannot switch bookings while out',()=>{
+  const {db,s,next,tag}=fixture();
+  const a=tag('001');
+  Assets.scan(db,s,'sn-001','checkout');
+  assert.equal(a.location,'Arena');
+  assert.equal(Assets.canRemove(db,s),false);
+  assert.throws(()=>Assets.scan(db,s,'001','checkout'),/Already/);
+  assert.throws(()=>Assets.scan(db,next,'001','return'),/booking/);
+  assert.throws(()=>Assets.scan(db,null,'001','return'),/booking/);
+  assert.deepEqual(Booking.analyze(db,s,time(3)).issues,[]);
+  assert.equal(Booking.analyze(db,next,time(5)).issues[0].shortage,1);
+  Assets.scan(db,s,'001','return');
+  assert.equal(a.location,'Bay 9');
+  assert.equal(Assets.canRemove(db,s),true);
+  assert.deepEqual(Booking.analyze(db,next,time(5)).issues,[]);
+  assert.throws(()=>Assets.scan(db,s,'001','return'),/already/);
+});
+test('Returns exclude damaged and missing units immediately across shows. Restoring preserves the history.',()=>{
+  const {db,s,next,tag}=fixture();
+  for(const k of ['001','002']){tag(k);Assets.scan(db,s,k,'checkout')}
+  assert.equal(Assets.reconciliation(db,s).filter(t=>t.result==='Outstanding').length,2);
+  Assets.scan(db,s,'001','damaged',{note:'Antenna'});
+  Assets.scan(db,s,'002','missing');
+  assert.equal(Booking.analyze(db,next,time(3)).issues.at(-1).shortage,2);
+  assert.throws(()=>Assets.scan(db,next,'002','checkout'),/restore/);
+  Assets.scan(db,s,'001','repair');Assets.scan(db,s,'002','repair');
+  assert.deepEqual(Booking.conflicts(db),[]);
+  Assets.scan(db,s,'001','checkout');
+  const log=Assets.reconciliation(db,s);
+  assert.deepEqual(log.map(t=>t.result),['Damaged','Outstanding','Missing']);
+  assert.equal(log[0].note,'Antenna');
+  assert.equal(Desk.validate(db),db);
+});
+test('Checkout rejects unknown stock, outside holds, warehouse shortages and surplus loans',()=>{
+  const {db,s,tag}=fixture();tag('001');tag('002');
+  db.stock[0].owned=null;
+  assert.throws(()=>Assets.scan(db,s,'001','checkout'),/verified/);
+  Object.assign(db.stock[0],{owned:2,reserved:1});
+  Assets.scan(db,s,'001','checkout');
+  assert.throws(()=>Assets.scan(db,s,'002','checkout'),/verified/);
+  db.stock[0].reserved=0;s.items[0].ordered=1;
+  assert.throws(()=>Assets.scan(db,s,'002','checkout'),/pull/);
+  s.items=[];assert.ok(Assets.issues(db,s).some(s=>s.includes('More units')));
+});
+test('Bulk tag import validates the entire batch before applying any changes',()=>{
+  const {db,tag}=fixture();tag('001');
+  const before=structuredClone(db);
+  const header='key,barcode,serial,home\n';
+  const rows=Assets.prepareImport(db,header+'radio,,,Shop\nradio,002,x,"Bay 2, row A"');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].home,'Bay 2, row A');
+  assert.throws(()=>Assets.prepareImport(db,header+'radio,002,x\nradio,003,x'),/Duplicate/);
+  assert.throws(()=>Assets.prepareImport(db,header+'radio,001,x'),/Duplicate/);
+  assert.throws(()=>Assets.prepareImport(db,header+'other,002,x'),/record/);
+  assert.throws(()=>Assets.prepareImport(db,header+'radio,002,x\nradio,003,y'),/exceed/);
+  assert.deepEqual(db,before);
+});
+test('RFQs use peak deficits, not a sum of simultaneous shows. Managed rentals and existing cross-rent are separate.',()=>{
+  const {db,s,next}=fixture();
+  s.end=time(9);s.items[0]={key:'radio',qty:4,ordered:1,sourceQty:4,sourceOrdered:1};
+  db.shows.push(booking('last',2,6,8));
+  const [gap]=Assets.shortages(db,s);
+  assert.equal(gap.qty,3);
+  const order=Assets.request(db,s,{key:'radio',qty:3,pickup:s.start,due:s.end});
+  assert.equal(Assets.shortages(db,s)[0].remaining,0);
+  assert.equal(Booking.conflicts(db).length,4);
+  const a=Assets.quote(order,{vendor:'Supplier 1',unit:25,fees:20});
+  const b=Assets.quote(order,{vendor:'Supplier 2',unit:30,fees:0});
+  assert.equal(Assets.total(order,a),95);
+  assert.equal(Assets.total(order,b),90);
+  assert.throws(()=>Assets.request(db,s,{...order,qty:1}),/quoted/);
+  Assets.transition(s,order,'confirm',b.id);
+  assert.equal(Assets.canRemove(db,s),false);
+  assert.equal(Booking.conflicts(db).length,0);
+  assert.equal(Booking.linesFor(s).get('radio').ordered,4);
+  assert.equal(s.items[0].ordered,1);
+  assert.deepEqual(Assets.costs(db,s),[{name:'Supplier 2 · 3 × Radio',amount:90}]);
+  assert.equal(Assets.costs(db,next).length,0);
+  Desk.mergeGear(db,s,{products:[{key:'radio',qty:4,ordered:1}]},'room.tsav');
+  assert.equal(Booking.linesFor(s).get('radio').ordered,4);
+  const copy=JSON.parse(JSON.stringify(db));
+  assert.equal(Desk.validate(copy),copy);
+  assert.throws(()=>Assets.transition(s,order,'confirm',a.id),/quote/);
+  Assets.transition(s,order,'cancel');
+  assert.equal(Assets.costs(db,s).length,0);
+  assert.equal(Booking.conflicts(db).length,4);
+});
+test('Moving a booking outside rental dates reopens shortages. Pickup and return protect the booking and budget.',()=>{
+  const {db,s}=fixture();s.items[0].qty=3;
+  const r=Assets.request(db,s,{key:'radio',qty:1,pickup:time(1),due:time(4)});
+  const q=Assets.quote(r,{vendor:'Supplier',unit:0.1,fees:0.2});
+  Assets.transition(s,r,'confirm',q.id);
+  assert.deepEqual(Booking.conflicts(db),[]);
+  s.end=time(5);assert.ok(Booking.conflicts(db).length>0);
+  assert.ok(Assets.issues(db,s).some(s=>s.includes('dates')));
+  s.end=time(4);
+  Assets.transition(s,r,'pickup','',time(1));
+  assert.throws(()=>Assets.transition(s,r,'cancel'),/cancel/);
+  assert.throws(()=>Assets.transition(s,r,'return','','2028-02-29T10:15'),/earlier/);
+  Assets.transition(s,r,'return','',time(3));
+  assert.equal(Assets.canRemove(db,s),true);
+  assert.equal(Assets.costs(db,s)[0].amount,0.3);
+  assert.equal(Booking.conflicts(db)[0].shortage,1);
+});
+test('Reject invalid dates, quotes, show references and tampered full backups',()=>{
+  const {db,s,tag}=fixture();
+  const a=tag('001');const raw={key:'radio',qty:1,pickup:s.start,due:s.end};
+  assert.throws(()=>Assets.request(db,s,{...raw,pickup:s.end}),/pickup/);
+  assert.throws(()=>Assets.request(db,s,{...raw,qty:0}),/quantity/);
+  const r=Assets.request(db,s,raw);
+  assert.throws(()=>Assets.quote(r,{vendor:'Test',unit:1.234}),/decimal/);
+  const q=Assets.quote(r,{vendor:'Test',unit:10});
+  s.items[0].ordered=2;
+  assert.throws(()=>Assets.transition(s,r,'confirm',q.id),/remaining/);
+  a.showId='bogus';assert.throws(()=>Assets.validate(db),/checkout/);
+  a.showId='';r.status='confirmed';r.quoteId='bogus';
+  assert.throws(()=>Assets.validate(db),/quote/);
+  assert.throws(()=>Assets.validate({...db,assets:null}),/equipment/);
+});
+test('Warehouse times preserve local calendar dates across daylight saving boundaries',()=>{
+  const db={warehouseZone:'America/Chicago'};
+  assert.equal(Booking.warehouseTime(db,new Date('2027-03-14T07:59Z')),'2027-03-14T01:59');
+  assert.equal(Booking.warehouseTime(db,new Date('2027-03-14T08:00Z')),'2027-03-14T03:00');
+});

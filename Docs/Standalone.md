@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.25
+## Upgrade to 5.9.26
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -18,8 +18,8 @@ Open **Event calendar** or **Show inventory** at startup. From an open room use 
 4. Edit **Total required** on a product to change its reservation. This changes the pull list only. It leaves the room and its embedded inventory alone. A design refresh preserves the shared warehouse and manual quantities, even an explicit zero. Choose **Use saved quantities** to follow the design again.
 5. Open **All conflicts**. If one show takes four radios through noon and another takes three starting at 10 AM, six usable radios leave a two-hour shortage of one. Record a confirmed rental or adjust the actual work and reservation windows. A return at the exact time of checkout frees those units.
 6. In **Calendar**, select **Schedule template** to build around a show date or shift an existing show's schedule to new dates. Review the rows before adding them. Edit entries for crew calls, meals, rehearsal, show times and cuts. Use **Cover work dates** to include work outside the current hold.
-7. Add truck runs, flights and rentals with start and end times. Record airports, flight number, vehicle ID, drivers and riders. Separate names with commas and use the same spelling on each booking. Use the warehouse clock for both ends of a trip and keep airport-local times in Notes. A single-time call marks a moment. Enter a duration to check the whole shift. Review crew and vehicle overlaps across all shows.
-8. **Export CSV** follows the schedule filters. **Export ICS** writes the entire selected show using local wall times. Open it in a calendar set to the warehouse time zone. These exports are snapshots. They do not book travel, contact crew or update an online calendar.
+7. Set **Calendar > Time zones** before entering travel. The shared warehouse clock anchors reservations. Set a venue clock per show. Enter flight endpoints with IATA airport codes and choose **Airport local time at each end**. Map an unfamiliar airport in Time zones. Check dates across midnight. During a fall clock change the first occurrence of a repeated hour is used. Review existing times if changing the warehouse clock.
+8. Use the same crew names and vehicle IDs on truck runs, rentals and assignments. Separate names with commas. A single-time call marks a moment. Enter a duration to check the whole shift. **Export CSV** follows the schedule filters. **Export ICS** includes the selected show with timed entries in UTC for local display and all-day entries as dates. Exports are snapshots. Planner does not book travel or contact crew.
 
 Wait for **Saved locally** before quitting. Shared stock and schedules are local to this Windows account, under **TSAV Projects / Operations / Schedule.json** with a previous copy ending in **.bak**. Use **Files & exports** to make or restore an independent backup. Export files appear in **TSAV Projects / Exports**. A backup contains all shows, so share only the intended schedule or pull list with the crew.
 
@@ -28,6 +28,22 @@ If the schedule fails to open, use **Recover schedule**. Review the number of sh
 For warehouse CSV imports, use a product key or unique stock code for similar items. **Owned** takes precedence over the show quantity. Blank counts preserve existing stock and leave new products unverified. To clear a count, enter zero. Review **All conflicts** after importing.
 
 A truck run that overlaps part of a rental for the same vehicle on that show flags the uncovered time. Check runs with no matching rental separately. The planner also allows company vehicles.
+
+## Run a show from prep through return
+
+Select the booking in **Show operations**. Save design changes in the room before **Refresh gear**. For cases, cable endpoints and design tasks, start with a linked show. Back up Operations separately using **Files & exports**.
+
+1. In **Assets & returns**, register barcodes against units already counted in Owned. Track serial, condition and location individually. Use a keyboard-style scanner or type the code. Avoid counting a tagged repair again in the bulk repair count.
+2. Open **Cross-rentals** from a shortage. Export requests, enter vendor quotes with fees, compare totals and confirm the chosen offer with its pickup and return times. The manual **Cross-rent booked** count is for additional bookings. Confirmed orders already count toward this show's demand.
+3. In **Crew**, match names to schedule entries and tasks. Record invitations, availability and responses. Inspect the individual travel, ride, call, assignment, meal and cut schedule. Issue a personal packet, share the files directly and record acknowledgment. Reissue when the person's schedule changes.
+4. In **Budget**, sync gear and people. Enter unit rates, regular and overtime hours, multiplier, travel, room nights and per diem. Check zero rates, confirmed rental costs and client revenue before exporting CSV. Gross margin is gross profit divided by revenue. Refresh imported quantities after booking changes.
+5. Enter each departure as a truck run. Use **Truck runs** to set the vehicle and direction, assign cases and review each diagram and manifest. Check dimensions, payload and loading order. A case can travel once in each direction. Verify the plan against the actual vehicle and load.
+6. In **Cable labels**, choose the stock size. Print the HTML at actual size (100%), with the matching page size, no driver scaling, margins or browser headers. Measure a test pair before printing the batch. Attach A and B at the indicated ends and use the codes for line checks.
+7. Review **Readiness** before dispatch. Resolve shortages, schedule overlaps, task dependencies, patch issues and missing media. Save edits and refresh the linked design. Recheck files and physically test live signals.
+8. In **Field guide**, export the self-contained HTML. Transfer it privately to a phone and open in a browser that runs scripts in local files. Search the schedule, cases or cables, record checks and complete tasks. Enter initials and choose **Save results** before closing. Transfer the JSON back and review it in Field guide. Changes apply only after approval. Re-export after changes and reconcile stale results before repeating checks.
+9. Scan gear back into **Assets & returns**, review missing items and record damage. Mark repaired units ready only after inspection. Close each vendor return separately.
+
+**Revisions** compares saved room objects and settings. Each project retains up to 20 earlier saves in its adjacent Revisions folder, in addition to the normal backup. Restore to a separate room file, then open and inspect it before linking a booking. Copy the project, its external media, the revision folder and the Operations backup when moving computers. The room history does not restore the warehouse database or external media.
 
 ## Production tools in 5.9.23
 

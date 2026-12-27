@@ -347,7 +347,20 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     FString Stem=FPaths::GetBaseFilename(Name);
     for(TCHAR C : Stem)if(!FChar::IsAlnum(C) && C!='-' && C!='_' && C!=' ')return false;
     if(Stem.IsEmpty() || Name!=Stem+TEXT(".")+Ext || !FPaths::ValidatePath(Name))return false;
-    if(Ext==TEXT("html"))
+    bool Mobile=false;
+    if(Input->TryGetBoolField(TEXT("offline"),Mobile) && Mobile)
+    {
+        // The executable code is always the shipped reader. Planner text
+        // crosses this boundary only as escaped inert JSON, never as markup.
+        if(!ScheduleView.IsValid() || Name!=TEXT("Field-guide.html"))return false;
+        FString Reader;
+        if(!FFileHelper::LoadFileToString(Reader,*(FPaths::RootDir()/TEXT("ShowPlanner/field.js"))) &&
+           !FFileHelper::LoadFileToString(Reader,*(FPaths::ProjectDir()/TEXT("Build/ShowPlanner/field.js"))))return false;
+        const FString Nonce=FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        Content.ReplaceInline(TEXT("<"),TEXT("\\u003c"),ESearchCase::CaseSensitive);
+        Content=FString::Printf(TEXT("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-%s'; base-uri 'none'; form-action 'none'\"><title>Field guide</title><body><script type=application/json id=packet>%s</script><main id=field></main><script nonce=\"%s\">%s</script></body></html>"),*Nonce,*Content,*Nonce,*Reader);
+    }
+    else if(Ext==TEXT("html"))
         Content=TEXT("<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><title>Production export</title>")+Content;
     const FString File=Directory/Name;
     FString Target=File;

@@ -102,7 +102,8 @@ namespace TSAVPlanReview
                 UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PLANNER_PASS"));
                 if(FParse::Param(FCommandLine::Get(),TEXT("TSAVScheduleQA")))
                 {
-                    if(!Doc->SaveProject(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ScheduleQA/Production check.tsav"))))
+                    const FString Sample=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ScheduleQA/Production check.tsav"));
+                    if(!Doc->SaveProject(Sample) || !Doc->SaveProject(Sample))
                     {
                         UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_SCHEDULE_SAVE_FAIL"));FPlatformMisc::RequestExit(false);return false;
                     }

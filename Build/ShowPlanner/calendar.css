@@ -70,6 +70,12 @@
 .cal-entry .cal-title {flex:1 1 195px;line-height:1.45}
 .cal-entry .cal-title small {display:block;font-size:.84rem;font-weight:400}
 .cal-entry .cal-title .cal-clash {color:var(--issue)}
+.cal-entry .cal-title .cal-local,.cal-dialog .cal-local{color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.5}
+.cal-dialog .cal-local:not(:empty){font-size:.88rem;background:var(--bg);padding:10px 12px;margin-top:12px;border-radius:6px}
+.cal-dialog .cal-confirm{display:flex;align-items:center;gap:6px;margin:8px 0;color:var(--warn)}
+.cal-dialog [data-airport-hint]{margin-top:6px}
+.cal-dialog h3{font-size:1rem;margin:18px 0 4px}
+.cal-dialog p{margin:8px 0;font-size:.92rem}
 .cal-entry .cal-notes {white-space:pre-wrap}
 .cal-entry .cal-open {font-size:.8rem;color:var(--accent);margin-left:auto}
 .cal-alert,.cal-dialog output:not(:empty),.cal-dialog [data-conflict]:not(:empty) {

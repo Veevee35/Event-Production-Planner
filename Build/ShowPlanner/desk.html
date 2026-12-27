@@ -1,14 +1,21 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Event calendar and inventory</title>
+<title>Show operations</title>
 <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/desk.css">
 <link rel="stylesheet" href="/booking.css"><link rel="stylesheet" href="/calendar.css">
+<link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/roster.css">
+<link rel="stylesheet" href="/fleet.css"><link rel="stylesheet" href="/operations.css">
 </head><body>
 <header class="ops-bar">
-  <div class="ops-brand"><span class="eyebrow">Event Production Planner</span><strong>Show planning</strong></div>
-  <nav class="row" aria-label="Planning tools"><button id="calendar">Calendar</button><button id="inventory">Inventory</button></nav>
+  <div class="ops-brand"><span class="eyebrow">Event Production Planner</span><strong>Show operations</strong></div>
   <div class="row"><span id="sync" role="status">Opening schedule…</span><button id="files" class="small">Files &amp; exports</button></div>
 </header>
+<nav class="ops-pages" aria-label="Planning tools">
+  <button id="ready">Readiness</button><button id="calendar">Calendar</button><button id="roster">Crew</button>
+  <button id="inventory">Inventory</button><button id="assets">Assets &amp; returns</button><button id="rentals">Cross-rentals</button>
+  <button id="fleet">Truck runs</button><button id="labels">Cable labels</button><button id="budget">Budget</button>
+  <button id="mobile">Field guide</button><button id="history">Revisions</button>
+</nav>
 <div id="problem" role="alert" hidden></div>
 <div id="desk" hidden>
   <div class="ops-toolbar">
@@ -21,5 +28,8 @@
 </div>
 <dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
 <script src="/units.js"></script><script src="/inventory.js"></script><script src="/power.js"></script><script src="/cable.js"></script>
-<script src="/booking.js"></script><script src="/calendar.js"></script><script src="/desk.js"></script>
+<script src="/truck.js"></script><script src="/crew-qr.js"></script><script src="/crew.js"></script>
+<script src="/booking.js"></script><script src="/calendar.js"></script><script src="/airports.js"></script><script src="/roster.js"></script>
+<script src="/assets.js"></script><script src="/thermal.js"></script><script src="/fleet.js"></script>
+<script src="/operations.js"></script><script src="/desk.js"></script>
 </body></html>

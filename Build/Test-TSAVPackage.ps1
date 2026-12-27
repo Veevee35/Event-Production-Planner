@@ -181,7 +181,7 @@ if ($Suite -in 'All','Production') {
     Invoke-TsavPackageTest 'Imports' @('TSAV_ROOM_SEATING_PASS','TSAV_IMPORT_PASS','TSAV_ROOM_SURFACES_PASS','cardinalWalls=4 customYaw=1','TSAV_CEILING_CHAINS_PASS','TSAV_ROOM_PLACEMENT_PASS') @('-ExecCmds=tsav.ValidateImportsAndQuit')
     Invoke-TsavPackageTest 'Audio' @('TSAV_AUDIO_PASS','TSAV_PA_ANGLES_PASS','TSAV_PA_HOISTS_PASS') @('-ExecCmds=tsav.ValidateAudioAndQuit')
     Invoke-TsavPackageTest 'LightTools' @('TSAV_LIGHT_TOOLS_PASS','TSAV_FIXTURE_SHARING_PASS','TSAV_SVG_GOBO_PASS','TSAV_MIXED_FADERS_PASS','TSAV_LIGHT_CONSOLE_PASS','TSAV_CHASE_PASS','outputLanes=6','TSAV_GROUP_AIM_PASS','TSAV_GROUP_LOOK_PASS','TSAV_AIM_MODES_PASS','TSAV_COLOR_EFFECTS_PASS','TSAV_CONSOLE_RANGES_PASS','TSAV_CONSOLE_CTRL_PASS','TSAV_GOBO_RANGE_PASS','TSAV_CONSOLE_AIM_PASS','TSAV_HOUSE_PASS') @('-ExecCmds=tsav.ValidateLightToolsAndQuit')
-    if ($Render) { Invoke-TsavPackageTest 'Schedule' @('TSAV_SCHEDULE_PASS','TSAV_SCHEDULE_CAPTURE') @('-TSAVPlannerQA','-TSAVScheduleQA') -UseGPU }
+    if ($Render) { Invoke-TsavPackageTest 'Schedule' @('TSAV_SCHEDULE_PASS','TSAV_OPERATIONS_PASS','TSAV_SCHEDULE_CAPTURE') @('-TSAVPlannerQA','-TSAVScheduleQA') -UseGPU }
     if ($Render) { Invoke-TsavPackageTest 'ShowPlanner' @('TSAV_PLANNER_GEOMETRY_PASS','TSAV_CREW_REVIEW_PASS','TSAV_DESIGN_CHECKS_PASS','TSAV_PLANNER_WINDOW_PASS','TSAV_DEPARTMENT_WINDOW_PASS','TSAV_PLANNER_TAB_PASS') @('-TSAVPlannerQA','-TSAVPlannerWindowQA') -UseGPU }
     Invoke-TsavPackageTest 'Production' @('TSAV_PLANNER_PASS') @('-TSAVPlannerQA')
 }

@@ -1,0 +1,49 @@
+.roster{overflow-wrap:anywhere}
+.roster .row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.roster .roster-top{justify-content:space-between}
+.roster h2,.roster h3{margin:0;font-weight:650}
+.roster h3{font-size:1.23rem}
+.roster p{margin:4px 0;color:var(--muted);font-size:.9rem}
+.roster .roster-warn{color:var(--warn)}
+.roster .roster-ok,.roster .crew-zone{color:var(--accent)}
+.roster .roster-import{padding:10px 13px;border-left:3px solid var(--accent);background:var(--surface);margin:15px 0;justify-content:space-between}
+.roster-grid{display:grid;grid-template-columns:minmax(205px,24%) minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
+.roster-team{display:grid;gap:6px;max-height:calc(100vh - 292px);min-height:185px;overflow:auto;padding:2px}
+.roster-team input{width:100%;position:sticky;top:0}
+.roster-team button{display:grid;gap:1px;text-align:left;padding:10px 14px;background:var(--surface);line-height:1.45}
+.roster-team button[aria-pressed=true]{background:#193756;border-color:#4898cb;box-shadow:inset 3px 0 0 var(--accent)}
+.roster-team button:hover{background:var(--card)}
+.roster-team small{color:var(--muted)}
+.roster-team span,.roster-facts small{font-size:.8rem;color:var(--muted)}
+.roster-card{padding:18px 20px;border:1px solid var(--line);background:var(--surface);border-radius:9px}
+.roster-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:14px 0;background:var(--line);gap:1px}
+.roster-facts>div{background:#0b1827;padding:10px 12px}
+.roster-facts b{display:block;margin-top:3px}
+.roster-facts p{font-size:.8rem;margin:0}
+.roster-actions{margin:16px 0 7px}
+.roster .crew-times{margin:18px 0 0;font-weight:600;font-size:.9rem;padding:11px 0;border-top:2px solid #437492}
+.roster article{padding:10px 2px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(130px,28%) minmax(0,1fr);gap:12px}
+.roster article small{text-transform:uppercase;font-size:.74rem;letter-spacing:.05em;margin-left:6px;color:var(--muted)}
+.roster article strong{font-size:.91rem;color:var(--warn);font-variant-numeric:tabular-nums}
+.roster article p:empty{display:none}
+.roster .crew-notes{white-space:pre-wrap}
+.roster-dialog{width:min(760px,94vw);overscroll-behavior:contain}
+.roster-dialog h2{font-size:1.33rem;margin-bottom:12px}
+.roster-dialog h3,.roster-card article+h3{font-size:1.06rem;margin:16px 0 6px}
+.roster-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 14px;margin-bottom:10px}
+.roster-fields label{display:grid;gap:4px;font-size:.92rem}
+.roster .roster-check{display:flex;align-items:center;gap:8px;font-size:.93rem;padding:6px 0}
+.roster .roster-check input[type=checkbox]{margin:0;min-height:0;width:17px;flex:none}
+.roster-picks{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 12px;margin:8px 0}
+.roster-dialog footer{justify-content:end}
+.roster-dialog output:not(:empty){color:var(--warn);display:block;margin-top:10px}
+.roster-dialog .danger{margin-top:15px}
+@media(max-width:860px){
+  .roster-grid{grid-template-columns:1fr}
+  .roster-team{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));max-height:225px;min-height:auto}
+  .roster-team input{grid-column:1/-1}
+}
+@media(max-width:620px){
+  .roster-fields,.roster article,.roster-facts{grid-template-columns:minmax(0,1fr)}
+  .roster article{gap:4px}
+}

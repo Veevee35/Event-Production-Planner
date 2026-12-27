@@ -39,6 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -82,7 +83,8 @@ function readGear(payload,inventory){
       service:count(p.service)?p.service:0,reserved:count(p.reserved)?p.reserved:0,
       stockId:p.stockId||'',location:p.location||'',vendor:p.vendor||''};
   });
-  return {products,legacy,stamp:payload.stamp,identity:payload.project.id,title:payload.project.name,leads:payload.leads||{}};
+  const production=root.TSAVOperations?.snapshot(ctx,payload);
+  return {products,legacy,production,stamp:payload.stamp,identity:payload.project.id,title:payload.project.name,leads:payload.leads||{}};
 }
 // Refresh only generated quantities. Local edits (including explicit zero)
 // survive a changed design. One project's stock can never replace common stock.
@@ -99,12 +101,17 @@ function mergeGear(db,show,data,project){
   }
   for(const old of prior.values())if(old.manual)items.push({...old,sourceQty:0,sourceOrdered:0});
   Object.assign(show,{project,stamp:data.stamp,identity:data.identity,legacy:data.legacy,items});
+  if(data.production)show.production=root.TSAVOperations.mergeSnapshot(show.production,data.production);
 }
-function ics(show,now=new Date()){
+function ics(show,now=new Date(),db){
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tenth Son//Event Production Planner//EN','CALSCALE:GREGORIAN'];
   const text=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\r\n?|\n/g,'\\n').replace(/[,;]/g,'\\$&');
   const stamp=now.toISOString().slice(0,19).replace(/[-:]/g,'')+'Z';
-  const dt=(name,v,day)=>name+(day?';VALUE=DATE:'+v.slice(0,10).replace(/-/g,''):':'+v.replace(/[-:]/g,'')+'00');
+  const dt=(name,v,day)=>{
+    if(day)return name+';VALUE=DATE:'+v.slice(0,10).replace(/-/g,'');
+    const utc=db&&root.TSAVRoster?.utc(db,v);
+    return name+':'+(utc||v).replace(/[-:]/g,'')+(utc?'00Z':'00');
+  };
   for(const e of [...show.events].sort((a,b)=>a.start.localeCompare(b.start))){
     const where=[e.location||show.venue,e.destination].filter(Boolean).join(' → ');
     const info=[e.people,e.vehicle,e.reference,e.notes].filter(Boolean).join('\n');
@@ -133,7 +140,10 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
 let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
-const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download};
+const pages={calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
+  fleet:TSAVFleet,labels:TSAVFleet,ready:TSAVOperations,budget:TSAVOperations,mobile:TSAVOperations,history:TSAVOperations};
+const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
+  openDialog,confirmAction,call,refresh,list,ics,get projects(){return projects},get page(){return section}};
 function toast(message){
   clearTimeout(timer);$('toast').textContent=message;$('toast').hidden=false;
   timer=setTimeout(()=>$('toast').hidden=true,4000);
@@ -215,7 +225,7 @@ function select(id){
 }
 function go(key){
   if(!tag||document.querySelector('dialog[open]'))return;
-  section=key==='inventory'?'inventory':'calendar';render();
+  section=Object.hasOwn(pages,key)?key:'calendar';render();
   window.scrollTo(0,0);
 }
 function showList(){
@@ -246,7 +256,7 @@ function warnings(){
 function render(){
   const {db,show}=ctx;
   $('desk').hidden=false;
-  for(const key of ['inventory','calendar'])$(key).setAttribute('aria-current',key===section?'page':'false');
+  for(const key of Object.keys(pages))$(key).setAttribute('aria-current',key===section?'page':'false');
   $('show').innerHTML=showList().map(s=>'<option value="'+esc(s.id)+'">'+esc(title(s))+'</option>').join('')||'<option>No bookings yet</option>';
   if(show)$('show').value=show.id;
   $('show').disabled=!show;$('edit').hidden=!show;$('refresh').hidden=!show?.project;
@@ -257,22 +267,22 @@ function render(){
   $('summary').innerHTML='<span>'+esc(details)+'</span><div class="row"><span>All shows</span>'+
     '<button id="stockCount" class="'+(gear.length?'ops-attention':'')+'">'+shortage+' gear shortages'+(unknown?' · '+unknown+' unverified':'')+'</button>'+
     '<button id="overlapCount" class="'+(crew?'ops-attention':'')+'">'+crew+' crew / vehicle overlaps</button>'+
-    (show&&section==='calendar'?'<button id="ics" title="All entries for the selected show, in warehouse time">Export ICS</button>':'')+'</div>';
+    (show&&section==='calendar'?'<button id="ics" title="All entries for the selected show, with timed entries converted to UTC">Export ICS</button>':'')+'</div>';
   $('stockCount').onclick=()=>{go('inventory');work.querySelector('[data-bk="issues"]')?.click()};
   $('overlapCount').onclick=()=>{
     go('calendar');ctx.ui.calendar.all=true;render();
     const panel=work.querySelector('details.cal-alert');if(panel)panel.open=true;
   };
-  if($('ics'))$('ics').onclick=exportICS;
+  if($('ics'))$('ics').onclick=()=>exportICS().catch(e=>toast(e.message));
   warnings();
   work.replaceChildren();
-  work.onclick=null;work.onchange=null;work.oninput=null;
-  (section==='calendar'?TSAVCalendar:TSAVBooking).render(ctx,work);
+  work.onclick=null;work.onchange=null;work.oninput=null;work.onsubmit=null;work.onkeydown=null;
+  pages[section].render(ctx,work,section);
 }
 function exportICS(){
   const s=ctx.show;
   if(!s?.events.length){toast('Add schedule entries to this show before exporting.');return}
-  return download('Event-schedule.ics',new Blob([ics(s)],{type:'text/calendar'}));
+  return download('Event-schedule.ics',new Blob([ics(s,new Date(),ctx.db)],{type:'text/calendar'}));
 }
 function openDialog(title,body,action,submit,extra=''){
   modal.innerHTML='<form><h2>'+esc(title)+'</h2>'+body+'<output role="alert"></output><footer>'+extra+
@@ -299,8 +309,8 @@ function confirmAction(title,copy,action,label){
 function blank(){return {id:uid(),name:'',venue:'',start:'',end:'',project:'',items:[],events:[]}}
 function gearTable(db,after,before){
   const names=new Map(db.stock.map(p=>[p.key,p.name]));
-  const original=new Map(before.items.map(i=>[i.key,i]));
-  const target=new Map(after.items.map(i=>[i.key,i]));
+  const original=TSAVBooking.linesFor(before);
+  const target=TSAVBooking.linesFor(after);
   const keys=[...new Set([...target.keys(),...original.keys()])];
   if(!keys.length)return '<p>No product lines found. Add products in Inventory.</p>';
   const line=key=>{
@@ -319,7 +329,7 @@ function editShow(id,source){
   const field=(title,name,type='text')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" maxlength="130" value="'+esc(s[name])+'"'+(name==='name'?' autofocus required':'')+'></label>';
   const info=source?'<p>'+esc(source.name)+' · '+source.data.products.filter(p=>p.qty).length+' product lines. Existing warehouse counts and manual edits stay in place.</p>'+
     (source.data.legacy?'<div class="ops-note">Partial list from an older show. Open and save the design again to include complete assemblies and cable lengths.</div>':''):'';
-  const preview={stock:[...ctx.db.stock],shows:ctx.db.shows.filter(x=>x!==current)};
+  const preview={...ctx.db,stock:[...ctx.db.stock],shows:ctx.db.shows.filter(x=>x!==current)};
   const candidate={...s};
   if(source)mergeGear(preview,candidate,source.data,source.name);
   preview.shows.push(candidate);
@@ -336,7 +346,8 @@ function editShow(id,source){
     source?'Save and link':'Save show',values=>{
       Object.assign(s,{name:values.name.trim(),venue:values.venue.trim(),start:values.start,end:values.end,notes:values.notes.trim()});
       if(!s.name)throw Error('Enter a show name.');
-      validate({shows:[s],stock:ctx.db.stock});
+      validate({...ctx.db,shows:[...ctx.db.shows.filter(x=>x!==current),{...candidate,...s,items:candidate.items}],stock:preview.stock});
+      if(source&&new Blob([JSON.stringify(preview)]).size>39000000)throw Error('These details would exceed the 40 MB calendar limit. Back up completed bookings first.');
       if(source){
         mergeGear(ctx.db,s,source.data,source.name);
         if(values.calls)for(const [department,v] of calls){
@@ -364,11 +375,13 @@ function editShow(id,source){
   };
   form.elements.start.onchange=form.elements.end.onchange=checkDates;
   checkDates();
-  if($('remove'))$('remove').onclick=()=>confirmAction('Remove this booking?',
+  if($('remove'))$('remove').onclick=()=>{
+    if(!TSAVAssets.canRemove(ctx.db,current)){form.querySelector('output').textContent='Check in outstanding assets and close rentals before removing this show.';return}
+    confirmAction('Remove this booking?',
     'Remove '+s.name+', its schedule and reservations from this calendar? The saved room and warehouse stock stay intact.',()=>{
       ctx.db.shows=ctx.db.shows.filter(x=>x.id!==id);
       ctx.show=showList()[0]||null;save('Booking removed.');
-    },'Remove booking');
+    },'Remove booking')};
 }
 
 async function list(){
@@ -458,7 +471,7 @@ function files(){
   openDialog('Files & exports','<p>Schedules and warehouse counts are stored locally for this Windows account in TSAV Projects / Operations. A schedule backup includes all bookings and stock, separately from room files.</p>'+
     '<div class="ops-files"><button id="backupDb" type="button">Export backup</button><button type="button" id="restoreDb">Restore backup</button>'+
     '<button type="button" id="openFolder">Exports folder</button></div>'+
-    '<p>Export ICS includes the full selected show in warehouse time. Export CSV in Calendar follows your filters. Inventory has stock and pull list exports.</p>');
+    '<p>Export ICS includes the full selected show. Timed entries adjust to your calendar’s local zone. Export CSV in Calendar follows your filters. Inventory has stock and pull list exports.</p>');
   $('backupDb').onclick=()=>{modal.close();backup()};
   $('openFolder').onclick=()=>{modal.close();call('folder',{}).catch(e=>toast(e.message))};
   $('restoreDb').onclick=async()=>{
@@ -471,7 +484,7 @@ function files(){
   };
 }
 $('files').onclick=files;$('files').disabled=true;
-$('calendar').onclick=()=>go('calendar');$('inventory').onclick=()=>go('inventory');
+for(const key of Object.keys(pages))$(key).onclick=()=>go(key);
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;
 $('show').onchange=e=>select(e.target.value);
@@ -512,6 +525,21 @@ async function review(){
   check(!failed&&tag!==old,'Booking did not persist');
   go('inventory');
   TSAVBooking.review(ctx,work);
+  TSAVAssets.review(ctx,work);
+  TSAVFleet.review(ctx,work);
+  TSAVRoster.review(ctx,work);
+  const versions=(await call('desk/history',{action:'list',name:info.name})).versions;
+  check(versions.length>1&&versions[1].id.endsWith('.rev'),'Missing project revision');
+  const archived={name:info.name,id:versions[1].id};
+  const priorRoom=await call('desk/history',{...archived,action:'read'});
+  const copy=await call('desk/history',{...archived,action:'restore'});
+  const cloned=await call('desk/history',{action:'read',name:copy.file,id:'current'});
+  check(copy.file!==info.name&&priorRoom.objects.length&&!TSAVOperations.differences(priorRoom,cloned).length,'Revision recovery mismatch');
+  check(info.data.production.checks.lights>0,'Missing patch readiness');
+  for(const page of ['ready','budget','mobile']){go(page);check(work.querySelector('h2'),'Missing '+page)}
+  const phone=TSAVOperations.mobileData(ctx.db,ctx.show);
+  check((await call('export',{name:'Field-guide.html',offline:true,text:JSON.stringify(phone)})).file,'Offline field export failed');
+  console.log('TSAV_OPERATIONS_PASS assets, rentals, fleet, crew, budget, readiness, field guide and restored room');
   go('calendar');
   TSAVCalendar.review(ctx,work);
   const s=ctx.show;

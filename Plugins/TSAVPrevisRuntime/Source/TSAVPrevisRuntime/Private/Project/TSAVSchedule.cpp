@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
+#include "TSAVHistory.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Framework/Application/SlateApplication.h"
@@ -77,6 +78,13 @@ namespace TSAVSchedule
         const TArray<TSharedPtr<FJsonValue>>* Objects=nullptr;
         if (!Root || !Root->TryGetObjectField(TEXT("project"),Identity) || !Root->TryGetArrayField(TEXT("objects"),Objects))return false;
         Out->SetObjectField(TEXT("project"),*Identity);
+        TSAVHistory::Preflight(Root,Out);
+        bool CheckOnly=false;
+        if (Input->TryGetBoolField(TEXT("checkOnly"),CheckOnly) && CheckOnly)
+        {
+            Out->SetStringField(TEXT("stamp"),Before);
+            return true;
+        }
         if (Root->TryGetObjectField(TEXT("inventoryScene"),Scene))
         {
             if (!(*Scene)->HasTypedField<EJson::Array>(TEXT("devices")))return false;
@@ -116,11 +124,17 @@ namespace TSAVSchedule
             if (Parsed->TryGetObjectField(TEXT("state"),State))
             {
                 auto Selected=MakeShared<FJsonObject>();
-                for (const TCHAR* Key : {TEXT("inventory"),TEXT("power"),TEXT("cable")})
+                for (const TCHAR* Key : {TEXT("inventory"),TEXT("power"),TEXT("cable"),TEXT("truck")})
                     if (const auto* Field=(*State)->Values.Find(Key)) Selected->SetField(Key,*Field);
                 const FObject *Crew=nullptr,*Leads=nullptr;
-                if ((*State)->TryGetObjectField(TEXT("crew"),Crew) && (*Crew)->TryGetObjectField(TEXT("leads"),Leads))
-                    Out->SetObjectField(TEXT("leads"),*Leads);
+                if ((*State)->TryGetObjectField(TEXT("crew"),Crew))
+                {
+                    auto Fields=MakeShared<FJsonObject>();
+                    for (const TCHAR* Key : {TEXT("code"),TEXT("next"),TEXT("leads"),TEXT("marks"),TEXT("tasks")})
+                        if (const auto* Field=(*Crew)->Values.Find(Key)) Fields->SetField(Key,*Field);
+                    Selected->SetObjectField(TEXT("crew"),Fields);
+                    if ((*Crew)->TryGetObjectField(TEXT("leads"),Leads)) Out->SetObjectField(TEXT("leads"),*Leads);
+                }
                 Out->SetObjectField(TEXT("state"),Selected);
             }
         }
@@ -211,6 +225,7 @@ namespace TSAVSchedule
 bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
     if (!ScheduleView.IsValid())return false;
+    if (Path==TEXT("/api/desk/history"))return TSAVHistory::Request(TSAVSchedule::Directory(),TSAVSchedule::Read(Body),Out,Code);
     if (Path==TEXT("/api/desk/gear"))return TSAVSchedule::Gear(TSAVSchedule::Read(Body),Out,Code);
     if (Path==TEXT("/api/desk/list"))
     {

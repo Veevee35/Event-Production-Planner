@@ -151,7 +151,7 @@
       },
       {
         "title": "Book drivers, rentals and flights",
-        "body": "Use **+ Add entry** for a **Vehicle rental** from pickup to return. Use the same **Vehicle ID** on each **Truck run** and enter the drivers and riders. For a **Crew flight**, enter both airports, the flight number and passengers. Convert both ends of the trip to warehouse time and put airport-local times in **Notes**."
+        "body": "Use **+ Add entry** for a **Vehicle rental** from pickup to return. Use the same **Vehicle ID** on each **Truck run** and enter the drivers and riders. Set warehouse and venue clocks in **Time zones**. For a **Crew flight**, enter airport codes and passengers and choose **Airport local time at each end**. Map unfamiliar codes in **Time zones**."
       },
       {
         "title": "Check crew and vehicle overlaps",
@@ -168,6 +168,26 @@
       {
         "title": "Resolve the conflict and hand off the schedule",
         "body": "On Breakout, record one confirmed rental under **Cross-rent booked**. Review **This show** and export **Pull list CSV**. Back in the calendar, select Ballroom and check the activity and search filters before choosing **Export CSV** for the crew or **Export ICS** for a calendar app."
+      },
+      {
+        "title": "Track individual radios and rental offers",
+        "body": "In **Assets & returns**, register barcodes, serials and locations against units already in the owned count. For a real shortage, use **Cross-rentals** to request quotes, compare costs and confirm one vendor with pickup and return times. Clear the practice manual rental first to avoid counting it twice."
+      },
+      {
+        "title": "Issue personal schedules and price the show",
+        "body": "In **Crew**, match names to the schedule and assignments. Record availability and responses. Issue each packet, share it and record acknowledgment. Reissue changed packets. In **Budget**, sync gear and people, enter rates, labor hours, overtime, travel, hotels and per diem. Set revenue and check the margin."
+      },
+      {
+        "title": "Split a load and label both ends",
+        "body": "Link a room with cases and cables. Add two truck runs with different vehicle IDs. In **Truck runs**, split the cases and check each departure diagram and manifest. In **Cable labels**, print one A/B pair at 100% on matching stock without margins or headers. Measure and scan both QR codes before printing the rest."
+      },
+      {
+        "title": "Check the show before departure",
+        "body": "Review **Readiness** for shortages, schedule overlaps, patch warnings, missing media and open tasks. Save the room and refresh after corrections. Test live sources at the venue. In **Field guide**, export the HTML and open it on a phone in a browser that supports scripts in local files. Check a task and cable, enter initials and save the results. Transfer the JSON back and review before importing."
+      },
+      {
+        "title": "Close out and inspect earlier designs",
+        "body": "Scan returns, inspect missing units and record damage in **Assets & returns**. Close each cross-rental return. Save a change to a practice room, then open **Revisions** to compare versions and restore a separate copy. The last 20 earlier saves are kept per project."
       },
       {
         "title": "Keep a recoverable copy",

@@ -1,0 +1,48 @@
+.as-panel,.as-card,.as-order,.as-scan{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  overflow-wrap:anywhere;
+}
+.as-panel h2,.as-panel h3,.as-panel p{margin:0}
+.as-panel p,.as-scan output,.as-dialog p,.as-dialog output{font-size:.91rem}
+.as-card,.as-scan{
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:15px;
+  background:var(--surface);
+}
+.as-card input[type=search]{width:min(360px,100%)}
+.as-card .scroll,.as-dialog .scroll{max-height:56vh}
+.as-card th,.as-dialog th{position:sticky;top:0;z-index:1;background:var(--dim)}
+.as-card .scroll td:first-child{min-width:130px}
+.as-card .scroll td:last-child .row{justify-content:end;gap:6px}
+.as-scan{border-left:3px solid var(--accent);gap:8px}
+.as-scan .row{align-items:end}
+.as-scan .field{flex:1 1 170px}
+.as-scan .field:nth-child(2){flex:2 1 225px}
+.as-scan input[name=scan]{font-weight:600;letter-spacing:.025em}
+.as-scan .spread{gap:4px}
+.as-scan output{font-weight:600}
+.as-reconcile{padding:10px 12px;margin-bottom:8px;background:var(--field);border-radius:7px;font-size:.92rem}
+.as-reconcile span{padding-inline:6px}
+.as-pager{justify-content:end;margin-top:12px;font-size:.91rem}
+.as-empty{color:var(--muted);padding:14px 0 3px;border-top:1px solid var(--line)}
+.as-order{border-top:1px solid var(--line);padding:14px 0}
+.as-order:last-child{padding-bottom:0}
+.as-order small{display:block;margin-top:4px}
+.as-order summary,.as-card>details summary{font-size:.92rem;font-weight:600;margin-bottom:5px}
+.as-order details{background:var(--field);padding:10px;border-radius:8px}
+.as-order .spread>div:first-child{flex:1 1 215px}
+.as-dialog{width:min(700px,96vw);overflow-wrap:anywhere}
+.as-dialog>.field,.as-dialog form>.field,.as-dialog p,.as-dialog output:not(:empty){display:block;margin-top:12px}
+.as-dialog .field input,.as-dialog .field select{width:100%}
+.as-dialog .field>input{margin-top:4px}
+.as-dialog .as-wide{grid-column:1 / -1}
+@media(max-width:760px){
+  .as-card,.as-scan{padding:10px}
+  .as-card .push{display:none}
+  .as-panel .row{gap:7px}
+  .as-card td,.as-card th{padding:9px 7px}
+  .as-card input[type=search]{width:100%}
+}

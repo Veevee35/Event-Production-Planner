@@ -2,6 +2,7 @@
 
 #include "Project/TSAVProjectSubsystem.h"
 #include "Project/TSAVPlanningSubsystem.h"
+#include "TSAVHistory.h"
 #include "Lighting/TSAVArtNetOutput.h"
 #include "Timeline/TSAVTimeline.h"
 #include "Lighting/TSAVHouseLights.h"
@@ -371,10 +372,11 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 		UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Could not write temporary project for %s."), *TargetPath);
 		return false;
 	}
-	// Keep one previous version. Never replace an existing file unless its backup succeeded.
+	// The latest .bak remains compatible with the project browser. Archive
+	// a separate immutable copy before replacing the last working room.
 	const FString BackupPath = TargetPath + TEXT(".bak");
 	const bool bExists = Files.FileExists(*TargetPath);
-	if (bExists && (Files.IsReadOnly(*TargetPath) || Files.Copy(*BackupPath, *TargetPath, true, false) != COPY_OK))
+	if (bExists && (Files.IsReadOnly(*TargetPath) || !TSAVHistory::Archive(TargetPath) || Files.Copy(*BackupPath, *TargetPath, true, false) != COPY_OK))
 	{
 		UE_LOG(LogTSAVPrevisRuntime, Warning, TEXT("Could not back up %s. Original preserved."), *TargetPath);
 		return false;
@@ -386,6 +388,7 @@ bool UTSAVProjectSubsystem::SaveProject(const FString& FilePath)
 		return false;
 	}
 
+	if (bExists) TSAVHistory::Prune(TargetPath);
 	CurrentProjectPath = TargetPath;
 	bDirty = false;
 	if (auto* Planning = GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>()) Planning->SavedShowChanged();

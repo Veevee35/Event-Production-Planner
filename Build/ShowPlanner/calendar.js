@@ -125,6 +125,28 @@ function buildEntry(raw){
   for(const key of ['people','vehicle','location','destination','reference','notes'])result[key]=str(raw[key]);
   return result;
 }
+function timeZones(raw,db,owner,tz){
+  if(raw.clockMode==='airports'&&raw.type==='flight'){
+    const pair=[tz.airport(db,raw.location),tz.airport(db,raw.destination)];
+    if(!pair.every(Boolean))throw Error('Enter both airport codes. Use Time zones to add unknown airports.');
+    return pair;
+  }
+  const zone=raw.clockMode==='venue'?tz.venue(db,owner):tz.warehouse(db);
+  return [zone,zone];
+}
+// Convert endpoints individually before comparing them. On a westbound
+// flight, the arrival clock can read earlier than the departure clock.
+function entryWithZone(raw,db,owner,tz=root.TSAVRoster){
+  if(!tz||raw.allDay)return buildEntry(raw);
+  const [a,b]=timeZones(raw,db,owner,tz);
+  const local=(s,zone)=>{
+    const warehouse=tz.warehouse(db);
+    const result=tz.convert(s,zone,warehouse);
+    if(tz.convert(result,warehouse,zone)!==s)throw Error('This moment falls in the repeated warehouse hour. Check the clocks and enter warehouse time.');
+    return result;
+  };
+  return buildEntry({...raw,start:local(raw.start,a),end:local(raw.end||raw.start,b)});
+}
 const sample=[
   ['prep',-1,'09:00',180],['load',-1,'13:00',120],['truck',0,'06:00',90],
   ['call',0,'07:30',0],['loadin',0,'07:30',270],['meal',0,'12:00',60,'Lunch'],
@@ -148,17 +170,22 @@ function template(anchor,source){
     return {...e,start,end};
   });
 }
-function csvRows(rows,clashes){
+function csvRows(rows,clashes,db){
+  const tz=db&&root.TSAVRoster;
   return [['Show','Venue','Type','Entry','Start (warehouse)','End (exclusive, warehouse)','All day','Crew / contact',
-      'Vehicle','From / location','To','Reference','Notes','Double booked'],
+      'Vehicle','From / location','To','Reference','Notes','Double booked',
+      ...(tz?['Warehouse zone','Venue zone','Local times']:[])],
     ...rows.map(({show,event:e})=>[show.name,show.venue,kind(e.type)[0],e.title,e.start.replace('T',' '),
       e.end.replace('T',' '),e.allDay?'Yes':'No',e.people,e.vehicle,e.location,e.destination,e.reference,e.notes,
-      [...new Set(clashes.filter(c=>c.rows.some(r=>r.event===e)).map(conflictName))].join(', ')])];
+      [...new Set(clashes.filter(c=>c.rows.some(r=>r.event===e)).map(conflictName))].join(', '),
+      ...(tz?[tz.warehouse(db),tz.venue(db,show),tz.clocks(db,show,e)]:[])])];
 }
 
 function render(ctx,container){
   const {db,show,esc}=ctx;
-  const seed=scheduled(show||{})?date(show.start):(show&&entries([show])[0]?.event.start.slice(0,10))||today();
+  const tz=root.TSAVRoster;
+  const currentDay=()=>tz?date(tz.at(Date.now(),tz.warehouse(db))):today();
+  const seed=scheduled(show||{})?date(show.start):(show&&entries([show])[0]?.event.start.slice(0,10))||currentDay();
   const ui=ctx.ui.calendar??={};
   if(!ui.day||ui.showId!==show?.id)Object.assign(ui,{showId:show?.id,day:seed,all:!show,view:'month',type:'',q:''});
   else if(!show?.events?.length&&ui.lastStart!==show?.start)ui.day=seed;
@@ -174,8 +201,9 @@ function render(ctx,container){
   container.innerHTML=`<section class="cal-view">
     <div class="cal-top">
       <div><h2>Event calendar</h2>
-        <div class="cal-hint">Use warehouse time for every entry, including both ends of a flight.</div></div>
+        <div class="cal-hint">${tz?'Warehouse · '+esc(tz.warehouse(db))+(show?' &nbsp; / &nbsp; Venue · '+esc(tz.venue(db,show)):''):'Use warehouse time for every entry.'}</div></div>
       <div class="cal-actions">
+        ${tz?button('zones','Time zones'):''}
         ${button('export','Export CSV','','title="Export all dates matching the selected shows and filters"')}
         ${button('plan','Schedule template','',show?'':'disabled')}
         ${button('add',show?'+ Add entry':'+ New show','primary')}
@@ -216,7 +244,7 @@ function render(ctx,container){
       const first=ui.day.slice(0,7)+'-01';
       const from=moveDay(first,-new Date(day(first)+'Z').getUTCDay());
       const count=moveDay(from,35).slice(0,7)===first.slice(0,7)?42:35;
-      const now=today();
+      const now=currentDay();
       content+=`<section class="cal-month">
         <div class="cal-monthbar">
           ${button('prev','‹','','aria-label="Previous month"')}<strong>${label(ui.day,month)}</strong>
@@ -271,10 +299,12 @@ function render(ctx,container){
         const heading=ui.view==='agenda'&&(!i||date(agenda[i-1].event.start)!==date(e.start));
         const meta=[e.people,e.vehicle,e.reference,[e.location,e.destination].filter(Boolean).join(' → ')].filter(Boolean);
         const started=date(e.start)<ui.day&&ui.view==='month';
+        const local=tz?.clocks(db,s,e);
         return (heading?`<h4>${label(e.start)}</h4>`:'')+button('edit',
           `<span class="cal-time">${started?label(e.start,shortDay)+' · ':''}${timeLabel(e)}</span>
           <span class="cal-title"><small>${esc(kind(e.type)[0])}${ui.all?' · '+esc(s.name):''}</small>
           ${esc(e.title)}
+          ${local?`<small class="cal-local">${esc(local)}</small>`:''}
           ${meta.length?`<small>${esc(meta.join(' · '))}</small>`:''}
           ${e.notes?`<small class="cal-notes">${esc(e.notes)}</small>`:''}
           ${flags.has(e)?`<small class="cal-clash">Schedule conflict · ${esc([...flags.get(e)].join(', '))}</small>`:''}
@@ -301,7 +331,8 @@ function render(ctx,container){
     if(!b||b.closest('dialog'))return;
     const action=b.dataset.cal;
     switch(action){
-      case 'export':return ctx.csv('Event-schedule.csv',csvRows(view.listed,clashes));
+      case 'export':return ctx.csv('Event-schedule.csv',csvRows(view.listed,clashes,db));
+      case 'zones':return editZones();
       case 'gear':
         if(!span)return ctx.editShow(show.id);
         Object.assign(show,span);return ctx.save('Gear dates updated. Review stock in Inventory.');
@@ -317,7 +348,7 @@ function render(ctx,container){
       case 'day':ui.day=b.dataset.day;break;
       case 'prev':ui.day=moveDay(ui.day.slice(0,7)+'-01',-1).slice(0,7)+'-01';break;
       case 'next':ui.day=moveDay(ui.day.slice(0,7)+'-01',32).slice(0,7)+'-01';break;
-      case 'today':ui.day=today();break;
+      case 'today':ui.day=currentDay();break;
       case 'month':case 'agenda':ui.view=action;break;
       default:return;
     }
@@ -342,6 +373,58 @@ function render(ctx,container){
     dialog.showModal();
     return dialog.querySelector('form');
   }
+  function editZones(){
+    const current=tz.warehouse(db),overrides=Object.entries(db.airportZones||{});
+    const field=(name,caption,value,extra='')=>`<label>${caption}
+      <input list="tz-choices" name="${name}" placeholder="America/Chicago" value="${esc(value)}" ${extra}></label>`;
+    const form=modal('Time zones',`
+      <p>Gear reservations and the calendar grid use the warehouse clock. Local times follow each city’s daylight saving rules.</p>
+      <div class="cal-fields">
+        ${field('warehouse','Warehouse · all shows',current,'required')}
+        ${show?field('venue','Venue · '+esc(show.name),show.venueZone||'') : ''}
+      </div>
+      <p class="cal-hint">Leave the venue blank to follow the warehouse. Changing the warehouse keeps the displayed dates and times, changing the corresponding moments worldwide.</p>
+      <label class="cal-confirm" data-confirm hidden><input type="checkbox" name="confirm"> Reinterpret existing bookings with this warehouse clock</label>
+      <h3>Airport directory</h3>
+      <p>Common airports are recognized by three-letter code. Add or correct an airport below to update every flight using that code.</p>
+      <div class="cal-fields">
+        <label>Airport code<input name="code" maxlength="3" placeholder="MSP"></label>
+        ${field('zone','Airport zone','')}
+      </div>
+      <div data-airport-hint class="cal-hint"></div>
+      ${overrides.length?'<p>Check an override to remove it and use the built-in directory.</p>'+overrides.map(([code,z])=>
+        `<label class="cal-confirm"><input type="checkbox" name="remove" value="${esc(code)}"> ${esc(code+' · '+z)}</label>`).join(''):''}
+      ${tz.zoneList()}`,'Save zones');
+    const f=form.elements,alert=form.querySelector('[data-confirm]');
+    f.warehouse.oninput=()=>{
+      alert.hidden=!db.shows.length||f.warehouse.value.trim()===current;
+      f.confirm.checked=false;
+    };
+    f.code.oninput=()=>{
+      const code=f.code.value.toUpperCase(),zone=tz.airport(db,code);
+      form.querySelector('[data-airport-hint]').textContent=code.length!==3?'':zone?'Current zone · '+zone:'New code · select a zone';
+    };
+    form.onsubmit=event=>{
+      event.preventDefault();
+      try{
+        const zone=f.warehouse.value.trim(),site=f.venue?.value.trim(),code=f.code.value.trim().toUpperCase(),custom=f.zone.value.trim();
+        tz.formatter(zone);
+        if(site)tz.formatter(site);
+        if(db.shows.length&&zone!==current&&!f.confirm.checked){
+          alert.hidden=false;
+          throw Error('Confirm how to handle the current bookings.');
+        }
+        if((code||custom)&&(!/^[A-Z]{3}$/.test(code)||!custom))throw Error('Enter both the three-letter code and its time zone.');
+        if(custom)tz.formatter(custom);
+        const zones={...db.airportZones};
+        for(const remove of new FormData(form).getAll('remove'))delete zones[remove];
+        if(code)zones[code]=custom;
+        db.airportZones=zones;db.warehouseZone=zone;
+        if(show){if(site)show.venueZone=site;else delete show.venueZone}
+        dialog.close();ctx.save('Time zones saved. Review affected crew packets.');
+      }catch(error){form.querySelector('output').textContent=error.message}
+    };
+  }
   function editorSpan(form,target,list){
     const node=form.querySelector('[data-expand]'),previous=node.querySelector('input')?.checked;
     const wider=gearSpan(target,list);
@@ -362,6 +445,9 @@ function render(ctx,container){
         <label>Show<select name="showId">${db.shows.map(s=>option(s.id,s.name,target.id)).join('')}</select></label>
         <label>Activity<select name="type">${options(baseType)}</select></label>
         <label class="cal-wide">Title<input type="text" name="title" value="${esc(e.title||'')}" placeholder="${esc(kind(baseType)[0])}"></label>
+        ${tz?`<label class="cal-wide" data-mode>Enter times in
+          <select name="clockMode"><option value="warehouse">Warehouse time</option>
+            <option value="venue">Venue time</option><option value="airports">Airport local time at each end</option></select></label>`:''}
         <label><span data-label="start">Starts</span><input type="datetime-local" name="start" required></label>
         <label><span data-label="end">Ends</span><input type="datetime-local" name="end" required></label>
         <div class="cal-wide cal-timing">
@@ -375,6 +461,7 @@ function render(ctx,container){
         ${text('reference','Reference','Flight or rental number')}
         <label>Notes<textarea rows="2" name="notes" placeholder="Gate, dock, meal details…">${esc(e.notes||'')}</textarea></label>
       </div>
+      <div class="cal-local" data-local></div>
       <div data-conflict></div>
       <div data-expand></div>`,replacing?'Save entry':'Add entry',actions);
     const f=form.elements,output=form.querySelector('output');
@@ -388,8 +475,17 @@ function render(ctx,container){
       set('destination',travel==='rental'?'Return location':travel==='flight'?'Arrival airport':'Destination');
       set('reference',travel==='rental'?'Rental confirmation':travel==='flight'?'Flight number':'Reference');
       f.title.placeholder=kind(travel)[0];
+      if(tz){
+        const airports=f.clockMode.querySelector('[value=airports]');
+        airports.disabled=airports.hidden=travel!=='flight';
+        form.querySelector('[data-mode]').hidden=f.allDay.checked;
+        if(travel!=='flight'&&f.clockMode.value==='airports')f.clockMode.value='warehouse';
+        f.location.placeholder=travel==='flight'?'MSP':'Shop, venue or airport';
+        f.destination.placeholder=travel==='flight'?'LAX':'Room, venue or airport';
+      }
       form.querySelector('[data-clock]').textContent=f.allDay.checked?'Includes the last day.':
-        travel==='flight'?'Use warehouse time for both airports. Add airport times in Notes.':
+        tz?(travel==='flight'?'Use three-letter airport codes. ':'')+'Repeated hours use the earlier occurrence.':
+        travel==='flight'?'Use warehouse time for both airports.':
         ['truck','rental'].includes(travel)?'Use warehouse time. Enter a unique vehicle ID to check overlaps.':
         'Warehouse time. Set matching times for a single cue.';
     };
@@ -402,10 +498,17 @@ function render(ctx,container){
     }
     times(e.start,e.end);
     let prev=f.start.value,previousType=baseType,timed;
-    const read=()=>buildEntry(Object.fromEntries(new FormData(form)));
+    let previousMode='warehouse';
+    const read=owner=>entryWithZone(Object.fromEntries(new FormData(form)),db,owner);
     function preview(){
       const owner=db.shows.find(s=>s.id===f.showId.value);
-      const entry=read();
+      const entry=read(owner);
+      if(tz&&!entry.allDay){
+        const wh=tz.warehouse(db);
+        const local=tz.clocks(db,owner,entry);
+        form.querySelector('[data-local]').textContent='Warehouse · '+label(entry.start,shortDay)+' '+timeLabel(entry)+' '+wh+
+          (local?'  /  '+local:'');
+      }
       const others=s=>(s.events||[]).filter(item=>!replacing||item!==old);
       const list=[...others(owner),entry];
       const span=editorSpan(form,owner,list);
@@ -420,9 +523,23 @@ function render(ctx,container){
     }
     function update(){
       output.textContent='';
+      form.querySelector('[data-local]').textContent='';
+      form.querySelector('[data-conflict]').textContent='';
       try{preview()}catch(err){output.textContent=err.message}
     }
     form.onchange=evt=>{
+      if(tz&&evt.target===f.clockMode&&!f.allDay.checked){
+        const owner=db.shows.find(s=>s.id===f.showId.value);
+        const raw=Object.fromEntries(new FormData(form));
+        try{
+          const before=timeZones({...raw,clockMode:previousMode},db,owner,tz);
+          const after=timeZones(raw,db,owner,tz);
+          const start=tz.convert(raw.start,before[0],after[0]),end=tz.convert(raw.end,before[1],after[1]);
+          f.start.value=start;f.end.value=end;
+        }catch{
+          // Leave incomplete values editable. Preview explains missing codes.
+        }
+      }
       if(evt.target===f.allDay){
         const all=f.allDay.checked;
         const start=f.start.value||ui.day,end=f.end.value||start;
@@ -454,6 +571,7 @@ function render(ctx,container){
           f.end.value=all?date(end):end;
         }
       }
+      previousMode=f.clockMode?.value||'warehouse';
       prev=f.start.value;
       if(evt.target!==f.expand)update();
     };
@@ -463,6 +581,7 @@ function render(ctx,container){
       const widen=f.expand?.checked;
       try{
         const {entry,owner,span}=preview();
+        if(tz)db.warehouseZone??=tz.warehouse(db);
         entry.id=replacing?old.id:ctx.uid();
         if(replacing)target.events=target.events.filter(item=>item!==old);
         (owner.events??=[]).push(entry);
@@ -523,6 +642,7 @@ function render(ctx,container){
       evt.preventDefault();
       const additions=chosen();
       if(!additions.length)return;
+      if(tz)db.warehouseZone??=tz.warehouse(db);
       const list=[...(show.events||[]),...additions.map(e=>({...e,id:ctx.uid()}))];
       const span=gearSpan(show,list);
       if(f.expand?.checked&&span)Object.assign(show,span);
@@ -589,7 +709,7 @@ function exercise(ctx,container){
   click('[data-cal=month]');
   return true;
 }
-const api={render,review,conflicts,entries,gearSpan,buildEntry,template,csvRows,intersects};
+const api={render,review,conflicts,entries,gearSpan,buildEntry,entryWithZone,template,csvRows,intersects};
 root.TSAVCalendar=api;
 if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

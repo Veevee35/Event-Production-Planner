@@ -2,7 +2,12 @@
 
 Run this optional service on a trusted host or two workers with an independent witness. See Resilience.md in the kit for the dashboard, offline recovery, failover and load tests. It stores operations, users, published field packets, client estimates, reports and review history in SQLite. Local Operations and Windows file shares continue to work independently. Use the same Planner release on each desk.
 
-## Upgrade to 6.3.0
+## Upgrade to 6.4.0
+
+- **Reliability64.md** covers protected caller controls, revision tracking, conflict review, media pacing and distributed64.py for disposable multi-PC rehearsals.
+- **Intercom64.md** explains role routing, private groups, director controls, pinned messages and handoff.
+- **Hardware64.md** explains optional hardware connections. Rehearse with simulated devices before enabling output. ATEM uses a separate Node dependency. The Companion integration is a local developer module.
+- **AV64.md** and **Company64.md** cover A/V engineering, tour logistics and verified production transfers between Windows installations.
 
 Stop the service and back up the workspace, including any active journal. Extract the complete kit into a new directory. Use **serve** with the existing database and HTTPS settings. Avoid initializing a replacement database. Upgrade the gateway and both workers together when failover is configured. Update each desk and reload each phone page.
 
@@ -32,7 +37,7 @@ Use the full matching HTTPS name in Planner and on phones, for example `https://
 
 ## Upgrading an existing host
 
-Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.3.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.4.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
 
 ## Accounts and roles
 

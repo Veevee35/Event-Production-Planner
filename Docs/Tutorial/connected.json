@@ -28,11 +28,11 @@
       },
       {
         "title": "Check a concurrent edit",
-        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner can send just the changed fields. The polling interval adapts to voice traffic and network settings. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
+        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner can send just the changed fields. The polling interval adapts to voice traffic and network settings. If edits conflict, export a working copy and use **Resolve fields**. Recheck inventory separately if both desks need the last kit."
       },
       {
         "title": "Open crew channels",
-        "body": "Use the 6.1.0 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use matching 6.4.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -262,7 +262,7 @@
       },
       {
         "title": "Handle connection errors",
-        "body": "If a desk reports unsaved edits, choose **Retry** after the server returns. Export the working copy before reloading a newer revision. Reapply conflicting edits deliberately. Choose **Sign out** to return to the local copy only after shared changes have saved."
+        "body": "If a desk reports unsaved edits, choose **Retry** after the server returns. Export the working copy before reloading a newer revision. Use **Resolve fields** to review competing edits before saving. Choose **Sign out** to return to the local copy only after shared changes have saved."
       }
     ],
     "check": "The test copy opens with the expected bookings and approvals. The original production database remains untouched."

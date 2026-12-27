@@ -685,7 +685,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     if(Path==TEXT("/api/station"))
     {
         const auto Memory=FPlatformMemory::GetStats();
-        Out->SetStringField(TEXT("build"),TEXT("6.3.0"));
+        Out->SetStringField(TEXT("build"),TEXT("6.4.0"));
         Out->SetStringField(TEXT("gpu"),FPlatformMisc::GetPrimaryGPUBrand());
         Out->SetStringField(TEXT("processor"),FPlatformMisc::GetCPUBrand());
         Out->SetNumberField(TEXT("cpu"),FPlatformTime::GetCPUTime().CPUTimePct);
@@ -797,7 +797,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         if(!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
         if(!ControlWindow(Request)){Code=400;return false;}
     }
-    else if((Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && (HasPlannerViews() || ScheduleView.IsValid()))
+    else if((Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && (HasPlannerViews() || ScheduleView.IsValid()))
     {
         if(!HandleFiles(Path,Body,Out,Code))return false;
     }
@@ -911,7 +911,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -929,7 +929,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
-                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
+                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("av64.js"),TEXT("av64.css"),TEXT("hardware64.js"),TEXT("hardware64.css"),TEXT("tour64.js"),TEXT("tour64.css"),TEXT("recovery64.js"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),

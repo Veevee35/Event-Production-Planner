@@ -502,13 +502,14 @@ function issues(ctx){
   });
   inspect('Engineering tools',()=>get('EngineeringTools','engineering-tools').review(ctx,warn));
   if(root.TSAVAV62)inspect('Room studies',()=>root.TSAVAV62.review(ctx,warn));
+  if(root.TSAVAV64)inspect('A/V systems',()=>root.TSAVAV64.review(ctx,warn));
   if(root.TSAVSpatial)inspect('Spatial studies',()=>root.TSAVSpatial.review(ctx,warn));
   return result;
 }
 function circuitKey(b,row){return keyOf([b.volts,b.amps,b.limit,b.ref.poles,row.length,b.members.map(m=>[m.ref.key,m.ref.qty])])}
 function routeKey(g,db){return keyOf([g.points,g.need,db.zones||[]])}
 
-const labels={sound:'Sound',zones:'Obstacles',rigs:'Rigging',circuits:'Electrical',routes:'Routing',notes:'Evidence',designs:'Design options',surveys:'Survey',projection:'Projection',radio:'Wireless RF',measurements:'Measured audio',...root.TSAVAV62?.labels,...root.TSAVSpatial?.labels};
+const labels={sound:'Sound',zones:'Obstacles',rigs:'Rigging',circuits:'Electrical',routes:'Routing',notes:'Evidence',designs:'Design options',surveys:'Survey',projection:'Projection',radio:'Wireless RF',measurements:'Measured audio',...root.TSAVAV62?.labels,...root.TSAVSpatial?.labels,...root.TSAVAV64?.labels};
 const button=(act,label,tone='')=>'<button type="button" class="'+tone+'" data-eng="'+act+'">'+e(label)+'</button>';
 const note=text=>'<p class="muted">'+e(text)+'</p>';
 const alert=arr=>arr.map(s=>'<div class="eng-alert">'+e(s)+'</div>').join('');
@@ -830,7 +831,7 @@ function render(el,ctx){
       '<div class="row eng-nav">'+Object.entries(labels).map(([k,l])=>'<button data-view="'+k+'" aria-pressed="'+(k===mode)+'">'+l+'</button>').join('')+'</div>'+
       '<p class="eng-status" role="status"></p><div class="eng-body"></div></div>';
     try{
-      const external=[root.TSAVAV62,root.TSAVSpatial].find(m=>Object.hasOwn(m?.labels||{},mode));
+      const external=[root.TSAVAV62,root.TSAVSpatial,root.TSAVAV64].find(m=>Object.hasOwn(m?.labels||{},mode));
       const tools=external?{modes:[mode],render:external.render}:get('EngineeringTools','engineering-tools');
       if(tools.modes.includes(mode)){
         const body=q('.eng-body');
@@ -865,7 +866,7 @@ function render(el,ctx){
 }
 function review(el){
   req(el.querySelectorAll('.eng-nav button').length===Object.keys(labels).length,'Missing engineering studies.');
-  for(const b of ['zones','rigs','circuits','routes','notes',...get('EngineeringTools','engineering-tools').modes,...Object.keys(root.TSAVAV62?.labels||{}),...Object.keys(root.TSAVSpatial?.labels||{}),'sound']){
+  for(const b of ['zones','rigs','circuits','routes','notes',...get('EngineeringTools','engineering-tools').modes,...Object.keys(root.TSAVAV62?.labels||{}),...Object.keys(root.TSAVSpatial?.labels||{}),...Object.keys(root.TSAVAV64?.labels||{}),'sound']){
     el.querySelector('[data-view="'+b+'"]').click();
     req(el.querySelector('.eng-body h2')&&!el.querySelector('.eng-status').textContent,'Engineering page failed · '+b+' '+el.querySelector('.eng-status').textContent);
   }

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "backup64",
+    "title": "Hand off the caller desk",
+    "intro": "Rehearse a change of caller while both desks can still see the same cue.",
+    "image": "Standby64.png",
+    "caption": "The primary caller chooses a second operator before protecting the controls.",
+    "steps": [
+      {
+        "title": "Join twice",
+        "body": "Open **Show Operations > Show & crew > Show caller** on two desks. Use separate planner or administrator keys for the same booking. Join as Director."
+      },
+      {
+        "title": "Protect the show",
+        "body": "Choose the other operator in **Backup caller**. Verify the name and key prefix. Choose **Protect controls** and confirm. Use **Change backup** to designate another available operator."
+      },
+      {
+        "title": "Transfer deliberately",
+        "body": "Agree on the cue number and stop manual camera tally on the outgoing desk. The backup chooses **Take control** and confirms. Roles swap. No GO fires. Check both displays and the discarded hardware queue."
+      },
+      {
+        "title": "Resume",
+        "body": "Verify presenter, program, preview, independent tally and intercom. Re-arm hardware deliberately. The active caller or an administrator can **End protection** to restore shared control."
+      }
+    ],
+    "check": "The previous caller can see the current cue and cannot call GO while the new caller holds control."
+  },
+  {
+    "id": "inspector64",
+    "title": "Track a workstation revision",
+    "intro": "Find a desk with unsaved work or a stalled media transfer before the next rehearsal.",
+    "image": "Inspector64.png",
+    "caption": "Workstations shows separate views, build numbers, revisions and pending work.",
+    "steps": [
+      {
+        "title": "Open the monitor",
+        "body": "As an administrator open **Project & sync > Production server > Live server dashboard** in Show Operations or **Workstations** on the phone companion."
+      },
+      {
+        "title": "Identify the view",
+        "body": "Find the operator, session and build. Check how recently it reported. Multiple open views can report separately from one computer."
+      },
+      {
+        "title": "Read the revision",
+        "body": "Operations compares with the server workspace. Design compares recent reports for the same design scope. A single reporting design view cannot confirm another operator’s progress."
+      },
+      {
+        "title": "Follow the work",
+        "body": "Allow pending edits to save. Watch upload, download and verification. If a gap persists, export outstanding work and check connectivity. Have another desk verify a harmless change."
+      }
+    ],
+    "check": "The test change reaches the second desk and both recent views show the expected revision."
+  },
+  {
+    "id": "resolve64",
+    "title": "Resolve a competing edit",
+    "intro": "Keep the correct value from each desk and preserve edits to unrelated fields.",
+    "image": "Resolve64.png",
+    "caption": "The review dialog shows competing values before the desk saves the result.",
+    "steps": [
+      {
+        "title": "Reproduce a conflict",
+        "body": "On a practice booking, edit the same field on two desks. Save one and then try the other. Keep a working export before discarding changes."
+      },
+      {
+        "title": "Choose the intended values",
+        "body": "Choose **Resolve fields** on the desk with the conflict. Review local and shared values. If one side removed a record, read the entire record before choosing."
+      },
+      {
+        "title": "Save and check",
+        "body": "Choose **Save reviewed changes**. Repeat the review if the saved revision changed. Check inventory separately. Resolve any shortage before retrying."
+      },
+      {
+        "title": "Review a room",
+        "body": "In **Show Planner > Share layout > Design revisions** choose **Compare properties**. Select values for matching objects and settings. Choose **Apply reviewed properties to room**, inspect the result, then publish with a reason."
+      }
+    ],
+    "check": "Each desk sees the intended changes. The room remains local until you publish it."
+  },
+  {
+    "id": "priority64",
+    "title": "Check media pacing during live calls",
+    "intro": "Measure how the host handles large transfers during a busy rehearsal.",
+    "image": "Inspector64.png",
+    "caption": "Use the station transfer status alongside the desktop server counters.",
+    "steps": [
+      {
+        "title": "Establish a baseline",
+        "body": "Open **Show Operations > Project & sync > Production server > Live server dashboard**. Check the current media counters and test voice and cue response with two desks."
+      },
+      {
+        "title": "Start a transfer",
+        "body": "Transfer a large rehearsal asset. Monitor progress at both desks. Allow enough time for the receiver to verify the file."
+      },
+      {
+        "title": "Add show traffic",
+        "body": "Keep the crew connected to voice and exercise a practice call. The host spaces media requests more closely when idle and waits longer during active communications. Watch **Media chunks paced**."
+      },
+      {
+        "title": "Compare the results",
+        "body": "Repeat without the transfer and listen for interruptions. Check workstation revisions and completed verification. Stage critical assets early if the connection is constrained."
+      }
+    ],
+    "check": "The receiver verifies the file and the caller can communicate throughout the test. A pacing count alone does not establish audio quality."
+  },
+  {
+    "id": "distributed64",
+    "title": "Test 15 users across three runners",
+    "intro": "Rehearse concurrent edits, text, all-call voice and recovery using a disposable server.",
+    "image": "Distributed64.png",
+    "caption": "The rehearsal report shows deliveries, saves, retries, response times and late cycles for each runner.",
+    "steps": [
+      {
+        "title": "Prepare the machines",
+        "body": "Extract the same PlannerServer.zip on each PC. Use a new output folder, unused port and trusted test certificate. Substitute the host address, name and file paths in the next command."
+      },
+      {
+        "title": "Start the host",
+        "body": "Run `python distributed64.py host --bind 10.15.0.20 --name test.example.invalid --port 8896 --cert test.pem --key test-key.pem --users 15 --runners 3 --seconds 600 --out Trial01`. For one PC only, omit the bind, name, cert and key options."
+      },
+      {
+        "title": "Join three runners",
+        "body": "Give each runner one different private ticket from Trial01. Run `python distributed64.py join runner-1.json --ca root.pem` with that runner’s filename. Omit the CA option when the issuer is already trusted. Keep the host key private."
+      },
+      {
+        "title": "Read the outcome",
+        "body": "Open **results.html** and **results.json** after the controlled reconnect and second round. Inspect delivery, saves, retry counts, API p95, rejoin time and pacing. Investigate any late cycles or failed checks, then repeat. Delete copied tickets."
+      }
+    ],
+    "check": "All three runners finish and verify delivery. Test real headsets separately on the show network."
+  }
+]

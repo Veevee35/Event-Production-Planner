@@ -49,10 +49,10 @@ function checkSharedHolds(latest,local,combined){
     throw Object.assign(Error('Shared stock changed for '+c.name+'. Export your working copy, reload and check the hold queue before retrying.'),{status:409});
   }
 }
-function merge(base,local,remote,path='operations'){
+function merge(base,local,remote,path='operations',resolve){
   if(same(local,base))return remote;
   if(same(remote,base)||same(local,remote))return local;
-  const conflict=()=>{throw Object.assign(Error('Both operators edited '+path+'. Export your working copy before reloading the shared version.'),{status:409})};
+  const conflict=(a=base,b=local,c=remote,where=path)=>{if(resolve)return resolve(a,b,c,where);throw Object.assign(Error('Both operators edited '+path+'. Export your working copy before reloading the shared version.'),{status:409})};
   if(path==='operations.selected')return local;
   if(Array.isArray(local)&&Array.isArray(remote)&&(base===undefined||Array.isArray(base))){
     const lists=[base||[],local,remote];
@@ -72,14 +72,17 @@ function merge(base,local,remote,path='operations'){
       const old=b.get(k),a=l.get(k),other=r.get(k);
       if(same(old,a))return other;
       if(same(old,other)||same(a,other))return a;
-      if(!old||!a||!other||path.endsWith('.assets')||path.endsWith('.outbox'))return conflict();
-      return merge(old,a,other,path+' ['+(a.name||a.title||k)+']');
+      if(!old||!a||!other||path.endsWith('.assets')||path.endsWith('.outbox')){
+        if(resolve)return resolve(old,a,other,path+' ['+k+']');
+        return conflict();
+      }
+      return merge(old,a,other,path+' ['+(a.name||a.title||k)+']',resolve);
     }).filter(x=>x!==undefined);
   }
   if(object(local)&&object(remote)&&(base===undefined||object(base))){
     const out=[];
     for(const key of new Set([...Object.keys(local),...Object.keys(remote)])){
-      const value=merge(base?.[key],local[key],remote[key],path+'.'+key);
+      const value=merge(base?.[key],local[key],remote[key],path+'.'+key,resolve);
       if(value!==undefined)out.push([key,value]);
     }
     const combined=Object.fromEntries(out);
@@ -138,7 +141,7 @@ function render(ctx,work,page){
   work.innerHTML='<div class="op-title"><div><h2>Team sync</h2><p>Share show operations across computers on the same file server.</p></div></div>'+
     '<div class="op-split"><article class="op-card"><h3>'+where+'</h3><p class="tm-path">'+esc(session?.path||'TSAV Projects / Operations on this PC')+'</p>'+
     '<p>'+db.shows.length+' bookings · '+db.stock.length+' products · '+(db.assets||[]).length+' tagged units</p>'+
-    (session?'<p>Checking for changes every 2 seconds. Changes wait while you edit a form. Separate edits merge on save.</p><div class="row"><button data-team="check" class="primary">Check now</button><button data-team="leave">Return to local</button></div>':
+    (session?'<p>Checking for changes automatically. Changes wait while you edit a form. Separate edits merge on save.</p><div class="row"><button data-team="check" class="primary">Check now</button><button data-team="leave">Return to local</button></div>':
       '<div class="row"><button class="primary" data-team="choose">Join workspace</button><button data-team="new">Create shared copy</button></div>')+
     '</article><article class="op-card"><h3>Connect your shop and office</h3><ol><li>Create a copy in a restricted shared Windows folder with read and write access for your team.</li><li>On each PC open Team sync and join the same .planner-team file. Rejoin after restarting Planner.</li><li>Use Files &amp; exports to back up shared work. Returning to local brings back this PC’s original database.</li></ol></article></div>'+
     '<article class="op-card"><h3>What your team can see</h3><p>All bookings, pay rates, contacts, stock, scans, schedules and production snapshots in this workspace are editable by everyone with folder access. Mail credentials and 3D project files stay on this PC. Refresh linked designs from the PC with the original room.</p><p>Use a Windows or SMB file server with locking. Cloud sync folders can create conflicting copies. Everyone should run the same Planner version.</p></article>';

@@ -1,0 +1,11 @@
+.eng .av64-chart{display:block;width:100%;height:auto;background:#0a1624;border:1px solid var(--line);border-radius:var(--radius)}
+.av64-loads ul{display:grid;gap:4px;margin:0;padding:0;max-height:220px;overflow:auto}
+.av64-loads li{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--field);border-radius:6px}
+.av64-loads li span{flex:1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.av64-loads button{padding:4px 10px;font-size:.9rem}
+.eng select[name=product],.eng select[name=device]{min-width:0;text-overflow:ellipsis}
+.eng textarea[name=graph]{font-size:13px;white-space:pre;overflow:auto}
+@media(max-width:560px){.av64-loads li{flex-wrap:wrap}.av64-loads li span{flex-basis:100%}}
+.av64-pick{cursor:crosshair}
+.av64-inspect{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.av64-inspect output{grid-column:1/-1;color:var(--accent);overflow-wrap:anywhere}

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "roles64",
+    "title": "Reach a crew member by role",
+    "intro": "Call Camera 1 or the stage manager without memorizing the current operator’s name.",
+    "image": "Roles64.png",
+    "caption": "The Role selector resolves Camera 1 to Morgan Reed. Check the name under To before sending.",
+    "steps": [
+      {
+        "title": "Assign a post",
+        "body": "Join **Crew channels** on a shared booking. A manager opens **Manage > Assign crew** and selects the operator. Confirm the account, especially if two people share a name."
+      },
+      {
+        "title": "Name the position",
+        "body": "Expand **Role and operator handoff**. Enter a unique post such as Camera 1 and choose **Save post**. Clear and save to release the name. A post leaves account permissions unchanged."
+      },
+      {
+        "title": "Select the operator",
+        "body": "The operator checks **My post** on their device. On a second account sharing a channel, open **Direct** and select the post under **Role**. The selector appears when another eligible operator has an assigned post."
+      },
+      {
+        "title": "Call or send text",
+        "body": "Confirm the resolved recipient under **To**. Use **Whisper mode** for private audio with an available operator or send a direct message. After a handoff, select the role again and verify the new name."
+      }
+    ],
+    "check": "Confirm that only the current operator receives the new message. Previous private threads remain with the original accounts."
+  },
+  {
+    "id": "huddle64",
+    "title": "Start a temporary private group",
+    "intro": "Bring camera and video operators into a short full-duplex conversation without changing crew assignments.",
+    "image": "Huddle64.png",
+    "caption": "The caller and two operators have joined. The message box inside the private group sends only to current participants.",
+    "steps": [
+      {
+        "title": "Choose the operators",
+        "body": "Open **Crew channels > Direct > Temporary group**. Choose 2–14 available operators. Everyone must share at least one assigned channel across the entire group. End any previous private call or program session first."
+      },
+      {
+        "title": "Start and accept",
+        "body": "Choose **Start group**. The caller leaves crew audio. Each invitee can **Accept** to leave crew audio and join, or **Decline** to stay on crew. Invitations expire after 30 seconds."
+      },
+      {
+        "title": "Check the participant list",
+        "body": "Review joined and invited names. Choose **Enable mic** to speak and listen simultaneously. Use **Mute mic** when finished speaking. Send group text in **Private group message** at the top. The separate direct composer still addresses one person."
+      },
+      {
+        "title": "Return to crew",
+        "body": "A participant can choose **Leave**. The host can choose **End group** for everyone. Group messages disappear when the conversation closes. Choose **Crew > Join voice**, verify routes and deliberately re-enable the mic."
+      }
+    ],
+    "check": "Test with a fourth operator outside the group. They should receive neither group audio nor group text."
+  },
+  {
+    "id": "director64",
+    "title": "Run the director console",
+    "intro": "Select several departments for talkback while independently controlling what you hear.",
+    "image": "Director64.png",
+    "caption": "Amber Talk keys select Production, Video and Stage. The director listens to Production and Video with Video at 70%.",
+    "steps": [
+      {
+        "title": "Open the console",
+        "body": "Join **Crew channels > Crew > Join voice** and open **Director console**. Your assigned channels appear as tiles. Begin with the mic closed."
+      },
+      {
+        "title": "Build the listening mix",
+        "body": "Use **Listen** beneath each large key to choose what you hear. Adjust local levels with the sliders. Use **Channel mixer** for pan, solo and mute. Check the return from each operator."
+      },
+      {
+        "title": "Set the talk destinations",
+        "body": "Select the large channel keys. Confirm the Talk list. **Select all** targets your assigned channels and **Clear** removes the selection. Enter a group name and choose **Save selection**. Recall the group by pressing its saved key."
+      },
+      {
+        "title": "Call the crew",
+        "body": "Choose **Enable mic** and use **Hold to talk**. Release to stop. **Open mic** keeps transmitting when minimized. Use **Mute mic** to stop. The destination keys lock while speaking. Saved selections stay on this device for the current booking and account."
+      }
+    ],
+    "check": "Have two selected departments answer together. Verify an unselected department heard no talkback and the mic closed on release."
+  },
+  {
+    "id": "pins64",
+    "title": "Pin instructions and collect confirmations",
+    "intro": "Keep important messages visible across assigned channels and see which operators have acknowledged them.",
+    "image": "Pins64.png",
+    "caption": "Four of six eligible accounts received this pin. Three explicitly acknowledged it. The manager can see who is still pending.",
+    "steps": [
+      {
+        "title": "Choose an instruction",
+        "body": "As a planner or administrator, open **Crew** and choose the **Text** channel. Send an instruction or locate a recent channel message. Check the destination before pinning."
+      },
+      {
+        "title": "Set the response",
+        "body": "Select **Pin** for information or **Require acknowledgment** for an explicit response. Each channel can hold four pinned messages. Only members with access to that channel can see them."
+      },
+      {
+        "title": "Confirm understanding",
+        "body": "On a crew device open **Pinned instructions**. Review the instruction and choose **Acknowledge** once it is understood. A badge identifies outstanding acknowledgments. The detached beltpack directs the wearer back to Crew."
+      },
+      {
+        "title": "Review the list",
+        "body": "As a manager, expand the totals. **Delivered** indicates the panel received the message. **Confirmed** indicates an explicit response. Follow up with pending operators. Choose **Unpin** when finished to remove the pinned copy and receipts."
+      }
+    ],
+    "check": "Check the recipient list after a shift change. Confirm the replacement understands all current instructions."
+  },
+  {
+    "id": "handoff64",
+    "title": "Transfer a crew position",
+    "intro": "Move a post, channel assignments, mixer preferences and outstanding duties to the next operator.",
+    "image": "Handoff64.png",
+    "caption": "The manager reviews the outgoing note and replacement access before approving a transfer from Morgan Reed to Riley Chen.",
+    "steps": [
+      {
+        "title": "Share the outgoing mix",
+        "body": "As the outgoing operator, review the channels and mixer. Open **Crew > Operator handoff**, enter duties and pending instructions, then choose **Share mix and duties**. Keep private details and keys out of the note."
+      },
+      {
+        "title": "Review the replacement",
+        "body": "A manager opens **Manage > Refresh**, selects the departing operator under **Assign crew** and expands **Role and operator handoff**. Read the note and choose a replacement without a current post. If the plan changed, share the latest mix and refresh again."
+      },
+      {
+        "title": "Transfer the position",
+        "body": "Review both names and channel lists. Existing replacement assignments will be replaced. The outgoing operator loses channel access. Check the confirmation box and choose **Transfer responsibilities**. Private chats and priority privileges do not transfer."
+      },
+      {
+        "title": "Check the incoming desk",
+        "body": "The replacement opens **Incoming handoff** and chooses **Apply mix with mic off**. Join voice and check routes, listening level, named post and pins before enabling the mic. Use **Clear completed handoff** after the note is no longer needed."
+      }
+    ],
+    "check": "Call the role from a second station and confirm it reaches the new operator. Update scheduling and show-caller control separately."
+  }
+]

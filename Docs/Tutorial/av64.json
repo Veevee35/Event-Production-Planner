@@ -1,0 +1,152 @@
+[
+  {
+    "id": "receivers64",
+    "title": "Map LED receiving cards and test returns",
+    "intro": "Split an LED cabinet into receivers, assign serials and rehearse a lost port before preparing the controller worksheet.",
+    "image": "Receivers64.png",
+    "caption": "An 84-cabinet wall uses two cards per cabinet. Losing primary output 1.1.3 moves 28 receivers to the mirrored return.",
+    "steps": [
+      {
+        "title": "Save the controller layout",
+        "body": "Open **Show Planner > Engineering > LED processor**. Choose the room wall and processor profile. Check the actual port, group and chassis limits. Select **Mirror chassis** for this exercise and choose **Save study**."
+      },
+      {
+        "title": "Split each cabinet",
+        "body": "Open **Receiving cards**. Enter the real card model, label prefix, starting ID, card limits and port count limit. On a 192 × 192 cabinet, try two cards across and one down. Select **Preview** and confirm 96 × 192 per card."
+      },
+      {
+        "title": "Identify a card",
+        "body": "Choose a rectangle on the map or enter its ID and select **Find card**. Inspect its primary and reverse chain order. Enter one optional assignment per line, for example **RX-0001,WM-5620**. Preview before searching by serial."
+      },
+      {
+        "title": "Break a test path",
+        "body": "Enter **1.1.3** under **Simulate lost output**, or use another listed primary port. Choose **Preview**. Orange cards follow the return and red cards lose the feed. Try **1** to simulate the whole first chassis. A return group on that same chassis cannot cover its loss."
+      },
+      {
+        "title": "Prepare the worksheet",
+        "body": "Clear the simulated outage and review the actual routing. Save the study. Export the Tessera, NovaStar or custom worksheet and **Planner configuration JSON**. Compare them with the processor software and physical cabling. Keep native controller and calibration files separate."
+      }
+    ],
+    "check": "Verify the number of cards, chain order and actual backup route with the LED lead."
+  },
+  {
+    "id": "blend64",
+    "title": "Align an edge-blended projection",
+    "intro": "Calculate the usable screen raster and export an alignment grid and blend mask for each projector.",
+    "image": "Blend64.png",
+    "caption": "Two 1920 × 1080 projectors share 384 pixels. The paired curves show the proposed mask response across that overlap.",
+    "steps": [
+      {
+        "title": "Choose the surface",
+        "body": "Open **Show Planner > Engineering > Edge blend**. Select a room projection screen. If you already saved a lens study in **Projection**, load its values and confirm the actual output dimensions."
+      },
+      {
+        "title": "Set the shared pixels",
+        "body": "Try two projectors across at 1920 × 1080 with 384 shared pixels. On a 12 m × 3.75 m screen this yields 3456 × 1080 at 288 pixels per meter. Check the active ranges for masking and spill."
+      },
+      {
+        "title": "Match the light",
+        "body": "Enter measured light output, efficiency, screen gain and display gamma. Try **98, 91** as relative percentages. Preview with **Trim to the dimmest unit** turned on and off. Compare the estimated brightness at each output."
+      },
+      {
+        "title": "Export each output",
+        "body": "Save the blend, select **Projector 1** and export **Grid PNG** and **Mask PNG**. Repeat for each remaining projector. Use **Layout CSV** to hand off the pixel ranges."
+      },
+      {
+        "title": "Confirm alignment on site",
+        "body": "Register the shared lines at native resolution. Apply the mask at one stage of the signal path. Inspect black levels and actual uniformity with the show content. Revisit **Projection** for lens and obstruction checks."
+      }
+    ],
+    "check": "Confirm that both masks have the projector raster size and that the alignment grids match along the seam."
+  },
+  {
+    "id": "fiber64",
+    "title": "Assign fiber strands and check optical loss",
+    "intro": "Link a trunk to a cable run, reserve strands by service and compare estimated loss with the optical power budget.",
+    "image": "Fiber64.png",
+    "caption": "The example trunk assigns seven of twelve strands across four services. Blue and green indicate opposite directions.",
+    "steps": [
+      {
+        "title": "Link the trunk",
+        "body": "In **Show Planner > Engineering > Fiber**, choose a fiber run from **Cable paths** or a standalone trunk. Confirm installed length including slack, grade, strand count and the connectors at both ends."
+      },
+      {
+        "title": "Assign the services",
+        "body": "Use one line per service. Enter **Main switch,1,2** for a duplex link and **Camera return,7,-** for a one-way feed. The first strand carries A to B. The second carries B to A. Each strand can be assigned once."
+      },
+      {
+        "title": "Check the transceivers",
+        "body": "Enter the optic names, wavelengths, rated grade and reach, Tx limits, sensitivity and overload from the actual module specifications. This worksheet applies one set of optical assumptions to the trunk. Check asymmetric links separately."
+      },
+      {
+        "title": "Review the margin",
+        "body": "Enter fiber loss per kilometer, mated pairs, splices, per-event losses, extra loss and reserve. Select **Preview**. A negative remaining margin calls for a revised path. Check receive overload separately at the lowest actual loss."
+      },
+      {
+        "title": "Take the schedule to the room",
+        "body": "Choose **Save trunk** and **Strand sheet CSV**. Verify polarity, connector compatibility and measured receive levels at each end. Review the study if the cable route changes."
+      }
+    ],
+    "check": "Confirm that the number of allocated strands plus the listed spares equals the installed count."
+  },
+  {
+    "id": "sync64",
+    "title": "Trace reference feeds and video delay",
+    "intro": "Follow a source through the switcher, converters and displays to compare clock domains and estimated latency.",
+    "image": "Timing64.png",
+    "caption": "The display and stream branches share a switcher. A separate output clock and rate trigger review on the encoder preview.",
+    "steps": [
+      {
+        "title": "Define the reference",
+        "body": "Open **Show Planner > Engineering > Video sync**. Use the example or **Clear draft**. Set the show clock ID, frame rate and maximum delay. Add distribution rows such as **REF-A,House generator,8** to represent the available feeds."
+      },
+      {
+        "title": "Connect the signal",
+        "body": "Enter one stage per line with its label, upstream label, role, reference, output fps, frame delay and extra milliseconds. Start a source with **Camera A,-,Source,REF-A,59.94,1,0**. Reuse an upstream label to branch the signal."
+      },
+      {
+        "title": "Add room devices",
+        "body": "Choose **Room equipment**, the role and an input label. Select **Add stage** and check its generated values. Use **Pass** for a common domain, **Sync** for a new reference, **Convert** for a standards conversion and **Display** at a destination."
+      },
+      {
+        "title": "Read the timing",
+        "body": "Select **Preview**. Inspect missing inputs, free-running devices, unexpected rate changes, reference capacity and over-target paths. **Align +ms** is the extra delay needed to match the slowest destination. Compare only outputs that must coincide."
+      },
+      {
+        "title": "Verify the installed system",
+        "body": "Choose **Save map** and **Timing CSV**. Check the proposed distribution ports, lock indicators, actual picture delay and lip sync at each destination with the equipment in place."
+      }
+    ],
+    "check": "Change one delay by a frame. Only destinations downstream of that stage should change their total latency."
+  },
+  {
+    "id": "heat64",
+    "title": "Estimate rack and room heat",
+    "intro": "Allocate room inventory to thermal zones and compare estimated equipment heat with available cooling and airflow.",
+    "image": "Thermal64.png",
+    "caption": "The example video position has 2.045 kW of connected loads. Its full-input cooling estimate with 20% reserve is 2.454 kW.",
+    "steps": [
+      {
+        "title": "Name a thermal zone",
+        "body": "Check input watts per unit in **Inventory**. Open **Show Planner > Engineering > Thermal** and name the rack, LED position or equipment area. Enter the allowable temperature rise, reserve, cooling capacity and delivered airflow. Zero capacity means unknown."
+      },
+      {
+        "title": "Allocate equipment",
+        "body": "Choose a product, count and duty percentage. Leave the override blank to use inventory watts. Select **Add product** for each item. **Edit** loads the selected row and **Add product** replaces that allocation."
+      },
+      {
+        "title": "Include additional heat",
+        "body": "Enter separate loads one per row, for example **Capture rack,1,230,85** for name, quantity, watts and duty percentage. Include a device only once. Check products with missing watts."
+      },
+      {
+        "title": "Compare operating conditions",
+        "body": "Choose **Preview**. Compare expected load with full input. **Size for full input power** applies the reserve to the full connected watts. Turning it off uses the duty-weighted estimate. Review airflow and cooling warnings."
+      },
+      {
+        "title": "Compare zones",
+        "body": "Choose **Save zone**. Create another study to allocate remaining equipment. Export **Thermal CSV** and review the equipment load, return airflow and actual operating conditions with the venue engineer."
+      }
+    ],
+    "check": "Verify that each powered unit is accounted for and that available capacity has been confirmed for each zone."
+  }
+]

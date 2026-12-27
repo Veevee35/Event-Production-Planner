@@ -1,0 +1,7 @@
+.wf-fields .wide64{grid-column:1/-1;display:grid;gap:6px;white-space:normal;line-height:1.45}
+.wf-fields textarea{width:100%;min-width:0;resize:vertical;font:inherit;color:inherit;border:1px solid #46637c;background:#091a2d;padding:8px;border-radius:6px}
+.tour64 .venue64{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.tour64 .venue64>div{padding:12px;border:1px solid #294865;background:#0c1a2d;border-radius:7px;overflow-wrap:anywhere;white-space:pre-line}
+.tour64 .venue64 small{display:block;color:#83d1fa;font-weight:600;margin-bottom:6px}
+.tour64 td button{margin:2px}.tour64 td{white-space:normal;min-width:75px;overflow-wrap:anywhere}.tour64 td:first-child{min-width:120px}
+.tour64 td:last-child{min-width:160px}.tour64 .wf-tiles strong{overflow-wrap:anywhere}

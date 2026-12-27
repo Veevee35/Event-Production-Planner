@@ -12,10 +12,10 @@ def observe(monitor,user,r):
     if not isinstance(uid,str) or not re.fullmatch('[0-9a-f-]{36}',uid):
         return
     row={'name':user['name'],'role':user['role'],'at':time.monotonic(),'id':uid[:6]}
-    for k in ('gpu','processor','sync','build','kind'):
+    for k in ('gpu','processor','sync','build','kind','scope','direction'):
         if isinstance(sample.get(k),str):
             row[k]=sample[k][:96]
-    for k in ('cpu','ram','free','gpuMs','fps','missing','files','rtt'):
+    for k in ('cpu','ram','free','gpuMs','fps','missing','files','rtt','revision','pending','progress'):
         n=sample.get(k)
         if type(n) in (int,float) and 0<=n<=1e9:
             row[k]=round(n,1)

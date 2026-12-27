@@ -304,7 +304,7 @@ function monitor(session,element,e){
         '<td>'+e(u.voice?'Intercom':u.age+' s ago')+'</td><td>'+e(ms(u.rttMs))+'</td>'+
         '<td>'+e(String(u.queued??'—'))+'</td></tr>').join('');
       content.innerHTML=cluster+'<div class="sv-health-grid">'+
-        item('Active accounts',h.users.length)+item('Intercom connections',h.connected)+
+        item('Media chunks paced',h.pacedMedia??0)+item('Active accounts',h.users.length)+item('Intercom connections',h.connected)+
         item('Server CPU',h.cpu==null?'Warming up':number(h.cpu,2)+'%')+item('Server RAM',memory(h.memory))+
         item('Inbound',bps(h.inboundBps))+item('Outbound',bps(h.outboundBps))+
         item('Desk round trip',ms(rtt))+item('API p95',ms(h.httpMs))+

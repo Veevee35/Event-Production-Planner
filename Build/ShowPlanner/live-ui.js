@@ -357,7 +357,7 @@ function mount(host,user,request,gear,ctx){
  const items=departments.filter(d=>ctx||d!=='Director').map(d=>[d,roles[d][1]]);
  rootEl.innerHTML='<section class="lv-head"><div class="lv-row"><b>LIVE SHOW</b><select aria-label="Operator workspace" data-lv="role">'+options(items,role)+'</select>'+
   '<span data-lv="signal" role="status"></span>'+(ctx?'':button('toggle','Join live show'))+'</div><div class="lv-row" data-lv="links"></div></section>'+
-  '<div data-lv="body"><div class="lv-row lv-clock"><div><small>Server time</small><strong data-lv="time">--:--:--</strong></div>'+
+  '<div class="lv-row" data-lv="backup64" hidden></div><div data-lv="body"><div class="lv-row lv-clock"><div><small>Server time</small><strong data-lv="time">--:--:--</strong></div>'+
   '<div><small data-lv="mode">Show clock</small><strong data-lv="clock">--:--:--</strong></div>'+
   '<form data-lv="timer" class="lv-row"><label>Minutes<input name="minutes" type="number" value="5" min="0" max="1440" step="0.1" required></label>'+
   '<button>Start</button>'+button('pause','Pause')+button('clear','Reset')+'<small>0 starts elapsed time</small></form></div>'+
@@ -380,7 +380,23 @@ function mount(host,user,request,gear,ctx){
   '<div class="lv-row"><input name="title" required maxlength="300" aria-label="Incident" placeholder="Describe the issue"><button>Report</button></div></form>'+
   '<div data-lv="issues" class="lv-scroll"></div><form data-lv="update" hidden></form></section></div></div></div>';
  const error=e=>{find('error').textContent=e?.message||e};
- const controls=()=>ctx&&role==='Director';
+ const controls=()=>ctx&&role==='Director'&&(!board?.caller64||board.caller64.primary===user.id);
+ function standby64(){
+  const target=find('backup64'),pair=board.caller64;
+  target.hidden=!ctx||role!=='Director';
+  if(target.hidden)return;
+  const directors=stations.filter(s=>s.department==='Director'),others=directors.filter(s=>s.id!==user.id);
+  const label=(name,id)=>esc(name)+(directors.some(s=>s.id===id)?'':' (offline)');
+  const selected=find('reserve64')?.value||pair?.backup;
+  let html=pair?'<b>Active · '+label(pair.lead,pair.primary)+'</b><span>Backup · '+label(pair.second,pair.backup)+'</span>':'<b>Backup caller</b>';
+  if(!pair||controls()){
+   if(others.length)html+='<select aria-label="Backup caller" data-lv="reserve64">'+options(others.map(s=>[s.id,s.name+' · '+s.id.slice(0,6)]),selected)+'</select>'+button('caller64:pair',pair?'Change backup':'Protect controls');
+   else html+='<small>Open Show caller with a second planner key to pair.</small>';
+  }else html+='<small>Monitoring only</small>';
+  if(pair?.backup===user.id)html+=button('caller64:take','Take control');
+  if(pair&&(controls()||user.role==='admin'))html+=button('caller64:release','End protection');
+  set('backup64',html);
+ }
  rootEl.insertAdjacentHTML('beforeend','<dialog data-lv="screen" class="lv-screen"><div data-lv="surface">'+
   '<div class="lv-row lv-screenbar">'+button('mirror','Mirror glass')+button('fullscreen','Full screen')+
   button('hidebar','Hide controls')+button('exit','Close display')+'</div>'+
@@ -506,7 +522,8 @@ function mount(host,user,request,gear,ctx){
    const state=root.TSAVChannels?.snapshot?.(show);
    if(safety.hidden)return;
    const valid=Date.now()-lastSync<4000;
-   for(const name of ['program','preview'])find(name).textContent=(valid?linkState[name]:null)||state?.[name]||'No tally';
+   const device=hardware?.tally();
+   for(const name of ['program','preview'])find(name).textContent=(device?device[name]:(valid?linkState[name]:null)||state?.[name])||'No tally';
    find('lighting').textContent=valid?lighting:'';
    set('radio',state?.ready?'<b>'+esc(state.live?'Mic live':'Mic closed')+'</b> · '+esc(state.online)+' online<small>'+esc(state.speakers?.join(', ')||'Quiet')+'</small>':'<p>Join crew channels to monitor.</p>');
    const c=board.current;
@@ -723,8 +740,25 @@ function mount(host,user,request,gear,ctx){
  }
 
 
+ const hardware=ctx?root.TSAVHardware64?.mount(find('studio'),{
+  show:ctx.show.id,request,controls,digest:fileDigest,current:()=>board?.current,version:()=>version,
+  ready:()=>!!board&&!stopped&&!lost&&active&&Date.now()-lastContact<3500,
+  press:async phase=>{
+   if(!controls()||writing||lost||!board||!['Standby','Go','Hold','Cancel'].includes(phase))return false;
+   if(!find('call').querySelector('[data-live="'+phase+'"]'))return false;
+   // Never override a protected start, a readiness gate or an alternate path remotely.
+   if(phase==='Standby'&&board.cues[0]?.path)return false;
+   return sync({op:'call',phase});
+  },
+  chase:ms=>{
+   if(!events.length||loading)return false;
+   if(replaying)stopReplay();
+   seekEvent(Math.min(ms,+find('scrub').max));return true;
+  }
+ }):null;
  const director=ctx?installDirectorTools():null;
  function workspace(){
+  hardware?.mode();
   director?.mode();
   find('body').hidden=!active;
   find('add').hidden=find('timer').hidden=find('studio').hidden=find('branch').hidden=!controls();
@@ -857,7 +891,7 @@ function mount(host,user,request,gear,ctx){
    }
    director.telemetry(snapshot);
    const tally=switchLabels(snapshot);
-   root.TSAVChannels?.publishTally?.(ctx.show.id,tally.program||'',tally.preview||'');
+   if(!hardware?.tally())root.TSAVChannels?.publishTally?.(ctx.show.id,tally.program||'',tally.preview||'');
    if(!recording)return;
    const entries=[],fresh={};
    for(const [key,kind] of [['video','Switcher'],['lighting','Lighting']]){
@@ -931,7 +965,7 @@ function mount(host,user,request,gear,ctx){
   const signature=JSON.stringify(stations);
   if(signature!==lastStations||changed){
    screens();
-   lastStations=signature;
+   standby64();lastStations=signature;
    find('crewTitle').textContent='Crew online · '+stations.length;
    set('crew',stations.map(s=>'<div class="lv-row lv-line"><div>'+esc(s.name)+'<small>'+esc(s.department)+'</small></div><b>'+
     esc(answers[s.id]?.answer||(Object.hasOwn(targets,s.id)?'Waiting':''))+'</b></div>').join('')||'<p>Waiting for crew stations.</p>');
@@ -988,7 +1022,9 @@ function mount(host,user,request,gear,ctx){
    if(now-stamp<2000||!lastContact)offset=reply.now-(stamp+now)/2;
    lastContact=now;
    version=reply.version;stations=reply.stations;
+   const priorControl=controls();
    if(reply.board)board=reply.board;
+   if(board&&priorControl!==controls())workspace();
    if(reply.displayVersion!==undefined){
     displayVersion=reply.displayVersion;
     if(Object.hasOwn(reply,'display')){
@@ -1002,7 +1038,7 @@ function mount(host,user,request,gear,ctx){
    if(stopped||seq<accepted)return false;
    error(e);
    if([401,403,404].includes(e.status)&&!body){
-    stopped=true;director?.cleanup();clearInterval(pulse);clearInterval(timer);clearInterval(capture);releaseScreen();
+    stopped=true;hardware?.close();director?.cleanup();clearInterval(pulse);clearInterval(timer);clearInterval(capture);releaseScreen();
     rootEl.textContent='Live show unavailable. Refresh your booking and sign in again.';
    }
    if(body)version=-1;
@@ -1038,6 +1074,12 @@ function mount(host,user,request,gear,ctx){
   if(op==='intercom'){root.document.querySelector('.rc-launch')?.click();return}
   if(op==='open')return ctx.go(id);
   if(!board||lost||writing)return;
+  if(op==='caller64'){
+   const backup=find('reserve64')?.value;
+   const msg=id==='take'?'Take control immediately? The former caller will be restricted. No cue will fire.':id==='release'?'Allow shared caller control again?':'Limit show controls to this caller and designate the selected backup?';
+   if(root.confirm(msg))await sync({op:'caller64',mode:id,backup});
+   return;
+  }
   if(op==='screen'){
    screen.classList.remove('lv-clean');
    screen.showModal();cursor=-1;tick();return;
@@ -1159,7 +1201,7 @@ function mount(host,user,request,gear,ctx){
  }
  find('role').onchange=e=>{role=e.target.value;if(ctx)ctx.ui.station=role;lastPing=0;workspace();sync()};
  const pulse=setInterval(()=>sync(),850),timer=setInterval(tick,250),capture=ctx?setInterval(sample,500):null;
- mounted.set(host,()=>{stopped=true;director?.cleanup();clearInterval(pulse);clearInterval(timer);clearInterval(capture);releaseScreen();rootEl.remove()});
+ mounted.set(host,()=>{stopped=true;hardware?.close();director?.cleanup();clearInterval(pulse);clearInterval(timer);clearInterval(capture);releaseScreen();rootEl.remove()});
  workspace();tick();sync();
 }
 const api={clock,timing,wordAt,render,field,close,mount,liveGate,rulePreview,roomReview,mediaConcerns,fileDigest,deckInfo,switchLabels,movieTracks};

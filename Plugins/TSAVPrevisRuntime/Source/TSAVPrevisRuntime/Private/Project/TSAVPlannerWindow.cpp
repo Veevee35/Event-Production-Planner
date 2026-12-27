@@ -305,6 +305,25 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     Code=400;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Input) || !Input ||
        !Input->TryGetStringField(TEXT("name"),Name) || Name.IsEmpty() || Name.Len()>120)return false;
+    if(Path==TEXT("/api/package"))
+    {
+        if(!ScheduleView.IsValid() || FApp::IsUnattended())return false;
+        const bool bRestore=Name==TEXT("restore");
+        const FString Tool=FPaths::ConvertRelativePathToFull(FPaths::RootDir()/TEXT("ShowPlanner/PlannerPackage.exe"));
+        FString Args=TEXT("--restore");
+        if(!bRestore)
+        {
+            for(const TCHAR Ch:Name)
+                if(!FChar::IsAlnum(Ch) && Ch!='-' && Ch!='.' && Ch!=' ' && Ch!='(' && Ch!=')')return false;
+            if(!Name.StartsWith(TEXT("Production-transfer")) || !Name.EndsWith(TEXT(".json")) || !Files.FileExists(*(Directory/Name)))return false;
+            Args=FString::Printf(TEXT("--create \"%s\""),*FPaths::ConvertRelativePathToFull(Directory/Name));
+        }
+        FProcHandle Process=FPlatformProcess::CreateProc(*Tool,*Args,true,false,false,nullptr,0,nullptr,nullptr);
+        if(!Process.IsValid()){Code=500;return false;}
+        FPlatformProcess::CloseProc(Process);
+        Out->SetBoolField(TEXT("opened"),true);
+        return true;
+    }
     if(Path==TEXT("/api/pick"))
     {
         const bool bSurvey=Name==TEXT("obj") || Name==TEXT("xyz") || Name==TEXT("ply") || Name==TEXT("pts");

@@ -1,0 +1,136 @@
+[
+  {
+    "id": "tour64",
+    "title": "Link a multi-city tour",
+    "intro": "Compare each stop with the master equipment list and check whether the truck can arrive on time.",
+    "image": "Tour64.png",
+    "caption": "Each row shows travel time, free minutes, equipment differences and local notes.",
+    "steps": [
+      {
+        "title": "Set up the calendar",
+        "body": "Create a booking for every city. Use one common time basis across all stops. Select the booking with the baseline gear and open **Show Operations > Show & crew > Tours**."
+      },
+      {
+        "title": "Set a master",
+        "body": "Choose **New tour**, name it and choose **Add stop** for another booking. Enter the incoming route, travel minutes and venue changes. Each booking belongs to one tour at a time."
+      },
+      {
+        "title": "Read the gap",
+        "body": "Check the minutes from the previous return to the next checkout after travel. A two-hour gap and a 150-minute drive give a 30-minute shortfall. Adjust the bookings or arrange another truck."
+      },
+      {
+        "title": "Compare equipment",
+        "body": "Choose **Review gear** and apply the increases you need. Existing larger quantities remain. Recheck availability and rentals. **Set master** changes future comparisons. **Detach** or **Dissolve** keeps the calendar bookings. Export a CSV for review."
+      }
+    ],
+    "check": "The next stop has enough time and equipment, and local additions are still on its pull list."
+  },
+  {
+    "id": "venues64",
+    "title": "Build a venue history",
+    "intro": "Keep access notes and past layouts together across repeat bookings.",
+    "image": "Venues64.png",
+    "caption": "The venue record lists linked bookings and their layout filenames.",
+    "steps": [
+      {
+        "title": "Add the site",
+        "body": "In **Show Operations > Show & crew > Venues** choose **Register venue**. Name the exact room so two ballrooms at the same address remain distinguishable."
+      },
+      {
+        "title": "Record the advance",
+        "body": "Enter dimensions, dock access, power locations, rigging document references and contacts. Date the production notes so the next lead can identify stale details."
+      },
+      {
+        "title": "Connect a booking",
+        "body": "Select the intended booking. Choose **Link booking** on the venue and confirm. Check the room name and filename in history."
+      },
+      {
+        "title": "Return for another show",
+        "body": "Use **Select** to open a past booking. Verify changes with the venue and choose **Edit venue** to update the record. Transfer the referenced layout and drawings separately."
+      }
+    ],
+    "check": "A second booking linked to the same venue appears alongside the first."
+  },
+  {
+    "id": "rider64",
+    "title": "Turn a rider into crew tasks",
+    "intro": "Check requested quantities against the show plan and record agreed alternatives.",
+    "image": "Rider64.png",
+    "caption": "The rider lists requested, planned and missing quantities beside each decision.",
+    "steps": [
+      {
+        "title": "Import a small section",
+        "body": "Select the booking and choose **Show & crew > Technical rider**. Use **Paste rider** or **Open text file**. Put a heading such as `[Stage]` above free-text requirements."
+      },
+      {
+        "title": "Compare counts",
+        "body": "Enter `Audio | Hosts | 3 | Wireless mic` on one line. Tabs work too. Choose **Import requirements**. A unique product name or key links to stock. Imports append rows."
+      },
+      {
+        "title": "Make a decision",
+        "body": "Choose **Review** to link ambiguous products. A plan for two microphones leaves one missing. Resolve it before accepting or choose **Exception** and enter the agreed alternative. Check stock separately."
+      },
+      {
+        "title": "Assign an owner",
+        "body": "Choose **Assign task**. Locate the owner in Readiness. Removing a rider row leaves the task in place. Use **Export CSV** to share the agreed decisions."
+      }
+    ],
+    "check": "Each requirement is accounted for and each remaining action has an owner."
+  },
+  {
+    "id": "margin64",
+    "title": "Compare profit scenarios",
+    "intro": "Estimate a change in labor, gear or travel before revising the quote.",
+    "image": "Margin64.png",
+    "caption": "Scenario rows compare each option with the current budget.",
+    "steps": [
+      {
+        "title": "Start with the budget",
+        "body": "Open the booking and verify its cost and revenue. Choose **Financials > Profit scenarios > New scenario**. Name the option and enter total proposed revenue."
+      },
+      {
+        "title": "Price the change",
+        "body": "Enter positive costs or negative savings for equipment and transport. Enter a rate and total hours for subcontractors, plus any additional days and daily cost."
+      },
+      {
+        "title": "Check overtime",
+        "body": "Enter extra headcount, rate, regular hours and overtime hours per person. Two people at $50 per hour for three hours plus two hours at 1.5 times the rate add $600."
+      },
+      {
+        "title": "Compare the choices",
+        "body": "Review profit, change and margin. Options recalculate when the budget changes. Export a CSV to keep today’s comparison. Enter approved revisions in the actual quote and budget separately."
+      }
+    ],
+    "check": "The scenarios show different outcomes while the booking price and budget remain unchanged."
+  },
+  {
+    "id": "package64",
+    "title": "Move a production to another desk",
+    "intro": "Transfer a verified room, booking and selected assets and check the restored copy.",
+    "image": "Package64.png",
+    "caption": "Create the archive, verify its contents, then import an undated booking.",
+    "steps": [
+      {
+        "title": "Prepare the material",
+        "body": "Save the room and booking. Pause edits. Collect approved models, media, textures, drawings and documents in one dedicated folder. Check subfolders and remember that the transfer includes business data."
+      },
+      {
+        "title": "Create the ZIP",
+        "body": "Open **Project & sync > Portable production** on Windows and choose **Create package**. Choose the matching .tsav file, optional assets folder and a new ZIP. Review the file count. Send the package privately."
+      },
+      {
+        "title": "Verify the destination",
+        "body": "Choose **Restore package** on the receiving desk, select a trusted ZIP and choose a new folder. The helper verifies each digest. Open the restored room in your projects folder and relink external files."
+      },
+      {
+        "title": "Import the schedule",
+        "body": "Choose **Import booking** and select Booking.json. The new booking has no reservation dates or carried-over order quantities. Check counts, rentals, events and the budget before choosing dates."
+      },
+      {
+        "title": "Rebuild the rundown",
+        "body": "Use **Restore cues** on a connected desk with an empty rundown. A full set of 300 upcoming cues leaves the former current cue in the archive. Reset protected starts and verify each cue before calling GO."
+      }
+    ],
+    "check": "The receiving operator can open the room, locate its assets and rehearse the new booking. The source show remains available."
+  }
+]

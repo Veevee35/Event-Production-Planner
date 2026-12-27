@@ -48,12 +48,12 @@ function rows(channels){
 function update(s){
   if(!current||s.version!==current.version)rows(s.channels);
   current=s;
-  get('lamp').hidden=!s.signal&&!s.warning;
-  get('lamp').textContent=[s.signal,s.warning].filter(Boolean).join(' · ');
+  get('lamp').hidden=!s.signal&&!s.warning&&!s.pins;
+  get('lamp').textContent=[s.signal,s.warning,s.pins].filter(Boolean).join(' · ');
   get('tally').hidden=!s.tally;
   get('tally').textContent=s.tally?s.tally.state+' · '+s.tally.camera:'';
   get('tally').dataset.kind=s.tally?.kind||'';
-  get('name').textContent=s.show;
+  get('name').textContent=[s.show,s.post].filter(Boolean).join(' · ');
   status.textContent=!s.ready?'Voice unavailable':s.tx?(s.priority?'PRIORITY':'MIC LIVE')+' · '+s.selected+' selected':
     s.held||s.latched?'Opening microphone…':s.enabled?'Mic ready · Muted':'Mic off';
   status.classList.toggle('bp-hot',s.tx);

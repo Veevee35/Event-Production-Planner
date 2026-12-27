@@ -12,6 +12,8 @@ python -B (Join-Path $Root 'Build/Pack-Server.py') (Join-Path $Server 'PlannerSe
 if ($LASTEXITCODE) { throw 'Unable to create the optional server kit' }
 New-Item -ItemType Directory -Force -Path $UI | Out-Null
 $Compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $Compiler /nologo /target:winexe /optimize+ /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll "/out:$UI\PlannerPackage.exe" "$Root\Build\ShowPackage\PlannerPackage.cs"
+if($LASTEXITCODE){throw 'Could not compile the portable production utility.'}
 & $Compiler /nologo /target:exe /optimize+ /nowarn:0649 /reference:System.Web.Extensions.dll "/out:$UI\PlannerMail.exe" "$Root\Build\ShowMail\PlannerMail.cs"
 if ($LASTEXITCODE) { throw 'Unable to build the crew mail helper' }
 $Guide=Join-Path $Windows 'Guide'
@@ -46,7 +48,7 @@ foreach ($Name in 'Scene-Stack-Practice.tsav','FOH-Cable-Practice.tsav') {
 $Csv=Join-Path $Root 'Saved/GeneratedPractice/FOH-Cable-Practice.csv'
 if (!(Test-Path -LiteralPath $Csv)) { $Csv=Join-Path $Root 'Docs/Guide/FOH-Cable-Practice.csv' }
 Copy-Item -LiteralPath $Csv -Destination $Guide -Force
-foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
+foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
     Copy-Item -LiteralPath (Join-Path $Root "Docs/$Doc") -Destination $Windows -Force
 }
 if(!(Test-Path -LiteralPath (Join-Path $Windows 'FixtureReview/Fixtures.html'))){

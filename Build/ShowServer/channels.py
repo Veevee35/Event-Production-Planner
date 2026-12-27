@@ -17,6 +17,8 @@ Close 4003 ends access and 4004 indicates this account opened the booking
 on another device.
 """
 import base64
+import secrets
+import unicodedata
 from collections import deque
 import hashlib
 import itertools
@@ -129,7 +131,7 @@ class Whisper:
     """One pending or active pair. All transitions run under the relay lock."""
     def __init__(self, caller, callee):
         self.caller, self.callee = caller, callee
-        self.id = next(_calls) % 0x7fffffff or 0x7fffffff
+        self.id = next(_calls) % 0x3fffffff or 0x3fffffff
         self.deadline = time.monotonic() + RING_SECONDS
         self.active = False
         caller.call = callee.call = self
@@ -173,6 +175,286 @@ class Whisper:
         self.active = False
         if refresh:
             self.caller.room.roster()
+
+
+
+SCHEMA64 = """
+CREATE TABLE IF NOT EXISTS crew_station64(
+ booking TEXT NOT NULL, account TEXT NOT NULL, station TEXT NOT NULL,
+ PRIMARY KEY(booking,account), UNIQUE(booking,station));
+CREATE TABLE IF NOT EXISTS crew_shift64(
+ booking TEXT NOT NULL, account TEXT NOT NULL, incoming INTEGER NOT NULL, data TEXT NOT NULL,
+ PRIMARY KEY(booking,account,incoming));
+CREATE TABLE IF NOT EXISTS crew_notice64(
+ booking TEXT NOT NULL, channel TEXT NOT NULL, seq INTEGER NOT NULL, required INTEGER NOT NULL,
+ author TEXT NOT NULL, body TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY(booking,seq));
+CREATE TABLE IF NOT EXISTS crew_receipt64(
+ booking TEXT NOT NULL, seq INTEGER NOT NULL, account TEXT NOT NULL,
+ delivered TEXT NOT NULL, confirmed TEXT, PRIMARY KEY(booking,seq,account));
+"""
+
+
+def clear64(db, show=None, channel=None, account=None):
+    if account is not None:
+        for table in ('crew_shift64','crew_station64'):
+            db.execute(f'DELETE FROM {table} WHERE account=?', (account,))
+    elif channel is None:
+        for table in ('crew_shift64','crew_station64','crew_receipt64','crew_notice64'):
+            db.execute(f'DELETE FROM {table} WHERE booking=?', (show,))
+    else:
+        db.execute('DELETE FROM crew_receipt64 WHERE booking=? AND seq IN '
+                   '(SELECT seq FROM crew_notice64 WHERE booking=? AND channel=?)',(show,show,channel))
+        db.execute('DELETE FROM crew_notice64 WHERE booking=? AND channel=?',(show,channel))
+        # Trim removed buses but preserve unrelated handoff notes. A deleted
+        # bus cannot regain a mixer entry through a newly created namesake.
+        for who,raw in db.execute('SELECT account,data FROM crew_shift64 WHERE booking=? AND incoming=1',
+                                  (show,)).fetchall():
+            packet = json.loads(raw)
+            if channel in packet['channels']:
+                packet['channels'].remove(channel)
+                for field in ('listen','talk','strips'):
+                    packet['mix'][field] = [v for v in packet['mix'][field]
+                                             if (v[0] if field=='strips' else v)!=channel]
+                if not packet['channels']:
+                    db.execute('DELETE FROM crew_shift64 WHERE booking=? AND account=? AND incoming=1',(show,who))
+                else:
+                    db.execute('UPDATE crew_shift64 SET data=? WHERE booking=? AND account=? AND incoming=1',
+                               (json.dumps(packet),show,who))
+        db.execute('DELETE FROM crew_shift64 WHERE booking=? AND incoming=0',(show,))
+
+
+def stations(db, show):
+    return dict(db.execute('SELECT account,station FROM crew_station64 WHERE booking=?',(show,)))
+
+
+def shift(db, show, account, incoming):
+    row = db.execute('SELECT data FROM crew_shift64 WHERE booking=? AND account=? AND incoming=?',
+                     (show,account,int(incoming))).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def crew_change(db, req, show, crew, names, assigned, priority, need):
+    people = {a['id']:a for a in crew}
+    source = req.get('id')
+    need(isinstance(source,str) and source in people,'Select a current crew member.')
+    roles = stations(db,show)
+    for account in set(roles)-people.keys():
+        db.execute('DELETE FROM crew_station64 WHERE booking=? AND account=?',(show,account))
+        del roles[account]
+    if req['op']=='station':
+        value = req.get('station')
+        need(isinstance(value,str) and len(value)<=40 and (not value or value.isprintable()),
+             'Use a visible post name of up to 40 characters.')
+        value = ' '.join(unicodedata.normalize('NFKC',value).split())
+        need(len(value)<=40 and (not value or (value.isprintable() and
+             all(v.casefold()!=value.casefold() for k,v in roles.items() if k!=source))),
+             'That post is unavailable. Clear or hand it off first.')
+        db.execute('DELETE FROM crew_station64 WHERE booking=? AND account=?',(show,source))
+        if value:
+            db.execute('INSERT INTO crew_station64 VALUES (?,?,?)',(show,source,value))
+        return source
+    target = req.get('target')
+    need(isinstance(target,str) and target in people and source!=target, 'Select a different replacement.')
+    need(target not in roles, 'Clear or hand off the replacement’s current post first.')
+    need(not shift(db,show,target,True),'Ask the replacement to clear their previous handoff first.')
+    snapshot = shift(db,show,source,False)
+    need(snapshot and snapshot['id']==req.get('snapshot') and snapshot['version']==req['version'],
+         'Have the outgoing operator share the latest mix, then refresh.',409)
+    routes = assigned.get(source,names)
+    need(routes, 'The outgoing operator has no channels.')
+    # Freeze current access. No automatic future access, keys, elevated privileges or DMs move.
+    for who, selection in ((source,[]),(target,list(routes))):
+        db.execute('INSERT OR REPLACE INTO channel_assignment VALUES (?,?,?)',(show,who,json.dumps(selection)))
+        assigned[who] = selection
+    db.execute('DELETE FROM channel_priority WHERE booking=? AND account=?',(show,source))
+    priority.discard(source)
+    db.execute('UPDATE crew_station64 SET account=? WHERE booking=? AND account=?',(target,show,source))
+    db.execute('DELETE FROM crew_shift64 WHERE booking=? AND account IN (?,?)',(show,source,target))
+    snapshot.update(sender=people[source]['name'],post=roles.get(source,''),channels=routes)
+    db.execute('INSERT INTO crew_shift64 VALUES (?,?,1,?)',(show,target,json.dumps(snapshot)))
+    return source+' -> '+target
+
+
+def prepare(db, req, show, me, names, need):
+    note, mix = req.get('note'),req.get('mix')
+    need(names and isinstance(note,str) and 0<len(note.strip())<=1200,'Enter duties and pending instructions.')
+    need(isinstance(mix,dict) and type(mix.get('muted')) is bool, 'Review your mix.')
+    for key in ('talk','listen'):
+        group = mix.get(key)
+        need(isinstance(group,list) and all(isinstance(c,str) and c in names for c in group)
+             and len(group)==len(set(group)), 'Review the selected routes.')
+    strips = mix.get('strips')
+    need(isinstance(strips,list) and len(strips)==len(names), 'Refresh your mixer.')
+    clean = []
+    for c,item in zip(names,strips):
+        need(isinstance(item,list) and len(item)==2 and item[0]==c and isinstance(item[1],dict),'Check mixer channels.')
+        v = item[1]
+        for k,a,b in (('gain',0,150),('pan',-100,100)):
+            need(type(v.get(k)) is int and a<=v[k]<=b,'Check levels.')
+        need(type(v.get('mute')) is bool and type(v.get('solo')) is bool,'Check mute and solo settings.')
+        clean.append([c,{k:v[k] for k in ('gain','pan','mute','solo')}])
+    data = dict(note=note.strip(),version=req['version'],id=secrets.token_hex(12),
+                mix=dict(strips=clean,talk=mix['talk'],listen=mix['listen'],muted=mix['muted']))
+    db.execute('INSERT OR REPLACE INTO crew_shift64 VALUES (?,?,0,?)',(show,me,json.dumps(data)))
+
+
+def notice64(db, req, user, show, names, need, now):
+    """Resolve destinations on the server using the viewer's live assignment."""
+    me, op = user['id'], req.get('operation')
+    manager = user['role'] in ('planner','admin')
+    seq = req.get('seq')
+    channel = None
+    if op=='prepare':
+        prepare(db,req,show,me,names,need)
+    elif op=='taken':
+        item = shift(db,show,me,True)
+        need(item and item['id']==req.get('snapshot'),'Refresh handoff details.',409)
+        db.execute('DELETE FROM crew_shift64 WHERE booking=? AND account=? AND incoming=1',(show,me))
+    elif op=='pin':
+        need(manager,'Only a manager may pin instructions.',403)
+        need(type(seq) is int and 0<seq<2**63 and type(req.get('required')) is bool,'Select a channel message.')
+        row = db.execute('SELECT channel,user,text FROM channel_message WHERE booking=? AND seq=?',(show,seq)).fetchone()
+        need(row and row[0] in names and row[0]==req.get('destination'),'Select an accessible channel message.',403)
+        channel = row[0]
+        need(db.execute('SELECT count(*) FROM crew_notice64 WHERE booking=? AND channel=?',(show,channel)).fetchone()[0]<4,
+             'Unpin an instruction first. Up to four per channel.')
+        need(not db.execute('SELECT 1 FROM crew_notice64 WHERE booking=? AND seq=?',(show,seq)).fetchone(),
+             'Message already pinned.',409)
+        db.execute('INSERT INTO crew_notice64 VALUES (?,?,?,?,?,?,?)',(show,channel,seq,int(req['required']),row[1],row[2],now()))
+    elif op=='received':
+        # One atomic receipt batch avoids a storm of writes on a busy reconnect.
+        need(isinstance(seq,list) and 1<=len(seq)<=128 and
+             all(type(n) is int and 0<n<2**63 for n in seq),'Check delivery batch.')
+        selection = set(seq)
+        pending = [(n,bus) for n,bus in db.execute('SELECT seq,channel FROM crew_notice64 WHERE booking=?',(show,))
+                   if n in selection and bus in names]
+        need(len(pending)==len(selection),'Refresh the list of pinned messages.',409)
+        channel = sorted({bus for n,bus in pending})
+        stamp = now()
+        for n,bus in pending:
+            db.execute('INSERT OR IGNORE INTO crew_receipt64 VALUES (?,?,?,?,NULL)',(show,n,me,stamp))
+    elif op in ('remove','confirm'):
+        need(type(seq) is int and 0<seq<2**63,'Select an instruction.')
+        found = db.execute('SELECT channel,required FROM crew_notice64 WHERE booking=? AND seq=?',(show,seq)).fetchone()
+        need(found and found[0] in names,'Instruction unavailable.',403)
+        channel = found[0]
+        if op=='remove':
+            need(manager,'Only a manager may remove an instruction.',403)
+            db.execute('DELETE FROM crew_notice64 WHERE booking=? AND seq=?',(show,seq))
+            db.execute('DELETE FROM crew_receipt64 WHERE booking=? AND seq=?',(show,seq))
+        else:
+            db.execute('INSERT OR IGNORE INTO crew_receipt64 VALUES (?,?,?,?,NULL)',(show,seq,me,now()))
+            if op=='confirm':
+                need(found[1], 'Acknowledgment is not required for this instruction.')
+                db.execute('UPDATE crew_receipt64 SET confirmed=coalesce(confirmed,?) WHERE booking=? AND seq=? AND account=?',
+                           (now(),show,seq,me))
+    else:
+        need(op=='list','Unknown crew notice action.')
+    return dict(changed=channel, operation=op)
+
+
+
+def board64(db, user, show, names, directory):
+    me = user['id']
+    roles = stations(db,show)
+    manager = user['role'] in ('planner','admin')
+    rows = []
+    viewers = {}
+    for channel,seq,required,author,body,stamp in db.execute(
+            'SELECT n.channel,n.seq,n.required,a.name,n.body,n.stamp FROM crew_notice64 n JOIN account a ON a.id=n.author '
+            'WHERE n.booking=? ORDER BY n.seq DESC',(show,)):
+        if channel not in names:
+            continue
+        receipt = {i:(d,a) for i,d,a in db.execute('SELECT account,delivered,confirmed FROM crew_receipt64 '
+                                                    'WHERE booking=? AND seq=?',(show,seq))}
+        row = dict(channel=channel,seq=seq,required=bool(required),author=author,body=body,at=stamp,
+                   delivered=me in receipt,confirmed=bool(receipt.get(me,(None,None))[1]))
+        if manager:
+            if channel not in viewers:
+                viewers[channel] = [dict(id=me,name=user['name'])]+directory(db,show,me,[channel])
+            row['crew'] = [dict(id=c['id'],name=c['name'],post=roles.get(c['id'],''),
+                                delivered=receipt.get(c['id'],(None,None))[0],
+                                confirmed=receipt.get(c['id'],(None,None))[1]) for c in viewers[channel]]
+        rows.append(row)
+    packet = shift(db,show,me,True)
+    if packet and not set(packet['channels']).issubset(names):
+        packet = None
+    return dict(pins=rows,post=roles.get(me,''),handoff=packet)
+
+
+class Huddle:
+    """One fixed invite list, one booking, one ephemeral full-duplex call."""
+    def __init__(self, host, guests):
+        self.caller = host
+        self.id = 0x40000000 | (next(_calls) & 0x3fffffff)
+        self.deadline = time.monotonic()+RING_SECONDS
+        self.joined = [host]
+        self.pending = list(guests)
+        for member in self.joined+self.pending:
+            member.call = self
+        self.notify()
+        host.leave_buses()
+
+    def valid(self):
+        peers = self.joined+self.pending
+        return (len(peers)>1 and all(not p.final and p.user['expires']>time.time() for p in peers)
+                and bool(self.caller.allowed.intersection(*(p.allowed for p in peers))))
+
+    def notify(self):
+        present = [dict(name=p.user['name'],id=p.user['id'],stream=p.stream,opus=p.opus) for p in self.joined]
+        waiting = [p.user['name'] for p in self.pending]
+        for p in self.joined+self.pending:
+            state = 'incoming' if p in self.pending else 'active' if len(self.joined)>1 else 'outgoing'
+            p.enqueue(event('whisper',huddle=True,state=state,peer=self.caller.user['id'],call=self.id,
+                            name=self.caller.user['name'],people=present,waiting=waiting))
+
+    def expired(self):
+        if self.pending and time.monotonic()>=self.deadline:
+            for p in list(self.pending):
+                self.remove(p,'No answer')
+                if not self.joined:
+                    return True
+        return False
+
+    def accept(self, peer):
+        self.pending.remove(peer)
+        self.joined.append(peer)
+        peer.leave_buses()
+        self.notify()
+
+    def discard(self, peer, reason):
+        peer.call = None
+        if peer in self.joined:
+            self.joined.remove(peer)
+            peer.leave_buses()
+            peer.purge()
+        else:
+            self.pending.remove(peer)
+        peer.enqueue(event('whisper',huddle=True,state='ended',call=self.id,reason=reason))
+
+    def remove(self, peer, reason):
+        self.discard(peer,reason)
+        if peer is self.caller or len(self.joined+self.pending)<2:
+            self.end('Group ended')
+        else:
+            self.notify()
+
+    def end(self, reason):
+        for p in self.joined+self.pending:
+            self.discard(p,reason)
+
+    def chat(self, source, text):
+        packet = event('huddleText',call=self.id,author=source.user['name'],text=text)
+        for p in self.joined:
+            p.enqueue(packet,source=self)
+
+    def audio(self, source, data, now, compressed):
+        if source not in self.joined or not self.valid():
+            return
+        packet = frame(2,source.header+data)
+        for other in self.joined:
+            if other is not source and (not compressed or other.opus):
+                other.enqueue(packet,now,self)
 
 
 class Foldback:
@@ -280,6 +562,8 @@ class Room:
             with self.order:
                 if req['type'] in DIRECT:
                     peer.private(req, version)
+                elif req['type']=='notice64':
+                    peer.notice(req,version)
                 elif req['type'] == 'message':
                     peer.post(req, version)
                 else:
@@ -321,7 +605,7 @@ def restore_plan(db, req, show, names, crew, assigned, priority_ids, need):
                 db.execute('DELETE FROM channel_priority WHERE booking=? AND account=?', (show,identity))
 
 
-def configure(path, show, version, channels, assignments, priority_ids=()):
+def configure(path, show, version, channels, assignments, priority_ids=(), replacement=None):
     """Apply a committed catalog immediately. Grants never open the mic."""
     scope = path.resolve(), show
     with _lock:
@@ -332,6 +616,15 @@ def configure(path, show, version, channels, assignments, priority_ids=()):
         room.version = version
         for identity, peer in room.users.items():
             allowed = frozenset(assignments.get(identity, channels))
+            if identity==replacement:
+                peer.talk = []
+                peer.priority = False
+                peer.feed = None
+                if peer.ifb:
+                    peer.ifb.end()
+                if peer.call:
+                    peer.call.end('Shift change')
+                peer.enqueue(event('replacement64'))
             peer.version = version
             peer.allowed = allowed
             peer.channels = [c for c in channels if c in allowed]
@@ -350,7 +643,10 @@ def configure(path, show, version, channels, assignments, priority_ids=()):
                 peer.talk = []
             if peer.ifb and not peer.ifb.valid():
                 peer.ifb.end()
-            if peer.call and peer.allowed.isdisjoint(peer.call.other(peer).allowed):
+            if isinstance(peer.call,Huddle):
+                if not peer.call.valid():
+                    peer.call.end('Channel access changed')
+            elif peer.call and peer.allowed.isdisjoint(peer.call.other(peer).allowed):
                 peer.call.end('Channel access changed')
             peer.purge()
             if peer.channel not in peer.allowed and (peer.channels or peer.channel is not None):
@@ -407,6 +703,7 @@ class Peer:
         self.listen = []
         self.talk = []
         self.call = None
+        self.extended = False
         self.direct = False
         self.priority = self.can_priority = self.opus = False
         self.channel = None
@@ -452,6 +749,8 @@ class Peer:
         def keep(source):
             if source is None:
                 return True
+            if isinstance(source,Huddle):
+                return self.call is source and self in source.joined
             if isinstance(source, Whisper):
                 return self.call is source and source.active
             if isinstance(source, Foldback):
@@ -480,7 +779,9 @@ class Peer:
                 self.ifb.end()
             if self.room.tally_owner is self:
                 self.room.tally_owner = None
-            if self.call:
+            if isinstance(self.call,Huddle):
+                self.call.remove(self,'Disconnected')
+            elif self.call:
                 self.call.end('Disconnected')
             self.room.roster()
 
@@ -508,7 +809,7 @@ class Peer:
                     # This async history request lost its channel during a live
                     # reassignment. The newer catalog supplies a valid focus.
                     return None
-                if mode in DIRECT and status in (403, 404, 409, 422, 429):
+                if (mode in DIRECT or mode=='notice64') and status in (403, 404, 409, 422, 429):
                     self.error(mode, str(exc), peer=extra.get('peer'))
                 elif mode == 'send' and status in (409, 422, 429):
                     self.error('message', str(exc), channel=channel)
@@ -528,6 +829,7 @@ class Peer:
         self.direct = req.get('direct') is True
         self.console = req.get('console') is True
         self.studio = self.console and req.get('studio') is True
+        self.extended = self.studio and req.get('extended64') is True
         self.opus = req.get('opus') is True
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
@@ -541,6 +843,7 @@ class Peer:
             self.can_priority = result['user']['role'] in ('admin','planner') or result.get('priority') is True
             history = event('ready', direct=True, opus=self.opus, canPriority=self.can_priority,
                             **({'console': True} if self.console else {}),
+                            **({'extended64': True} if self.extended else {}),
                             **({'studio': True} if self.studio else {}),
                             monitor=True, messages=result['messages'], channel=result['channel'],
                             channels=result['channels'], version=result['version'])
@@ -601,7 +904,7 @@ class Peer:
         kind = req['type']
         peer = req.get('peer')
         fields = {'directory': (), 'thread': ('peer',), 'read': ('peer', 'seq'),
-                  'direct': ('peer', 'id', 'text')}
+                  'direct': ('peer', 'id', 'text', 'post')}
         with _lock:
             generation = self.room.generation
         result = self.api(kind, version=version, **{k:req.get(k) for k in fields[kind]})
@@ -635,13 +938,75 @@ class Peer:
             self.purge()
             self.room.roster()
 
+    def notice(self, req, version):
+        with _lock:
+            generation = self.room.generation
+        fields = {k:req.get(k) for k in ('operation','seq','destination','required','mix','note','snapshot')}
+        result = self.api('notice64',version=version,**fields)
+        if result is None:
+            return
+        with _lock:
+            if self.final or self.version!=version or self.room.generation!=generation:
+                return
+            kind, channel = result['operation'],result['changed']
+            self.enqueue(event('notice64',**result),source=generation)
+            if channel:
+                affected = channel if isinstance(channel,list) else [channel]
+                for p in self.room.users.values():
+                    if p is not self and p.extended and not p.allowed.isdisjoint(affected) and (
+                            kind in ('pin','remove') or p.user['role'] in ('admin','planner')):
+                        p.enqueue(event('noticeChanged'),source=generation)
+
+    def huddle(self, req, context):
+        op, call = req.get('op'), self.call
+        if not self.extended:
+            return self.error('whisper','Update your crew panel.',**context)
+        if op=='invite':
+            ids = req.get('peers')
+            if (call or self.feed or self.bridge or self.ifb or not isinstance(ids,list) or not 2<=len(ids)<=14
+                    or not all(isinstance(i,str) and 0<len(i)<=80 for i in ids) or len(set(ids))!=len(ids)
+                    or self.user['id'] in ids or self.user['expires']<=time.time()):
+                return self.error('whisper','Choose 2 to 14 other operators and leave any current call or feed.',**context)
+            guests = [self.room.users.get(i) for i in ids]
+            if (any(not p or p.final or not p.direct or not p.extended or p.user['expires']<=time.time()
+                    or p.feed or p.ifb or p.bridge or p.call for p in guests)
+                    or not self.allowed.intersection(*(p.allowed for p in guests))):
+                return self.error('whisper','Select available crew with a common assigned channel.',**context)
+            Huddle(self,guests)
+        elif not isinstance(call,Huddle) or type(req.get('call')) is not int or req['call']!=call.id:
+            return self.error('whisper','This group call is unavailable.',**context)
+        elif op=='accept' and self in call.pending and call.valid():
+            call.accept(self)
+        elif op=='decline' and self in call.pending:
+            call.remove(self,'Declined')
+        elif op=='end':
+            call.remove(self,'Left group')
+        elif op=='chat' and self in call.joined and call.valid():
+            message = req.get('text')
+            if isinstance(message,str) and 0<len(message.strip())<=500:
+                call.chat(self,message.strip())
+            else:
+                self.error('huddleText','Use 1 to 500 characters.')
+        else:
+            self.error('whisper','Group call changed.',**context)
+
+    def in_private(self):
+        if isinstance(self.call,Huddle):
+            return self in self.call.joined
+        return self.call and (self.call.active or self.call.caller is self)
+
+
     def whisper(self, req):
         op, call = req.get('op'), self.call
         context = {'op': op} if op in ('invite', 'accept', 'decline', 'end') else {}
         if type(req.get('call')) is int:
             context['call'] = req['call']
-        if call and call.expired():
+        if call and (call.expired() or self.call is not call):
             return
+        if req.get('huddle') is True or isinstance(call,Huddle):
+            return self.huddle(req,context)
+        if op=='invite' and 'version' in req and req['version']!=self.version:
+            return self.error('whisper','Crew changed. Select the post again.',**context)
         if op == 'invite':
             if call or self.ifb or self.feed or self.bridge:
                 self.error('whisper', 'Leave the existing call or audio feed first.', **context)
@@ -772,7 +1137,7 @@ class Peer:
         bridge, accept = req.get('bridge') is True, req.get('acceptIfb') is True
         if 'monitor' in req and (feed or programs or accept or bridge):
             return False
-        if self.call and (feed or bridge or ((self.call.active or self.call.caller is self) and (programs or accept))):
+        if self.call and (feed or bridge or (self.in_private() and (programs or accept))):
             return False
         if feed is not None:
             if not (isinstance(feed, dict) and self.can_priority and not priority and not accept
@@ -809,6 +1174,9 @@ class Peer:
         with _lock:
             if self.final:
                 return
+            if kind=='notice64' and self.extended:
+                self.room.submit(self,req)
+                return
             if kind in ('tally', 'ifb'):
                 return self.studio_control(req)
             if kind in ('beacon', 'roll', 'confirmSignal', 'probe'):
@@ -840,11 +1208,11 @@ class Peer:
             ack = {'requestId': req['requestId']} if type(req.get('requestId')) is int else {}
             if 'monitor' in req:
                 # A late monitor command must never turn crew voice back on.
-                if (not self.call or not self.call.active or type(req['monitor']) is not int
+                if (not isinstance(self.call,Whisper) or not self.call.active or type(req['monitor']) is not int
                         or self.call.id != req['monitor'] or talk != []):
                     self.error('route', 'That Whisper monitor is unavailable.', **ack)
                     return
-            if self.call and (self.call.active or self.call.caller is self) and (listen or talk):
+            if self.in_private() and (listen or talk):
                 if 'monitor' not in req:
                     self.error('route', 'End Whisper mode before rejoining channel voice.', **ack)
                     return
@@ -917,6 +1285,10 @@ class Peer:
                                 link.target.enqueue(frame(2, struct.pack('<I', link.stream) + data[4:]), now, link)
                         return
                     call = self.call
+                    if isinstance(call,Huddle):
+                        if call.id == int.from_bytes(data[:4],'little'):
+                            call.audio(self,data[4:],now,compressed)
+                        return
                     if (call and call.active and call.id == int.from_bytes(data[:4], 'little')
                             and not self.final):
                         other = call.other(self)
@@ -925,7 +1297,7 @@ class Peer:
                                 and not self.allowed.isdisjoint(other.allowed)):
                             other.enqueue(frame(2, self.header + data[4:]), now, call)
                     return
-                if self.call and (self.call.active or self.call.caller is self):
+                if self.in_private():
                     return
                 if self.talk and not self.final:
                     packet = frame(2, self.header + (data[4:] if compressed else data))

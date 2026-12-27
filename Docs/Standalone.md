@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.3.0
+## Upgrade to 6.4.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -10,6 +10,11 @@ Choose **Upgrade** once. Setup replaces the installed program files, including t
 
 | Where to start | What to do |
 | --- | --- |
+| [Server reliability](Reliability64.md) | Assign a backup caller, check revisions, resolve edits and run a distributed rehearsal. |
+| [Crew communications](Intercom64.md) | Route by role, create a huddle, set director priorities, pin messages and transfer duties. |
+| [Hardware control](Hardware64.md) | Rehearse ATEM, Companion, OSC, timecode and paired playback. |
+| [A/V systems](AV64.md) | Plan receiver maps, blends, fiber paths, sync and cooling. |
+| [Tour management](Company64.md) | Link stops, reuse venue notes, reconcile a rider, model profit and transfer a production. |
 | [Workstations and web companion](Readiness63.md) | Monitor a rehearsal, use a phone, schedule tests and rehearse recovery. |
 | [Crew audio](Intercom63.md) | Recover listening, review the matrix and check program, IFB and tally. |
 | [Spatial studies](Spatial63.md) | Trace a survey, review seating, simulate wall faults, plan shots and resolve clashes. |
@@ -22,7 +27,7 @@ Choose **Upgrade** once. Setup replaces the installed program files, including t
 | [Installation and return](Design62.md) | Issue a drawing, reconcile field changes and build the strike sequence around shared cases and trucks. |
 | [Purchasing](Purchasing62.md) | Review demand and costs with the warehouse lead before deciding what to buy or retire. |
 
-## Run a connected show in 6.3.0
+## Run a connected show in 6.4.0
 
 Update every desk, the host and each field page. See **Resilience.md** and **Intercom.md** in the extracted server kit. The optional failover setup uses two workers and one authoritative witness. A second gateway provides an alternate listener. The witness must stay online. Keep a tested backup and a separate crew communications path.
 
@@ -192,7 +197,7 @@ Select the booking in **Show operations**. Save design changes in the room befor
 Use the department tabs across the top of Show operations. The first row selects a department. The second row opens its tools.
 
 - **Project & sync > Team sync**. The first operator chooses **Create shared copy** on a restricted Windows or SMB file share. This copies all bookings, contacts, rates and warehouse records to a new .planner-team file. Everyone else chooses **Join workspace** and selects that same file. All participants need write access to the folder and the same Planner version. Cloud sync folders do not provide the required locking. Each participant can edit the whole operations database. Opening another room does not change the workspace.
-- While connected, Planner checks for changes at an interval that adapts to voice traffic and network settings and waits for open forms. Separate edits merge on save. If two changes conflict, export your working copy, reload the saved version, review both and reapply the intended edit. A failed write stays pending until you retry or explicitly reload. Use **Files & exports** for backups. To leave, choose **Return to local**. Rejoin after restarting. 3D projects, room revisions and exports stay on the originating computer.
+- While connected, Planner checks for changes at an interval that adapts to voice traffic and network settings and waits for open forms. Separate edits merge on save. If two changes conflict, export your working copy and use **Resolve fields** to choose the intended values. Review inventory limits separately. A failed write stays pending until you retry or explicitly reload. Use **Files & exports** for backups. To leave, choose **Return to local**. Rejoin after restarting. 3D projects, room revisions and exports stay on the originating computer.
 - **Show & crew > Crew messages**. Add one email address per person in Crew. Configure a STARTTLS SMTP server and sender in **Mail settings**. The Windows helper uses SMTP relay or username and app password authentication. Cloud accounts that require OAuth need a compatible relay. Settings stay in memory until cleared, switched to another workspace or the application exits. Preview messages and attachments before sending. A sent record means the mail server accepted it. Record replies and acknowledgments in Crew.
 - **Automate messages** requires separate approval for the displayed show and recipients. While the session is active, Planner prepares invitations, schedule changes and one receipt reminder after 24 hours. The instructions must stay unchanged for a minute. Changes saved by other operators count. The app skips new or renamed contacts and changed addresses. Stop automation before a large reschedule. Check delivery history before retrying an uncertain delivery.
 - **Warehouse > Kits**. Build a reusable bill of materials or start from a pull. Include the case, fixtures, cable, hardware and spares. Add it to a show and optionally create a packed case for each kit. Use **Maintenance** to open repair tickets, assign a technician, track parts, schedule the next inspection and release an inspected unit with signoff.

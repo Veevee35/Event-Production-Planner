@@ -34,7 +34,12 @@ const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageB
   ["Broadcast communications","Matrix63.png","intercom63"],
   ["Spatial studies","SeatView63.png","spatial63"],
   ["Direct a show","Command63.png","caller63"],
-  ["Company workflows","Turnaround63.png","workflow63"]];
+  ["Company workflows","Turnaround63.png","workflow63"],
+  ["Server reliability","Standby64.png","reliability64"],
+  ["Crew communications","Director64.png","intercom64"],
+  ["Hardware control","Atem64.png","hardware64"],
+  ["A/V systems","Receivers64.png","av64"],
+  ["Tour management","Tour64.png","company64"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -205,10 +210,13 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-for(const g of groups.filter(g=>g.key.endsWith("62")||g.key.endsWith("63")))section(g.name,g.items.map(l=>[l.title,l.id]));
+for(const g of groups.filter(g=>g.key.endsWith("62")||g.key.endsWith("63")||g.key.endsWith("64")))section(g.name,g.items.map(l=>[l.title,l.id]));
 section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
 section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
+ ["Rehearse a caller takeover",["distributed64","inspector64","resolve64","priority64","roles64","huddle64","director64","pins64","handoff64","backup64"]],
+ ["Check the video chain",["receivers64","blend64","fiber64","sync64","heat64","atem64","companionkeys64","osc64","timecode64","playbackpair64"]],
+ ["Advance a tour",["venues64","tour64","rider64","margin64","package64"]],
  ["Rehearse a connected crew",["station63","matrix63","program63","tally63","rejoin63","soak63","gateway63"]],
  ["Call a multi-room event",["companion63","preflight63","presenters63","command63","rooms63","rules63","activity63"]],
  ["Turn a ballroom",["standards63","scantrace63","seatview63","shotlist63","clashes63","flip63","scores63"]],

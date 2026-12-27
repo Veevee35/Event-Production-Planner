@@ -3,6 +3,7 @@ import json
 import math
 import secrets
 import time
+import hardware64
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS live_board(booking TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
@@ -24,7 +25,7 @@ LEASE = 16000
 
 
 def reading(req):
-    return req.get('op') in ('list','poll','layout','timeline','rooms')
+    return req.get('op') in ('list','poll','layout','timeline','rooms','hardware')
 
 
 def delete(db, show):
@@ -365,6 +366,9 @@ def request(db,user,req,need):
             "SELECT 1 FROM packet WHERE booking=? AND audience='field' AND current=1",(show,)).fetchone(),
             'You need a current published field guide for this booking.',403)
     need(db.execute('SELECT 1 FROM active_show WHERE id=?',(show,)).fetchone(),'Booking unavailable.',404)
+    if op=='hardware':
+        need(desk,'Planner access required for device control.',403)
+        return hardware64.request(db,user,show,req,need)
     if op in ('layout','claim','move','release','leave'):
         need(desk,'A planner key is required for design changes.',403)
         return layout(db,user,req,need,show,now)
@@ -401,6 +405,9 @@ def request(db,user,req,need):
     record=db.execute('SELECT version,data FROM live_board WHERE booking=?',(show,)).fetchone()
     version=record[0] if record else 0
     result=dict(now=now,version=version,stations=stations)
+    if op=='display' and record:
+        owner=json.loads(record[1]).get('caller64')
+        need(not owner or owner['primary']==uid,'Presenter control belongs to the active caller.',409)
     display(db,show,req,user,desk,now,stations,need,result)
     if op in ('poll','station','display') and req.get('version')==version:
         return result
@@ -471,6 +478,28 @@ def operate(b,r,need,desk,now,user,stations,version):
         return
     need(desk,'Only planners can call cues or set the clock.',403)
     need(version==r.get('version'),'The show changed. Check the latest state and retry.',409)
+    pair=b.get('caller64')
+    if op=='caller64':
+        mode=r.get('mode')
+        here={s['id']:s['name'] for s in stations if s['department']=='Director'}
+        if mode=='release':
+            need(pair and (uid==pair['primary'] or user['role']=='admin'),'Only the caller or administrator can end protection.',403)
+            del b['caller64']
+            msg='Shared control restored'
+        elif mode=='pair':
+            need(not pair or pair['primary']==uid,'Another caller holds this show.',409)
+            peer=r.get('backup')
+            need(uid in here and isinstance(peer,str) and peer in here and peer!=uid,'Choose a second online Show caller with a distinct key.')
+            b['caller64']=dict(primary=uid,backup=peer,lead=here[uid],second=here[peer])
+            msg='Primary '+here[uid]+', backup '+here[peer]
+        else:
+            need(mode=='take' and pair and uid==pair['backup'] and uid in here,'Only the designated online backup can take control.',403)
+            b['caller64']=dict(primary=uid,backup=pair['primary'],lead=here[uid],second=pair['lead'])
+            msg=here[uid]+' assumed control from '+pair['lead']
+        r['_notes'].append(('Caller',msg))
+        return
+    if pair and op not in ('visit','cueCheck'):
+        need(uid==pair['primary'],'Backup monitoring only. Check the active caller before taking control.',409)
     if op in ('rules','visit','cueCheck'):
         r['_notes'].append(prepare(b,r,need,now,user))
         return

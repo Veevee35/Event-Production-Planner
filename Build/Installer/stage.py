@@ -29,7 +29,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'ShowPlanner/desk.html','ShowPlanner/desk.js','ShowPlanner/desk.css','Guide/Calendar.png',
 'ShowPlanner/beltpack.html','ShowPlanner/beltpack.js','ShowPlanner/live-ui.css','ShowPlanner/live-ui.js','ShowPlanner/production-tools.css','ShowPlanner/production-tools.js','ShowPlanner/collab.css','ShowPlanner/collab.js','ShowPlanner/engineering-tools.js','ShowPlanner/engineering-tools.css',
 'ShowPlanner/channels.js','ShowPlanner/channel-audio.js','ShowPlanner/channels.css','ShowPlanner/desktop-mic.js',
-'ShowPlanner/PlannerMail.exe','ShowPlanner/team.js','ShowPlanner/team.css','ShowPlanner/field.js','ShowPlanner/jsQR.js',
+'ShowPlanner/PlannerPackage.exe','ShowPlanner/PlannerMail.exe','ShowPlanner/team.js','ShowPlanner/team.css','ShowPlanner/field.js','ShowPlanner/jsQR.js',
 'ShowPlanner/logistics.js','ShowPlanner/logistics.css','ShowPlanner/fieldtools.js','ShowPlanner/fieldtools.css',
 'ShowPlanner/floor.js','ShowPlanner/floor.css',
 'ShowPlanner/engineering.js','ShowPlanner/engineering.css','ShowPlanner/impact.js','ShowPlanner/impact.css',
@@ -42,7 +42,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}
 allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSAVModelTools','Guide','FixtureReview',
-'NOTICES.txt','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
+'NOTICES.txt','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue

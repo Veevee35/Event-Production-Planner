@@ -25,9 +25,10 @@ function compare(local,remote){
  }
  return changed;
 }
-async function upload(pick,local,api,prior,progress){
+async function upload(pick,local,api,prior,progress,report=()=>{}){
  const chunks=[];
  for(let index=0;index<Math.ceil(pick.size/block);index++){
+  report('Upload',index,Math.ceil(pick.size/block));
   progress('Sending '+pick.name+' · '+(index+1)+' / '+Math.ceil(pick.size/block));
   const {data}=await local({op:'source',token:pick.token,index});
   const id=await digest(data);
@@ -38,13 +39,14 @@ async function upload(pick,local,api,prior,progress){
  check(file.id===await manifest(chunks),'Manifest mismatch. Verify media again.');
  return file;
 }
-async function transfer(file,local,api,progress){
+async function transfer(file,local,api,progress,report=()=>{}){
  const {name,id,chunks,size}=file;
  check(Number.isInteger(size)&&size>0&&size<=2147483648&&Array.isArray(chunks)&&chunks.length===Math.ceil(size/block)&&id===await manifest(chunks),'Invalid media manifest.');
  const job=(op,more={})=>local({op,id,name,...more});
  const verified=async()=>{
   if((await job('stat')).size!==size)return false;
   for(let index=0;index<chunks.length;index++){
+   report('Verify',index,chunks.length);
    progress('Checking '+name+' · '+(index+1)+' / '+chunks.length);
    if(await digest((await job('read',{index})).data)!==chunks[index])return false;
   }
@@ -52,6 +54,7 @@ async function transfer(file,local,api,progress){
  };
  if(await verified())return;
  for(const [index,d] of chunks.entries()){
+  report('Download',index,chunks.length);
   progress('Receiving '+name+' · '+(index+1)+' / '+chunks.length);
   const {data}=await api({op:'download',digest:d});
   check(await digest(data)===d,'Damaged media block. Retry to download this file again.');
@@ -96,12 +99,12 @@ function mount(ctx,panel,native){
    for(const f of state.files||[]){
     if(!session||epoch!==key||!auto)return;
     if(verified.has(f.name+f.id))continue;
-    await transfer(f,file,api,t=>{autoHint=t;status();if(tab==='media')say(t)});
+    await transfer(f,file,api,t=>{autoHint=t;status();if(tab==='media')say(t)},progress);
     verified.add(f.name+f.id);
    }
    autoHint='';if(tab==='media')listFiles();
   }catch(err){autoHint=err.message;auto=false;if(tab==='media')say(autoHint)}
-  finally{syncing=false;status()}
+  finally{progress();syncing=false;status()}
  }
  async function update(){
   const next=await api({op:'status'});
@@ -113,13 +116,17 @@ function mount(ctx,panel,native){
   state=next;status();
   if(auto&&!busy&&!locked)sync();
  }
- let stopBeat;
+ let stopBeat,progress64=null;
+ const progress=(direction,index,count)=>{
+  progress64=direction?{direction,progress:Math.round(100*index/count)}:null;
+ };
  function connect(user,key,host){
   stopBeat?.();
   ++epoch;session=user;show=key;scope=host+'|'+show;
   state={};checked=false;verified.clear();autoHint='';auto=true;
   if(dialog.open)dialog.close();
   if(ctx.readStation)stopBeat=root.TSAVServer.station?.(user.id,'Design',()=>({
+   scope:show+' / '+ctx.scene.id,revision:checked?state.rev:undefined,pending:busy?1:0,...progress64,
    sync:checked?(locked?'Show locked':'Revision '+(state.rev||0)):'Pending',
    files:state.files?.length,missing:state.files?.filter(f=>!verified.has(f.name+f.id)).length
   }),ctx.readStation);
@@ -161,6 +168,37 @@ function mount(ctx,panel,native){
   preview={shot,local,rows,cable:JSON.stringify(ctx.state.cable)};
   $('diff').innerHTML='<label><input data-sd="all" type="checkbox"> Select all '+rows.length+' differences</label>'+
     rows.map((x,i)=>'<label class="sd-row"><input type="checkbox" data-i="'+i+'"><b>'+e(x.name)+'</b><span>'+e(x.diff)+' · R'+x.rev+'</span><small>'+e(x.item.slice(-8))+'</small></label>').join('');
+  if(root.TSAVRecovery64){
+   const labels=$('diff').querySelectorAll('.sd-row');
+   rows.forEach((x,i)=>{
+    if(!x.mine||!x.theirs||x.item==='@cable'||x.mine.family!==x.theirs.family)return;
+    const details=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent='Compare properties · '+x.name;
+    details.append(summary);labels[i].after(details);
+    details.ontoggle=()=>{
+     if(!details.open||details.querySelector('form'))return;
+     try{
+      const plan=root.TSAVRecovery64.design(x.mine,x.theirs);
+      const form=document.createElement('form');
+      form.innerHTML='<p>Build a local version. Publish after reviewing the result.</p>'+root.TSAVRecovery64.propertyTable(plan.fields,e)+'<button type="submit">Apply reviewed properties to room</button>';
+      form.onsubmit=evt=>{
+       evt.preventDefault();
+       step(async()=>{
+        check(!locked&&preview?.shot===shot,'Compare the unlocked room again.');
+        const merged=plan.apply(Object.fromEntries(new FormData(form)));
+        const fresh=await ctx.variant({op:'studioCapture'});
+        const remote=await api({op:'fetch'});
+        check(shot.basis===fresh.basis&&remote.items[x.item]?.rev===x.rev,'The room changed. Compare again.');
+        await ctx.variant({op:'studioApply',basis:shot.basis,objects:shot.objects.map(o=>o.id===x.item?merged:o)});
+        await compareRoom();say('Properties combined locally. Review before publishing and saving the room.');
+       });
+      };
+      details.append(form);
+     }catch(error){say(error.message)}
+    };
+   });
+  }
   $('all').onchange=()=>dialog.querySelectorAll('[data-i]').forEach(b=>b.checked=$('all').checked);
   say(rows.length?'Choose the changes to exchange. A missing item on the source side removes it on the destination.':'The native equipment, lighting program and cable plan match.');
  }
@@ -227,7 +265,7 @@ function mount(ctx,panel,native){
    check(pick.name.length<=100,'Shorten this filename to 100 characters.');
    const old=state.files?.find(x=>x.name.toLowerCase()===pick.name.toLowerCase());
    if(old&&!confirm('Replace the published file '+pick.name+'?'))return;
-   await upload(pick,file,api,old?.id,say);
+   try{await upload(pick,file,api,old?.id,say,progress)}finally{progress()}
    await update();listFiles();say('File published. Verifying local copy.');
   });
  }

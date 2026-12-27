@@ -147,6 +147,10 @@ class Monitor:
                           stations=[dict(row,age=int(now-row['at'])) for row in self.stations.values() if now-row['at']<90],
                           uptime=int(now-self.start),inboundBps=self.rates[0],outboundBps=self.rates[1],
                           active=self.inflight,waiting=self.waiting)
+        rev=db.execute('SELECT coalesce(max(version),0) FROM document').fetchone()[0]
+        for row in result['stations']:
+            if row.get('kind')=='Operations':
+                row['latest']=rev
         for person in voice['users']:
             user = users.setdefault(person['id'],dict(id=person['id'],name=person['name'],role=person['role']))
             user.update(voice=True,age=0,queued=person.get('queued',0))

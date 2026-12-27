@@ -1,0 +1,152 @@
+[
+  {
+    "id": "atem64",
+    "title": "Monitor an ATEM and rehearse a transition",
+    "intro": "Check program, preview and tally before giving the active caller control of a switcher.",
+    "image": "Atem64.png",
+    "caption": "Simulation keeps the source IDs and transition practice local to this desk.",
+    "steps": [
+      {
+        "title": "Open a test booking",
+        "body": "In **Show Operations > Show & crew > Show caller**, open **Hardware & playback > ATEM** with a planner or administrator account. Note the booking ID. Use the same panel in the web companion."
+      },
+      {
+        "title": "Check the simulated M/E",
+        "body": "Enter a source ID and choose **Set preview**. Confirm the preview label. Choose **Cut**, then **Auto transition**, and check the resulting program label. These examples stay on the desk."
+      },
+      {
+        "title": "Start the device bridge",
+        "body": "Follow Hardware64.md in the extracted server kit. Install the optional ATEM library on a control computer. Use showbridge64.cjs with a separate planner key, the booking ID and the intended M/E. Start in monitor mode."
+      },
+      {
+        "title": "Verify the physical return",
+        "body": "Choose **Connect devices**. Compare labels with the physical switcher. Designate one publishing caller and enable device tally only after checking the exact camera labels. Verify the return picture independently."
+      },
+      {
+        "title": "Authorize one transition",
+        "body": "When the switch operator approves, restart the bridge with **--write**. Arm outputs at the active caller. Set preview and verify the source before confirming a transition. Check the program return and disarm."
+      }
+    ],
+    "check": "A new monitor-only connection should show labels while leaving physical switching unavailable."
+  },
+  {
+    "id": "companionkeys64",
+    "title": "Map Companion buttons to the caller",
+    "intro": "Control a prepared cue and check headset status from a dedicated button panel.",
+    "image": "CompanionKeys64.png",
+    "caption": "Training keys change an example cue and microphone state before the remote connection is enabled.",
+    "steps": [
+      {
+        "title": "Practice the button sequence",
+        "body": "In **Show caller > Hardware & playback > Companion**, test the sample Standby, GO, Hold and Mute keys. Confirm the actual rundown has stayed in place."
+      },
+      {
+        "title": "Load the local module",
+        "body": "Use a compatible Bitfocus Companion development host. Copy the companion64 folder from the server kit into the development modules folder, run **npm install** and **npm test** inside the module, then reload Companion. See Hardware64.md for setup."
+      },
+      {
+        "title": "Pair the controller",
+        "body": "Start showbridge64.cjs on the Companion host with **--companion 16301** and the correct booking. Enter that port and the temporary bridge token in the Event Production Planner module. Keep the planner account key outside Companion."
+      },
+      {
+        "title": "Enable one desk",
+        "body": "Use a disposable booking with an upcoming cue. On the active caller choose **Connect devices > Companion > Enable remote keys**. Check the armed feedback. A simulated switcher can still pass real cue commands."
+      },
+      {
+        "title": "Rehearse and hand off",
+        "body": "Map a single press to **Standby next**. Compare the cue and phase on both displays before testing GO. Check the mute action on a joined practice headset. Disable remote keys before handing off the caller."
+      }
+    ],
+    "check": "A disabled remote key must leave the cue unchanged. Any protected-start override stays on the caller desk."
+  },
+  {
+    "id": "osc64",
+    "title": "Connect an OSC console",
+    "intro": "Send controlled input from one OSC peer and return cue, switcher and intercom status.",
+    "image": "Osc64.png",
+    "caption": "The simulated OSC input updates the example phase feedback without transmitting a network packet.",
+    "steps": [
+      {
+        "title": "Try a local packet",
+        "body": "Open **Show caller > Hardware & playback > OSC**. Choose **/epp/go** and press **Simulate press**. Compare the last input and phase feedback."
+      },
+      {
+        "title": "Start with feedback",
+        "body": "Use a controlled device network. Configure **--osc-listen** for the bridge computer and **--osc-peer** for the target console. Use the IP and port examples in Hardware64.md. Leave incoming control disabled."
+      },
+      {
+        "title": "Verify the return",
+        "body": "Choose **Connect devices**. Confirm that the console receives the cue and phase strings at **/epp/cue** and **/epp/phase**. Follow a practice transition and inspect program and preview feedback."
+      },
+      {
+        "title": "Map one input",
+        "body": "For a rehearsal, enable **--osc-input** on the bridge and **Enable remote keys** at the caller. Send **/epp/standby** with one integer or float value of 1 from the configured peer. Use a custom address map when the console has fixed buttons."
+      },
+      {
+        "title": "Close the route",
+        "body": "Confirm the live cue phase after every press. Disable remote keys and check that further presses cannot operate the caller. A restart with input disabled keeps feedback available."
+      }
+    ],
+    "check": "The console should receive phase feedback and a release value of zero should leave the cue unchanged."
+  },
+  {
+    "id": "timecode64",
+    "title": "Follow timecode in rehearsal",
+    "intro": "Use the training clock, linear timecode audio or MIDI quarter frames to follow a recorded show.",
+    "image": "Timecode64.png",
+    "caption": "The display compares incoming elapsed time with the local clock and reports signal loss.",
+    "steps": [
+      {
+        "title": "Load the take",
+        "body": "At the caller open **Production timeline & replay** and choose **Refresh timeline**. Check the event count. Open **Hardware & playback > Timecode**."
+      },
+      {
+        "title": "Set the slate",
+        "body": "Choose **Training clock > Start clock**. Press **Set current frame as zero**, then enable **Chase rehearsal timeline**. The recorded event position follows elapsed code. Stop the clock before changing inputs."
+      },
+      {
+        "title": "Choose a real source",
+        "body": "For LTC use a dedicated interface input and select the exact frame rate. Keep the signal out of program and headset mixes. For MTC choose **MIDI quarter frames**. Use **List inputs**, grant access and select the source."
+      },
+      {
+        "title": "Check the lock",
+        "body": "Start the clock and verify the incoming time and rate. Set zero at the slate. Compare the advancing rehearsal events against the source. Browser scheduling and capture delay can affect the drift estimate."
+      },
+      {
+        "title": "Test an interruption",
+        "body": "Disconnect the practice source. Confirm chase stops on signal loss. Reconnect and check the position before continuing. Reset zero after a timecode jump. Select **Stop clock** to release the device."
+      }
+    ],
+    "check": "Following the rehearsal should move the timeline without issuing a live GO or changing physical equipment."
+  },
+  {
+    "id": "playbackpair64",
+    "title": "Rehearse a backup playback transfer",
+    "intro": "Compare two independent players, align a delayed backup and practice a controlled transfer.",
+    "image": "Pair64.png",
+    "caption": "Matching media, running transports and the measured position difference determine transfer readiness.",
+    "steps": [
+      {
+        "title": "Practice the fault",
+        "body": "Open **Show caller > Hardware & playback > Playback pair**. Choose **Simulate 1 s lag**. Check that transfer is held, then choose **Align B to A**. Simulate losing A and try a backup transfer while the recent match is still available."
+      },
+      {
+        "title": "Prepare two stations",
+        "body": "Use separate planner accounts and the same booking on two computers. Connect devices. Open **Run a player on this desk** and choose A on one station and B on the other. Load identical local clips, test playback, rewind, pause and register."
+      },
+      {
+        "title": "Confirm the signal path",
+        "body": "Patch the displays into separate switcher inputs. Verify the program sound path independently. Previews begin muted. On the caller set the correct input IDs and a position tolerance. Check both file digests match."
+      },
+      {
+        "title": "Rehearse the start",
+        "body": "Arm outputs and select **Play both**. The server provides a common start target. Watch the measured offset and both actual returns. Confirm B is off program before aligning it to A."
+      },
+      {
+        "title": "Transfer with confirmation",
+        "body": "Use a writable ATEM bridge. Confirm A is on program and B is playing the right frame and sound. Choose **Take backup B** and confirm the input. If A disappears, transfer requires a recently matched running backup. Verify the return before stopping any player."
+      }
+    ],
+    "check": "A mismatched file or an excessive position difference should prevent a normal takeover. Release the players after testing."
+  }
+]

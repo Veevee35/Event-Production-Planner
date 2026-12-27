@@ -1,0 +1,32 @@
+{
+  "id": "tenthson-planner",
+  "name": "Tenth Son: Event Production Planner",
+  "shortname": "Planner",
+  "description": "Cue actions, intercom and live feedback over the local Planner bridge",
+  "version": "6.4.0",
+  "license": "UNLICENSED",
+  "repository": "https://github.com/Veevee35/Event-Production-Planner",
+  "bugs": "https://github.com/Veevee35/Event-Production-Planner/issues",
+  "maintainers": [
+    {
+      "name": "Event Production Planner",
+      "github": "Veevee35"
+    }
+  ],
+  "legacyIds": [],
+  "runtime": {
+    "type": "node22",
+    "api": "nodejs-ipc",
+    "apiVersion": "1.15.1",
+    "entrypoint": "../index.js"
+  },
+  "manufacturer": "Tenth Son",
+  "products": [
+    "Event Production Planner"
+  ],
+  "keywords": [
+    "show control",
+    "intercom",
+    "production"
+  ]
+}

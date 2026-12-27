@@ -75,7 +75,7 @@ CREATE INDEX IF NOT EXISTS direct_history ON direct_message(booking,first_id,sec
 CREATE INDEX IF NOT EXISTS direct_inbox ON direct_message(booking,second_id,first_id,seq);
 CREATE TABLE IF NOT EXISTS channel_priority(
     booking TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(booking,account));
-""" + deltas.SCHEMA + live.SCHEMA + studio.SCHEMA
+""" + channels.SCHEMA64 + deltas.SCHEMA + live.SCHEMA + studio.SCHEMA
 
 
 class Problem(Exception):
@@ -359,7 +359,7 @@ def transaction(path, writing):
 def intercom(path, key, req):
     show = text(req.get('show'), 2000)
     op = req.get('op')
-    need(op in (None, 'add', 'remove', 'assign', 'preset'), 'Unknown crew channel operation.')
+    need(op in (None, 'add', 'remove', 'assign', 'preset', 'station', 'handoff'), 'Unknown crew channel operation.')
     # An absent assignment follows the whole channel list. An explicit empty
     # assignment grants no chat or voice access. Bind assignments to key IDs,
     # never to display names (two operators can have the same name).
@@ -393,12 +393,15 @@ def intercom(path, key, req):
                     ref = text(req.get('name'),40)
                     need(ref in names, 'Choose an existing channel.')
                     names.remove(ref)
+                    channels.clear64(db,show,channel=ref)
                     db.execute('DELETE FROM channel_message WHERE booking=? AND channel=?', (show,ref))
                     for identity, selected in assigned.items():
                         if ref in selected:
                             selected.remove(ref)
                             db.execute('UPDATE channel_assignment SET names=? WHERE booking=? AND account=?',
                                        (encode(selected),show,identity))
+                elif op in ('station','handoff'):
+                    ref = channels.crew_change(db,req,show,crew,names,assigned,priority_ids,need)
                 elif op == 'preset':
                     # Validate every membership before writing. Replacing settings in one
                     # transaction and one catalog event avoids exposing intermediate grants.
@@ -431,14 +434,18 @@ def intercom(path, key, req):
                 db.execute('INSERT OR REPLACE INTO channel_plan VALUES (?,?,?)', (show,version,encode(names)))
                 db.execute('INSERT INTO audit VALUES (?,?,?,?)',
                            (now(),user['id'],'intercom '+op,encode([show,ref])[:160]))
+            posts = channels.stations(db,show) if req.get('detail64') else {}
             for account in crew:
+                if req.get('detail64'):
+                    account.update(station=posts.get(account['id'],''),brief=channels.shift(db,show,account['id'],False))
                 identity = account['id']
                 if account['role'] in DESK:
                     priority_ids.add(identity)
                 account.update(channels=assigned.get(identity,names), automatic=identity not in assigned,
                                priority=identity in priority_ids)
         if op:
-            channels.configure(path, show, version, names, assigned, priority_ids)
+            channels.configure(path, show, version, names, assigned, priority_ids,
+                               req.get('target') if op=='handoff' else None)
         return dict(version=version, channels=names, accounts=crew)
 
 
@@ -470,6 +477,10 @@ def direct_api(db, req, show, me, names):
     mode = req['mode']
     if mode == 'directory':
         people = direct_contacts(db,show,me,names)
+        posts = channels.stations(db,show)
+        for person in people:
+            if person['id'] in posts:
+                person['post'] = posts[person['id']]
         if people:
             stats = {row[0]: (row[1],row[2]) for row in db.execute("""
                 SELECT CASE WHEN first_id=? THEN second_id ELSE first_id END AS other,
@@ -481,6 +492,8 @@ def direct_api(db, req, show, me, names):
         return dict(contacts=people)
 
     peer = text(req.get('peer'),80)
+    if req.get('post'):
+        need(channels.stations(db,show).get(peer)==req['post'],'The post changed. Choose the new operator.',409)
     need(direct_contacts(db,show,me,names,peer), 'That crew member is unavailable.', 403)
     pair = (show,*sorted((me,peer)))
     where = 'booking=? AND first_id=? AND second_id=?'
@@ -519,8 +532,8 @@ def channel_api(path, key, req):
     """Called only by authenticated WebSocket handling, never exposed as an HTTP action."""
     show, channel, mode = text(req['show'],2000), req.get('channel'), req['mode']
     private = mode in ('directory','thread','direct','read')
-    need(private or mode in ('check','join','send'), 'Choose a crew channel.')
-    writing = mode in ('send','direct','read')
+    need(private or mode in ('check','join','send','notice64'), 'Choose a crew channel.')
+    writing = mode in ('send','direct','read') or (mode=='notice64' and req.get('operation')!='list')
     with transaction(path, writing) as db:
         user = authenticated(db, key)
         allowed = user['role'] in DESK or (
@@ -533,6 +546,12 @@ def channel_api(path, key, req):
                                 (show,user['id'])).fetchone()
         if assignment:
             names = json.loads(assignment[0])
+        if mode=='notice64':
+            need(req.get('version')==version,'Refresh your assignments.',409)
+            change = channels.notice64(db,req,user,show,names,need,now)
+            if req.get('operation')=='list':
+                change.update(channels.board64(db,user,show,names,direct_contacts))
+            return change
         if (mode == 'send' or private) and 'version' in req:
             need(req['version']==version, 'The channel list changed. Check your destination and resend.', 409)
         if private:
@@ -668,6 +687,7 @@ def request(path, key, req):
                     for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
                         live.delete(db,k)
+                        channels.clear64(db,k)
                         studio.remove(db,k)
                         db.execute('DELETE FROM channel_priority WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
@@ -684,6 +704,7 @@ def request(path, key, req):
             elif action=='revoke':
                 need(req['id']!=user['id'],'Use another administrator to revoke this key.')
                 need(db.execute('UPDATE account SET revoked=1 WHERE id=?',(req['id'],)).rowcount,'Missing account.')
+                channels.clear64(db,account=req['id'])
                 db.execute('DELETE FROM channel_assignment WHERE account=?',(req['id'],))
                 db.execute('DELETE FROM channel_priority WHERE account=?',(req['id'],))
                 result = {}
@@ -754,11 +775,37 @@ STATIC = {
     '/channels.css': ('channels.css', 'text/css'),
     '/jsQR.js': ('jsQR.js','text/javascript'),
     '/sw.js': ('sw.js', 'text/javascript'),
+    '/hardware64.js': ('hardware64.js','text/javascript'),
+    '/hardware64.css': ('hardware64.css','text/css'),
     '/live-ui.js': ('live-ui.js','text/javascript'),
     '/live-ui.css': ('live-ui.css','text/css'),
     '/beltpack.html': ('beltpack.html','text/html'),
     '/beltpack.js': ('beltpack.js','text/javascript')
 }
+
+
+class MediaLane:
+    # Space media chunks outside SQLite and the voice relay. Foreground
+    # requests never wait on this lane. One chunk per client is in flight.
+    def __init__(self):
+        self.lock=threading.Lock()
+        self.next_slot=0
+        self.priority_until=0
+        self.paced=0
+
+    def reserve(self,req,voice,now):
+        with self.lock:
+            if req.get('action')=='live' and req.get('op') in ('call','clock','caller64'):
+                self.priority_until=now+1
+                return 0
+            if req.get('action')!='studio' or req.get('op') not in ('upload','download'):
+                return 0
+            if not voice.get('connected') and now>=self.priority_until:
+                return 0
+            interval=.22 if voice.get('queued',0)>2 or now<self.priority_until else .08
+            self.next_slot=min(now+4,max(self.next_slot,now)+interval)
+            self.paced+=1
+            return self.next_slot-now
 
 
 class ProductionServer(ThreadingHTTPServer):
@@ -767,6 +814,7 @@ class ProductionServer(ThreadingHTTPServer):
     channel_api = staticmethod(channel_api)
 
     def __init__(self, *args, **kwargs):
+        self.lane = MediaLane()
         self.slots = threading.BoundedSemaphore(256)
         self.monitor = None
         super().__init__(*args, **kwargs)
@@ -896,8 +944,16 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(raw)
             need(isinstance(req,dict), 'Expected a JSON object.')
             self.meter(len(raw),0)
+            if req.get('action')=='studio' and req.get('op') in ('upload','download'):
+                delay=self.server.lane.reserve(req,channels.metrics(self.server.database),time.monotonic())
+                if delay>0:
+                    time.sleep(delay)
             with (self.server.monitor.timed('http') if getattr(self.server,'monitor',None) else contextlib.nullcontext()):
                 result = request(self.server.database, auth[7:], req)
+            if req.get('action')=='live':
+                self.server.lane.reserve(req,{},time.monotonic())
+            if req.get('action')=='health':
+                result['pacedMedia']=self.server.lane.paced
             self.output(200, encode(result).encode())
         except Problem as error:
             self.output(error.status, encode({'error':str(error)}).encode())

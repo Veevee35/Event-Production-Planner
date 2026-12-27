@@ -292,3 +292,66 @@ body:has(#crew-radio){padding-bottom:72px}
 #crew-radio .rc-pad :is(.rc-program-row,.rc-activity63,.rc-inbox63,.rc-active63,.rc-recent63,.rc-table63) small{display:block;font-size:12px}
 #crew-radio .rc-inbox63:empty{display:none}
 #crew-radio .rc-guard63:empty{display:none}
+
+/* Private groups, role assignments, operator handoffs and touch console */
+#crew-radio .rc-badge64{background:#ffb269;color:#342107;padding:3px 6px;border-radius:6px;white-space:nowrap}
+#crew-radio .rc-post64{color:var(--rc-mint);align-self:flex-start;letter-spacing:.04em}
+#crew-radio :is(.rc-save64,.rc-assign64,.rc-groupform64) input:not([type=checkbox]){width:0;min-width:40px;flex:1}
+#crew-radio :is(.rc-assign64,.rc-handoff64,.rc-huddle64,.rc-pins64,.rc-console64) :is(.rc-pad,.rc-card64){
+  display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;text-align:left}
+#crew-radio :is(.rc-summary64,.rc-card64 p){white-space:pre-wrap;margin:0;line-height:1.4;max-height:160px;overflow:auto}
+#crew-radio :is(.rc-change64,.rc-shiftmsg64,.rc-result64,.rc-groupmsg64){font-size:13px;color:#ffd29b}
+#crew-radio :is(.rc-change64,.rc-shiftmsg64,.rc-result64,.rc-groupmsg64):empty{display:none}
+#crew-radio .rc-duties64{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:#0b192a;border:1px solid var(--rc-border);margin:6px 0 0;
+  padding:9px;border-radius:8px;resize:vertical;min-height:70px}
+#crew-radio .rc-candidates64{display:grid;max-height:214px;overflow:auto;gap:2px}
+#crew-radio .rc-candidates64 label{display:flex;align-items:center;gap:9px;padding:5px;border-radius:6px}
+#crew-radio .rc-candidates64 label:has(input:checked){background:#114641}
+#crew-radio .rc-candidates64 input{flex:none}
+#crew-radio .rc-card64{background:#0b192a;border:1px solid #3d526d;padding:12px;border-radius:9px}
+#crew-radio .rc-card64 strong{color:var(--rc-mint)}
+#crew-radio .rc-card64>.rc-row{justify-content:space-between}
+#crew-radio .rc-notices64{max-height:48vh;overflow:auto}
+#crew-radio .rc-receipt64{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid #263b50}
+#crew-radio .rc-receipt64 small{white-space:nowrap;color:#bde3fe}
+#crew-radio .rc-receipt64 small[data-status=confirmed]{color:var(--rc-mint)}
+#crew-radio .rc-receipt64 small[data-status=pending]{color:#ffce95}
+#crew-radio .rc-positive64,#crew-radio .rc-hold64:enabled{background:var(--rc-mint);border-color:transparent;color:#09292d}
+#crew-radio .rc-grouplog64{max-height:min(150px,19vh);overflow:auto;white-space:pre-wrap;color:#edf6ff;font-size:14px}
+#crew-radio .rc-grouplog64 strong{color:#b1f4df}
+#crew-radio .rc-grouplog64>div{padding:5px 0}
+#crew-radio .rc-pin:has(.rc-groupbox64:not([hidden])){max-height:68dvh;overflow:auto}
+#crew-radio .rc-log .rc-pinbar64{display:flex;gap:7px;flex-wrap:wrap}
+#crew-radio .rc-pinbar64 button{background:#173550;color:#bedff5;font-size:13px;min-height:29px;padding:4px 8px}
+#crew-radio #rc-panel.rc-wide64{width:min(894px,calc(100vw - 22px))}
+#crew-radio .rc-keys64{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:9px;max-height:52vh;overflow:auto}
+#crew-radio .rc-keys64 .rc-tile64{background:#0c1c2b;border:1px solid #294b66;border-radius:10px;display:grid;
+  grid-template-columns:minmax(0,1fr);gap:6px;padding:10px}
+#crew-radio .rc-keys64 .rc-air64{border-color:#ffb269}
+#crew-radio .rc-tile64 small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.4em}
+#crew-radio .rc-tile64 strong{font-variant-numeric:tabular-nums;font-size:14px;text-align:right;min-width:52px}
+#crew-radio .rc-tile64 input[type=range]{width:100%;accent-color:var(--rc-mint);min-height:30px;padding:0}
+#crew-radio .rc-tile64 .rc-key64{min-height:54px;font-size:18px;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+#crew-radio .rc-key64[aria-pressed=true]{background:#623e21;color:#ffdfbe;border-color:#ffb269}
+#crew-radio .rc-listen64[aria-pressed=true]{background:#124641;color:#c4f5e7;border-color:#409883}
+#crew-radio .rc-top64 button{min-height:52px;padding:9px;touch-action:none;user-select:none}
+#crew-radio .rc-top64 button[aria-pressed=true]{background:#ffb269;color:#351b01}
+#crew-radio .rc-toolbar64 strong{flex:2;overflow-wrap:anywhere}
+#crew-radio .rc-toolbar64 button{max-width:110px}
+#crew-radio .rc-groups64{display:flex;gap:8px;flex-wrap:wrap}
+#crew-radio .rc-chip64{display:flex;max-width:100%}
+#crew-radio .rc-chip64 button{flex:0 1 auto}
+#crew-radio .rc-assign64 select{width:100%}
+#crew-radio .rc-keys64 button:disabled{opacity:.85;cursor:default}
+#crew-radio .rc-tile64 .rc-row{flex-wrap:nowrap}
+#crew-radio .rc-chip64 button:first-child{border-radius:9px 0 0 9px;white-space:normal;overflow-wrap:anywhere}
+#crew-radio .rc-chip64 button+button{border-radius:0 9px 9px 0;border-left:0;color:var(--rc-quiet)}
+@media(max-width:540px){
+  #crew-radio .rc-keys64{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #crew-radio .rc-keys64 .rc-tile64{padding:5px}
+  #crew-radio .rc-tile64 .rc-row{flex-wrap:wrap;gap:4px}
+  #crew-radio .rc-keys64 button,#crew-radio .rc-top64 button,#crew-radio .rc-toolbar64 button{padding-inline:4px;font-size:14px}
+  #crew-radio .rc-toolbar64{flex-wrap:wrap}
+  #crew-radio .rc-toolbar64 strong{flex-basis:100%}
+  #crew-radio .rc-groupform64 input{font-size:14px}
+}

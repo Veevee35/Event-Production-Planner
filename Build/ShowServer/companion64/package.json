@@ -1,0 +1,17 @@
+{
+  "name": "companion-module-tenthson-planner",
+  "version": "6.4.0",
+  "description": "Local Event Production Planner controller for Bitfocus Companion",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "index.js",
+  "engines": {
+    "node": "^22.20 || ^26.5"
+  },
+  "dependencies": {
+    "@companion-module/base": "1.15.1"
+  },
+  "scripts": {
+    "test": "node --check index.js && node -e \"require('@companion-module/base').validateManifest(require('./companion/manifest.json'), false)\""
+  }
+}

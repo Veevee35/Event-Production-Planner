@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVWorkflow63,root.TSAVServer])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVWorkflow63,root.TSAVTour64,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -177,14 +177,14 @@ async function retryOffline(){
   await flush();
 }
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
+const pages={...(root.TSAVTour64?Object.fromEntries(['tour64','venues64','rider64','margin64','package64'].map(k=>[k,root.TSAVTour64])):{}),...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
   ...(root.TSAVDelivery?{strike:root.TSAVDelivery}:{}),...(root.TSAVPurchasing?{purchasing:root.TSAVPurchasing}:{}),
   ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
   sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
   fleet:TSAVFleet,labels:TSAVFleet,ready:TSAVOperations,budget:TSAVOperations,mobile:TSAVOperations,history:TSAVOperations};
-const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
+const ctx={validate,db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
   trace(id){ctx.ui.traceCable=id;go('trace')},
   network(id){ctx.ui.networkCable=id;go('network')},
   openDialog,confirmAction,call,refresh,link,list,ics,connect,commit,idle:()=>!writing&&!failed&&!pending&&!checking&&!connecting,get session(){return session},get projects(){return projects},get page(){return section}};
@@ -238,6 +238,27 @@ function problem(err){
   $('retry').onclick=()=>pending?flush():reloadSaved();
   if(interrupted())sealOffline();
   $('recover').onclick=backup;
+  if(session&&pending&&err.status===409&&root.TSAVRecovery64){
+    const review=document.createElement('button');
+    review.textContent='Resolve fields';
+    review.onclick=async()=>{
+      const before=pending;
+      try{
+        await root.TSAVRecovery64.review(ctx,base,before,async(next,db,who)=>{
+          if(session!==who||before!==pending||writing)throw Error('Local edits changed. Reopen the comparison.');
+          const checked=validate(structuredClone(db));
+          const latest=await TSAVTeam.job(call,{action:'poll',id:session.id});
+          if(before!==pending||writing||next.tag!==latest.tag||next.ticket!==latest.ticket)throw Error('The saved revision changed. Compare again.');
+          const selected=ctx.show?.id;
+          modal.close();
+          applySaved({...next,projects},selected);
+          ctx.db=checked;ctx.show=checked.shows.find(x=>x.id===selected)||checked.shows[0]||null;
+          save();
+        });
+      }catch(error){toast(error.message)}
+    };
+    $('problem').append(review);
+  }
   if(err.status===401&&session?.id.startsWith('server:')){
     const change=document.createElement('button');
     change.id='renew';change.textContent='Replace access key';
@@ -393,7 +414,7 @@ function render(){
   const {db,show}=ctx;
   if(heartbeatSession!==session?.id){
     stopBeat?.();heartbeatSession=session?.id;
-    if(heartbeatSession)stopBeat=root.TSAVServer?.station?.(heartbeatSession,'Operations',()=>({sync:failed?'Error':pending||writing?'Pending':$('sync').textContent.slice(0,96)}),()=>call('station'));
+    if(heartbeatSession)stopBeat=root.TSAVServer?.station?.(heartbeatSession,'Operations',()=>({revision:Number(tag),pending:pending?1:0,scope:'Workspace',sync:failed?'Error':pending||writing?'Pending':$('sync').textContent.slice(0,96)}),()=>call('station'));
   }
   root.TSAVServer?.setChannels?.(session?.id,show);
   $('desk').hidden=false;

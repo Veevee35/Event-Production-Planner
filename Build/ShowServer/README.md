@@ -18,7 +18,7 @@ Use the full matching HTTPS name in Planner and on phones, for example `https://
 
 ## Upgrading an existing host
 
-Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.0.3 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.0.4 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
 
 ## Accounts and roles
 
@@ -49,11 +49,22 @@ Small edits travel as changes relative to a specific revision. The server checks
 
 Use the same HTTPS endpoint and port for the API and WebSocket upgrade at `/channels`. Ensure any proxy supports WebSockets and keeps the connection open. A live mic sends one stream of 16 kHz mono PCM at 256 kb/s. For 15 live mics with everyone monitoring everyone else, budget about 3.84 Mb/s inbound and 54.1 Mb/s outbound on the host for audio alone. Allow additional capacity for protocol overhead, data, photos and Wi-Fi retransmissions. Each listener can receive 14 distinct streams. Subscribing to overlapping channels does not multiply a sender's audio. Late frames are discarded to avoid a growing backlog of stale cues.
 
+### Whisper mode and direct messages
+
+Use one account key per person. Both people must have crew access to the same booking and share at least one assigned channel. Field staff need a published guide. Clients cannot participate. A shared key gives everyone using it access to the same conversations.
+
+1. Open **Crew channels > Join > Direct**. Choose one person under **To**. Confirm their identity before sending. **Send** works even when that person is offline. Unread counts appear when they return. Selecting a text recipient leaves voice routing alone.
+2. For voice, select an online person and choose **Whisper mode**. You leave crew audio immediately. The other person can **Accept** to leave crew audio and join you, or **Decline** to stay on their channels. The invitation expires after 30 seconds. Choose **Cancel** to withdraw it.
+3. Each person starts muted. Choose **Enable mic** on each device for simultaneous speech. Check the name on the call banner. Only these two accounts take part in the call. Neither hears crew cues during a Whisper. Use **Mute mic** to listen only.
+4. Choose **End**. To return to group voice, select **Crew > Join voice**, review Listen and Talk and enable the mic again. A disconnection or loss of the last shared channel ends the call. Crew transmission never resumes automatically.
+
+Each pair has a separate thread per booking. Only its two participants can open it in the app while eligible. The server keeps the last 100 messages for the pair in SQLite and includes them in backups. Losing access hides the thread. Restoring access to the same accounts can make it available again. The host can read stored messages. Use HTTPS and protect the host and backups. This service has no end-to-end encryption. The server relays voice without recording it.
+
 ### Rehearse with 15 users
 
 Use a test booking with individual accounts, the intended headsets and the venue network. Confirm a call to two departments, a return call while the director is speaking, an all-call and a listener excluded from a private discussion. Change an assignment while live and confirm the removed route stops immediately. Try a chat switch during speech, concurrent edits, conflicting edits and field submissions. Interrupt a device connection, check the mic stays off after reconnect and test revocation. Agree on backup communications for loss of power, coverage or the server.
 
-Run `python -B -m unittest discover -s Build/ShowServer`, `node Build/ShowServer/test_sync.cjs` (jsdom), `node Build/ShowServer/test_load.cjs` (ws), `node Build/ShowServer/test_channel_audio.cjs`, `node Build/ShowServer/test_desktop_mic.cjs` and `node Build/ShowServer/test_channels_browser.cjs` (Playwright Chromium). Set PLANNER_ROUNDS to 120 for one minute. PLANNER_USERS supports 3, 6, 9, 12 or 15. The default sends from every mic on three overlapping channels. Set PLANNER_MATRIX to split for a director calling all crews while the other users hear two channels and speak to one. To exercise TLS set PLANNER_TEST_CERT, PLANNER_TEST_KEY and NODE_EXTRA_CA_CERTS to the test certificate, key and trusted certificate paths. Use a disposable certificate valid for localhost and 127.0.0.1. Tests use synthetic data and exclude physical device latency.
+Run `python -B -m unittest discover -s Build/ShowServer`, `node Build/ShowServer/test_sync.cjs` (jsdom), `node Build/ShowServer/test_load.cjs` (ws), `node Build/ShowServer/test_channel_audio.cjs`, `node Build/ShowServer/test_desktop_mic.cjs` and `node Build/ShowServer/test_channels_browser.cjs` (Playwright Chromium). Set PLANNER_ROUNDS to 120 for one minute. PLANNER_USERS supports 3, 6, 9, 12 or 15. The default sends from every mic on three overlapping channels. Set PLANNER_MATRIX to split for a director calling all crews while the other users hear two channels and speak to one. Set PLANNER_MATRIX to whisper for seven two-person calls with direct texts and a fifteenth user monitoring all channels. To exercise TLS set PLANNER_TEST_CERT, PLANNER_TEST_KEY and NODE_EXTRA_CA_CERTS to the test certificate, key and trusted certificate paths. Use a disposable certificate valid for localhost and 127.0.0.1. Tests use synthetic data and exclude physical device latency.
 
 ## Field reports and client decisions
 

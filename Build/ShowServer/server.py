@@ -61,6 +61,14 @@ CREATE TABLE IF NOT EXISTS channel_plan(
 CREATE TABLE IF NOT EXISTS channel_assignment(
     booking TEXT NOT NULL, account TEXT NOT NULL, names TEXT NOT NULL,
     PRIMARY KEY(booking,account));
+CREATE TABLE IF NOT EXISTS direct_message(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, booking TEXT NOT NULL,
+    first_id TEXT NOT NULL, second_id TEXT NOT NULL, sender TEXT NOT NULL,
+    id TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0,
+    CHECK(first_id < second_id AND sender IN (first_id,second_id)),
+    UNIQUE(booking,first_id,second_id,sender,id));
+CREATE INDEX IF NOT EXISTS direct_history ON direct_message(booking,first_id,second_id,seq);
+CREATE INDEX IF NOT EXISTS direct_inbox ON direct_message(booking,second_id,first_id,seq);
 """ + deltas.SCHEMA
 
 
@@ -407,12 +415,87 @@ def intercom(path, key, req):
         return dict(version=version, channels=names, accounts=crew)
 
 
+def direct_contacts(db, show, me, names, peer=None):
+    """Same audience as the live roster, including eligible offline crew."""
+    if not names:
+        return []
+    people = []
+    query = """SELECT a.id,a.name,a.role,ca.names FROM account a
+               LEFT JOIN channel_assignment ca ON ca.booking=? AND ca.account=a.id
+               WHERE a.id<>? AND a.revoked=0 AND a.expires>? AND
+               (a.role IN ('admin','planner') OR
+                (a.role IN ('technician','warehouse') AND a.assignment=? AND EXISTS
+                 (SELECT 1 FROM packet WHERE booking=? AND audience='field' AND current=1)))"""
+    args = (show,me,time.time(),show,show)
+    if peer is not None:
+        query += ' AND a.id=?'
+        args += (peer,)
+    visible = set(names)
+    for row in db.execute(query+' ORDER BY a.name COLLATE NOCASE,a.id',args):
+        if row['names'] is not None and visible.isdisjoint(json.loads(row['names'])):
+            continue
+        people.append(dict(id=row['id'],name=row['name'],role=row['role']))
+    return people
+
+
+def direct_api(db, req, show, me, names):
+    """Never use a supplied sender, pair ID, or channel name to address private data."""
+    mode = req['mode']
+    if mode == 'directory':
+        people = direct_contacts(db,show,me,names)
+        if people:
+            stats = {row[0]: (row[1],row[2]) for row in db.execute("""
+                SELECT CASE WHEN first_id=? THEN second_id ELSE first_id END AS other,
+                       max(seq),sum(CASE WHEN sender<>? AND seen=0 THEN 1 ELSE 0 END)
+                FROM direct_message WHERE booking=? AND (first_id=? OR second_id=?) GROUP BY other
+                """,(me,me,show,me,me))}
+            for person in people:
+                person['last'],person['unread'] = stats.get(person['id'],(0,0))
+        return dict(contacts=people)
+
+    peer = text(req.get('peer'),80)
+    need(direct_contacts(db,show,me,names,peer), 'That crew member is unavailable.', 403)
+    pair = (show,*sorted((me,peer)))
+    where = 'booking=? AND first_id=? AND second_id=?'
+    query = ('SELECT m.seq,m.id,m.sender AS user,a.name AS author,m.at,m.text FROM direct_message m '
+             'JOIN account a ON a.id=m.sender WHERE '+where)
+    if mode == 'thread':
+        rows = db.execute(query+' ORDER BY m.seq DESC LIMIT ?',(*pair,HISTORY))
+        return dict(messages=[dict(row) for row in reversed(rows.fetchall())])
+    if mode == 'read':
+        seq = req.get('seq')
+        need(type(seq) is int and 0 < seq < 2**63,'Invalid message number.')
+        # A read only covers messages already in this pair's thread. A newer
+        # arrival between loading the thread and reading it must stay unread.
+        db.execute('UPDATE direct_message SET seen=1 WHERE '+where+
+                   ' AND sender=? AND seen=0 AND seq<=? AND EXISTS '
+                   '(SELECT 1 FROM direct_message WHERE '+where+' AND seq=?)',
+                   (*pair,peer,seq,*pair,seq))
+        return {}
+
+    identity = text(req.get('id'),80)
+    message = text(req.get('text'),1000).strip()
+    reference = (*pair,me,identity)
+    prior = db.execute(query+' AND m.sender=? AND m.id=?',reference).fetchone()
+    if prior:
+        need(prior['text']==message,'This message ID has already been used.',409)
+        return dict(message=dict(prior),duplicate=True)
+    seq = db.execute('INSERT INTO direct_message(booking,first_id,second_id,sender,id,text,at) '
+                     'VALUES(?,?,?,?,?,?,?)',(*reference,message,now())).lastrowid
+    db.execute('DELETE FROM direct_message WHERE '+where+' AND seq <= '
+               '(SELECT seq FROM direct_message WHERE '+where+' ORDER BY seq DESC LIMIT 1 OFFSET ?)',
+               (*pair,*pair,HISTORY))
+    return dict(message=dict(db.execute(query+' AND m.seq=?',(*pair,seq)).fetchone()))
+
+
 def channel_api(path, key, req):
     """Called only by authenticated WebSocket handling, never exposed as an HTTP action."""
     show, channel, mode = text(req['show'],2000), req.get('channel'), req['mode']
-    need(mode in ('check','join','send'), 'Choose a crew channel.')
-    with (_writer if mode=='send' else contextlib.nullcontext()), connection(path) as db, db:
-        db.execute('BEGIN IMMEDIATE' if mode=='send' else 'BEGIN')
+    private = mode in ('directory','thread','direct','read')
+    need(private or mode in ('check','join','send'), 'Choose a crew channel.')
+    writing = mode in ('send','direct','read')
+    with (_writer if writing else contextlib.nullcontext()), connection(path) as db, db:
+        db.execute('BEGIN IMMEDIATE' if writing else 'BEGIN')
         user = authenticated(db, key)
         allowed = user['role'] in DESK or (
             user['role'] in FIELD and user['assignment']==show and
@@ -424,8 +507,10 @@ def channel_api(path, key, req):
                                 (show,user['id'])).fetchone()
         if assignment:
             names = json.loads(assignment[0])
-        if mode == 'send' and 'version' in req:
+        if (mode == 'send' or private) and 'version' in req:
             need(req['version']==version, 'The channel list changed. Check your destination and resend.', 409)
+        if private:
+            return direct_api(db,req,show,user['id'],names)
         if mode == 'join' and channel is None:
             channel = names[0] if names else None
         elif mode != 'check':
@@ -530,6 +615,7 @@ def request(path, key, req):
                     for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
+                        db.execute('DELETE FROM direct_message WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_assignment WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_plan WHERE booking=?',(k,))
                 result = save(db,user,data,changes)
@@ -588,6 +674,10 @@ def request(path, key, req):
         channels.invalidate(path,account=req['id'])
     elif action=='withdraw':
         channels.invalidate(path,show=req['show'],field=True)
+    elif action=='grant' and req['role']!='client':
+        channels.contacts_changed(path,show=req['show'] if req['role'] in FIELD else None)
+    elif action=='publish' and req['audience']=='field':
+        channels.contacts_changed(path,show=req['show'])
     for k in deleted:
         channels.invalidate(path,show=k)
     return result

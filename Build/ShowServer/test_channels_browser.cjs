@@ -26,12 +26,16 @@ const waitRoute=(page,listen,talk)=>page.waitForFunction(([listen,talk])=>{
   return same(window.route?.listen,listen)&&same(window.route?.talk,talk);
 },[listen,talk]);
 const waitChannel=(page,name)=>page.waitForFunction(name=>window.chat===name,name);
+const waitCall=(page,state)=>page.waitForFunction(state=>window.call?.state===state,state);
+const waitMicOff=page=>page.waitForFunction(()=>!window.testInput||!testInput.enabled||testInput.readyState==='ended');
+const frames=page=>page.evaluate(()=>framesIn);
 // Instrument the test browsers at the socket and audio output. This captures
 // counts and signal levels only, with no access to the operator's devices.
 async function probe(page){
   await page.addInitScript(()=>{
     window.framesIn=window.peak=0;
     window.totals={};
+    window.sentCrew=window.sentPrivate=window.directCount=window.inviteCount=0;
     const open=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia=async options=>{
       const stream=await open(options);
@@ -39,10 +43,19 @@ async function probe(page){
       return stream;
     };
     window.WebSocket=class extends WebSocket {
+      send(data){
+        if(data.byteLength===640)sentCrew++;
+        if(data.byteLength===644){
+          const view=ArrayBuffer.isView(data)?new DataView(data.buffer,data.byteOffset):new DataView(data);
+          if(window.call?.state!=='active'||view.getUint32(0,true)!==call.call)throw Error('Stale private capture');
+          sentPrivate++;
+        }
+        return super.send(data);
+      }
       constructor(...args){
         super(...args);
         window.radioSocket=this;
-        window.route=null;
+        window.route=window.call=window.thread=null;
         this.addEventListener('message',e=>{
           if(e.data instanceof ArrayBuffer){
             if(e.data.byteLength!==644)throw Error('Malformed relay frame');
@@ -53,6 +66,12 @@ async function probe(page){
           }
           const msg=JSON.parse(e.data);
           if(msg.type==='roster')window.members=msg.members;
+          if(msg.type==='thread')window.thread=msg.peer;
+          if(msg.type==='direct')directCount++;
+          if(msg.type==='whisper'){
+            window.call=msg;
+            if(msg.state==='incoming')inviteCount++;
+          }
           if(msg.type==='routed'||msg.type==='catalog')window.route=msg;
           if(['history','catalog','ready'].includes(msg.type))window.chat=msg.channel;
         });
@@ -230,8 +249,185 @@ async function run(host,browser){
   await crew.click('.rc-collapse');
   await crew.click('#exit');
   assert.equal(await crew.locator('#crew-radio').count(),0);
+  await directChecks(join,grant,api);
   assert.deepEqual(errors,[]);
   console.log('Passed channel chat, switching, voice, release, reconnect, draft, replacement, revocation and sign-out checks.');
+}
+async function contact(page,id){
+  if(!await page.isVisible('.rc-contact'))await page.click('.rc-direct');
+  await page.waitForFunction(id=>Array.from(document.querySelectorAll('.rc-contact option')).some(x=>x.value===id),id);
+  if(await page.inputValue('.rc-contact')!==id)await page.selectOption('.rc-contact',id);
+  await page.waitForFunction(id=>window.thread===id&&!document.querySelector('.rc-dm-text').disabled,id);
+}
+async function dm(page,text){
+  await page.fill('.rc-dm-text',text);
+  await page.click('.rc-dm-send');
+  await waitText(page,'.rc-dm-log',text);
+}
+async function invite(caller,callee){
+  await caller.click('.rc-invite');
+  await Promise.all([waitCall(caller,'outgoing'),waitCall(callee,'incoming')]);
+  await waitText(callee,'.rc-call-state','Incoming');
+}
+async function accept(caller,callee){
+  await callee.click('.rc-accept');
+  await Promise.all([waitCall(caller,'active'),waitCall(callee,'active')]);
+  for(const page of [caller,callee]){
+    await waitText(page,'.rc-call-state','Active');
+    await waitText(page,'.rc-whisper-mic','Enable mic');
+  }
+  assert.equal(await caller.evaluate(()=>call.call),await callee.evaluate(()=>call.call));
+}
+async function privateMic(page){
+  await page.click('.rc-whisper-mic');
+  await waitText(page,'.rc-whisper-mic','Mute mic');
+}
+async function crossedInvites(first,second){
+  // Make both users click before either request arrives. Delay just the two
+  // outgoing invite frames. The server still receives both over real sockets.
+  const pair=[first,second];
+  await Promise.all(pair.map(async page=>{
+    await page.evaluate(()=>{
+      const send=radioSocket.send.bind(radioSocket);
+      radioSocket.send=data=>{
+        if(typeof data==='string'&&JSON.parse(data).op==='invite'){
+          radioSocket.send=send;
+          window.releaseInvite=()=>send(data);
+        }else send(data);
+      };
+    });
+    await page.click('.rc-invite');
+    await page.waitForFunction(()=>!!window.releaseInvite);
+  }));
+  await Promise.all(pair.map(p=>p.evaluate(()=>releaseInvite())));
+  await Promise.all(pair.map(p=>p.waitForFunction(()=>['outgoing','incoming'].includes(window.call?.state))));
+  const [outgoing,incoming]=await first.evaluate(()=>call.state==='outgoing')?pair:[second,first];
+  await waitText(incoming,'.rc-call-state','Incoming');
+  await accept(outgoing,incoming);
+  await outgoing.click('.rc-end');
+  await Promise.all(pair.map(p=>waitCall(p,'ended')));
+}
+async function directChecks(join,grant,api){
+  const a=await grant('Director','technician'),b=await grant('A1','technician'),c=await grant('Monitor','warehouse');
+  const [caller,observer]=await Promise.all([join(a,960),join(c,360)]);
+  await observer.click('.rc-listen');
+  await waitRoute(observer,['Production'],[]);
+  await contact(caller,b.id);
+  assert.equal(await caller.isDisabled('.rc-invite'),true,'Offline recipients cannot be called');
+  const privateNote='<b>Check the spare lav</b>';
+  await dm(caller,privateNote);
+  await caller.fill('.rc-dm-text','Private draft for A1');
+  await contact(caller,c.id);
+  assert.equal(await caller.inputValue('.rc-dm-text'),'');
+  assert.equal((await caller.innerText('.rc-dm-log')).includes(privateNote),false);
+  await contact(caller,b.id);
+  assert.equal(await caller.inputValue('.rc-dm-text'),'Private draft for A1');
+  const callee=await join(b,360);
+  await waitText(callee,'.rc-unread','1');
+  await contact(callee,a.id);
+  await waitText(callee,'.rc-dm-log',privateNote);
+  assert.equal(await callee.locator('.rc-dm-log b').count(),0,'Direct text must be rendered literally');
+  await caller.click('.rc-collapse');
+  await dm(callee,'Spare lav is on deck.');
+  await waitText(caller,'.rc-launch b','1');
+  await caller.click('.rc-launch');
+  await waitText(caller,'.rc-dm-log','Spare lav is on deck.');
+  assert.equal(await caller.inputValue('.rc-dm-text'),'Private draft for A1');
+  await caller.click('.rc-crew');
+  assert.equal((await caller.innerText('.rc-log')).includes(privateNote),false);
+  await caller.click('.rc-listen');
+  await caller.click('.rc-mic');
+  await waitText(caller,'.rc-mic','Disable mic');
+  await caller.click('.rc-live');
+  await observer.waitForFunction(()=>framesIn>=5);
+  await contact(caller,b.id);
+  await callee.click('.rc-collapse');
+  await invite(caller,callee);
+  assert.equal(await callee.isVisible('.rc-decline'),true,'A minimized panel must still allow declining');
+  await waitMicOff(caller);
+  await callee.click('.rc-decline');
+  await Promise.all([waitCall(caller,'ended'),waitCall(callee,'ended')]);
+  await observer.waitForFunction(()=>members.every(m=>!m.talk.length));
+  const publicCount=await frames(observer);
+  const crewFrames=await caller.evaluate(()=>sentCrew);
+  await invite(caller,callee);
+  await accept(caller,callee);
+  await callee.click('.rc-launch');
+  for(const page of [caller,callee]){
+    await waitMicOff(page);
+    assert.equal(await page.evaluate(()=>sentPrivate),0,'Accepting does not start capture');
+    assert.equal(await page.evaluate(()=>document.querySelector('#rc-panel').scrollWidth>document.querySelector('#rc-panel').clientWidth),false);
+  }
+  await Promise.all([privateMic(caller),privateMic(callee)]);
+  await Promise.all([caller,callee].map(p=>p.waitForFunction(()=>framesIn>=30&&sentPrivate>=30&&peak>.001)));
+  await dm(callee,'Reset complete.');
+  await waitText(caller,'.rc-dm-log','Reset complete.');
+  assert.equal(await frames(observer),publicCount,'Private frames reached an unrelated public listener');
+  // An unrelated caller on Production must not be heard in a private call.
+  await observer.click('.rc-mic');
+  await waitText(observer,'.rc-mic','Disable mic');
+  await observer.click('.rc-live');
+  await observer.waitForFunction(()=>sentCrew>=15);
+  for(const page of [caller,callee])assert.equal(await page.evaluate(()=>Object.keys(totals).length),1);
+  await caller.click('.rc-whisper-mic');
+  await waitText(caller,'.rc-whisper-mic','Unmute mic');
+  await waitMicOff(caller);
+  const muted=await caller.evaluate(()=>sentPrivate);
+  const heard=await frames(caller);
+  await caller.waitForFunction(n=>framesIn>=n+10,heard);
+  assert.equal(await caller.evaluate(()=>sentPrivate),muted,'Whisper mute still transmitted');
+  await privateMic(caller);
+  await caller.waitForFunction(n=>sentPrivate>=n+10,muted);
+  await callee.click('.rc-collapse');
+  assert.equal(await callee.isVisible('.rc-whisper-mic'),true);
+  await callee.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  await waitMicOff(callee);
+  await waitText(callee,'.rc-whisper-mic','Unmute mic');
+  await callee.click('.rc-end');
+  await Promise.all([waitCall(caller,'ended'),waitCall(callee,'ended'),waitMicOff(caller),waitMicOff(callee)]);
+  await callee.click('.rc-launch');
+  const afterCall=await frames(caller);
+  const baseline=await observer.evaluate(()=>sentCrew);
+  await observer.waitForFunction(n=>sentCrew>=n+10,baseline);
+  assert.equal(await frames(caller),afterCall,'Public reception resumed without a request');
+  assert.equal(await caller.evaluate(()=>sentCrew),crewFrames,'Mic fell back to public routing');
+  assert.equal(await callee.evaluate(()=>sentCrew),0);
+  await observer.click('.rc-live');
+  await invite(caller,callee);
+  await accept(caller,callee);
+  await Promise.all([privateMic(caller),privateMic(callee)]);
+  await callee.fill('.rc-dm-text','Draft kept across reconnect');
+  await callee.evaluate(()=>radioSocket.close());
+  await waitCall(caller,'ended');
+  await Promise.all([waitMicOff(caller),waitMicOff(callee)]);
+  await waitText(callee,'.rc-state','Connected');
+  await contact(callee,a.id);
+  assert.equal(await callee.inputValue('.rc-dm-text'),'Draft kept across reconnect');
+  assert.equal(await callee.isVisible('.rc-whisper-mic'),false);
+  await waitText(callee,'.rc-dm-log','Reset complete.');
+  assert.equal(await frames(observer),publicCount);
+  assert.deepEqual(await observer.evaluate(()=>[directCount,inviteCount]),[0,0]);
+  await contact(observer,a.id);
+  assert.equal((await observer.innerText('.rc-dm-log')).includes(privateNote),false);
+  await crossedInvites(caller,callee);
+  // Remove the last shared channel during a live call. Permissions must
+  // take effect in both windows without a page refresh or a manual hangup.
+  await invite(caller,callee);
+  await accept(caller,callee);
+  await Promise.all([privateMic(caller),privateMic(callee)]);
+  const config=await api('intercom',{show:'one'});
+  await api('intercom',{show:'one',op:'assign',version:config.version,id:b.id,channels:[]});
+  await Promise.all([waitCall(caller,'ended'),waitCall(callee,'ended'),waitMicOff(caller),waitMicOff(callee)]);
+  await waitText(callee,'.rc-state','No channels assigned');
+  await caller.waitForFunction(id=>!Array.from(document.querySelectorAll('.rc-contact option')).some(x=>x.value===id),b.id);
+  assert.equal((await caller.textContent('.rc-dm-log')).includes(privateNote),false);
+  assert.equal(await frames(observer),publicCount);
+  await Promise.all([observer,caller,callee].map(p=>p.close()));
+  console.log('Passed offline and live DMs, unread, drafts, Whisper decline, accept, two-way speech, mute, hangup, isolation, reconnect and access withdrawal.');
 }
 async function manage(page,crew,account,api){
   const show='one',name='Director IFB';
@@ -292,14 +488,17 @@ async function desktop(browser,origin,key,crew,errors,account,api){
   page.on('pageerror',err=>errors.push(err.message));
   await probe(page);
   const events=[];
+  let opened=0;
   const bridge=http.createServer(async(request,response)=>{
     const url=new URL(request.url,'http://127.0.0.1');
     response.setHeader('Content-Type','application/json');
     if(url.pathname==='/api/microphone'){
       let raw='';
       for await(const chunk of request)raw+=chunk;
-      events.push(JSON.parse(raw));
-      return response.end(JSON.stringify({id:'stream'}));
+      const action=JSON.parse(raw);
+      events.push(action);
+      if(action.action==='open')opened++;
+      return response.end(JSON.stringify({id:'stream'+opened}));
     }
     if(['/api/desk/load','/api/desk/list'].includes(url.pathname))
       return response.end(JSON.stringify({tag:'1',db:{shows:[],stock:[]},projects:[]}));
@@ -348,7 +547,7 @@ async function desktop(browser,origin,key,crew,errors,account,api){
   const before=await crew.evaluate(()=>framesIn);
   await page.evaluate(()=>{
     const frame=btoa('X'.repeat(640));
-    TSAVNativeMic.receive('stream',1,[frame,frame,frame]);
+    TSAVNativeMic.receive('stream1',1,[frame,frame,frame]);
   });
   try{await crew.waitForFunction(n=>framesIn>=n+3,before)}catch(err){
     console.error(events,errors,await page.innerText('#rc-panel'),await crew.innerText('#rc-panel'));throw err;
@@ -362,13 +561,36 @@ async function desktop(browser,origin,key,crew,errors,account,api){
   await crew.click('.rc-live');
   await waitRoute(crew,['Production'],[]);
   await waitText(page,'.rc-listen','Join voice');
+  // Start a new private session on the same native device. A delayed public
+  // capture callback must be rejected even while both mic counters equal 1.
+  await contact(page,account.id);
+  await dm(page,'Can we check the backup pack?');
+  await waitText(crew,'.rc-unread','1');
+  await invite(page,crew);
+  await accept(page,crew);
+  await Promise.all([privateMic(page),privateMic(crew)]);
+  assert.equal(opened,2);
+  const previous=await frames(crew),desktopFrames=await frames(page);
+  await page.evaluate(()=>{
+    const frame=btoa('Y'.repeat(640));
+    TSAVNativeMic.receive('stream1',1,[frame]);
+    TSAVNativeMic.receive('stream2',1,[frame,frame,frame]);
+  });
+  await page.waitForFunction(n=>framesIn>=n+20,desktopFrames);
+  await crew.waitForFunction(n=>framesIn>=n+3,previous);
+  assert.equal(await frames(crew),previous+3);
+  assert.deepEqual(await page.evaluate(()=>[sentCrew,sentPrivate]),[3,3]);
+  await page.click('.rc-end');
+  await Promise.all([waitCall(page,'ended'),waitCall(crew,'ended'),waitMicOff(crew)]);
+  await page.evaluate(()=>TSAVNativeMic.receive('stream2',1,[btoa('Z'.repeat(640))]));
+  assert.deepEqual(await page.evaluate(()=>[sentCrew,sentPrivate]),[3,3]);
   await page.click('.rc-collapse');
   await page.click('[data-sv=leave]');
   await page.waitForSelector('#crew-radio',{state:'detached'});
   assert.equal(events[0].action,'open');
   assert.ok(events.some(e=>e.action==='state'&&e.press===1));
   assert.equal(events.at(-1).action,'close');
-  console.log('Passed Operations-to-field chat and simulated Windows capture bridge without duplicate PCM.');
+  console.log('Passed Operations-to-field chat and simulated Windows crew and Whisper audio without duplicate or stale PCM.');
 }
 (async()=>{
   const browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});

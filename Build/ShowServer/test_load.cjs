@@ -38,17 +38,21 @@ with tempfile.TemporaryDirectory() as d:
 `;
 const n=Number(process.env.PLANNER_USERS||15), rounds=Number(process.env.PLANNER_ROUNDS||24);
 assert([3,6,9,12,15].includes(n));
-const all=process.env.PLANNER_MATRIX!=='split';
+const matrix=process.env.PLANNER_MATRIX||'all';
+assert(['all','split','whisper'].includes(matrix));
+const all=matrix!=='split', whisper=matrix==='whisper', paired=whisper?n-n%2:0;
 // Every person transmits. The director always calls all three channels.
 // Each other person either listens and talks on all three, or listens on
 // two and speaks on one. Overlapping routes must not duplicate any audio.
 const routes=['Production','Audio','Lighting'];
 const bus=i=>!i||all?{listen:routes,talk:routes}:
   {listen:[routes[(i+1)%3],routes[i%3]],talk:[routes[i%3]]};
-const hears=(i,j)=>i!==j&&bus(i).listen.some(s=>bus(j).talk.includes(s));
+const hears=(i,j)=>whisper?i<paired&&j===(i^1):i!==j&&bus(i).listen.some(s=>bus(j).talk.includes(s));
 assert(Number.isInteger(rounds)&&rounds>=6&&rounds<=600);
 const now=()=>performance.now();
 const latencies={api:[],chat:[],audio:[]},peers=[],sent=[],messages=new Map(),failures=[];
+const direct=new Map();
+if(whisper)latencies.privateText=[];
 const wait=async(fn,label)=>{
   const end=now()+8000;
   while(!fn()){
@@ -87,7 +91,7 @@ async function run(child){
     peers.push(p);
     ws.on('error',e=>failures.push(e.message));
     ws.on('close',code=>{if(!p.leaving)failures.push('Peer '+i+' closed '+code)});
-    ws.on('open',()=>p.send({type:'join',key:user.key,show,channel:'Production'}));
+    ws.on('open',()=>p.send({type:'join',key:user.key,show,channel:'Production',direct:true}));
     ws.on('message',(data,binary)=>{
       if(binary){
         const index=data.readUInt32LE(4),j=data.readUInt32LE(8);
@@ -105,11 +109,33 @@ async function run(child){
         p.live=m.members.filter(x=>x.listen.length&&x.talk.length).length;
       }
       if(m.type==='message'){
+        assert(messages.has(m.message.id),'private text leaked into a channel');
         p.chat.push(m.message.id);latencies.chat.push(now()-messages.get(m.message.id));
+      }
+      if(m.type==='whisper'){
+        assert(i<paired&&m.peer===accounts[i^1].id,'call event visible outside the pair');
+        if(m.state==='incoming')p.send({type:'whisper',op:'accept',call:m.call});
+        if(m.state==='active')p.call=m.call;
+        if(m.state==='ended'){p.ended=true;p.call=0}
+      }
+      if(m.type==='direct'){
+        const d=direct.get(m.message.id);
+        assert(d&&d.remaining.delete(i),'duplicate or wrong direct recipient');
+        assert.equal(m.peer,accounts[i^1].id);
+        assert.equal(m.message.user,accounts[d.sender].id);
+        assert.equal(m.message.text,d.text);
+        if(i!==d.sender)latencies.privateText.push(now()-d.at);
       }
     });
   }
   await wait(()=>peers.every(p=>p.live===n),'all microphones and listeners');
+  // Every participant starts on the same three channels. One bystander
+  // stays on all three in the 15-user case. Only a pair may hear each other.
+  if(whisper){
+    for(let i=0;i<paired;i+=2)peers[i].send({type:'whisper',op:'invite',peer:accounts[i+1].id});
+    await wait(()=>peers.slice(0,paired).every(p=>p.call)&&peers.every(p=>p.live===n-paired),'accepted private calls');
+    for(let i=0;i<paired;i+=2)assert.equal(peers[i].call,peers[i+1].call);
+  }
   live=true;
   const start=now();
   let reports=0;
@@ -129,6 +155,11 @@ async function run(child){
           const id=randomUUID();messages.set(id,now());
           p.send({type:'message',channel:'Production',id,text:'Ready '+r});
         }
+        if(i<paired&&(r+i)%6===0){
+          const id=randomUUID(),text='Private '+r+' from '+i;
+          direct.set(id,{sender:i,text,remaining:new Set([i,i^1]),at:now()});
+          p.send({type:'direct',peer:accounts[i^1].id,id,text});
+        }
       }));
     }
   };
@@ -136,12 +167,21 @@ async function run(child){
     for(let i=0;i<25*rounds;i++){
       await pause(Math.max(0,start+20*i-now()));
       for(let j=0;j<n;j++){
-        const pcm=Buffer.alloc(640,i%256);pcm.writeUInt32LE(i);pcm.writeUInt32LE(j,4);
+        const offset=j<paired?4:0;
+        const pcm=Buffer.alloc(640+offset,i%256);
+        if(offset)pcm.writeUInt32LE(peers[j].call);
+        pcm.writeUInt32LE(i,offset);pcm.writeUInt32LE(j,offset+4);
         sent.push(now());peers[j].ws.send(pcm);
       }
     }
   };
   await Promise.all([voice(),operations()]);
+  if(whisper){
+    await wait(()=>peers.slice(0,paired).every((p,i)=>p.audio[i^1]===25*rounds)&&
+      [...direct.values()].every(d=>!d.remaining.size),'private audio and direct threads');
+    for(let i=0;i<paired;i+=2)peers[i].send({type:'whisper',op:'end',call:peers[i].call});
+    await wait(()=>peers.slice(0,paired).every(p=>p.ended),'call teardown');
+  }
   // Stop sending without subscribing to extra departments while other
   // sockets are still flushing their final frames.
   for(const [i,p] of peers.entries())p.send({type:'route',listen:bus(i).listen,talk:[]});
@@ -157,7 +197,7 @@ async function run(child){
   assert.equal(inbox.length,Math.min(reports,100));
   child.reports=reports;
   const summary={users:n,tls:origin.startsWith('https'),durationMs:Math.round(now()-start),workspaceBytes:Buffer.byteLength(JSON.stringify(db)),
-    matrix:all?'all':'split',revisions:rounds,reports,messages:messages.size,voiceFrames:sent.length};
+    matrix,revisions:rounds,reports,messages:messages.size,voiceFrames:sent.length,privateCalls:paired/2,directMessages:direct.size};
   for(const [name,list] of Object.entries(latencies)){
     list.sort((a,b)=>a-b);
     const ms=q=>+list[Math.ceil(q*list.length)-1].toFixed(1);

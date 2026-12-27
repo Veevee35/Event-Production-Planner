@@ -15,6 +15,15 @@ function create({origin=location.origin,key,user},show,name){
   root.id='crew-radio';
   root.setAttribute('aria-label','Crew channels');
   root.innerHTML=`
+    <div class="rc-whisper" hidden>
+      <div class="rc-call-state" role="status"></div>
+      <div class="rc-row">
+        <button class="rc-accept" type="button">Accept</button>
+        <button class="rc-decline" type="button">Decline</button>
+        <button class="rc-whisper-mic" type="button">Enable mic</button>
+        <button class="rc-end" type="button">End</button>
+      </div>
+    </div>
     <div class="rc-dock">
       <button type="button" class="rc-launch" aria-controls="rc-panel" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -24,16 +33,38 @@ function create({origin=location.origin,key,user},show,name){
       <button type="button" class="rc-silence" hidden>Mute mic</button>
     </div>
     <section id="rc-panel" hidden>
-      <div class="rc-top">
-        <div><strong>Crew channels</strong><div class="rc-show"></div></div>
-        <button type="button" class="rc-stop" hidden>Mute mic</button>
-        <button type="button" class="rc-collapse" aria-label="Minimize crew channels" title="Minimize">&minus;</button>
+      <div class="rc-pin">
+        <div class="rc-top">
+          <div><strong>Crew channels</strong><div class="rc-show"></div></div>
+          <button type="button" class="rc-stop" hidden>Mute mic</button>
+          <button type="button" class="rc-collapse" aria-label="Minimize crew channels" title="Minimize">&minus;</button>
+        </div>
       </div>
       <div class="rc-error" role="alert"></div>
-      <div class="rc-row">
+      <div class="rc-row rc-nav">
+        <div class="rc-tabs" role="group" aria-label="Conversation" hidden>
+          <button type="button" class="rc-crew">Crew <b hidden></b></button>
+          <button type="button" class="rc-direct">Direct <b class="rc-unread" hidden></b></button>
+        </div>
         <div class="rc-state" role="status"></div>
         ${manager?'<button type="button" class="rc-manage" aria-expanded="false" hidden>Manage</button>':''}
         <button class="rc-join" type="button">Join</button>
+      </div>
+      <div class="rc-private" hidden>
+        <div class="rc-row"><strong>To</strong><select class="rc-contact" aria-label="Direct recipient"></select>
+          <button class="rc-contacts-refresh" type="button" aria-label="Refresh contacts" title="Refresh contacts">
+            <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.7" aria-hidden="true"><path d="M17 2v6h-6M17 8a7.4 7.4 0 1 0 0 5"/></svg>
+          </button>
+        </div>
+        <div class="rc-row rc-recipient"><small class="rc-presence"></small>
+          <button class="rc-invite" type="button">Whisper mode</button>
+        </div>
+        <small class="rc-audio-note"></small>
+        <div class="rc-dm-log" role="log" tabindex="0" aria-label="Direct messages" aria-relevant="additions"></div>
+        <form class="rc-row rc-compose" autocomplete="off">
+          <input class="rc-dm-text" aria-label="Direct message" placeholder="Direct message" maxlength="1000" required>
+          <button type="submit" class="rc-dm-send">Send</button>
+        </form>
       </div>
       <div class="rc-room" hidden>
         <details><summary>Waiting for crew list</summary><div class="rc-people"></div></details>
@@ -107,6 +138,12 @@ function create({origin=location.origin,key,user},show,name){
   let voice,openingMic=false,held=false,latched=false,tx=0,token=0,muted=false,starting=false,routeId=0;
   let channels=[],members=[],focused=null,switching=false,preferred=null,first=true,version=-1;
   let managing=false,config,loading;
+  const contact=find('.rc-contact'),dmInput=find('.rc-dm-text'),dmLog=find('.rc-dm-log'),
+        dmDrafts=new Map(),dmSeen=new Set(),dmPending=new Set(),invite=find('.rc-invite'),
+        whisper=find('.rc-whisper'),privateMic=find('.rc-whisper-mic');
+  let direct=false,privatePage=false,contacts=[],recipient=null,threadReady=false,call=null,onlineKey='';
+  let directoryTimer,loadingThread=null;
+  const privateVoice=()=>call&&call.state!=='incoming';
   const activeMic=()=>held||latched;
   const routeNames=set=>channels.filter(c=>set.has(c));
   function status(message){
@@ -116,10 +153,17 @@ function create({origin=location.origin,key,user},show,name){
     launch.querySelector('span').textContent=activeMic()?(tx?'Mic live':'Opening mic')+' · '+targets.size+
       (targets.size===1?' channel':' channels'):!joined?'Crew channels':!ready?'Crew offline':
       voice?'Monitoring '+(muted?0:rx.size)+' · Mic off':focused?focused+' · Chat':'Crew channels';
-    launch.querySelector('b').hidden=!unread;
-    launch.querySelector('b').textContent=unread;
+    const hasTabs=direct&&ready&&!managing&&channels.length;
+    find('.rc-tabs').hidden=!hasTabs;
+    state.hidden=!!hasTabs&&message==='Connected';
+    find('.rc-crew').setAttribute('aria-pressed',String(!privatePage));
+    find('.rc-direct').setAttribute('aria-pressed',String(privatePage));
+    find('.rc-private').hidden=!hasTabs||!privatePage;
+    find('.rc-voice').hidden=!!privateVoice();
+    if(privateVoice())launch.querySelector('span').textContent='Crew & direct';
+    directStatus();
     find('.rc-stop').hidden=find('.rc-silence').hidden=!activeMic();
-    room.hidden=!joined||managing||!channels.length;
+    room.hidden=!joined||managing||!channels.length||privatePage;
     join.textContent=joined?'Leave':'Join';
     if(manage){
       manage.hidden=!ready;
@@ -163,9 +207,13 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-dock').hidden=open;panel.hidden=!open;
     launch.setAttribute('aria-expanded',String(open));
     if(open){
-      unread=0;log.scrollTop=log.scrollHeight;
-      (managing?manage:!ready||!channels.length?join:channel).focus();
-    }else launch.focus();
+      find('.rc-top').after(whisper);
+      if(!privatePage&&!managing)unread=0;
+      log.scrollTop=log.scrollHeight;
+      (managing?manage:!ready||!channels.length?join:privatePage?contact:channel).focus({preventScroll:true});
+      panel.scrollTop=0;
+      if(privatePage){dmLog.scrollTop=dmLog.scrollHeight;markRead()}
+    }else{root.prepend(whisper);launch.focus()}
     update();
   }
   launch.onclick=()=>toggle(true);
@@ -183,7 +231,12 @@ function create({origin=location.origin,key,user},show,name){
       pending=false;drafts.delete(channel.value);
       input.value='';alert.textContent='';update();
     }
+    if(!history&&!mine&&(panel.hidden||managing||privatePage)){unread++;update()}
+    renderMessage(log,seen,message,history);
+  }
+  function renderMessage(log,seen,message,history){
     if(seen.has(message.seq))return;
+    const mine=message.user===user.id;
     const scroll=history||mine||log.scrollHeight-log.scrollTop-log.clientHeight<45;
     const line=document.createElement('div'),author=document.createElement('strong'),stamp=document.createElement('time');
     const when=new Date(message.at);
@@ -201,7 +254,6 @@ function create({origin=location.origin,key,user},show,name){
     if(log.childElementCount>150){
       seen.delete(Number(log.firstChild.dataset.seq));log.firstChild.remove();
     }
-    if(!history&&!mine&&(panel.hidden||managing)){unread++;update()}
     if(scroll)log.scrollTop=log.scrollHeight;
   }
   function draft(){
@@ -210,7 +262,7 @@ function create({origin=location.origin,key,user},show,name){
     else if(drafts.get(channel.value)?.text!==text)drafts.set(channel.value,{text,id:crypto.randomUUID()});
   }
   input.oninput=draft;
-  find('form').onsubmit=e=>{
+  find('.rc-chat form').onsubmit=e=>{
     e.preventDefault();
     if(!ready||pending||switching||!focused||!input.value.trim())return;
     draft();
@@ -223,6 +275,220 @@ function create({origin=location.origin,key,user},show,name){
     clearTimeout(deadline);
     deadline=setTimeout(reconnect,delay);
   }
+  // Saved direct messages use account IDs, never labels or the active call.
+  const online=id=>members.find(m=>m.id===id);
+  const selected=()=>contacts.find(c=>c.id===recipient);
+  function directStatus(){
+    const total=contacts.reduce((n,c)=>n+c.unread,0),person=selected();
+    for(const [selector,count] of [['.rc-launch b',unread+total],['.rc-unread',total],['.rc-crew b',unread]]){
+      const badge=find(selector);
+      badge.hidden=!count;badge.textContent=count;
+    }
+    const other=online(recipient);
+    invite.disabled=!ready||!person||!other?.direct||!!call;
+    invite.hidden=!!call;
+    find('.rc-contacts-refresh').hidden=!!call;
+    find('.rc-presence').textContent=!person?'No crew contacts share a channel.':
+      !other?'Offline · Leave a message':!other.direct?'Online · Voice update required':'Online · One-to-one';
+    find('.rc-audio-note').textContent=privateVoice()?'Crew audio is off. Direct texts go to the selected recipient.':
+      activeMic()?'Crew mic live. Starting a whisper leaves crew audio.':
+      'Whisper mode starts a private voice call. Your mic starts off.';
+    dmInput.disabled=!ready||!threadReady||!person||dmPending.has(recipient);
+    find('.rc-dm-send').disabled=dmInput.disabled;
+    whisper.hidden=!call;
+    if(!call){find('.rc-call-state').textContent='';return}
+    const incoming=call.state==='incoming',active=call.state==='active';
+    find('.rc-accept').hidden=find('.rc-decline').hidden=!incoming;
+    find('.rc-end').hidden=incoming;
+    find('.rc-end').disabled=call.state==='closing';
+    find('.rc-end').textContent=active?'End':'Cancel';
+    privateMic.hidden=!active;
+    privateMic.disabled=openingMic||starting;
+    privateMic.textContent=openingMic?'Waiting…':tx?'Mute mic':voice?.mic?'Unmute mic':'Enable mic';
+    privateMic.setAttribute('aria-pressed',String(active&&!!tx));
+    whisper.classList.toggle('rc-transmitting',active&&!!tx);
+    const verb=incoming?'Incoming':active?'Active':call.state==='closing'?'Ending':'Calling';
+    const caller=contacts.find(c=>c.id===call.peer);
+    const suffix=caller&&contacts.some(c=>c.name===caller.name&&c!==caller)?' · '+caller.role+' · '+caller.id.slice(-8):'';
+    find('.rc-call-state').textContent='Whisper mode · '+verb+' · '+call.name+suffix+
+      (incoming?' · Accept to leave crew audio':active?(tx?' · Mic live':' · Mic off'):'');
+  }
+  function options(){
+    const counts=new Map();
+    for(const c of contacts)counts.set(c.name,(counts.get(c.name)||0)+1);
+    contact.replaceChildren(...contacts.map(c=>new Option(c.name+' · '+c.role+
+      (counts.get(c.name)>1?' · '+c.id.slice(-8):'')+(online(c.id)?' · Online':' · Offline')+
+      (c.unread?' · '+c.unread+' unread':''),c.id)));
+    contact.value=recipient||'';
+    contact.disabled=!contacts.length;
+    directStatus();
+  }
+  function markRead(){
+    const person=selected();
+    if(!person?.unread||!threadReady||panel.hidden||document.hidden||managing||!privatePage||
+       dmLog.scrollHeight-dmLog.scrollTop-dmLog.clientHeight>45)return;
+    const seq=Number(dmLog.lastChild?.dataset.seq);
+    if(seq>=person.last&&send({type:'read',peer:recipient,seq})){
+      person.unread=0;options();
+    }
+  }
+  dmLog.onscroll=markRead;
+  function requestThread(id){
+    recipient=id;threadReady=false;dmSeen.clear();dmLog.replaceChildren();
+    dmInput.value=dmDrafts.get(id)?.text||'';
+    contact.value=id||'';
+    loadingThread=selected()&&privatePage&&send({type:'thread',peer:id})?id:null;
+    directStatus();
+  }
+  function directory(list){
+    contacts=list;
+    for(const id of dmDrafts.keys())if(!contacts.some(c=>c.id===id)){
+      dmDrafts.delete(id);dmPending.delete(id);
+    }
+    if(!selected()||(privatePage&&!threadReady&&!loadingThread)){
+      const next=selected()||contacts.find(c=>c.unread)||contacts.find(c=>online(c.id))||contacts[0];
+      requestThread(next?.id||null);
+    }
+    options();markRead();
+  }
+  function invalidateContacts(){
+    contacts=[];dmLog.replaceChildren();dmSeen.clear();dmPending.clear();
+    threadReady=false;loadingThread=null;dmInput.value='';options();
+  }
+  function refreshDirectory(delay=0){
+    clearTimeout(directoryTimer);
+    if(!direct||!ready)return;
+    if(delay)directoryTimer=setTimeout(()=>refreshDirectory(),delay);
+    else send({type:'directory'});
+  }
+  find('.rc-contacts-refresh').onclick=()=>refreshDirectory();
+  function tab(isDirect){
+    releaseHold();
+    privatePage=isDirect;
+    if(isDirect){
+      refreshDirectory();
+      // The recipient is retained across tabs. Refresh their transcript
+      // before acknowledging anything that arrived while they were hidden.
+      requestThread(recipient);
+    }else unread=0;
+    update();panel.scrollTop=0;
+    if(!isDirect)log.scrollTop=log.scrollHeight;
+  }
+  find('.rc-crew').onclick=()=>tab(false);
+  find('.rc-direct').onclick=()=>tab(true);
+  contact.onchange=()=>requestThread(contact.value);
+  dmInput.oninput=()=>{
+    if(!dmInput.value)dmDrafts.delete(recipient);
+    else if(dmDrafts.get(recipient)?.text!==dmInput.value)
+      dmDrafts.set(recipient,{text:dmInput.value,id:crypto.randomUUID()});
+  };
+  find('.rc-compose').onsubmit=e=>{
+    e.preventDefault();
+    if(dmInput.disabled||!dmInput.value.trim()||!selected())return;
+    dmInput.oninput();
+    const draft=dmDrafts.get(recipient);
+    if(send({type:'direct',peer:recipient,id:draft.id,text:draft.text.trim()})){
+      dmPending.add(recipient);alert.textContent='';directStatus();
+    }
+  };
+  function directMessage(peer,message,history=false){
+    const person=contacts.find(c=>c.id===peer);
+    if(!person){refreshDirectory();return}
+    if(message.user===user.id&&dmDrafts.get(peer)?.id===message.id){
+      dmDrafts.delete(peer);dmPending.delete(peer);
+      if(peer===recipient)dmInput.value='';
+    }
+    if(!history&&message.user!==user.id&&message.seq>person.last)person.unread++;
+    person.last=Math.max(person.last||0,message.seq);
+    if(peer===recipient)renderMessage(dmLog,dmSeen,message,history);
+    if(!history){options();markRead()}
+  }
+  function thread(msg){
+    if(!selected()||msg.peer!==recipient)return;
+    loadingThread=null;
+    for(const item of msg.messages)directMessage(msg.peer,item,true);
+    threadReady=true;
+    dmLog.scrollTop=dmLog.scrollHeight;
+    directStatus();markRead();
+  }
+  // Never reuse a group capture stream in a whisper, or a whisper stream
+  // on crew talk buses. The new output opens from the invite/accept gesture.
+  function prepareCall(next){
+    closeVoice();
+    call=next;
+    alert.textContent='';
+    void startVoice();
+    update();
+    return !!voice;
+  }
+  function finishCall(message=''){
+    if(privateVoice())closeVoice();
+    call=null;
+    alert.textContent=message;
+    update();
+  }
+  invite.onclick=()=>{
+    const person=selected();
+    if(!person||invite.disabled)return;
+    if(!prepareCall({peer:person.id,name:person.name,state:'preparing'})){
+      finishCall('Voice unavailable. Check audio output and browser support.');return;
+    }
+    if(!send({type:'whisper',op:'invite',peer:person.id}))finishCall('Call unavailable.');
+  };
+  find('.rc-accept').onclick=()=>{
+    if(call?.state!=='incoming')return;
+    if(!prepareCall({...call,state:'accepting'}))return;
+    if(!send({type:'whisper',op:'accept',call:call.call}))finishCall('Call unavailable.');
+  };
+  function hangUp(){
+    if(!call)return;
+    const incoming=call.state==='incoming';
+    if(!incoming){
+      closeVoice();
+      call.state='closing';
+      // Cancel can beat the outgoing acknowledgement. Never send an
+      // unscoped end or let a late acknowledgement reopen this call.
+      if(!call.call){update();return}
+    }
+    if(!send({type:'whisper',op:incoming?'decline':'end',call:call.call})){finishCall();return}
+    if(incoming)call=null;
+    update();
+  }
+  find('.rc-decline').onclick=find('.rc-end').onclick=hangUp;
+  function whisperEvent(next){
+    if(next.state==='ended'){
+      if(call?.call===next.call)finishCall(next.reason||'Call ended.');
+      return;
+    }
+    if(next.state==='incoming'){
+      if(privateVoice())closeVoice();
+      call=next;
+      alert.textContent='';
+      if(!panel.hidden)panel.scrollTop=0;
+    }else{
+      if(call?.state==='closing'&&!call.call&&next.state==='outgoing'){
+        call.call=next.call;hangUp();return;
+      }
+      if(!privateVoice()||next.peer!==call.peer||(call.call&&next.call!==call.call)){
+        send({type:'whisper',op:'end',call:next.call});return;
+      }
+      if(call.state==='closing')return;
+      call=next;
+      voice?.push({clear:true});
+    }
+    update();
+  }
+  privateMic.onclick=async()=>{
+    if(call?.state!=='active'||!voice||document.hidden)return;
+    if(tx){silence();update();return}
+    const current=call;
+    if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
+    if(!voice.mic)await enableMic();
+    if(call!==current||call.state!=='active'||!voice?.mic||document.hidden)return;
+    tx=++token;voice.mic.enabled=true;
+    if(!voice.mic.native)voice.push({token:tx});
+    update();
+  };
   function chat(next,messages=[]){
     focused=next;switching=false;pending=false;unread=0;
     log.hidden=false;
@@ -247,6 +513,14 @@ function create({origin=location.origin,key,user},show,name){
   }
   function roster(list){
     members=list;
+    const key=members.map(m=>m.id).sort().join(',');
+    if(key!==onlineKey){
+      onlineKey=key;
+      options();
+      // Presence comes from the roster immediately. Coalesce directory
+      // reads when a roomful of desks reconnects at the same time.
+      if(members.some(m=>m.id!==user.id&&!contacts.some(c=>c.id===m.id)))refreshDirectory(350);
+    }
     const inVoice=members.filter(m=>m.listen.length||m.talk.length);
     find('summary').textContent=members.length+' online · '+inVoice.length+' in voice';
     find('.rc-people').textContent=members.map(m=>m.name+(m.talk.length?' → '+m.talk.join(', '):m.listen.length?' (listening)':'')).join(' • ');
@@ -259,6 +533,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   function routes(){
     if(!voice||starting||!ready)return false;
+    if(privateVoice())return true;
     return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],requestId:++routeId});
   }
   function applyRoute(kind,selected){
@@ -306,7 +581,11 @@ function create({origin=location.origin,key,user},show,name){
     if(!Array.isArray(msg.channels)){leave('Update the production server for full-duplex voice.');return}
     version=msg.version;
     const opening=msg.type==='ready';
+    if(opening)direct=!!msg.direct;
+    if(!direct)privatePage=false;
     channels=msg.channels;
+    if(!opening)invalidateContacts();
+    refreshDirectory();
     for(const c of drafts.keys())if(!channels.includes(c))drafts.delete(c);
     for(const set of [rx,targets]){
       for(const c of set)if(!channels.includes(c))set.delete(c);
@@ -341,7 +620,8 @@ function create({origin=location.origin,key,user},show,name){
   }
   function receive(data){
     if(data instanceof ArrayBuffer){
-      if(voice&&!muted&&rx.size&&data.byteLength===644&&voice.ctx.state==='running')voice.push(data);
+      const receiving=privateVoice()?call.state==='active':!muted&&rx.size;
+      if(voice&&receiving&&data.byteLength===644&&voice.ctx.state==='running')voice.push(data);
       return;
     }
     const msg=JSON.parse(data);
@@ -355,6 +635,11 @@ function create({origin=location.origin,key,user},show,name){
         break;
       case 'pulse':watch(30000);break;
       case 'roster':roster(msg.members);break;
+      case 'contactsChanged':invalidateContacts();refreshDirectory(150);break;
+      case 'directory':directory(msg.contacts);break;
+      case 'direct':directMessage(msg.peer,msg.message);break;
+      case 'thread':thread(msg);break;
+      case 'whisper':whisperEvent(msg);break;
       case 'routed':
         if(msg.requestId!==routeId||!activeMic()||!voice?.mic)break;
         if(!msg.talk.length||msg.talk.length!==targets.size||msg.talk.some(c=>!targets.has(c))){release();break}
@@ -367,6 +652,18 @@ function create({origin=location.origin,key,user},show,name){
         break;
       case 'message':if(msg.channel===focused)add(msg.message);break;
       case 'error':
+        if(msg.request==='whisper'){
+          // Crossed invites can result in a valid incoming ring followed
+          // by rejection of our own invite. Preserve the incoming call.
+          if(msg.op==='invite'&&call?.call)break;
+          if(msg.call&&msg.call!==call?.call)break;
+          if(call)finishCall(msg.message);
+        }
+        if(msg.request==='direct'){
+          if(msg.peer)dmPending.delete(msg.peer);else dmPending.clear();
+        }
+        if(msg.request==='thread'&&(!msg.peer||msg.peer===recipient))loadingThread=null;
+        if(msg.request==='direct'||msg.request==='thread')refreshDirectory(350);
         if(msg.request==='message')pending=false;
         if(msg.request==='route')release();
         if(msg.request==='chat'&&switching)restoreChat();
@@ -472,13 +769,13 @@ function create({origin=location.origin,key,user},show,name){
     ws.binaryType='arraybuffer';
     watch(12000);
     ws.onopen=()=>{
-      if(current===ws)current.send(JSON.stringify({type:'join',show,key}));
+      if(current===ws)current.send(JSON.stringify({type:'join',show,key,direct:true}));
     };
     ws.onmessage=e=>{if(current===ws)receive(e.data)};
     ws.onclose=e=>{
       if(current!==ws)return;
       if(e.code===4003||e.code===4004){
-        if(e.code===4003){drafts.clear();input.value=''}
+        if(e.code===4003){drafts.clear();dmDrafts.clear();input.value=''}
         leave(e.code===4003?'Access ended. Check your sign-in and booking.':'Channel opened on another device.');
         return;
       }
@@ -493,8 +790,10 @@ function create({origin=location.origin,key,user},show,name){
     retry=setTimeout(open,seconds*1000+Math.random()*300);
   }
   function disconnect(){
-    clearTimeout(retry);clearTimeout(deadline);
+    clearTimeout(retry);clearTimeout(deadline);clearTimeout(directoryTimer);
     ready=false;pending=false;switching=false;closeVoice();
+    call=null;direct=false;contacts=[];onlineKey='';loadingThread=null;dmPending.clear();
+    threadReady=false;dmLog.replaceChildren();dmSeen.clear();dmInput.value='';options();
     managing=false;loading?.abort();loading=null;config=null;
     admin?.removeAttribute('inert');
     if(ws){ws.close();ws=null}
@@ -511,7 +810,14 @@ function create({origin=location.origin,key,user},show,name){
   join.onclick=()=>joined?leave():open();
   // Audio is opt-in and can never start transmitting on a network reconnect.
   function write(pcm,id){
-    if(tx&&tx===id&&activeMic()&&ready&&ws?.readyState===WebSocket.OPEN&&ws.bufferedAmount<3200)ws.send(pcm);
+    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>=3200)return;
+    if(privateVoice()){
+      if(call.state!=='active'||pcm.byteLength!==640)return;
+      const packet=new Uint8Array(644);
+      new DataView(packet.buffer).setUint32(0,call.call,true);
+      packet.set(new Uint8Array(pcm),4);
+      ws.send(packet);
+    }else if(activeMic())ws.send(pcm);
   }
   async function startVoice(){
     alert.textContent='';starting=true;muted=false;update();
@@ -544,7 +850,8 @@ function create({origin=location.origin,key,user},show,name){
       update();
     }catch{
       if(current&&current!==voice)return;
-      closeVoice();alert.textContent='Voice unavailable. Check audio output and browser support. Chat is still available.';
+      if(privateVoice())hangUp();else closeVoice();
+      alert.textContent='Voice unavailable. Check audio output and browser support. Chat is still available.';
     }
   }
   function closeMic(){
@@ -603,7 +910,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   mic.onclick=()=>voice.mic?closeMic():enableMic();
   function press(open=false){
-    if(!voice?.mic||activeMic()||!targets.size||document.hidden)return;
+    if(privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
     if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
     alert.textContent='';
     latched=open;held=!open;
@@ -631,23 +938,24 @@ function create({origin=location.origin,key,user},show,name){
   ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=ptt.onblur=releaseHold;
   ptt.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)press()}};
   ptt.onkeyup=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();releaseHold()}};
-  const visibility=()=>{if(document.hidden)release()};
+  const visibility=()=>{if(document.hidden)release();else markRead()};
+  const stopAudio=()=>{if(privateVoice())hangUp();else closeVoice()};
   const hide=()=>leave('Rejoin to chat with the crew.');
   window.addEventListener('blur',releaseHold);
   window.addEventListener('pagehide',hide);
   window.addEventListener('offline',reconnect);
-  window.addEventListener('tsavclosechannels',closeVoice);
+  window.addEventListener('tsavclosechannels',stopAudio);
   document.addEventListener('visibilitychange',visibility);
   leave();
   return {
     matches:(s,b)=>show===b.id&&s.key===key&&(s.origin||location.origin)===origin,
     rename,
     destroy(){
-      leave();drafts.clear();root.remove();
+      leave();drafts.clear();dmDrafts.clear();root.remove();
       window.removeEventListener('blur',releaseHold);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('offline',reconnect);
-      window.removeEventListener('tsavclosechannels',closeVoice);
+      window.removeEventListener('tsavclosechannels',stopAudio);
       document.removeEventListener('visibilitychange',visibility);
     }
   };

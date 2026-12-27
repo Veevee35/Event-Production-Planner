@@ -1,33 +1,46 @@
-# Full-duplex intercom and production server rehearsal for 6.0.3
+# Whisper mode and production server rehearsal for 6.0.4
 
-Fifteen simulated users on a Windows workstation sent and received audio simultaneously while editing bookings, exchanging chat and submitting field reports. Each test ran over TLS on loopback with individual keys, a disposable SQLite database and a 573,201-byte workspace. Five planners, five technicians and five warehouse users joined one booking. No customer data or live server was involved.
+Fifteen simulated crew members used the production server on one Windows workstation. Five planners, five technicians and five warehouse staff used separate access keys on a test booking. The tests used TLS on loopback, a disposable SQLite database and a 573,201-byte workspace. Each microphone sent a numbered 20 ms frame 50 times a second. Each listener had to receive exactly the expected speakers and frames in order.
 
-## All microphones open for three minutes
+## Seven simultaneous Whisper calls
 
-Everyone transmitted and listened on the same three channels. Each sender generated 9,000 numbered 20 ms frames. Each listener had to receive every frame from the other 14 speakers once in order, with no local sidetone and no duplicates from shared channels. Every expected delivery passed. All 15 users also sent text messages to Production. The test verified the final cue and revision after 360 saves, 600 distinct reports and inbox summaries, and SQLite integrity.
+Seven pairs spoke in both directions for three minutes. The fifteenth person transmitted and listened on three overlapping group channels. No private audio or direct text reached the wrong listener. No group audio reached either participant in any call. The test checked that ending a call left microphones off. All 15 people sent group texts while the desks saved 360 revisions and field staff submitted 600 distinct reports. The test checked the final revision, cue, report and summary counts and SQLite integrity.
 
-| Measurement | Deliveries or requests | Median | 95th percentile | 99th percentile | Maximum |
+| Measurement | Count | Median | 95th percentile | 99th percentile | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Server request and response | 5,460 | 27.6 ms | 68.5 ms | 123 ms | 350.5 ms |
-| Chat delivery including persistence | 20,250 | 59.4 ms | 158.2 ms | 287.6 ms | 391.5 ms |
-| Voice frame relay | 1,890,000 | 2.7 ms | 6.6 ms | 14.3 ms | 40 ms |
+| Whisper audio frames received | 126,000 | 1.4 ms | 4.0 ms | 7.0 ms | 22.0 ms |
+| Direct messages received | 840 | 56.6 ms | 77.1 ms | 87.3 ms | 101.1 ms |
+| Group text deliveries | 20,250 | 47.8 ms | 67.6 ms | 79.3 ms | 97.2 ms |
+| Server requests | 5,460 | 21.4 ms | 46.1 ms | 59.9 ms | 88.3 ms |
 
-The relay measurement covers socket send through socket receive on the test machine. It excludes microphone capture, playback buffering, speakers and venue network delay. Unreal package checks ran concurrently. The three Python server modules in this rehearsal matched the final kit byte for byte. A separate 18-second check using the final ZIP delivered all 189,000 expected frames, with a 4.2 ms 95th percentile.
+Direct message timing excludes sender acknowledgments. The test separately checked one acknowledgment per message. The three Python server modules matched the final package byte for byte. A second 24-second run from the final ZIP delivered all 16,800 private frames and 112 direct messages. The 95th percentile was 3.9 ms for audio relay and 76.9 ms for direct messages.
 
-## Director and split departments for one minute
+## Group voice and synchronization
 
-The director transmitted and monitored three channels. Each other participant sent to one channel and monitored two. The test computed the expected speaker list for each recipient separately. All 435,000 expected voice deliveries arrived, with no gaps, duplicates or unexpected recipients. The 95th percentile was 4.6 ms for relay, 144.4 ms for chat and 74.8 ms for requests. This run used the final ZIP and also verified 120 saved revisions, 200 distinct reports and 6,750 chat deliveries.
+Two 48-second runs with 15 users each included 96 saves, 160 unique field reports and 5,400 group text deliveries. With all users talking and listening on three shared channels, 504,000 frames arrived once each. With the director on all channels and other operators talking to one department and listening to two, all 348,000 expected frames arrived. The 95th percentile for voice relay was 5.2 ms and 4.2 ms respectively.
 
-An initial test changed every listener to all channels when stopping transmission, allowing the last frames from other departments to reach those new listeners. The corrected test leaves each listening selection unchanged when closing the mic. It still rejects any unexpected, repeated or out-of-order frame.
+To check how additional users affect performance, we ran the same all-channel workload from the final ZIP for 18 seconds at each crew size. The table shows deliveries and 95th percentile times. Other package checks ran on the workstation during these tests.
 
-## Mixer, assignments and recovery
+| Active users | Voice deliveries | Voice relay | Group text | Server request |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 5,400 | 0.8 ms | 26.1 ms | 26.8 ms |
+| 6 | 27,000 | 1.5 ms | 68.3 ms | 37.2 ms |
+| 9 | 64,800 | 2.2 ms | 98.8 ms | 50.0 ms |
+| 12 | 118,800 | 2.3 ms | 103.9 ms | 59.9 ms |
+| 15 | 189,000 | 4.5 ms | 286.6 ms | 81.7 ms |
 
-Chromium checks used synthetic microphones with three simultaneous callers on the actual field interface and a simulated Windows input on the Operations desk. They exercised two independent departments, an operator monitoring and talking to both, all-call, listen-only and send-only states, switching text during speech, collapsing an open mic, immediate mute, hidden pages, reconnect and sign-out. Mixer checks included 14 simultaneous incoming streams and local capture. Separate tests covered custom names, live reassignment, empty assignments, stale manager changes, deletion, name reuse, key revocation, database migration and backup recovery.
+Group chat latency varied. In the short run at 15 users the slowest message took 793 ms. A 90-second repeat at 15 users delivered all 945,000 voice frames and 10,125 group texts. It covered another 180 saves and 300 reports. The 95th percentile was 4.4 ms for voice, 125 ms for group text and 65.5 ms for server requests. The slowest group message took 194.4 ms in this repeat. The results show occasional delays, even on a local host. Use voice for time-sensitive cues and rehearse under the expected disk and network load.
 
-In a separate run 15 simulated desktop forms on a single Node thread saved independent edits from the same starting revision in 5.20 seconds. All desks converged after 57 stale attempts were merged. Average upload size was 1,465 bytes per attempt for a 190,356-byte workspace. The test also verified lost acknowledgments, true conflicts and recovery after replacing an expired or revoked key.
+In a separate simultaneous edit test, 15 simulated desks saved independent changes to a 190,356-byte document from the same starting revision. All edits converged in 4.03 seconds with 49 stale attempts merged. Requests averaged 1,464 bytes per save attempt. Recovery checks covered a lost acknowledgment, a true conflict preserving the losing copy and a revoked key.
 
-## Repeat the test
+## Access, recovery and microphone checks
 
-Follow the [server setup and test instructions](../Build/ShowServer/README.md). Set PLANNER_ROUNDS to 360 for the three-minute run. For the split test use PLANNER_MATRIX=split and PLANNER_ROUNDS=120. Set PLANNER_TEST_KIT to the extracted kit directory and use a test certificate trusted by the clients.
+Chromium tests used synthetic microphones on desktop and phone layouts and a simulated Windows capture bridge. They covered independent Talk and Listen routing, all-call, offline and live direct texts, unread counts, separate drafts, crossed calls, accept, decline, simultaneous speech, mute, minimized controls, hangup, hidden pages, reconnection and access withdrawal. Server tests covered expiry, duplicate sessions, assignment changes, offline contact updates, identical display names, retry handling, the 100-message retention limit, backup and recovery. A test of a third participant on the same channels checked isolation from both private media and text.
 
-Before relying on the intercom for cues, rehearse with actual headsets on the intended network. Include Wi-Fi roaming, a server restart and the largest expected bookings. Fifteen continuously open microphones with all users listening to everyone require approximately 54 Mb/s outbound for audio on the server before transport overhead. Leave headroom for other traffic. The server drops audio delayed more than 250 ms to avoid playing old cues. A loopback test cannot establish all-day performance or end-to-end latency at a venue. Keep a backup communications path available.
+## Repeat and interpret the test
+
+Follow the [server test instructions](../Build/ShowServer/README.md) with a disposable database and a trusted test certificate. Set PLANNER_TEST_KIT to the extracted server directory. Set PLANNER_MATRIX to whisper and PLANNER_ROUNDS to 360 for the private calls. Use all or split with 96 rounds for group routing. For the crew size comparison, use all with 36 rounds and PLANNER_USERS set to 3, 6, 9, 12 and 15 in turn.
+
+The timings measure socket traffic on one computer. They exclude headset capture, playback buffering, Wi-Fi and venue network latency. Rehearse with actual devices, the largest expected booking, network interruptions and a server restart. With 15 open group mics and all users listening, allow about 54 Mb/s outbound for audio alone before overhead. A host drops stale voice frames to keep old cues from queuing. Leave headroom for uploads and keep a backup communications path available.
+
+[Previous 6.0.3 group intercom rehearsal](https://github.com/Veevee35/Event-Production-Planner/blob/8bc9923680a8b9a1b244cce19858021e2c9a72d0/Docs/ProductionServerQA.md)

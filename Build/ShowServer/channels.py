@@ -1,13 +1,16 @@
 """One full-duplex WebSocket per user and booking. No media storage.
 
-Join with {type:"join",key,show,channel?}. The ready event contains the
+Join with {type:"join",key,show,channel?,direct:true}. The ready event contains the
 available channels, catalog version, focused text channel and its messages.
 Switch chat with {type:"chat",channel}. Audio is independent of chat focus.
 {type:"route",listen:[...],talk:[...]} atomically replaces both voice buses.
 Wait for routed before sending 20 ms of mono 16 kHz little-endian signed PCM
 per binary message. A listener receives each matching source only once with
-its 4-byte little-endian stream ID prepended. Close 4003 ends access and
-4004 indicates this account opened the booking on another device.
+its 4-byte little-endian stream ID prepended. Whisper calls use a separate
+644-byte upstream format with the accepted call ID in front of the PCM.
+Direct text uses directory/thread/direct/read independently of chat.
+Close 4003 ends access and 4004 indicates this account opened the booking
+on another device.
 """
 import base64
 from collections import deque
@@ -24,11 +27,14 @@ import time
 
 
 CHANNELS = ('Production', 'Audio', 'Lighting', 'Video', 'Stage', 'Warehouse')
+DIRECT = ('directory', 'thread', 'direct', 'read')
+RING_SECONDS = 30
 MAX_MESSAGE = 16384
 _slots = threading.BoundedSemaphore(96)
 _lock = threading.Lock()
 _rooms = {}
 _streams = itertools.count(1)
+_calls = itertools.count(1)
 
 
 def frame(opcode, payload):
@@ -93,6 +99,50 @@ class Reader:
                 self.partial.clear()
 
 
+class Whisper:
+    """One pending or active pair. All transitions run under the relay lock."""
+    def __init__(self, caller, callee):
+        self.caller, self.callee = caller, callee
+        self.id = next(_calls) % 0xffffffff or 0xffffffff
+        self.deadline = time.monotonic() + RING_SECONDS
+        self.active = False
+        caller.call = callee.call = self
+        self.tell(caller, 'outgoing')
+        self.tell(callee, 'incoming')
+        caller.leave_buses()
+
+    def other(self, peer):
+        return self.callee if peer is self.caller else self.caller
+
+    def tell(self, peer, state, **extra):
+        other = self.other(peer).user
+        peer.enqueue(event('whisper', state=state, call=self.id, peer=other['id'],
+                           name=other['name'], **extra))
+
+    def expired(self):
+        if not self.active and time.monotonic() >= self.deadline:
+            self.end('No answer')
+            return True
+        return False
+
+    def accept(self):
+        self.active = True
+        self.tell(self.caller, 'active')
+        self.tell(self.callee, 'active')
+        self.callee.leave_buses()
+
+    def end(self, reason):
+        for peer in (self.caller, self.callee):
+            peer.call = None
+            # An unanswered ring cannot take a crew member off an open
+            # production mic. Accepted calls always leave both mics off.
+            if self.active or peer is self.caller:
+                peer.talk = []
+            peer.purge()
+            self.tell(peer, 'ended', reason=reason)
+        self.active = False
+
+
 class Room:
     """All people in one booking, each with an independent set of routes."""
     def __init__(self):
@@ -112,13 +162,21 @@ class Room:
             # Two people with no assignments must each see only themselves.
             group = visible or peer
             if group not in packets:
-                members = [dict(id=i, name=p.user['name'], stream=p.stream,
+                members = [dict(id=i, name=p.user['name'], stream=p.stream, direct=p.direct,
                                 listen=[c for c in p.listen if c in visible],
                                 talk=[c for c in p.talk if c in visible])
                            for i, p in self.users.items()
                            if p is peer or not visible.isdisjoint(p.allowed)]
                 packets[group] = event('roster', members=members)
             peer.enqueue(packets[group])
+
+    def refresh_contacts(self):
+        # A grant, withdrawal or revocation may concern an offline contact.
+        # Each panel refreshes its own authorized directory, never a global list.
+        packet = event('contactsChanged')
+        for peer in self.users.values():
+            if peer.direct:
+                peer.enqueue(packet)
 
     def submit(self, peer, req):
         # Called under the relay lock. Serialize history reads and chat
@@ -150,7 +208,9 @@ class Room:
                         peer.error(req['type'], 'Channel assignments changed. Please retry.')
                     continue
             with self.order:
-                if req['type'] == 'message':
+                if req['type'] in DIRECT:
+                    peer.private(req, version)
+                elif req['type'] == 'message':
                     peer.post(req, version)
                 else:
                     peer.focus(req, version)
@@ -175,6 +235,8 @@ def configure(path, show, version, channels, assignments):
         # Keep queued frames for unchanged routes. Old frames must not bleed
         # across a revocation of either the sender's or listener's assignment.
         for peer in list(room.users.values()):
+            if peer.call and peer.allowed.isdisjoint(peer.call.other(peer).allowed):
+                peer.call.end('Channel access changed')
             peer.purge()
             if peer.channel not in peer.allowed and (peer.channels or peer.channel is not None):
                 peer.channel = None
@@ -185,6 +247,15 @@ def configure(path, show, version, channels, assignments):
             else:
                 peer.catalog()
         room.roster()
+
+
+def contacts_changed(path, show=None):
+    """Notify online direct clients after account grants and field publication."""
+    path = path.resolve()
+    with _lock:
+        for (database, booking), room in _rooms.items():
+            if database == path and (show is None or booking == show):
+                room.refresh_contacts()
 
 
 def invalidate(path, *, account=None, show=None, field=False):
@@ -198,11 +269,13 @@ def invalidate(path, *, account=None, show=None, field=False):
             if account is None and not field:
                 room.version = -1
             for user_id, peer in list(room.users.items()):
+                peer.purge()
                 if account is not None and account != user_id:
                     continue
                 if field and peer.user['role'] not in ('technician', 'warehouse'):
                     continue
                 peer.close(4003, 'Channel access ended.')
+            room.refresh_contacts()
 
 
 class Peer:
@@ -217,6 +290,8 @@ class Peer:
         self.header = struct.pack('<I', self.stream)
         self.listen = []
         self.talk = []
+        self.call = None
+        self.direct = False
         self.channel = None
         self.checking = False
         self.tokens = 100
@@ -250,6 +325,10 @@ class Peer:
         def keep(source):
             if source is None:
                 return True
+            if isinstance(source, Whisper):
+                return self.call is source and source.active
+            if isinstance(source, int):
+                return source == self.room.generation
             sender, routes = source
             return any(c in self.listen and c in sender.allowed for c in routes)
         self.queue = deque(item for item in self.queue if keep(item[2]))
@@ -265,6 +344,8 @@ class Peer:
     def leave(self):
         if self.user and self.room.users.get(self.user['id']) is self:
             del self.room.users[self.user['id']]
+            if self.call:
+                self.call.end('Disconnected')
             self.room.roster()
 
     def close(self, code, reason=''):
@@ -291,7 +372,9 @@ class Peer:
                     # This async history request lost its channel during a live
                     # reassignment. The newer catalog supplies a valid focus.
                     return None
-                if mode == 'send' and status in (409, 422, 429):
+                if mode in DIRECT and status in (403, 404, 409, 422, 429):
+                    self.error(mode, str(exc), peer=extra.get('peer'))
+                elif mode == 'send' and status in (409, 422, 429):
                     self.error('message', str(exc), channel=channel)
                 elif status in (401, 403, 404, 409, 422):
                     self.close(4003, 'Check your key, booking and channel access.')
@@ -306,6 +389,7 @@ class Peer:
                 and 0 < len(show) <= 2000 and (channel is None or isinstance(channel, str))):
             raise ProtocolError(4003)
         self.scope = self.path, show
+        self.direct = req.get('direct') is True
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
             room.connections += 1
@@ -315,7 +399,7 @@ class Peer:
             if not result:
                 return
             # Serializing a full history must not stall audio in other rooms.
-            history = event('ready', messages=result['messages'], channel=result['channel'],
+            history = event('ready', direct=True, messages=result['messages'], channel=result['channel'],
                             channels=result['channels'], version=result['version'])
             with _lock:
                 if generation != room.generation or result['version'] < room.version:
@@ -369,12 +453,98 @@ class Peer:
             else:
                 self.enqueue(event(kind, channel=channel, messages=messages))
 
+    def private(self, req, version):
+        """Authorize each private operation in the database, including offline text."""
+        kind = req['type']
+        peer = req.get('peer')
+        fields = {'directory': (), 'thread': ('peer',), 'read': ('peer', 'seq'),
+                  'direct': ('peer', 'id', 'text')}
+        with _lock:
+            generation = self.room.generation
+        result = self.api(kind, version=version, **{k:req.get(k) for k in fields[kind]})
+        if result is None or kind == 'read':
+            return
+        if kind == 'directory':
+            packet = event(kind, contacts=result['contacts'])
+        elif kind == 'thread':
+            packet = event(kind, peer=peer, messages=result['messages'])
+        else:
+            packet = event(kind, peer=peer, message=result['message'])
+        with _lock:
+            if self.version != version or generation != self.room.generation:
+                self.error(kind, 'Crew access changed. Refresh and retry.', peer=peer)
+                return
+            self.enqueue(packet, source=generation)
+            if kind == 'direct' and not result.get('duplicate'):
+                recipient = self.room.users.get(peer)
+                if (recipient and recipient is not self and recipient.direct
+                        and not self.allowed.isdisjoint(recipient.allowed)):
+                    recipient.enqueue(event('direct', peer=self.user['id'], message=result['message']),
+                                      source=generation)
+
+    def leave_buses(self):
+        if self.talk or self.listen:
+            self.talk = []
+            self.listen = []
+            self.purge()
+            self.room.roster()
+
+    def whisper(self, req):
+        op, call = req.get('op'), self.call
+        context = {'op': op} if op in ('invite', 'accept', 'decline', 'end') else {}
+        if type(req.get('call')) is int:
+            context['call'] = req['call']
+        if call and call.expired():
+            return
+        if op == 'invite':
+            if call:
+                self.error('whisper', 'You already have a call.', **context)
+                return
+            identity = req.get('peer')
+            target = self.room.users.get(identity) if isinstance(identity, str) else None
+            if (not target or target is self or target.final or not target.direct
+                    or self.allowed.isdisjoint(target.allowed)
+                    or min(self.user['expires'], target.user['expires']) <= time.time()):
+                self.error('whisper', 'This crew member is unavailable.', **context)
+            elif target.call and not target.call.expired():
+                self.error('whisper', 'This crew member is busy.', **context)
+            else:
+                Whisper(self, target)
+                return
+            # A failed private call must not keep a broadcast mic open.
+            if self.talk:
+                self.talk = []
+                self.room.roster()
+            return
+        if not call or type(req.get('call')) is not int or req['call'] != call.id:
+            self.error('whisper', 'This call is no longer available.', **context)
+        elif op == 'accept' and self is call.callee and not call.active:
+            call.accept()
+        elif op == 'decline' and self is call.callee and not call.active:
+            call.end('Declined')
+        elif op == 'end':
+            call.end('Call ended' if call.active else 'Canceled')
+        else:
+            self.error('whisper', 'This action is unavailable for the current call.', **context)
+
     def text(self, req):
         kind = req.get('type')
         if not self.room:
             return self.join(req)
         with _lock:
             if self.final:
+                return
+            if kind in DIRECT or kind == 'whisper':
+                if not self.direct:
+                    self.error(kind, 'Update the crew panel to use direct communications.')
+                elif kind == 'whisper':
+                    self.whisper(req)
+                elif kind != 'directory' and not (isinstance(req.get('peer'), str)
+                                                  and 0 < len(req['peer']) <= 80
+                                                  and req['peer'] != self.user['id']):
+                    self.error(kind, 'Choose another crew member.')
+                else:
+                    self.room.submit(self, req)
                 return
             if kind in ('message', 'chat'):
                 channel = req.get('channel', self.channel if kind == 'message' else None)
@@ -389,6 +559,9 @@ class Peer:
                 raise ProtocolError(1008)
             listen, talk = req.get('listen'), req.get('talk')
             ack = {'requestId': req['requestId']} if type(req.get('requestId')) is int else {}
+            if self.call and (self.call.active or self.call.caller is self) and (listen or talk):
+                self.error('route', 'End Whisper mode before rejoining channel voice.', **ack)
+                return
             if not all(isinstance(bus, list) and len(bus) <= len(self.allowed)
                        and all(isinstance(c, str) and c in self.allowed for c in bus)
                        and len(set(bus)) == len(bus) for bus in (listen, talk)):
@@ -429,8 +602,22 @@ class Peer:
             return
         with _lock:
             if op == 2:
-                if len(data) != 640 or not self.user:
+                if len(data) not in (640, 644) or not self.user:
                     raise ProtocolError(1008)
+                if len(data) == 644:
+                    # A tagged packet is private or discarded, even if it
+                    # arrives after hangup, channel rejoin or a new call.
+                    call = self.call
+                    if (call and call.active and call.id == int.from_bytes(data[:4], 'little')
+                            and not self.final):
+                        other = call.other(self)
+                        if (not other.final and other.call is call
+                                and min(self.user['expires'], other.user['expires']) > time.time()
+                                and not self.allowed.isdisjoint(other.allowed)):
+                            other.enqueue(frame(2, self.header + data[4:]), now, call)
+                    return
+                if self.call and (self.call.active or self.call.caller is self):
+                    return
                 if self.talk and not self.final:
                     packet = frame(2, self.header + data)
                     destinations = frozenset(self.talk)
@@ -461,6 +648,8 @@ class Peer:
                 self.check_at = now + 3
                 threading.Thread(target=self.check, daemon=True).start()
             with _lock:
+                if self.call:
+                    self.call.expired()
                 if self.user and self.user['expires'] <= time.time():
                     self.close(4003, 'Access expired.')
                     break

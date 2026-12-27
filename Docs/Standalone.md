@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.0.3
+## Upgrade to 6.0.4
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -15,6 +15,12 @@ Upgrade the separate host too. Back up the Operations database with the server's
 3. Select **Join voice**. Use a headset. Check **Listen** for the departments you want to hear and **Talk** for those you want to address. Select **All** or **None** independently in either column. Anyone can talk and hear simultaneous replies on their assigned channels. Each speaker is heard once even if multiple channels overlap.
 4. Select **Enable mic** and grant permission. Choose **Open mic** for hands-free conversation or **Hold to talk** for a short call. Your open mic follows the Talk selections and stays live when you collapse the panel. **Mute mic** stops transmission. **Mute sound** only affects your headphones.
 5. **Text** switches between conversations without changing your audio. Each channel keeps its last 100 messages. Removing a channel also removes its messages. **Leave voice** keeps chat open. Rejoin voice after an interruption. Planner does not record audio.
+
+## Call or text one person
+
+In the booking, select **Crew channels > Join > Direct** and choose one person under **To**. Both of you need individual keys and at least one shared channel assignment. Choose **Send** to leave a message even if the other person is offline. The server and its backups retain up to 100 messages per pair per booking. Anyone sharing your key can read your messages.
+
+Choose **Whisper mode** for a one-to-one call. You leave crew audio when you call. The other person leaves it only if they **Accept**. Both microphones start off. Choose **Enable mic** on each device to talk and listen at the same time. Neither person hears group cues during the call. Choose **End** and rejoin crew voice manually. Check the Talk selections before opening your mic.
 
 ## Check the audience in 6.0.1
 

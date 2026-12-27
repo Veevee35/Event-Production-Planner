@@ -43,7 +43,8 @@ body:has(#crew-radio){padding-bottom:72px}
 #crew-radio .rc-dock{display:flex;justify-content:flex-end;align-items:center;gap:6px;max-width:100%}
 #crew-radio .rc-launch span{overflow:hidden;text-overflow:ellipsis}
 #crew-radio .rc-launch svg{flex:none}
-#crew-radio .rc-top{position:sticky;top:-15px;background:#102239;z-index:2;flex:none;padding-top:8px;margin-top:-8px}
+#crew-radio .rc-pin{position:sticky;top:-15px;background:#102239;z-index:2;flex:none;padding-top:8px;margin-top:-8px}
+#crew-radio .rc-pin .rc-whisper{margin-top:9px}
 #crew-radio .rc-top div:first-child,#crew-radio .rc-state,#crew-radio .rc-admin strong{flex:1}
 #crew-radio .rc-admin .rc-row strong:has(+select){flex:none}
 #crew-radio .rc-voice .rc-actions button{padding-inline:5px;white-space:normal;align-self:stretch;font-size:14px}
@@ -83,13 +84,41 @@ body:has(#crew-radio){padding-bottom:72px}
 #crew-radio .rc-log div{padding-block:6px;white-space:pre-wrap}
 #crew-radio .rc-log time{color:var(--rc-quiet);font-size:12px;margin-inline-start:8px}
 #crew-radio .rc-log strong{font-size:14px;color:#9fcfff}
+#crew-radio .rc-tabs{display:flex;align-items:center;gap:3px;margin-right:auto;background:#091729;border-radius:10px;padding:3px;min-width:0}
+#crew-radio .rc-tabs button{padding:6px 10px;min-height:34px;background:transparent;border-color:transparent;color:var(--rc-quiet)}
+#crew-radio .rc-tabs button[aria-pressed=true]{background:#224663;color:#fff;border-color:#477da3}
+#crew-radio .rc-tabs b{padding:1px 5px;background:#ffb269;color:#301908;font-size:12px;border-radius:8px}
+#crew-radio .rc-private{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;flex:none}
+#crew-radio .rc-recipient{justify-content:space-between}
+#crew-radio .rc-contacts-refresh{display:grid;place-items:center}
+#crew-radio .rc-invite,#crew-radio .rc-accept,#crew-radio .rc-dm-send{background:var(--rc-mint);color:#082427;border-color:transparent}
+#crew-radio .rc-audio-note{font-size:14px}
+#crew-radio.rc-hot .rc-audio-note{color:#ffca93}
+#crew-radio .rc-dm-log{overflow:auto;overscroll-behavior:contain;height:clamp(120px,34vh,310px);
+  background:#0b192a;border-radius:9px;padding:12px}
+#crew-radio .rc-dm-log:empty::before{display:block;content:"No direct messages yet.";color:var(--rc-quiet);font-size:14px}
+#crew-radio .rc-dm-log>div{padding:8px 12px;white-space:pre-wrap;background:#172f48;border-radius:3px 12px 12px;
+  width:fit-content;max-width:90%;margin-bottom:8px}
+#crew-radio .rc-dm-log>.rc-own{margin-left:auto;border-radius:12px 3px 12px 12px;background:#124242}
+#crew-radio .rc-dm-log strong{font-size:14px}
+#crew-radio .rc-dm-log time{font-size:12px;color:var(--rc-quiet);margin-left:9px}
+#crew-radio .rc-whisper{display:grid;gap:8px;border:1px solid #49b6ad;background:#113638;padding:12px;border-radius:12px;flex:none}
+#crew-radio>.rc-whisper{width:min(345px,calc(100vw - 20px));margin:0 0 8px auto;box-shadow:0 6px 20px #0006}
+#crew-radio .rc-call-state{font-weight:600;font-size:14px;color:#bff8ec}
+#crew-radio .rc-whisper button{flex:1}
+#crew-radio .rc-whisper .rc-end,#crew-radio .rc-decline{background:#4a2028;border-color:#a74257;color:#ffe2e3}
+#crew-radio .rc-transmitting{background:#472e1d;border-color:#ffb269}
+#crew-radio .rc-transmitting .rc-call-state{color:#ffce9c}
+#crew-radio .rc-transmitting .rc-whisper-mic{background:#ffb269;color:#321904;border-color:#ffd2a9}
 @media(max-width:480px){
   #crew-radio :is(input,select,button){min-height:44px;padding-inline:9px}
-  #crew-radio .rc-top{top:-12px}
+  #crew-radio .rc-pin{top:-12px}
   #crew-radio .rc-buses,#crew-radio .rc-matrix>div{grid-template-columns:minmax(0,1fr) repeat(2,88px)}
   #crew-radio .rc-guide small{display:none}
   #crew-radio .rc-buses button{padding:5px;min-height:34px}
   #crew-radio .rc-matrix label{min-height:44px}
+  #crew-radio .rc-nav{gap:5px;flex-wrap:wrap}
+  #crew-radio .rc-nav button{padding-inline:7px;font-size:14px}
   #crew-radio .rc-actions{gap:4px}
   #crew-radio .rc-actions button{font-size:13px}
   #crew-radio .rc-room,#crew-radio .rc-chat,#crew-radio .rc-controls{gap:7px}

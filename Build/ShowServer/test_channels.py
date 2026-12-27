@@ -12,6 +12,7 @@ import struct
 import tempfile
 from threading import Event, Thread
 import unittest
+from unittest.mock import patch
 
 import channels
 import server
@@ -30,6 +31,7 @@ def masked(op, data, final=True):
 class Client:
     def __init__(self, test, origin):
         self.test = test
+        self.refreshes = 0
         self.sock = socket.create_connection(('127.0.0.1', test.httpd.server_port), timeout=6)
         if CERT:
             trusted = ssl.create_default_context(cafile=CERT)
@@ -54,6 +56,14 @@ class Client:
         self.sock.sendall(masked(1, json.dumps(dict(kw, type=kind)).encode()))
 
     def receive(self):
+        while True:
+            op,payload = self.packet()
+            if op != 1 or json.loads(payload).get('type') != 'contactsChanged':
+                return op,payload
+            self.test.assertEqual(json.loads(payload),{'type':'contactsChanged'})
+            self.refreshes += 1
+
+    def packet(self):
         op, n = self.file.read(2)
         self.test.assertTrue(op & 128)
         self.test.assertLess(n, 128)
@@ -77,6 +87,9 @@ class Client:
 
     def speak(self, payload):
         self.sock.sendall(masked(2, payload))
+
+    def whisper(self, call, payload):
+        self.speak(struct.pack('<I', call) + payload)
 
     def hear(self, sender, payload):
         self.test.assertEqual(self.receive(), (2, struct.pack('<I', sender.stream) + payload))
@@ -131,10 +144,10 @@ class Channels(unittest.TestCase):
     def grant(self, role='planner'):
         return self.api('grant', name='Other', role=role, show='set', days=1)
 
-    def connect(self, key=None, channel='Production', show='set', denied=False):
+    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False):
         c = Client(self, 'http://127.0.0.1:9921')
         self.assertEqual(c.status, 101)
-        c.send('join', key=key or self.key, channel=channel, show=show)
+        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct)
         if denied:
             c.closed(4003)
         else:
@@ -142,7 +155,325 @@ class Channels(unittest.TestCase):
             c.history = c.ready['messages']
             c.members = c.expect('roster')['members']
             c.stream = c.members[-1]['stream']
+            c.identity = c.members[-1]['id']
         return c
+
+    def crew(self, size=3):
+        peers = []
+        for i in range(size):
+            p = self.connect(self.grant()['key'] if i else self.key, direct=True)
+            self.assertTrue(p.ready['direct'])
+            self.assertTrue(p.members[-1]['direct'])
+            for old in peers:
+                old.expect('roster')
+            peers.append(p)
+        return peers
+
+    def invite(self, a, b):
+        a.send('whisper', op='invite', peer=b.identity)
+        outgoing, incoming = a.expect('whisper'), b.expect('whisper')
+        self.assertEqual((outgoing['state'],outgoing['peer']),('outgoing',b.identity))
+        self.assertEqual((incoming['state'],incoming['peer']),('incoming',a.identity))
+        self.assertEqual(outgoing['call'],incoming['call'])
+        self.assertTrue(0 < outgoing['call'] < 2**32)
+        return outgoing['call']
+
+    def accept(self, a, b, call):
+        b.send('whisper', op='accept', call=call)
+        for p in (a,b):
+            state = p.expect('whisper')
+            self.assertEqual((state['state'],state['call']),('active',call))
+
+    def ended(self, call, reason, *peers):
+        for p in peers:
+            msg = p.expect('whisper')
+            self.assertEqual((msg['state'],msg['call'],msg['reason']), ('ended',call,reason))
+
+    def test_whisper_two_way_consent_no_leak_and_no_channel_fallback(self):
+        a,b,c = peers = self.crew()
+        all_channels = a.ready['channels']
+        for p in peers:
+            p.route(peers,listen=all_channels,talk=all_channels)
+        call = self.invite(a,b)
+        for p in peers:
+            roster = p.expect('roster')['members']
+            self.assertFalse(roster[0]['talk'] or roster[0]['listen'])
+            self.assertEqual(roster[1]['talk'],all_channels)
+            self.assertNotIn('call',roster[0])
+        # Early media, untargeted audio, and media from a third party are
+        # discarded. The ringing crew member can continue calling the show.
+        x,y = secrets.token_bytes(640),secrets.token_bytes(640)
+        a.whisper(call,x)
+        a.speak(x)
+        a.barrier()
+        b.speak(y)
+        c.hear(b,y)
+        for p in peers:
+            p.barrier()
+        self.accept(a,b,call)
+        for p in peers:
+            roster = p.expect('roster')['members']
+            self.assertFalse(roster[1]['talk'] or roster[1]['listen'])
+        a.speak(x)
+        b.speak(y)
+        c.whisper(call,y)
+        c.speak(y)
+        b.whisper(call+1,x)
+        for p in peers:
+            p.barrier()
+        a.whisper(call,x)
+        b.whisper(call,y)
+        a.hear(b,y)
+        b.hear(a,x)
+        c.barrier()
+        a.send('route',listen=all_channels,talk=all_channels)
+        self.assertEqual(a.expect('error')['request'],'route')
+        a.send('whisper',op='end',call=call)
+        self.ended(call,'Call ended',a,b)
+        for p in (a,b):
+            p.whisper(call,x)
+            p.speak(x)
+            p.barrier()
+        c.barrier()
+        a.route(peers,talk=['Stage'])
+        a.whisper(call,x)
+        a.speak(y)
+        c.hear(a,y)
+        c.barrier()
+
+    def test_whisper_decline_cancel_busy_stale_and_timeout(self):
+        a,b,c = peers = self.crew()
+        b.route(peers,talk=['Stage'])
+        c.route(peers,listen=['Stage'])
+        first = self.invite(a,b)
+        b.send('whisper',op='invite',peer=a.identity)
+        self.assertEqual(b.expect('error')['op'],'invite')
+        c.send('whisper',op='invite',peer=b.identity)
+        self.assertIn('busy',c.expect('error')['message'])
+        for p in (a,c):
+            p.send('whisper',op='accept',call=first)
+            self.assertEqual(p.expect('error')['request'],'whisper')
+        b.send('whisper',op='decline',call=first)
+        self.ended(first,'Declined',a,b)
+        b.speak(bytes(640))
+        c.hear(b,bytes(640))
+        second = self.invite(a,b)
+        self.assertNotEqual(first,second)
+        b.send('whisper',op='accept',call=first)
+        self.assertEqual(b.expect('error')['call'],first)
+        a.send('whisper',op='end',call=second)
+        self.ended(second,'Canceled',a,b)
+        b.speak(bytes(640))
+        c.hear(b,bytes(640))
+        self.assertEqual(channels.RING_SECONDS,30)
+        with patch.object(channels,'RING_SECONDS',.2):
+            third = self.invite(a,b)
+            self.ended(third,'No answer',a,b)
+        b.speak(bytes(640))
+        c.hear(b,bytes(640))
+        c.barrier()
+
+    def test_15_users_seven_private_pairs_and_one_listener_on_all_channels(self):
+        crew = self.crew(15)
+        listener = crew[-1]
+        listener.route(crew, listen=listener.ready['channels'], talk=listener.ready['channels'])
+        pairs = []
+        for i in range(0,14,2):
+            a,b = crew[i:i+2]
+            call = self.invite(a,b)
+            self.accept(a,b,call)
+            pairs.append((a,b,call))
+        frames = {p: [secrets.token_bytes(640) for _ in range(25)] for p in crew}
+        self.assertEqual(len({call for _,_,call in pairs}),7)
+        for index in range(25):
+            listener.speak(frames[listener][index])
+            for a,b,call in pairs:
+                a.whisper(call,frames[a][index])
+                b.whisper(call,frames[b][index])
+        for a,b,call in pairs:
+            for index in range(25):
+                a.hear(b,frames[b][index])
+                b.hear(a,frames[a][index])
+            a.send('direct', peer=b.identity, id='same-id', text=str(call))
+            message = a.expect('direct')['message']
+            self.assertEqual(b.expect('direct')['message'],message)
+            self.assertEqual(message['text'],str(call))
+            b.send('whisper',op='end',call=call)
+            self.ended(call,'Call ended',a,b)
+        for p in crew:
+            p.barrier()
+
+    def test_whisper_disconnect_reassignment_and_revoke(self):
+        a,b = self.crew(2)
+        first = self.invite(a,b)
+        self.accept(a,b,first)
+        self.config(op='assign',id=b.identity,channels=[])
+        self.ended(first,'Channel access changed',a,b)
+        a.updated()
+        self.assertEqual(b.updated()['channels'],[])
+        a.send('whisper',op='invite',peer=b.identity)
+        a.expect('error')
+        b.barrier()
+        self.config(op='assign',id=b.identity,channels=['Audio'])
+        a.updated()
+        b.updated()
+        second = self.invite(a,b)
+        self.accept(a,b,second)
+        a.whisper(first,bytes(640))
+        a.barrier()
+        b.barrier()
+        b.sock.sendall(masked(8,struct.pack('!H',1000)))
+        b.closed(1000)
+        self.ended(second,'Disconnected',a)
+        a.expect('roster')
+        c = self.connect(self.grant()['key'],direct=True)
+        a.expect('roster')
+        third = self.invite(a,c)
+        self.accept(a,c,third)
+        self.api('revoke',id=c.identity)
+        c.closed(4003)
+        self.ended(third,'Disconnected',a)
+        a.expect('roster')
+        a.barrier()
+
+    def test_direct_private_thread_acknowledgment_and_offline_delivery(self):
+        a,b,c = self.crew()
+        b.send('chat',channel='Stage')
+        b.expect('history')
+        text = dict(peer=b.identity, id='message1', text='Private note', user=c.identity, author='Spoof')
+        a.send('direct',**text)
+        echo,delivery = a.expect('direct'),b.expect('direct')
+        self.assertEqual(echo['peer'],b.identity)
+        self.assertEqual(delivery['peer'],a.identity)
+        message = echo['message']
+        self.assertEqual(delivery['message'],message)
+        self.assertEqual((message['user'],message['author']),(a.identity,'Lead'))
+        a.send('direct',**text)
+        self.assertEqual(echo,a.expect('direct'))
+        a.send('direct',**dict(text,text='Reuse the same ID'))
+        self.assertEqual(a.expect('error')['request'],'direct')
+        b.barrier()
+        c.barrier()
+        c.send('thread',peer=a.identity)
+        self.assertEqual(c.expect('thread')['messages'],[])
+        b.send('directory')
+        people = {p['id']:p for p in b.expect('directory')['contacts']}
+        self.assertEqual(people[a.identity]['unread'],1)
+        b.send('thread',peer=a.identity)
+        self.assertEqual(b.expect('thread')['messages'],[message])
+        b.send('read',peer=a.identity,seq=message['seq'])
+        b.send('directory')
+        people = {p['id']:p for p in b.expect('directory')['contacts']}
+        self.assertEqual(people[a.identity]['unread'],0)
+        offline = self.grant()
+        a.send('direct',peer=offline['id'],id='offline',text='For later')
+        sent = a.expect('direct')['message']
+        late = self.connect(offline['key'],direct=True)
+        for p in (a,b,c):
+            p.expect('roster')
+        self.assertEqual(late.history,[])
+        late.send('thread',peer=a.identity)
+        self.assertEqual(late.expect('thread')['messages'],[sent])
+        late.send('directory')
+        people = {p['id']:p for p in late.expect('directory')['contacts']}
+        self.assertEqual(people[a.identity]['unread'],1)
+
+    def test_direct_scope_denials_keep_public_socket_usable(self):
+        a,b = self.crew(2)
+        self.config(op='assign',id=a.identity,channels=['Production'])
+        a.updated()
+        b.updated()
+        self.config(op='assign',id=b.identity,channels=['Stage'])
+        a.updated()
+        b.updated()
+        a.send('directory')
+        self.assertEqual(a.expect('directory')['contacts'],[])
+        for kind in ('thread','direct','read','whisper'):
+            a.send(kind,op='invite',peer=b.identity,id='deny',text='Private',seq=1)
+            self.assertEqual(a.expect('error')['request'],kind)
+        b.barrier()
+        a.send('message',id='normal',text='Normal crew message')
+        self.assertEqual(a.expect('message')['message']['text'],'Normal crew message')
+        old = self.connect(self.grant()['key'])
+        a.expect('roster')
+        b.expect('roster')
+        self.assertFalse(old.members[-1]['direct'])
+        a.send('whisper',op='invite',peer=old.identity)
+        a.expect('error')
+        old.send('whisper',op='invite',peer=a.identity)
+        old.expect('error')
+        a.send('direct',id='later',peer=old.identity,text='Check after upgrading')
+        a.expect('direct')
+        old.barrier()
+        other = self.connect(show='other',direct=True)
+        other.send('thread',peer=old.identity)
+        self.assertEqual(other.expect('thread')['messages'],[])
+        other.send('whisper',op='invite',peer=old.identity)
+        other.expect('error')
+        old.barrier()
+
+    def test_direct_history_is_rechecked_after_access_changes(self):
+        a,b = self.crew(2)
+        a.send('direct',peer=b.identity,id='private',text='For the assigned crew member')
+        a.expect('direct')
+        b.expect('direct')
+        entered,release = Event(),Event()
+        def delayed_history(path,key,req):
+            result = server.channel_api(path,key,req)
+            if req['mode']=='thread':
+                entered.set()
+                if not release.wait(3):
+                    raise RuntimeError('A channel reassignment waited for a history read.')
+            return result
+        self.httpd.channel_api = delayed_history
+        b.send('thread',peer=a.identity)
+        try:
+            self.assertTrue(entered.wait(2))
+            self.config(op='assign',id=b.identity,channels=[])
+            a.updated()
+            b.updated()
+        finally:
+            release.set()
+        self.assertEqual(b.expect('error')['request'],'thread')
+        b.send('directory')
+        self.assertEqual(b.expect('directory')['contacts'],[])
+        b.barrier()
+
+    def test_contacts_refresh_on_offline_access_changes(self):
+        a = self.connect(direct=True)
+        legacy = self.connect(self.grant()['key'])
+        a.expect('roster')
+        other = self.connect(show='other',direct=True)
+        before = a.refreshes
+        field = self.grant('technician')
+        a.barrier()
+        self.assertEqual(a.refreshes,before+1)
+        a.send('directory')
+        self.assertNotIn(field['id'],[p['id'] for p in a.expect('directory')['contacts']])
+        self.api('publish', show='set', audience='field', tag='1', details={
+            'version':1, 'id':'set', 'show':'Studio', 'venue':'Local', 'warehouse':'UTC',
+            'events':[], 'trips':[], 'tasks':[], 'units':[], 'cables':[]})
+        a.send('directory')
+        self.assertIn(field['id'],[p['id'] for p in a.expect('directory')['contacts']])
+        self.assertEqual(a.refreshes,before+2)
+        self.api('withdraw', tag='1', show='set')
+        a.send('directory')
+        self.assertNotIn(field['id'],[p['id'] for p in a.expect('directory')['contacts']])
+        self.assertEqual(a.refreshes,before+3)
+        other.barrier()
+        self.assertEqual(other.refreshes,0)
+        offline = self.grant()
+        a.send('directory')
+        self.assertIn(offline['id'],[p['id'] for p in a.expect('directory')['contacts']])
+        self.assertEqual(a.refreshes,before+4)
+        self.api('revoke',id=offline['id'])
+        a.send('directory')
+        self.assertNotIn(offline['id'],[p['id'] for p in a.expect('directory')['contacts']])
+        self.assertEqual(a.refreshes,before+5)
+        other.barrier()
+        self.assertEqual(other.refreshes,2)
+        legacy.barrier()
+        self.assertEqual(legacy.refreshes,0)
 
     def test_handshake_framing_and_limits(self):
         self.assertEqual(Client(self, 'https://unrelated.invalid').status, 403)

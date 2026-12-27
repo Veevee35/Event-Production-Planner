@@ -32,7 +32,7 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use the 6.0.3 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use the 6.0.4 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -76,7 +76,36 @@
     "check": "The director hears simultaneous replies, a call aimed at Cameras stays off unrelated channels and reconnecting never opens a microphone."
   },
   {
-
+    "id": "whisper",
+    "title": "Call or text one crew member",
+    "intro": "Give Camera 2 a framing note without interrupting the other operators. Use direct text to keep listening to the show, or use Whisper mode when both of you can step away from crew audio.",
+    "image": "Whisper.png",
+    "caption": "Check the name under To before sending a direct message or starting a Whisper call.",
+    "steps": [
+      {
+        "title": "Choose one operator",
+        "body": "Use separate crew keys for the same booking. Assign both accounts to at least one common channel. Publish the field guide for phone users. Open **Crew channels > Join > Direct**. Under **To**, choose Camera 2."
+      },
+      {
+        "title": "Leave a direct message",
+        "body": "Type the framing note and choose **Send**. Camera 2 can read it on return, even if offline when you sent it. Unread counts help identify new replies. The server stores the latest 100 messages for each pair on this booking. The host and its backups hold readable copies. Keep keys separate."
+      },
+      {
+        "title": "Start a Whisper call",
+        "body": "When Camera 2 is online, choose **Whisper mode**. Your crew audio stops immediately. Camera 2 has 30 seconds to **Accept** or **Decline**. Only accepting takes Camera 2 off crew audio. Check the name on the call banner."
+      },
+      {
+        "title": "Talk both ways",
+        "body": "Both microphones start off. Choose **Enable mic** on both devices and allow microphone access. Speak at the same time to check full duplex. Use **Mute mic** to keep listening without transmitting. Neither caller hears the crew channels during the call."
+      },
+      {
+        "title": "Return to the show",
+        "body": "Choose **End**. Switch back to **Crew**, choose **Join voice**, check Listen and Talk and enable your mic when ready. A dropped connection or loss of the last shared assignment also ends the call. You always rejoin crew voice yourself."
+      }
+    ],
+    "check": "A third operator listening on all channels hears neither caller and sees no direct messages. Ending the call leaves both microphones off."
+  },
+  {
     "id": "accesskeys",
     "title": "Give each operator the right access",
     "intro": "Assign one key per person. Use the narrowest role that covers the job and set a short expiration for temporary crews.",

@@ -150,6 +150,7 @@ public:
 	double Length() const;
 	bool Playing() const {return bPlaying;}
 	void Play();
+	void ExportSyncReport();
 	void Pause();
 	void Stop();
 	void Seek(double Seconds);
@@ -207,6 +208,7 @@ public:
 	bool VerifyCameraMoves(FString& Error);
 #endif
 private:
+	FString SyncReport() const;
 	struct FRun;
 	TSharedPtr<FRun> Run;
 	struct FCameraRun;
@@ -228,14 +230,14 @@ private:
 	bool bPlaying=false, bChase=false, bLocated=true;
 	FString Note;
 	void Changed();
-	void Trigger(const FTSAVTimelineCue& Cue,double Late);
+	bool Trigger(const FTSAVTimelineCue& Cue,double Late);
 	void AdvanceTo(double Seconds);
 	void StartAt(double Seconds,bool bLocate);
 	void Release(bool bStop);
 	void ResumeAudio();
 	void QueueAudio();
 	void ProcessMidi(const struct FTSAVMidiMessage& Message,double Now);
-	void DispatchMidi(const FTSAVTimelineCue& Cue);
+	bool DispatchMidi(const FTSAVTimelineCue& Cue);
 	void ReleaseNotes();
 	void LocateTargets(double Seconds);
 };

@@ -7,6 +7,11 @@
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVVideoSwitcher.h"
 #include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Project/TSAVProjectSubsystem.h"
 #if !UE_BUILD_SHIPPING
 #include "Blocking/TSAVPerformer.h"
 #endif
@@ -33,6 +38,15 @@ namespace TSAVTransport
 
 struct UTSAVTimeline::FRun
 {
+	struct FObservation
+	{
+		ETSAVCueType Lane;
+		FString Label, Scheduled, Dispatched, Problem;
+		double DelayMs, FrameMs;
+	};
+	TArray<FObservation> Observations;
+	FString Origin;
+	int32 Expected=0;
 	FTSAVTimelineMidi Midi;
 	TMap<FGuid,TSharedPtr<FTSAVTimelineAudio>> Clips;
 	TSet<FGuid> Active, Failed;
@@ -191,6 +205,9 @@ void UTSAVTimeline::StartAt(double Seconds,bool bLocate)
 	{
 		Run->NextIndex=0;
 		while (Data.Cues.IsValidIndex(Run->NextIndex) && Data.Cues[Run->NextIndex].Seconds<Cursor-1.e-6) ++Run->NextIndex;
+		Run->Observations.Reset();
+		Run->Origin=Format(Seconds)+(bChase?TEXT(" / MIDI timecode"):TEXT(" / internal transport"));
+		Run->Expected=Data.Cues.Num()-Run->NextIndex;
 		if (Run->NextIndex) LocateTargets(Cursor);
 	}
 	bLocated=false;
@@ -263,14 +280,15 @@ void UTSAVTimeline::ResumeAudio()
 	}
 }
 
-void UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
+bool UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
 {
 	switch (C.Type)
 	{
 	case ETSAVCueType::Audio:
 	{
-		if (Late>=C.Duration || Run->Failed.Contains(C.Id)) return;
-		if (Run->Active.Num()>=32) {Note=TEXT("Already playing 32 audio clips.");return;}
+		if (Late>=C.Duration) { Note=TEXT("Audio window missed."); return false; }
+		if (Run->Failed.Contains(C.Id)) { Note=TEXT("Could not pre-load audio. Check the linked file."); return false; }
+		if (Run->Active.Num()>=32) {Note=TEXT("Already playing 32 audio clips.");return false;}
 		auto& Clip=Run->Clips.FindOrAdd(C.Id);
 		FString Problem;
 		bool Ready=Clip.IsValid();
@@ -281,31 +299,90 @@ void UTSAVTimeline::Trigger(const FTSAVTimelineCue& C,double Late)
 			Note=C.Name+TEXT(" / ")+Problem;
 			Run->Failed.Add(C.Id);
 			Run->Clips.Remove(C.Id);
+			return false;
 		}
 		break;
 	}
 	case ETSAVCueType::Lighting:
 	{
 		auto* Show=ATSAVLightingShow::Find(GetWorld());
-		if (Show && Show->IsBlind()) Note=TEXT("Blind is holding lighting. Timeline lighting cue skipped.");
-		else if (!Show || !Show->TimelineGo(C.StackId,C.SceneId,float(Late))) Note=TEXT("Missing lighting scene / ")+C.Name;
+		if (Show && Show->IsBlind()) { Note=TEXT("Blind is holding lighting. Timeline lighting cue skipped."); return false; }
+		if (!Show || !Show->TimelineGo(C.StackId,C.SceneId,float(Late))) { Note=TEXT("Missing lighting scene / ")+C.Name; return false; }
 		break;
 	}
 	case ETSAVCueType::Video:
 	{
 		auto* Desk=TSAVTransport::Router(GetWorld(),C.SwitcherId);
-		if (!Desk) { Note=TEXT("Missing switcher / ")+C.Name; break; }
+		if (!Desk) { Note=TEXT("Missing switcher / ")+C.Name; return false; }
 		if (TSAVTransport::IsTake(C))
 		{
-			if (!Desk->GetBusInputId(TEXT("Preview")).IsValid()) Note=TEXT("Choose a Preview input before a take.");
+			if (!Desk->GetBusInputId(TEXT("Preview")).IsValid()) { Note=TEXT("Choose a Preview input before a take."); return false; }
 			else if (C.Action==TEXT("Auto")) Desk->AutoTransition();
 			else Desk->Cut();
 		}
-		else if (!Desk->SetBusInput(FName(*C.Action),C.InputId)) Note=TEXT("Missing switcher input / ")+C.Name;
+		else if (!Desk->SetBusInput(FName(*C.Action),C.InputId)) { Note=TEXT("Missing switcher input / ")+C.Name; return false; }
 		break;
 	}
-	case ETSAVCueType::Midi: DispatchMidi(C); break;
+	case ETSAVCueType::Midi: return DispatchMidi(C);
 	}
+	return true;
+}
+
+FString UTSAVTimeline::SyncReport() const
+{
+	auto Html=[](FString S)
+	{
+		return S.Replace(TEXT("&"),TEXT("&amp;")).Replace(TEXT("<"),TEXT("&lt;")).Replace(TEXT(">"),TEXT("&gt;"));
+	};
+	FString Out=TEXT("<!doctype html><html lang=en><meta charset=utf-8><title>Rehearsal sync report</title>")
+		TEXT("<style>body{margin:4%;font:15px system-ui;color:#172c42}table{border-collapse:collapse;width:100%;margin:1em 0 2em;font-variant-numeric:tabular-nums}")
+		TEXT("th,td{padding:.55em;text-align:left;border-bottom:1px solid #ccd8df;overflow-wrap:anywhere}th{background:#eaf2fc}tr{break-inside:avoid}b{color:#a34000}h1{margin-bottom:.2em}</style>")
+		TEXT("<body><header>EVENT PRODUCTION PLANNER &nbsp; / &nbsp; TIMELINE</header><h1>Rehearsal sync report</h1>");
+	Out+=FString::Printf(TEXT("%s &nbsp; / &nbsp; Start %s &nbsp; / &nbsp; %d of %d scheduled cues attempted"),
+		*FDateTime::Now().ToString(),*Run->Origin,Run->Observations.Num(),Run->Expected);
+	Out+=TEXT("<p>Offsets measure local dispatch completion against the playback clock, including same-frame processing. ")
+		TEXT("Late means at least one timeline frame. Audio can catch up by seeking. These measurements exclude downstream device latency, manual triggers and locate recalls.</p>")
+		TEXT("<table><thead><tr><th>Lane<th>Sent<th>Late<th>Skipped<th>Mean delay<th>Worst delay</thead><tbody>");
+	const TCHAR* Lanes[]={TEXT("Audio"),TEXT("Lighting"),TEXT("Video"),TEXT("MIDI")};
+	for (int32 I=0; I<4; ++I)
+	{
+		int32 Count=0, Late=0, Failed=0;
+		double Sum=0., Peak=0.;
+		for (const auto& Row:Run->Observations)
+		{
+			if (int32(Row.Lane)!=I) continue;
+			if (!Row.Problem.IsEmpty()) { ++Failed; continue; }
+			++Count;
+			if (Row.DelayMs>=Row.FrameMs) ++Late;
+			Sum+=Row.DelayMs;
+			Peak=FMath::Max(Peak,Row.DelayMs);
+		}
+		Out+=FString::Printf(TEXT("<tr><th>%s<td>%d<td>%d<td>%d"),Lanes[I],Count,Late,Failed);
+		Out+=Count?FString::Printf(TEXT("<td>%.2f ms<td>%.2f ms"),Sum/Count,Peak):FString(TEXT("<td>-<td>-"));
+	}
+	Out+=TEXT("</tbody></table><h2>Cue log</h2><table><thead><tr><th>Lane<th>Cue<th>Scheduled<th>Dispatch<th>Offset<th>Frames<th>Result</thead><tbody>");
+	for (const auto& Row:Run->Observations)
+	{
+		Out+=FString::Printf(TEXT("<tr><td>%s<td>%s<td>%s"),Lanes[int32(Row.Lane)],*Html(Row.Label),*Row.Scheduled);
+		if (!Row.Problem.IsEmpty()) Out+=TEXT("<td>-<td>-<td>-<td><b>Skipped</b> &middot; ")+Html(Row.Problem);
+		else Out+=FString::Printf(TEXT("<td>%s<td>%+.2f ms<td>%+.2f<td>%s"),*Row.Dispatched,Row.DelayMs,Row.DelayMs/Row.FrameMs,
+			Row.DelayMs>=Row.FrameMs?TEXT("<b>Late</b>"):TEXT("On time"));
+	}
+	return Out+TEXT("</tbody></table></body></html>");
+}
+
+void UTSAVTimeline::ExportSyncReport()
+{
+	if (bPlaying) { Note=TEXT("Pause or stop before exporting the sync report."); return; }
+	if (Run->Observations.IsEmpty()) { Note=TEXT("Play scheduled cues, then pause or stop to export a sync report."); return; }
+	const FString Dir=UTSAVProjectSubsystem::GetProjectsDirectory()/TEXT("Exports");
+	const FString File=FPaths::ConvertRelativePathToFull(Dir/(TEXT("Rehearsal-")+FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-"))+
+		FGuid::NewGuid().ToString().Left(8)+TEXT(".html")));
+	if (!IFileManager::Get().MakeDirectory(*Dir,true) ||
+		!FFileHelper::SaveStringToFile(SyncReport(),*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{ Note=TEXT("Could not write sync report to the project Exports folder."); return; }
+	Note=TEXT("Saved to ")+File;
+	if (!FApp::IsUnattended()) FPlatformProcess::LaunchFileInDefaultExternalApplication(*File);
 }
 
 void UTSAVTimeline::Fire(FGuid Id)
@@ -325,6 +402,7 @@ void UTSAVTimeline::Fire(FGuid Id)
 
 void UTSAVTimeline::AdvanceTo(double Seconds)
 {
+	const double FrameStart=FPlatformTime::Seconds();
 	auto* Show=ATSAVLightingShow::Find(GetWorld());
 	auto AdvanceLights=[&](double To){
 		if (Show && To>Cursor) Show->TimelineAdvance(float(To-Cursor));
@@ -336,7 +414,14 @@ void UTSAVTimeline::AdvanceTo(double Seconds)
 	{
 		const auto& C=Data.Cues[Run->NextIndex++];
 		AdvanceLights(FMath::Max(Cursor,C.Seconds));
-		Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
+		// Use the transport target, not Cursor (which has just been snapped to the cue).
+		// Include time spent processing earlier events and submitting this event.
+		const bool Sent=Trigger(C,C.Type==ETSAVCueType::Audio ? FMath::Max(0.,Seconds-C.Seconds) : 0.);
+		const double At=Seconds+(FPlatformTime::Seconds()-FrameStart);
+		const double Fps=Rate()==2997?30000./1001.:double(Rate());
+		Run->Observations.Add(FRun::FObservation{C.Type,C.Name+(C.Action.IsEmpty()?FString():TEXT(" / ")+C.Action),
+			Format(C.Seconds),Format(At),Sent?FString():Note.IsEmpty()?FString(TEXT("Dispatch failed")):Note,
+			1000.*(At-C.Seconds),1000./Fps});
 	}
 	AdvanceLights(Seconds);
 	EvaluateBlocking();
@@ -520,21 +605,22 @@ void UTSAVTimeline::Forget(const FString& Action,FGuid Id)
 	Note=TEXT("MIDI assignment cleared.");
 }
 
-void UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
+bool UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
 {
-	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::Midi)) {Note=TEXT("Private rehearsal skipped MIDI out.");return;}
-	if (!Armed(false)) {Note=TEXT("MIDI output disarmed. Skipped / ")+Cue.Name; return;}
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::Midi)) {Note=TEXT("Private rehearsal skipped MIDI out.");return false;}
+	if (!Armed(false)) {Note=TEXT("MIDI output disarmed. Skipped / ")+Cue.Name; return false;}
 	const int32 Channel=Cue.Channel-1;
 	const int32 Key=(Channel<<7)|Cue.Data1;
 	const uint8 Kind=Cue.Action==TEXT("Note")?0x90:Cue.Action==TEXT("CC")?0xb0:0xc0;
 	FString Error;
 	if (Kind==0x90 && Run->NoteEnds.Contains(Key))
 	{
-		if (!Run->Send(0x80|Channel,Cue.Data1,0,Error)) {Note=Error;return;}
+		if (!Run->Send(0x80|Channel,Cue.Data1,0,Error)) {Note=Error;return false;}
 		Run->NoteEnds.Remove(Key);
 	}
-	if (!Run->Send(Kind|Channel,Cue.Data1,Kind==0xc0?0:Cue.Data2,Error)) {Note=Error;return;}
+	if (!Run->Send(Kind|Channel,Cue.Data1,Kind==0xc0?0:Cue.Data2,Error)) {Note=Error;return false;}
 	if (Kind==0x90) Run->NoteEnds.Add(Key,FPlatformTime::Seconds()+Cue.Gate);
+	return true;
 }
 
 void UTSAVTimeline::ProcessMidi(const FTSAVMidiMessage& M,double Now)
@@ -662,6 +748,8 @@ bool UTSAVTimeline::VerifyTimeline(FString& Error)
 	if (Show->GetCurrentCue()!=1 || Switcher->GetBusInputId(TEXT("Program"))!=Video[0].InputId ||
 		Run->Sent.Num()!=1 || Run->Sent[0].Status!=0x93) return Fail(TEXT("Time zero"));
 	AdvanceTo(.55);
+	if (Run->Observations.Num()!=7 || Run->Observations[3].DelayMs<349.9 || !SyncReport().Contains(TEXT("Late")))
+		return Fail(TEXT("Measured cue dispatch"));
 	if (Show->GetCurrentCue()!=2 || Switcher->GetBusInputId(TEXT("Program"))!=Video[1].InputId ||
 		Run->Sent.Num()!=2 || Run->Sent[1].Status!=0xb3 || Run->Sent[1].Data2!=64) return Fail(TEXT("Grouped cues"));
 	Pause();
@@ -670,6 +758,17 @@ bool UTSAVTimeline::VerifyTimeline(FString& Error)
 	AdvanceTo(1.1);
 	if (Run->Sent.Num()!=3 || Run->Sent.Last().Status!=0xc3) return Fail(TEXT("Resume once"));
 	Stop();
+	if (Run->Observations.Num()!=8) return Fail(TEXT("Retain pause and stop observations"));
+	Run->bSimulate=false;
+	Seek(.8);
+	Play();
+	if (!Run->Observations.IsEmpty()) return Fail(TEXT("Exclude locate recalls"));
+	AdvanceTo(1.1);
+	if (Run->Observations.Num()!=1 || Run->Observations[0].Problem.IsEmpty() || !SyncReport().Contains(TEXT("Skipped")))
+		return Fail(TEXT("Disarmed report"));
+	UE_LOG(LogTemp,Display,TEXT("TSAV_SYNC_REPORT_PASS delay=1 pause=1 locate=1 blocked=1"));
+	Stop();
+	Run->bSimulate=true;
 	Seek(.8);
 	Play();
 	if (Run->Sent.Num()!=3 || Show->GetCurrentCue()!=2 || Switcher->GetBusInputId(TEXT("Program"))!=Video[1].InputId)

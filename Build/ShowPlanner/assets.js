@@ -7,7 +7,7 @@ const str=x=>String(x??'').trim();
 const token=x=>str(x).normalize('NFC').toUpperCase();
 const unique=()=>root.crypto.randomUUID();
 const flags={ready:'Ready',damaged:'Damaged',missing:'Missing'};
-const actions={register:'Registered',edit:'Updated',checkout:'Checked out',return:'Returned',damaged:'Damaged',missing:'Missing',repair:'Restored'};
+const actions={register:'Registered',edit:'Updated',checkout:'Checked out',return:'Returned',damaged:'Damaged',missing:'Missing',repair:'Restored',seal:'Sealed',unseal:'Seal broken'};
 const states={request:'Request',confirmed:'Confirmed',out:'Picked up',returned:'Returned',cancelled:'Cancelled'};
 const text=x=>typeof x==='string'&&!x.includes('\0');
 const required=x=>text(x)&&!!x.trim()&&!/[\r\n]/.test(x);
@@ -24,6 +24,11 @@ const productName=(db,key)=>db.stock.find(p=>p.key===key)?.name||key;
 const byId=(list,id)=>list?.find(x=>x.id===id);
 const check=(yes,why)=>{if(!yes)throw Error(why)};
 const tagMatches=(unit,t)=>t&&(token(unit.barcode)===t||token(unit.serial)===t);
+const ensureLoose=a=>check(!a?.sealId,'This unit is sealed. Use Sealed cases to check out, swap or reconcile the whole case.');
+function checkSealCodes(db,tags){
+  for(const s of db.shows)for(const seal of s.seals||[])
+    check(!tags.has(seal.code)&&!seal.swaps?.some(change=>tags.has(change.code)),'That tag already identifies a case seal.');
+}
 const checkList=(arr,label)=>{
   check(Array.isArray(arr),'Missing '+label+'.');
   const seen=new Set();
@@ -60,6 +65,7 @@ function validate(db){
     check(Array.isArray(a.history)&&a.history.every(h=>h&&Object.hasOwn(actions,h.action)&&
       [h.when,h.showId,h.showName,h.location,h.note].every(text)&&Number.isFinite(Date.parse(h.when))),'Invalid asset history.');
   }
+  checkSealCodes(db,tags);
   const totals=B.assetTotals(db);
   for(const p of db.stock)check((totals.get(p.key)?.tagged||0)<=(p.owned??Infinity),'Asset tags exceed owned stock for '+p.name+'.');
   for(const s of db.shows)if(s.rentals!==undefined){
@@ -75,9 +81,11 @@ function record(unit,action,show,opts){
 function register(db,data,opts={}){
   const list=db.assets||[],old=byId(list,data.id),product=db.stock.find(p=>p.key===data.key);
   check(product,'Choose an existing warehouse product.');
+  ensureLoose(old);
   check(!old||!old.showId&&old.key===data.key,'Return this asset before editing. Product links cannot be reassigned.');
   const barcode=str(data.barcode),serial=str(data.serial),home=str(data.home);
   check(required(barcode),'Scan or type the barcode.');
+  checkSealCodes(db,new Set([token(barcode),token(serial)]));
   check(!list.some(a=>a!==old&&(tagMatches(a,token(barcode))||tagMatches(a,token(serial)))),'That barcode or serial number already identifies another asset.');
   check(old||product.owned==null||list.filter(a=>a.key===product.key).length<product.owned,
     'All owned units are tagged. Update the owned count in Inventory before adding another.');
@@ -92,15 +100,19 @@ function register(db,data,opts={}){
 function scan(db,show,code,action,opts={}){
   const value=token(code),asset=db.assets?.find(a=>tagMatches(a,value));
   check(asset,'No matching barcode or serial number. Register the unit first.');
+  ensureLoose(asset);
   check(['checkout','return','damaged','missing','repair'].includes(action),'Choose a scan action.');
   const location=str(opts.location),holder=byId(db.shows,asset.showId);
-  let booking=holder;
+  let booking=holder||opts.inspectedFor;
   if(action==='checkout'){
     check(show&&byId(db.shows,show.id),'Choose a booking before checking out.');
     check(!asset.showId,'Already checked out to '+(holder?.name||'another show')+'.');
     check(asset.condition==='ready','Inspect and restore this asset before checkout.');
     const product=db.stock.find(p=>p.key===asset.key),counts=B.assetTotals(db).get(asset.key);
-    const n=db.assets.filter(a=>a.key===asset.key&&a.showId===show.id).length;
+    // Count pre-packed units against the same pull. Whole-case scans unlock
+    // only the member being moved, so they do not double-count this unit.
+    const seals=new Set((show.seals||[]).filter(r=>r.status==='sealed').map(r=>r.id));
+    const n=db.assets.filter(a=>a.key===asset.key&&(a.showId===show.id||seals.has(a.sealId))).length;
     check(n<B.demandOf(B.linesFor(show).get(asset.key)),'No remaining warehouse pull for this product. Adjust the show quantity first.');
     const capacity=B.available({...product,...counts});
     check(capacity!=null&&counts.checkedOut<capacity,'Check owned counts, holds and repairs. No verified units available.');
@@ -169,7 +181,8 @@ function transition(show,r,action,quoteId='',when=new Date(),db={}){
   }else throw Error('Unknown rental action.');
 }
 function canRemove(db,show){
-  return !db.assets?.some(a=>a.showId===show.id)&&!show.rentals?.some(r=>['confirmed','out'].includes(r.status));
+  return !db.assets?.some(a=>a.showId===show.id)&&!show.rentals?.some(r=>['confirmed','out'].includes(r.status))&&
+    !show.seals?.some(c=>c.status==='sealed'||c.status==='out');
 }
 // Keep a ledger of every trip, including repeat checkouts of the same unit.
 // Repairing an item later does not rewrite the original return condition.
@@ -318,7 +331,7 @@ function render(ctx,work,section){
       repair:'Only restore located or repaired equipment after inspection. These units become available immediately.'}[state.action]);
     work.innerHTML='<section class="as-panel"><div class="spread"><div><h2>Serialized inventory</h2>'+
       help('Tag individual units of owned stock. Untagged units remain in the warehouse count.')+'</div><div class="row">'+
-      button('manage','Inventory','')+button('register','+ Register unit','primary')+'</div></div>'+
+      button('manage','Inventory','')+button('seals','Sealed cases','')+button('register','+ Register unit','primary')+'</div></div>'+
       '<div class="bk-tabs">'+modes.map(([k,label,n,caption])=>button(k,label+'<strong>'+n+'</strong><small>'+caption+'</small>','')).join('')+'</div>'+
       (list.length?'<form class="as-scan"><div class="row"><label class="field">Operation<select name="action">'+
         options.map(k=>opt(k,verbs[k],state.action===k)).join('')+'</select></label>'+
@@ -332,6 +345,7 @@ function render(ctx,work,section){
     const holder=a=>byId(db.shows,a.showId)?.name||'';
     const product=a=>products.get(a.key);
     bind('manage',()=>ctx.go('inventory'));
+    bind('seals',()=>ctx.go('seals'));
     bind('register',()=>db.stock.length?edit():ctx.toast('Add a product in Inventory first.'));
     bind('template',()=>ctx.csv('New-asset-tags.csv',[headings,...db.stock.map(p=>[p.key,'','',p.location||'',''])]));
     bind('report',()=>trips.length?ctx.csv('Asset-returns.csv',[['Show','Product','Barcode','Serial','Checkout UTC','Reconciled UTC','Result','Location','Note'],
@@ -365,8 +379,11 @@ function render(ctx,work,section){
         const out=scanner.querySelector('output');
         try{
           state.location=f.location.value.trim();
-          const a=scan(db,show,f.scan.value,state.action,{location:state.location});
-          state.last=a.barcode+' · '+actions[state.action]+' · '+(a.location||'No location');
+          const a=show?.seals?.some(c=>c.code===token(f.scan.value))?
+            root.TSAVSeals.scan(db,show,f.scan.value,state.action,{location:state.location}):
+            scan(db,show,f.scan.value,state.action,{location:state.location});
+          state.last=a.units?a.caseId+' / '+actions[state.action]+' / '+a.units.length+' tagged':
+            a.barcode+' · '+actions[state.action]+' · '+(a.location||'No location');
           ctx.save();
           work.querySelector('.as-scan [name=scan]')?.focus({preventScroll:true});
         }catch(err){out.textContent=err.message;out.className='bad';f.scan.select()}
@@ -396,7 +413,7 @@ function render(ctx,work,section){
         '<tr><td><strong>'+title(a.key)+'</strong><small>'+e(product(a).stockId||a.key)+'</small></td><td><strong>'+e(a.barcode)+'</strong><small>'+e(a.serial||'No serial')+
         '</small></td><td><span class="pill '+(a.showId?'':a.condition==='ready'?'ok':'bad')+'">'+(a.showId?'Checked out':flags[a.condition])+'</span><small>'+e(holder(a))+
         '</small></td><td>'+e(a.location||'—')+'</td><td><div class="row">'+
-        (a.showId&&show?.id!==a.showId?button('holder'+i,'View booking'):a.condition!=='ready'?button('repair'+i,'Restore'):
+        (a.sealId?button('sealed'+i,'Sealed case'):a.showId&&show?.id!==a.showId?button('holder'+i,'View booking'):a.condition!=='ready'?button('repair'+i,'Restore'):
           a.showId?button('return'+i,'Return')+button('damaged'+i,'Damaged')+button('missing'+i,'Missing'):
           (show?button('checkout'+i,'Check out'):'')+button('edit'+i,'Edit'))+
         button('log'+i,'History')+'</div></td></tr>'),none)+
@@ -404,6 +421,11 @@ function render(ctx,work,section){
       bind('prev',()=>{state.page--;refresh()});
       bind('next',()=>{state.page++;refresh()});
       current.forEach((a,i)=>{
+        bind('sealed'+i,()=>{
+          const owner=db.shows.find(s=>s.seals?.some(c=>c.id===a.sealId));
+          if(owner&&show!==owner)ctx.select(owner.id);
+          ctx.go('seals');
+        });
         bind('edit'+i,()=>edit(a));
         bind('holder'+i,()=>ctx.select(a.showId));
         bind('log'+i,()=>dialog(a.barcode+' · '+product(a).name,help('Serial '+e(a.serial||'—')+' · Home '+e(a.home||'—')+' · Times shown in UTC')+
@@ -615,7 +637,7 @@ function review(ctx,work){
   validate(db);
   return true;
 }
-const api={render,validate,canRemove,register,scan,reconciliation,request,quote,transition,shortages,issues,costs,review,prepareImport,total};
+const api={render,validate,canRemove,register,scan,record,reconciliation,request,quote,transition,shortages,issues,costs,review,prepareImport,total};
 root.TSAVAssets=api;
 if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

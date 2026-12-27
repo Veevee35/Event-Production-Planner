@@ -146,7 +146,7 @@ function log(m,action,date){
   (m.history??=[]).push({action,date});
 }
 function issue(m,p,now=new Date().toISOString()){
-  if(!p.events.length&&!p.tasks.length)throw Error('Assign an activity or task before issuing a packet.');
+  if(!p.events.length&&!p.tasks.length&&!m.issued)throw Error('Assign an activity or task before issuing a packet.');
   if(!p.issued){
     Object.assign(m,{revision:p.revision,issued:p.snapshot,issuedAt:now,ackAt:''});
     log(m,'Issued packet R'+p.revision,now);
@@ -239,7 +239,8 @@ function printPacket(p){
     '.crew-zone{color:#086355}.crew-notes{white-space:pre-line}small{text-transform:uppercase;color:#465f78}'+
     '@media(max-width:580px){article{display:block}}@media print{body{padding:0;font-size:10pt}h3{break-after:avoid}}</style>'+
     '<small>Personal itinerary · Revision '+p.revision+'</small><h1>'+txt(p.name)+'</h1><p>'+txt(p.role)+'</p>'+
-    '<h2>'+txt(p.show)+'</h2><p>'+txt(p.venue)+'</p>'+itineraryHTML(p);
+    '<h2>'+txt(p.show)+'</h2><p>'+txt(p.venue)+'</p>'+itineraryHTML(p)+
+    (!p.events.length&&!p.tasks.length?'<h3>All previous assignments for this show are withdrawn.</h3>':'');
 }
 function personalCalendar(show,m,p){
   // A unique UID namespace avoids collisions with the master calendar.
@@ -291,7 +292,7 @@ function render(ctx,work){
       ${member.notes?'<p class="crew-notes">Private notes · '+txt(member.notes)+'</p>':''}
       ${member.history?.length?'<details><summary>Confirmation history</summary>'+
         [...member.history].reverse().map(h=>'<p>'+txt(history(h.date))+' · '+txt(h.action)+'</p>').join('')+'</details>':''}
-      <div class="row roster-actions">${button('issue',issueLabel,'primary',p.events.length||p.tasks.length?'':'disabled')}
+      <div class="row roster-actions">${button('issue',issueLabel,'primary',p.events.length||p.tasks.length||member.issued?'':'disabled')}
         ${ctx.ics?button('ics','Personal ICS','',p.events.length?'':'disabled'):''}
         ${button('receipt','Record acknowledgment','',p.issued&&!p.acknowledged?'':'disabled')}</div>
       <p>Issue saves a printable HTML packet in Exports. Share it separately. Record acknowledgment when the person confirms this revision.</p>

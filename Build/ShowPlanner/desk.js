@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -139,14 +139,16 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
-let section=initial==='inventory'?'inventory':'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
+let section=['inventory','network','trace'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 let session=null,base,checking=false,connecting=false;
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
+const pages={sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
   fleet:TSAVFleet,labels:TSAVFleet,ready:TSAVOperations,budget:TSAVOperations,mobile:TSAVOperations,history:TSAVOperations};
 const ctx={db:{shows:[],stock:[]},ui:{},show:null,esc,uid,save,select,editShow,go,toast,csv,pick,download,
-  openDialog,confirmAction,call,refresh,list,ics,connect,commit,idle:()=>!writing&&!failed&&!pending&&!checking&&!connecting,get session(){return session},get projects(){return projects},get page(){return section}};
+  trace(id){ctx.ui.traceCable=id;go('trace')},
+  network(id){ctx.ui.networkCable=id;go('network')},
+  openDialog,confirmAction,call,refresh,link,list,ics,connect,commit,idle:()=>!writing&&!failed&&!pending&&!checking&&!connecting,get session(){return session},get projects(){return projects},get page(){return section}};
 function toast(message){
   clearTimeout(timer);$('toast').textContent=message;$('toast').hidden=false;
   timer=setTimeout(()=>$('toast').hidden=true,4000);
@@ -433,6 +435,7 @@ function editShow(id,source){
   form.elements.start.onchange=form.elements.end.onchange=checkDates;
   checkDates();
   if($('remove'))$('remove').onclick=()=>{
+    if(current.seals?.some(row=>['sealed','out'].includes(row.status))){form.querySelector('output').textContent='Return or break active seals in Sealed cases before removing this show.';return}
     if(!TSAVAssets.canRemove(ctx.db,current)){form.querySelector('output').textContent='Check in outstanding assets and close rentals before removing this show.';return}
     confirmAction('Remove this booking?',
     'Remove '+s.name+', its schedule and reservations from this calendar? The saved room and warehouse stock stay intact.',()=>{
@@ -611,6 +614,8 @@ async function review(){
   TSAVFleet.review(ctx,work);
   TSAVRoster.review(ctx,work);
   TSAVWarehouse.review(ctx,work);
+  for(const tool of [TSAVSheets,TSAVSeals,TSAVNetwork,TSAVTrace])await tool.review(ctx,work);
+  console.log('TSAV_FIELD_PASS revision packets, sealed cases, network and cable tracing');
   TSAVBusiness.review(ctx,work);
   await TSAVTeam.review(ctx);
   console.log('TSAV_TEAM_PASS shared edits, mail helper, warehouse and show finances');

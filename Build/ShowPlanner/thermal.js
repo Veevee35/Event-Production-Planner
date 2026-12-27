@@ -174,6 +174,7 @@ function render(ctx,work,kit){
       <td><strong class="${r.status==='Fault'?'fl-warn':r.status==='Pass'?'fl-pass':''}">${r.status}</strong>
         <small>${e([r.initials,r.notes].filter(Boolean).join(' · '))}</small></td>
       <td><button type="button" class="small" data-fl="test" data-i="${i}">Test</button>
+       <button type="button" class="small" data-fl="trace" data-i="${i}">Trace</button>
        ${local.has(r.id)?'<button type="button" class="small" data-fl="edit" data-i="'+i+'">Edit</button>':''}</td></tr>`).join('')||
        '<tr><td colspan="4">'+(list.length?'No matches.':'Add a cable or refresh a linked design to import its physical runs.')+'</td></tr>';
     $('[data-range]').textContent=filtered.length?(ui.offset+1)+'–'+(ui.offset+batch.length)+' of '+filtered.length:'0 cables';
@@ -237,6 +238,7 @@ function render(ctx,work,kit){
     const a=b.dataset.fl,i=+b.dataset.i;
     if(a==='line'||a==='edit')edit(batch[i]);
     if(a==='test')test(batch[i].id);
+    if(a==='trace')ctx.trace(batch[i].id);
     if(a==='choose'){ui.chosen=batch[i].id;draw()}
     if(a==='csv')ctx.csv('Line-checks.csv',report(filtered));
     if(a==='prev'||a==='next'){ui.offset+=(a==='prev'?-100:100);draw()}

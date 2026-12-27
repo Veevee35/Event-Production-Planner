@@ -246,12 +246,12 @@ void UTSAVPlanningSubsystem::SavedShowChanged()
     if (auto View=ScheduleView.Pin()) View->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavprojects'))"));
 }
 
-FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory)
+FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
 {
     if (!FSlateApplication::IsInitialized() || !IWebBrowserModule::Get().IsWebModuleAvailable())
         return TEXT("Calendar unavailable. Keep the complete Engine folder beside the application.");
     const FString Ready=TEXT("Calendar and inventory open in a separate window.");
-    const FString Section=Inventory?TEXT("inventory"):TEXT("calendar");
+    const FString Section=Focus==TEXT("network")?TEXT("network"):Focus==TEXT("trace")?TEXT("trace"):Inventory?TEXT("inventory"):TEXT("calendar");
     if (auto Window=ScheduleWindow.Pin())
     {
         Window->ShowWindow();

@@ -51,6 +51,10 @@ const snapshot=state=>Object.fromEntries(Object.keys(state).map(k=>[k,JSON.strin
 let cableBase,readingWires=false,wireQueued=false;
 let session,revision,active='overview',cleanup,pending=false,sending=false,halt=false,loaded=false,scheduled,dirty;
 const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
+  field:async page=>{
+    try{const result=await call('field',{session,page});toast(result.message)}
+    catch{toast('Open Show Operations from the main window to review the saved booking.')}
+  },
   planWall:options=>call("wall",{...options,session}),
   venueTrace:options=>call("sightlines",{...options,session}),
   applyCoverage,

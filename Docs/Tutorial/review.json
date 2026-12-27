@@ -91,6 +91,10 @@
         "body": "Match the timecode source at 24, 25, 29.97 drop-frame or 30 fps. Use 60 fps for local timing only. Arm the source under **Input** and choose **Chase MIDI timecode**. A full-frame message locates the playhead. Forward quarter-frame messages start playback. If the timecode stream drops out, playback holds until it returns. Choose **Stop MTC chase** for manual control."
       },
       {
+        "title": "Measure a rehearsal",
+        "body": "Pause or stop before starting a new pass. Choose **Sync report** to open the latest printable HTML from Exports. Review skipped cues separately and inspect any dispatch at least one frame late. The report measures local submission against the playback clock. Check downstream audio, fixtures and displays separately."
+      },
+      {
         "title": "Stop, disarm and save",
         "body": "Closing the timeline leaves playback and armed ports active. Click **Stop**, disarm both ports and save the event. The event stores cues, mappings and file paths. Keep the original audio files with your handoff. If a file moves, select the cue and click its filename under **Audio source** to relink it."
       }

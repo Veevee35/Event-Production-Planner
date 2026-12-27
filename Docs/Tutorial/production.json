@@ -118,6 +118,14 @@
         "body": "Give passive segments the same **Passive link ID** until the signal is regenerated. DMX chains share an ID automatically. Draw power separately from its own source and enter the verified **Max amps** for each lead."
       },
       {
+        "title": "Map ports and signal traffic",
+        "body": "Save the design. Use **Network** to open the calendar, check the selected booking and refresh gear. Import cables, check switch and converter ports, then enter VLANs and traffic rates. Inspect a feed and its alternate path. The model uses planned traffic and does not connect to the real switches."
+      },
+      {
+        "title": "Trace a failed connection",
+        "body": "In **Cable trace**, scan either end. Connect the next segment by ID and record the exact patch ports. Log a fault and inspect the affected path, case and spare locations. Check out any replacement in Assets & returns. Retest before logging a pass."
+      },
+      {
         "title": "Prepare the pull",
         "body": "Resolve missing endpoints and limit warnings. **View inventory** groups pulls by cable type and stock length. Choose **Export cable schedule** for a CSV of ports, lengths, quantities, waypoints and checks."
       }
@@ -180,6 +188,18 @@
       {
         "title": "Split a load and label both ends",
         "body": "Link a room with cases and cables. Add two truck runs with different vehicle IDs. In **Truck runs**, split the cases and check each departure diagram and manifest. In **Cable labels**, print one A/B pair at 100% on matching stock without margins or headers. Measure and scan both QR codes before printing the rest."
+      },
+      {
+        "title": "Issue just what changed",
+        "body": "In **Show & crew > Revision packets**, issue a first departmental packet and record receipt. Change one patch, save the room and refresh gear. Check the previous and new ports. Print changed labels, issue the update and reissue affected personal packets."
+      },
+      {
+        "title": "Move a sealed case",
+        "body": "Choose a packed kit or truck case in **Warehouse > Sealed cases**. Verify its tagged contents and count bulk items. At least one tagged unit is required. Print the new seal and scan it once for checkout. Use a fresh Field guide for offline scanning. Inspect exceptions individually at return."
+      },
+      {
+        "title": "Review the network and test the run",
+        "body": "From **Trucks & field**, import cables under **Network** and check switch ports, VLANs, traffic and standby paths. In **Cable trace**, scan a label and enter verified patch connections. Log the failed segment, locate a compatible spare and record the retest. Recheck suspended connections after re-patching."
       },
       {
         "title": "Check the show before departure",

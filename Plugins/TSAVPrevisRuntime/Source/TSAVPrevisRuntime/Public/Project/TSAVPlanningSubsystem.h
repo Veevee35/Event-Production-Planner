@@ -16,7 +16,7 @@ public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     virtual void Deinitialize() override;
     FString OpenPlanner(bool Launch=true, FString Department=FString());
-    FString OpenSchedule(bool Inventory=false);
+    FString OpenSchedule(bool Inventory=false, FName Focus=NAME_None);
     void SavedShowChanged();
     bool IsCableOverlayVisible() const { return bOverlay; }
     FString ToggleOverlay();

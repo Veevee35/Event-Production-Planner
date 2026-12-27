@@ -91,6 +91,7 @@ function checkTicket(t){
 }
 function ticket(db,data,at=B.warehouseTime(db)){
   const asset=find(db.assets,data.assetId),old=find(db.tickets,data.id);
+  need(!asset?.sealId,'Reconcile the sealed case before opening a service ticket.');
   need(asset&&!asset.showId&&asset.condition!=='missing','Return or locate the asset first.');
   need(!old||old.assetId===asset.id&&old.status!=='closed','Closed tickets are part of service history.');
   need(!db.tickets?.some(t=>t!==old&&t.assetId===asset.id&&t.status!=='closed'),'Update the open ticket for this asset.');
@@ -394,7 +395,7 @@ function kits(ctx,work){
 function maintenance(ctx,work){
   const {db}=ctx,tickets=db.tickets||[],assets=indexed(db.assets||[]),stock=indexed(db.stock,'key');
   const now=today(db),next=inspections(db),active=new Map(tickets.filter(t=>t.status!=='closed').map(t=>[t.assetId,t]));
-  const eligible=(db.assets||[]).filter(a=>!a.showId&&a.condition!=='missing'&&!active.has(a.id));
+  const eligible=(db.assets||[]).filter(a=>!a.sealId&&!a.showId&&a.condition!=='missing'&&!active.has(a.id));
   const name=a=>a.barcode+' / '+nameOf(stock,a.key)+(a.serial?' / '+a.serial:'');
   const ready=next.filter(x=>!x.due||x.due<=now);
   const overdue=[...active.values()].filter(t=>t.due&&t.due<now).length;

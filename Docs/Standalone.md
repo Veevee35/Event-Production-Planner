@@ -1,10 +1,36 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.27
+## Upgrade to 5.9.28
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Field changes and rehearsal in 5.9.28
+
+In **Event calendar**, select the booking. After a room edit, save the room and use **Refresh gear** to review the new quantities and patch. **Cable paths** can open Network and Cable trace in the calendar. Check the selected booking before editing. Opening those pages does not copy unsaved room changes.
+
+### Release revised crew packets
+
+In **Show & crew > Revision packets**, choose a department and **Issue & export R1**. Share that file from Exports. Record who received it. The next issue lists additions, edits and removals since that department's last successful issue. Print changed labels and replace obsolete tape on both ends. Previewing CSVs and printing labels leave the baseline unchanged. Reissue affected personal packets separately and record their new receipts. Readiness flags pending changes and receipts after the first departmental issue.
+
+### Verify and move a whole case
+
+Add a packed kit or truck case and register its serialized gear. In **Warehouse > Sealed cases**, choose **Verify & seal**, match the tagged units and physically count any bulk lines. At least one tagged unit is required. Print the 76 by 25 mm QR label. Check out the whole case with one scan in the desktop page or a newly exported Field guide. An intact return can be checked in together. Use **Inspect return** on the desktop for exceptions. Break or replace a seal before changing its contents, then replace the label. An old code cannot check out the new pack.
+
+### Plan the network and troubleshoot a feed
+
+In **Trucks & field > Network**, import compatible copper and fiber cables. Check device roles, speeds, port modes and VLAN membership. Enter expected rates for Dante, NDI, Art-Net and sACN. Follow each flow and its alternate, check overloads and export the port list. Paths are modeled from the plan. There is no discovery or configuration of live switches.
+
+Open **Cable trace** or choose **Trace** beside a line check. Scan either end or enter the cable ID. Connect successive segments by recording the verified patch ports, including any converters. Runs that share a device name are not automatically connected. Network paths include the affected ports and any modeled failover. A changed label suspends its old joins. Unlink those joins, verify the new ports and test again.
+
+Log a fault with initials. Check the suggested spare lengths against the connectors, bandwidth, case and warehouse location. Confirm stock in **Assets & returns** and record the checkout there. Enter the replacement tag in the trace notes and mark a pass only after a successful retest. Trace history keeps the most recent 5,000 local trace checks per booking.
+
+### Measure dispatch during rehearsal
+
+Play scheduled cues on **Timeline**, then pause or stop and choose **Sync report**. The printable HTML opens from the project Exports folder. Save the report before starting another run or playing from a new location. Pause and resume retain the measurements. A seek recall and a manual one-shot do not count as scheduled cue attempts.
+
+Review the average and worst offsets by lane. Each scheduled dispatch shows timecode, milliseconds and frames. One frame or more is late. Skips have a reason and are excluded from averages. This measures when Planner finished submitting the cue against its playback clock. Audio may already have compensated for a late start. Verify actual light, sound and image arrival separately at the venue.
 
 ## Schedule shows and check stock
 

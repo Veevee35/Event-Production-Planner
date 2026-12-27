@@ -683,6 +683,14 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
             Out->SetObjectField(TEXT("plan"),Plan?Plan.ToSharedRef():MakeShared<FJsonObject>());
         }
     }
+    else if(Path==TEXT("/api/field") && HasPlannerViews())
+    {
+        const auto Request=Parse(Body);
+        FString Expected, Page;
+        if (!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
+        if (!Request->TryGetStringField(TEXT("page"),Page) || (Page!=TEXT("network") && Page!=TEXT("trace"))){Code=400;return false;}
+        Out->SetStringField(TEXT("message"),OpenSchedule(false,FName(*Page)));
+    }
     else if(Path==TEXT("/api/window") && HasPlannerViews())
     {
         const auto Request=Parse(Body);
@@ -797,7 +805,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -817,6 +825,8 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
+                TEXT("changesheets.js"),TEXT("changesheets.css"),TEXT("seals.js"),TEXT("seals.css"),
+                TEXT("network.js"),TEXT("network.css"),TEXT("trace.js"),TEXT("trace.css"),
                 TEXT("warehouse.js"),TEXT("warehouse.css"),TEXT("business.js"),TEXT("business.css")};
             if(Files.Contains(Name))
             {

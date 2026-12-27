@@ -1,0 +1,17 @@
+.seal-scan{display:grid;align-items:end;gap:12px;grid-template-columns:minmax(220px,1fr) minmax(195px,2fr) auto}
+.seal-scan label{display:grid;gap:6px;color:var(--muted);font-weight:600}
+.seal-scan input,.seal-scan select{width:100%;min-height:40px}
+.seal-scan button{min-height:40px}
+.seal-scan+output:empty{display:none}
+.seal-list{margin-top:12px}
+.seal-list small{display:block;margin-top:5px;color:var(--muted)}
+.seal-list code{font-size:1rem;white-space:nowrap;color:#b7defd}
+.seal-list td:last-child{max-width:360px}
+.seal-summary{padding:12px 14px;background:#0c1929;border:1px solid var(--line);border-radius:8px;max-height:32vh;overflow:auto;overflow-wrap:anywhere}
+.seal-summary .op-line{padding:6px 0;border-bottom:1px solid var(--line)}
+.seal-summary .op-line:last-child{border-bottom:none}
+.seal-summary p{margin:8px 0 0;color:var(--muted)}
+#modal .seal-confirm:not([hidden]){display:flex;flex-direction:row;gap:10px;align-items:center}
+#modal .seal-confirm[hidden]{display:none}
+#modal .seal-confirm input{width:18px;height:18px}
+@media(max-width:760px){.seal-scan{grid-template-columns:1fr}}

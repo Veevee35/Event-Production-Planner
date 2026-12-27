@@ -48,7 +48,10 @@ function draw(){
       const changed=changes.units.find(a=>a.id===u.id);
       const button=(value,label)=>'<button data-unit="'+i+'" value="'+value+'">'+label+'</button>';
       return '<article><b>'+esc(u.barcode)+'</b><h3>'+esc(u.name)+'</h3><p>'+join(u.serial,u.location,u.out?'On this show':'Warehouse')+'</p><div class="unit-buttons">'+
-        (changed?'<span class="progress">Pending '+esc(changed.action)+'</span>'+button('undo','Undo'):u.out?button('return','Check in')+button('damaged','Return damaged'):button('checkout','Check out'))+'</div></article>';
+        (changed?'<span class="progress">Pending '+esc(changed.action)+'</span>'+button('undo','Undo'):
+          u.seal?button(u.out?'return':'checkout',u.out?'Return intact case':'Check out case'):
+          u.out?button('return','Check in')+button('damaged','Return damaged'):button('checkout','Check out'))+'</div>'+
+        (u.seal?'<small>Confirm the seal and counted stock. For a swap, damage or missing gear, use Sealed cases on the desktop instead.</small>':'')+'</article>';
     });
     if(found.length>viewLimit)cards.push('<button id="more">Show more gear</button>');
   }

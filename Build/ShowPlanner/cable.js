@@ -920,6 +920,7 @@ function render(root,ctx){
         <div><h1>Cable paths</h1><p class="muted">Routes follow the 3D room. Set connectors and check each leg before pulling stock.</p></div>
         <div class="row">
           ${button('colors','Cable colors'+(s.hidden?.length?' ('+all.length+' / '+s.runs.length+')':''),'primary')}
+          ${ctx.embedded&&ctx.field?button('network','Network','small')+button('trace','Cable trace','small'):''}
           ${button('walls','LED walls','',ctx.nova?'':'disabled')}
           ${button('csv','Export CSV','',s.runs.length?'':'disabled')}
           ${button('labels','Cable labels')}
@@ -1100,6 +1101,7 @@ function render(root,ctx){
       if(!el)return;
       const action=el.dataset.action;
       if(action==='colors')return colorKey();
+      if(action==='network'||action==='trace')return ctx.field(action);
       if(action==='show-all'){s.hidden=[];ctx.save();repaint();return;}
       if(action==='backstage')return insertTrunk();
       if(action==='cameras'){

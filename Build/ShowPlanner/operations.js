@@ -108,6 +108,12 @@ function readiness(db,s,projects,checks){
   group('Loads & line checks','fleet',root.TSAVFleet.issues(db,s),'Scheduled vehicles and cables');
   const plan=root.TSAVCrew.taskPlan(p.tasks);
   group('Outstanding work','ready',p.tasks.filter(t=>!plan.get(t.id).complete).map(t=>[t.name,t.who,t.due].filter(Boolean).join(' · ')),p.tasks.length+' tasks');
+  for(const [title,page,mod,detail] of [
+    ['Revision packets','sheets',root.TSAVSheets,'Changes since issue'],
+    ['Sealed cases','seals',root.TSAVSeals,'Case contents and custody'],
+    ['Network','network',root.TSAVNetwork,'Port links and traffic'],
+    ['Cable trace','trace',root.TSAVTrace,'Patch continuity and fault checks']
+  ])if(mod)group(title,page,mod.issues(db,s),detail);
   return groups;
 }
 function ready(ctx,work){
@@ -125,7 +131,7 @@ function ready(ctx,work){
       '<p class="op-message" role="status">'+esc(notice)+'</p><div class="op-groups">'+
       groups.map((g,i)=>'<div class="op-card"><div class="op-line"><b>'+esc(g.title)+'</b><span class="op-badge '+(g.items.length?'amber':'green')+'">'+(g.items.length||'Clear')+'</span></div><small>'+esc(g.detail)+'</small>'+
         (g.items.length?'<details '+(g.items.length<=2?'open':'')+'><summary>Review findings</summary><ul>'+g.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'')+
-        '<div class="row">'+btn('go'+i,g.page==='ready'?'View tasks':'Open '+g.title.toLowerCase(),'small')+(i===1?btn('rent','Rentals','small'):'')+(i===4?btn(s.project?'refresh':'link',s.project?'Refresh gear':'Link saved show','small'):'')+'</div></div>').join('')+
+        '<div class="row">'+btn('go'+i,g.page==='ready'?'View tasks':'Open '+g.title.toLowerCase(),'small')+(i===1?btn('rent','Rentals','small'):'')+(g.title==='Design'?btn(s.project?'refresh':'link',s.project?'Refresh gear':'Link saved show','small'):'')+'</div></div>').join('')+
       '</div><div id="op-tasks" class="op-card"><div class="op-line"><h3>Departure checklist</h3>'+btn('add','+ Task')+'</div>'+
       (tasks.length?tasks.map((t,i)=>'<div class="op-line"><label><input type="checkbox" data-task="'+i+'" '+(t.done?'checked ':'')+(plan.get(t.id).blocked.length?'disabled':'')+'> '+esc(t.name)+'</label><small>'+esc([...plan.get(t.id).blocked.map(x=>'Waiting on '+x),t.who,t.due,t.department].filter(Boolean).join(' · '))+'</small>'+(t.local?btn('remove'+i,'Remove','small'):'')+'</div>').join(''):'<p>Add checks here or link a design with crew packet tasks.</p>')+'</div>';
     work.onchange=e=>{if(e.target.dataset.task!=null){setDone(s,tasks[+e.target.dataset.task].id,e.target.checked);ctx.save('Checklist updated.')}};
@@ -339,10 +345,11 @@ function equipmentCode(id){
 }
 function equipment(db,s){
   const names=new Map(db.stock.map(p=>[p.key,p.name])),pull=new Set(s.items.filter(i=>i.qty).map(i=>i.key));
-  return (db.assets||[]).filter(a=>a.showId===s.id||(!a.showId&&a.condition==='ready'&&pull.has(a.key))).map(a=>({
+  const individual=(db.assets||[]).filter(a=>!a.sealId&&(a.showId===s.id||(!a.showId&&a.condition==='ready'&&pull.has(a.key)))).map(a=>({
     id:a.id,code:equipmentCode(a.id),name:names.get(a.key),barcode:a.barcode,serial:a.serial,location:a.location,out:a.showId===s.id,
     before:JSON.stringify([a.key,a.barcode,a.serial,a.showId,a.condition,a.location,a.history.length,a.history.at(-1)?.when])
   }));
+  return [...(root.TSAVSeals?.mobile(s)||[]),...individual];
 }
 function tags(units){
   const qr=root.TSAVCrewQR;
@@ -397,6 +404,11 @@ function reconcile(db,s,file){
   for(const scan of file.units){
     const unit=byId.get(scan.id);
     assert(unit&&unit.before===scan.before&&scan.code===unit.code,'Tagged equipment changed. Export a fresh field guide.');
+    if(unit.seal){
+      assert(scan.action===(unit.out?'return':'checkout'),'Inspect seal exceptions in Sealed cases.');
+      root.TSAVSeals.scan(preview,next,unit.code,scan.action,{note:'Field guide / '+file.initials});
+      continue;
+    }
     assert(unit.out?['return','damaged'].includes(scan.action):scan.action==='checkout','Invalid equipment movement.');
     const changed=root.TSAVAssets.scan(preview,next,unit.barcode,scan.action,{note:'Field guide / '+file.initials});
     assert(changed.id===unit.id,'Equipment label mismatch.');
@@ -408,8 +420,9 @@ function mobile(ctx,work){
   const {db,show:s}=ctx;
   if(!s){work.innerHTML=banner('Offline field guide','Take a copy of one booking to the dock or venue.')+empty;return}
   const data=mobileData(db,s);
+  const individual=data.units.filter(u=>!u.seal);
   work.innerHTML=banner('Offline field guide','One self-contained HTML file for a phone, tablet or laptop. No server or sign-in.',
-    btn('tags','Print asset QR labels','',!data.units.length)+btn('import','Import field results')+btn('export','Export phone guide','primary'))+
+    btn('tags','Print asset QR labels','',!individual.length)+(data.units.length>individual.length?btn('seals','Sealed cases'):'')+btn('import','Import field results')+btn('export','Export phone guide','primary'))+
     '<div class="op-tiles">'+card('Truck runs',data.trips.length,data.trips.reduce((n,t)=>n+t.cases.length,0)+' case assignments')+
     card('Cable lines',data.cables.length,'A and B endpoints')+card('Tasks',data.tasks.length,data.events.length+' calendar entries')+'</div>'+
     '<div class="op-split"><article class="op-card"><h3>1 · Take it offline</h3><p>Transfer the HTML to the crew device. Save it to the device and open it in a browser that runs local HTML. Test it in airplane mode before departure. File preview apps may disable controls.</p><p>Includes names, movements, line notes and eligible tagged stock for this pull. Print asset QR labels on 76 x 25 mm stock at 100%. Share only with the assigned team. No prices, contact list or booking references are included.</p></article>'+
@@ -417,7 +430,8 @@ function mobile(ctx,work){
   work.onclick=async e=>{
     const a=e.target.closest('[data-op]')?.dataset.op;if(!a)return;
     try{
-      if(a==='tags')return ctx.download('Equipment-labels.html',new Blob([tags(data.units)]));
+      if(a==='seals')return ctx.go('seals');
+      if(a==='tags')return ctx.download('Equipment-labels.html',new Blob([tags(individual)]));
       if(a==='export'){
         const r=await ctx.call('export',{name:'Field-guide.html',offline:true,text:JSON.stringify(mobileData(db,s))});
         ctx.toast('Saved '+r.file+' in Exports');
@@ -425,10 +439,13 @@ function mobile(ctx,work){
         const f=await ctx.pick('json');if(!f||ctx.show!==s||ctx.page!=='mobile')return;
         const file=JSON.parse(await f.text()),{next}=reconcile(db,s,file);
         validate({shows:[next]});
+        const labels=new Map(data.units.map(u=>[u.id,u.seal?u.name+' / '+u.code:u.barcode]));
+        const fault=file.lines.some(l=>l.status==='Fault');
         ctx.openDialog('Import field results?','<p>Apply '+(file.units?.length||0)+' equipment scans, '+file.tasks.length+' completed tasks and '+file.lines.length+' line checks by '+esc(file.initials)+' to '+esc(s.name)+'?</p><ul>'+
-          (file.units||[]).map(t=>'<li>'+esc(db.assets.find(u=>u.id===t.id).barcode+' / '+t.action)+'</li>').join('')+
+          (file.units||[]).map(t=>'<li>'+esc(labels.get(t.id)+' / '+t.action)+'</li>').join('')+
           file.tasks.map(t=>'<li>'+esc(tasksOf(next).find(x=>x.id===t.id).name)+'</li>').join('')+
-          file.lines.map(i=>'<li>'+esc(i.code+' · '+i.status+' '+i.notes)+'</li>').join('')+'</ul>','Apply results',()=>{
+          file.lines.map(i=>'<li>'+esc(i.code+' · '+i.status+' '+i.notes)+'</li>').join('')+'</ul>'+
+          (fault?'<p>Open Cable trace after import to investigate the failed lines.</p>':''),'Apply results',()=>{
             assert(s===ctx.show&&db===ctx.db,'Booking changed. Please review again.');
             const verified=reconcile(db,s,file);
             if(file.units?.length)db.assets=verified.assets;Object.assign(s,verified.next);document.getElementById('modal').close();ctx.save('Field results applied.');

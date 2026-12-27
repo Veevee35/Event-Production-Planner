@@ -699,6 +699,8 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[PauseKey]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Stop"),[this]{Show->Stop();Lanes->Follow();},TSAVDialog::Danger)]
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[NextKey]
+				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Sync report"),[this]{Show->ExportSyncReport();},Key,
+					TEXT("Pause or stop to export the latest run. A new playback location starts a fresh report."))]
 				+SHorizontalBox::Slot().AutoWidth().Padding(10,0,5,0)
 					[SNew(SBox).WidthOverride(140).IsEnabled_Lambda(CanSeek)
 						[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,8)).HintText(Txt(TEXT("Go to time…")))

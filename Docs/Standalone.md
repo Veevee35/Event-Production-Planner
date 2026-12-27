@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.21
+## Upgrade to 5.9.22
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -41,6 +41,8 @@ Open **Video switcher > External sources**. Search for an NDI sender on the netw
 ## Arrange a camera Multiview
 
 Open **Video > Multiview** or choose **Multiview** in the switcher. Drag its tab to a second monitor to keep every camera feed visible. Red **PGM** and green **PVW** identify Program and Preview. Drag one tile onto another to swap positions. **Reset layout** restores input order. Save the show to keep your layout.
+
+When you reopen a saved show, all saved camera inputs reconnect, including cameras off Program, Preview and Aux. You can pick a new angle without first putting it on a bus. On older versions, choose **Video switcher > Refresh inputs** if a camera is missing.
 
 Open **Video > Camera control**, select the camera and choose **Control camera**. Click an available feed in that switcher's Multiview to control it immediately, even in a detached window. The **CTRL** badge follows your selection. Program and Preview keep their assigned sources. Moving a camera marked **PGM** changes the live shot.
 

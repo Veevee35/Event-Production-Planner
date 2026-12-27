@@ -633,6 +633,16 @@ FText ATSAVVideoSwitcher::GetBusInputLabel(const FName BusName) const
 
 void ATSAVVideoSwitcher::RefreshOutputs()
 {
+	// The camera desk and Multiview need every saved input, even when no bus
+	// is watching it. Rebind by stable ID after load/undo without discovering
+	// extra sources or asking off-air cameras to start capturing.
+	for (FTSAVVideoInput& Input : Inputs)
+	{
+		if (Input.Kind == ETSAVVideoInputKind::CameraFeed && Input.ProviderId.IsValid())
+		{
+			Input.ProviderActor = ResolveProvider(Input);
+		}
+	}
 	for (const FTSAVVideoBus& Bus : Buses)
 	{
 		BroadcastBusChanged(Bus.Name);
@@ -981,8 +991,8 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 	}
 	NormalizeConfiguration();
 	NormalizeBusSelections();
-	OnInputsChanged.Broadcast();
 	RefreshOutputs();
+	OnInputsChanged.Broadcast();
 	return true;
 }
 

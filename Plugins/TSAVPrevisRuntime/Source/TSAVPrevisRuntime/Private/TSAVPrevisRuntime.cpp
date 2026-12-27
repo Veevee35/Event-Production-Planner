@@ -304,6 +304,25 @@ namespace TSAVPhase2Validation::Private
 		if (!Require(CameraOne && Switcher->GetBusInputId(TEXT("Program")) == CameraOneInputId
 			&& RoutedWall->GetDisplayedVideoTexture() == CameraOne->GetTSAVVideoTexture(), TEXT("Undo camera delete lost the routed Program output"))) return;
 
+		// Leave nine cameras off bus. A working Program and Preview alone cannot
+		// prove the camera picker, Multiview handoff and D-pad can reach them.
+		for (int32 Number=3; Number<=12; ++Number)
+		{
+			if (!Require(Commands->SpawnActorClass(World, ATSAVCameraActor::StaticClass(),
+				FTransform(FVector(0.,Number*100.,200.)),FText::FromString(FString::Printf(TEXT("CAM %d"),Number)),
+				ETSAVObjectType::Camera)!=nullptr, TEXT("Camera bank creation failed"))) return;
+		}
+		TMap<FGuid,FGuid> CameraFeeds;
+		TArray<FGuid> TileOrder;
+		for (const auto& Input : Switcher->Inputs)
+			if (Input.Kind==ETSAVVideoInputKind::CameraFeed)
+			{
+				CameraFeeds.Add(Input.InputId,Input.ProviderId);
+				TileOrder.Insert(Input.InputId,0);
+			}
+		if (!Require(CameraFeeds.Num()==12 && Switcher->SetMultiviewOrder(TileOrder) &&
+			Switcher->SetBusInput(TEXT("Aux 2"),TileOrder[0]),TEXT("Camera bank routing failed"))) return;
+		const auto SavedBuses=Switcher->Buses;
 		const FString ValidationPath = FPaths::ConvertRelativePathToFull(
 			FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Automation"), TEXT("Phase2Validation.tsav")));
 		if (!Require(Project->SaveProject(ValidationPath), TEXT(".tsav save failed"))) { return; }
@@ -322,6 +341,26 @@ namespace TSAVPhase2Validation::Private
 		Switcher = Cast<ATSAVVideoSwitcher>(FindById(World, SwitcherObjectId));
 		RoutedWall = Cast<ATSAVLEDWall>(FindById(World, LEDWallId));
 		if (!Require(CameraOne && CameraTwo && Switcher && RoutedWall, TEXT("Persistent video tool restoration failed"))) { return; }
+		auto CheckFeeds=[&](){
+			if (Switcher->MultiviewOrder!=TileOrder || Switcher->Buses.Num()!=SavedBuses.Num()) return false;
+			for (const auto& Bus : SavedBuses)
+				if (Switcher->GetBusInputId(Bus.Name)!=Bus.SelectedInputId) return false;
+			TSet<FGuid> Connected;
+			for (const auto& Input : Switcher->Inputs)
+			{
+				if (Input.Kind!=ETSAVVideoInputKind::CameraFeed) continue;
+				const auto* Camera=Cast<ATSAVCameraActor>(Input.ProviderActor.Get());
+				if (IsValid(Camera) && !Camera->IsActorBeingDestroyed() && Camera->CameraId==Input.ProviderId &&
+					CameraFeeds.FindRef(Input.InputId)==Camera->CameraId) Connected.Add(Input.InputId);
+			}
+			UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_REFERENCES connected=%d total=%d"),Connected.Num(),CameraFeeds.Num());
+			return Connected.Num()==CameraFeeds.Num();
+		};
+		if (!Require(CheckFeeds(),TEXT("Camera control lost off-bus cameras on load"))) return;
+		const FString SavedSwitcher=Switcher->CaptureTSAVState();
+		if (!Require(Switcher->RestoreTSAVState(SavedSwitcher) && CheckFeeds(),
+			TEXT("Camera control lost off-bus cameras restoring switcher state"))) return;
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CAMERA_RESTORE_PASS cameras=12 routes=1 layout=1"));
 		if (!Require(CheckPTZ(CameraTwo) && FMath::IsNearlyEqual(CameraTwo->ZoomNormalized, 0.45f) &&
 			FMath::IsNearlyEqual(CameraTwo->Aperture, 4.0f) && FMath::IsNearlyEqual(CameraTwo->FocusDistanceCm, 2500.0f) &&
 			FMath::IsNearlyEqual(CameraTwo->GainDb, 6.0f), TEXT("Persistent camera configuration failed"))) { return; }

@@ -1,46 +1,37 @@
-# Whisper mode and production server rehearsal for 6.0.4
+# Production server rehearsal for Event Production Planner 6.1.0
 
-Fifteen simulated crew members used the production server on one Windows workstation. Five planners, five technicians and five warehouse staff used separate access keys on a test booking. The tests used TLS on loopback, a disposable SQLite database and a 573,201-byte workspace. Each microphone sent a numbered 20 ms frame 50 times a second. Each listener had to receive exactly the expected speakers and frames in order.
+The 15-user rehearsal passed on a single Windows workstation. All expected voice and group text deliveries arrived while planners saved revisions and field users sent reports. This is a short test with generated traffic. A venue network, real headsets and the show computers still need a dress rehearsal.
 
-## Seven simultaneous Whisper calls
+## Load and delivery
 
-Seven pairs spoke in both directions for three minutes. The fifteenth person transmitted and listened on three overlapping group channels. No private audio or direct text reached the wrong listener. No group audio reached either participant in any call. The test checked that ending a call left microphones off. All 15 people sent group texts while the desks saved 360 revisions and field staff submitted 600 distinct reports. The test checked the final revision, cue, report and summary counts and SQLite integrity.
+Each row covers about 30 seconds of TLS traffic on loopback with a fresh test database, a 573,201-byte workspace and 50 microphone frames per second from each person. The timings below are 95th percentiles. Voice measures the relay of a numbered audio packet, excluding capture, encoding, playback buffers, headset latency and venue network travel.
 
-| Measurement | Count | Median | 95th percentile | 99th percentile | Maximum |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Whisper audio frames received | 126,000 | 1.4 ms | 4.0 ms | 7.0 ms | 22.0 ms |
-| Direct messages received | 840 | 56.6 ms | 77.1 ms | 87.3 ms | 101.1 ms |
-| Group text deliveries | 20,250 | 47.8 ms | 67.6 ms | 79.3 ms | 97.2 ms |
-| Server requests | 5,460 | 21.4 ms | 46.1 ms | 59.9 ms | 88.3 ms |
+| Active people | Routing | Voice deliveries | Text deliveries | Voice relay | Group text | API request |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 15 | Everyone on three overlapping channels | 315,000 | 3,375 | 5.6 ms | 32.6 ms | 31.8 ms |
+| 25 | Six departments with an all-call director | 180,000 | 9,375 | 10.3 ms | 127.9 ms | 51.0 ms |
+| 50 | Six departments with an all-call director | 675,000 | 37,500 | 50.5 ms | 326.7 ms | 131.0 ms |
 
-Direct message timing excludes sender acknowledgments. The test separately checked one acknowledgment per message. The three Python server modules matched the final package byte for byte. A second 24-second run from the final ZIP delivered all 16,800 private frames and 112 direct messages. The 95th percentile was 3.9 ms for audio relay and 76.9 ms for direct messages.
+Each run completed 60 revisions. The server accepted 100 field reports at 15 users, 160 at 25 users and 330 at 50 users. At 15 users, each of the 22,500 frames reached the other 14 listeners exactly once even though the channels overlapped. The larger runs routed audio by department, reducing the number of listeners per speaker. At 50 users, the slowest group text took 691 ms. Use these results for capacity planning only. They do not establish a 50-person all-call rating.
 
-## Group voice and synchronization
+## Voice and private conversations
 
-Two 48-second runs with 15 users each included 96 saves, 160 unique field reports and 5,400 group text deliveries. With all users talking and listening on three shared channels, 504,000 frames arrived once each. With the director on all channels and other operators talking to one department and listening to two, all 348,000 expected frames arrived. The 95th percentile for voice relay was 5.2 ms and 4.2 ms respectively.
+- Seven pairs held simultaneous full-duplex Whisper calls during a separate 15-user run against the extracted release kit. The test checked recipient identity, microphone state after hang-up, and delivery of all 21,000 private audio frames and 140 direct texts. The 95th percentiles were 3.0 ms for audio relay and 32.7 ms for direct text.
+- A separate browser rehearsal used 15 Chromium pages with synthetic microphone input, ten using Opus and five using PCM. The test counted 65,450 audio deliveries and checked playback and self-echo. Browser and mixer tests covered routing and reduced-level group monitoring during a private call.
+- A desk and a phone-sized browser shared a live booking. The test exercised the countdown, standby, acknowledgment, an incident linked to a field item, assignment, resolution and a role change. It also saved data in all five new Operations tools. Browser tests use a substitute for the Windows host bridge.
 
-To check how additional users affect performance, we ran the same all-channel workload from the final ZIP for 18 seconds at each crew size. The table shows deliveries and 95th percentile times. Other package checks ran on the workstation during these tests.
+## Synchronization and recovery
 
-| Active users | Voice deliveries | Voice relay | Group text | Server request |
-| ---: | ---: | ---: | ---: | ---: |
-| 3 | 5,400 | 0.8 ms | 26.1 ms | 26.8 ms |
-| 6 | 27,000 | 1.5 ms | 68.3 ms | 37.2 ms |
-| 9 | 64,800 | 2.2 ms | 98.8 ms | 50.0 ms |
-| 12 | 118,800 | 2.3 ms | 103.9 ms | 59.9 ms |
-| 15 | 189,000 | 4.5 ms | 286.6 ms | 81.7 ms |
+- Fifteen simulated desks finished concurrent edits in about 4.5 seconds, merging 52 stale save attempts. The tests also exercised recovery of encrypted drafts and conflict handling. An offline Operations desk requires a prior successful sign-in. Live speech and cues are never replayed on reconnection.
+- With an active worker, standby and gateway on the same machine, terminating the active process allowed the standby to serve through the gateway in 4.34 seconds. The test recovered acknowledged writes. The gateway and its authoritative database must remain available. Intercom users must rejoin after interruption.
+- The packaged Development app accepted a shared object move and rotation, rejected stale changes and an invalid session, and restored the original placement. A separate rehearsal recalled a design with 22 objects and exercised undo, redo and reopening. Shared layout requires matching copies of a saved room. It synchronizes position and rotation of existing eligible objects. Exchange updated files separately for changes to the object list, media or programming.
 
-Group chat latency varied. In the short run at 15 users the slowest message took 793 ms. A 90-second repeat at 15 users delivered all 945,000 voice frames and 10,125 group texts. It covered another 180 saves and 300 reports. The 95th percentile was 4.4 ms for voice, 125 ms for group text and 65.5 ms for server requests. The slowest group message took 194.4 ms in this repeat. The results show occasional delays, even on a local host. Use voice for time-sensitive cues and rehearse under the expected disk and network load.
+## Release checks and field validation
 
-In a separate simultaneous edit test, 15 simulated desks saved independent changes to a 190,356-byte document from the same starting revision. All edits converged in 4.03 seconds with 49 stale attempts merged. Requests averaged 1,464 bytes per save attempt. Recovery checks covered a lost acknowledgment, a true conflict preserving the losing copy and a revoked key.
+The Windows suites passed 62 packaged checks. The automated checks included 325 planner and microphone tests, 50 Python server tests and six isolated mail helper tests. The final server archive matched the Development, Shipping and staged installer copies byte for byte.
 
-## Access, recovery and microphone checks
+To repeat the isolated load test, follow the [server test instructions](../Build/ShowServer/README.md) and run `node Build/ShowServer/test_scale.cjs` with a temporary TLS certificate and key. For the venue rehearsal, use a disposable booking and real accounts on the intended network. Confirm that cue replies arrive, voice is understandable in both directions, no private text or speech crosses to another operator, and the dashboard shows no accumulating audio drops. Check separate edits, same-field conflicts, loss of one worker and reconnecting headsets. Maintain independent backup communications during the rehearsal.
 
-Chromium tests used synthetic microphones on desktop and phone layouts and a simulated Windows capture bridge. They covered independent Talk and Listen routing, all-call, offline and live direct texts, unread counts, separate drafts, crossed calls, accept, decline, simultaneous speech, mute, minimized controls, hangup, hidden pages, reconnection and access withdrawal. Server tests covered expiry, duplicate sessions, assignment changes, offline contact updates, identical display names, retry handling, the 100-message retention limit, backup and recovery. A test of a third participant on the same channels checked isolation from both private media and text.
+A multi-host failover test, a full-shift soak, a hands-on check of the native beltpack with physical headsets and a live Windows upgrade, repair and uninstall remain outstanding. No live event data was used.
 
-## Repeat and interpret the test
-
-Follow the [server test instructions](../Build/ShowServer/README.md) with a disposable database and a trusted test certificate. Set PLANNER_TEST_KIT to the extracted server directory. Set PLANNER_MATRIX to whisper and PLANNER_ROUNDS to 360 for the private calls. Use all or split with 96 rounds for group routing. For the crew size comparison, use all with 36 rounds and PLANNER_USERS set to 3, 6, 9, 12 and 15 in turn.
-
-The timings measure socket traffic on one computer. They exclude headset capture, playback buffering, Wi-Fi and venue network latency. Rehearse with actual devices, the largest expected booking, network interruptions and a server restart. With 15 open group mics and all users listening, allow about 54 Mb/s outbound for audio alone before overhead. A host drops stale voice frames to keep old cues from queuing. Leave headroom for uploads and keep a backup communications path available.
-
-[Previous 6.0.3 group intercom rehearsal](https://github.com/Veevee35/Event-Production-Planner/blob/8bc9923680a8b9a1b244cce19858021e2c9a72d0/Docs/ProductionServerQA.md)
+[Intercom guide](Intercom.md) · [Recovery and gateway setup](Resilience.md) · [Engineering tools](EngineeringTools.md) · [Previous rehearsal](https://github.com/Veevee35/Event-Production-Planner/blob/d51c65383153aa9650f8a9cc0360ef8fc6c34523/Docs/ProductionServerQA.md)

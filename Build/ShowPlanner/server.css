@@ -12,3 +12,11 @@
 .sv-review p{white-space:pre-line}
 .sv-image img{max-width:100%;height:auto;max-height:55vh}
 .sv-tier{max-height:180px;overflow:auto;background:var(--surface);padding:0 12px 12px;border:1px solid var(--line);border-radius:8px}
+.sv-health summary{font-weight:700;color:var(--accent)}
+.sv-health-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px}
+.sv-health-grid>div{padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:7px}
+.sv-health-grid strong{display:block;font-size:1.1rem;margin-top:5px;font-variant-numeric:tabular-nums}
+.sv-health-users{overflow:auto;max-height:270px;margin-bottom:12px}
+.sv-health-users table{width:100%;min-width:520px;text-align:left;font-variant-numeric:tabular-nums}
+.sv-health-users th,.sv-health-users td{padding:8px;border-bottom:1px solid var(--line)}
+.sv-health-users th{background:var(--surface);position:sticky;top:0}

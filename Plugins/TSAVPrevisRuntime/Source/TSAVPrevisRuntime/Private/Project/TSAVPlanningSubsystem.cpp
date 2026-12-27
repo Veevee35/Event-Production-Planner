@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Misc/Base64.h"
+#include "TSAVVariants.h"
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
 #include "Core/TSAVUnits.h"
@@ -28,6 +29,7 @@
 #include "TSAVDMXFixtureCatalog.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
+#include "TSAVSharedLayout.h"
 #include "Drape/TSAVDrape.h"
 #include "Cable/TSAVCableSubsystem.h"
 #include "Common/TcpSocketBuilder.h"
@@ -459,6 +461,13 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             const FString DisplaySize=FString::Printf(TEXT("%.2f x %.2f %s"),TSAVUnits::ToDisplay(P.Width),TSAVUnits::ToDisplay(P.Height),TSAVUnits::DistanceUnit());
             auto D=Device(TEXT("Video"),TEXT("screen:")+Size,TEXT("Screen ")+DisplaySize);
             Dims(D,P.Width,6,P.Height);D->SetBoolField(TEXT("powered"),false);
+            // Preserve pitch, roll and physical scale when tracing a projection grid.
+            const FTransform ScreenPose=Screen->GetActorTransform();
+            auto Right=MakeShared<FJsonObject>(),Up=MakeShared<FJsonObject>();
+            Loc(Right,ScreenPose.TransformVector(FVector(0,P.Width,0)));
+            Loc(Up,ScreenPose.TransformVector(FVector(0,0,P.Height)));
+            D->SetObjectField(TEXT("rightEdge"),Right);
+            D->SetObjectField(TEXT("upEdge"),Up);
             auto Lens=Device(TEXT("Video"),TEXT("projector:")+P.Projector,P.Projector,1,TEXT(" / lens"));
             Loc(Lens,Screen->LensWorld());Lens->SetNumberField(TEXT("throw"),P.Distance*.01);
         }
@@ -649,7 +658,13 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     auto Out=MakeShared<FJsonObject>();
     const FString Session=Doc->PlanSession.ToString();
     if(PlannerSession!=Doc->PlanSession){PlannerSession=Doc->PlanSession;LastPlannerEdit=0;}
-    if(Path==TEXT("/api/microphone"))
+    if(Path==TEXT("/api/collab"))
+    {
+        auto Req=Parse(Body); FString Expected;
+        if(!Req||!Req->TryGetStringField(TEXT("session"),Expected)||Expected!=Session){Code=409;return false;}
+        TSAVSharedLayout::Exchange(GetWorld(),GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>(),Req,Out);
+    }
+    else if(Path==TEXT("/api/microphone"))
     {
         if(!ControlDeskMicrophone(Parse(Body),Out))return false;
     }
@@ -729,6 +744,12 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         FString Expected;
         if(!Req || !Req->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
         if(!TraceVenue(GetWorld(),Req.ToSharedRef(),Out)){Code=400;return false;}
+    }
+    else if(Path==TEXT("/api/variant"))
+    {
+        const FString Problem=TSAVVariants::Run(*this,*Doc,Parse(Body),Session,Out);
+        Out->SetBoolField(TEXT("ok"),Problem.IsEmpty());
+        if(!Problem.IsEmpty())Out->SetStringField(TEXT("error"),Problem);
     }
     else if(Path==TEXT("/api/coverage"))
     {
@@ -826,7 +847,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/microphone") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -844,6 +865,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
+                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),

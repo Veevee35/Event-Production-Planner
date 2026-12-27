@@ -37,15 +37,20 @@ with tempfile.TemporaryDirectory() as d:
             assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 `;
 const n=Number(process.env.PLANNER_USERS||15), rounds=Number(process.env.PLANNER_ROUNDS||24);
-assert([3,6,9,12,15].includes(n));
+assert([3,6,9,12,15,25,50].includes(n));
+const desks=Math.ceil(n/3);
 const matrix=process.env.PLANNER_MATRIX||'all';
-assert(['all','split','whisper'].includes(matrix));
+assert(['all','split','whisper','departments'].includes(matrix));
 const all=matrix!=='split', whisper=matrix==='whisper', paired=whisper?n-n%2:0;
 // Every person transmits. The director always calls all three channels.
 // Each other person either listens and talks on all three, or listens on
 // two and speaks on one. Overlapping routes must not duplicate any audio.
 const routes=['Production','Audio','Lighting'];
-const bus=i=>!i||all?{listen:routes,talk:routes}:
+const groups=['Production','Audio','Lighting','Video','Stage','Warehouse'];
+// Everyone speaks in the department test. A director monitors and calls
+// all departments. Each other operator talks and listens on their own bus.
+const bus=i=>matrix==='departments'?
+  {listen:i?[groups[i%groups.length]]:groups,talk:i?[groups[i%groups.length]]:groups}:!i||all?{listen:routes,talk:routes}:
   {listen:[routes[(i+1)%3],routes[i%3]],talk:[routes[i%3]]};
 const hears=(i,j)=>whisper?i<paired&&j===(i^1):i!==j&&bus(i).listen.some(s=>bus(j).talk.includes(s));
 assert(Number.isInteger(rounds)&&rounds>=6&&rounds<=600);
@@ -54,7 +59,7 @@ const latencies={api:[],chat:[],audio:[]},peers=[],sent=[],messages=new Map(),fa
 const direct=new Map();
 if(whisper)latencies.privateText=[];
 const wait=async(fn,label)=>{
-  const end=now()+8000;
+  const end=now()+15000;
   while(!fn()){
     if(failures.length)throw Error(failures.join(', '));
     if(now()>end)throw Error('Timeout waiting for '+label);
@@ -84,7 +89,7 @@ async function run(child){
     events:db.shows[0].events,trips:[],tasks:[],units:[],cables:[]};
   const {id:packet}=await api(key,'publish',{audience:'field',show,tag:revision.tag,details});
   const accounts=await Promise.all(Array.from({length:n},(_,i)=>api(key,'grant',
-    {name:'Crew '+i,role:i<n/3?'planner':i<2*n/3?'technician':'warehouse',days:1,show})));
+    {name:'Crew '+i,role:i<desks?'planner':i<2*n/3?'technician':'warehouse',days:1,show})));
   for(const [i,user] of accounts.entries()){
     const ws=new WS(origin.replace('http','ws')+'/channels',{origin,perMessageDeflate:false});
     const p={ws,send:msg=>ws.send(JSON.stringify(msg)),user,chat:[],audio:Array(n).fill(0)};
@@ -145,11 +150,11 @@ async function run(child){
       await Promise.all(peers.map(async(p,i)=>{
         if(i===0){
           revision=await api(p.user.key,'save',{...revision,changes:[[['shows',0,'events',0,'notes'],'Call '+r]]});
-        }else if(i<n/3)await api(p.user.key,(r+i)%4?'poll':'status',{show,delta:1});
+        }else if(i<desks)await api(p.user.key,(r+i)%4?'poll':'status',{show,delta:1});
         else if((r+i)%6===0){
           const report={id:randomUUID(),kind:'note',packet,note:'Standby '+r};
           await api(p.user.key,'reply',report);reports++;
-          if(i===n/3)await api(p.user.key,'reply',report);
+          if(i===desks)await api(p.user.key,'reply',report);
         }else assert.equal((await api(p.user.key,'packet')).packet.id,packet);
         if((r+i)%4===0){
           const id=randomUUID();messages.set(id,now());

@@ -76,3 +76,11 @@ test('failure of a live native heartbeat stops capture and reports once',async()
   assert.equal(failures.length,1);
   assert.equal(calls.at(-1).action,'close');
 });
+test('device index and OS label are carried together with no command override',async()=>{
+  const {mic,calls,handler}=bridge();
+  handler(p=>p.action==='devices'?{devices:[{index:2,label:'Headset'}]}:{});
+  const [device]=await mic.devices();
+  const capture=await mic.open(assert.fail,assert.fail,{...device,action:'close'});
+  assert.deepEqual(calls,[{action:'devices'},{action:'open',index:2,label:'Headset'}]);
+  capture.stop();
+});

@@ -223,9 +223,47 @@ namespace TSAVSchedule
     }
 }
 
+void UTSAVPlanningSubsystem::CloseBeltpack()
+{
+    if(auto W=BeltpackWindow.Pin(); W && FSlateApplication::IsInitialized())
+        W->RequestDestroyWindow();
+    BeltpackWindow.Reset();
+}
+
 bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
     if (!ScheduleView.IsValid())return false;
+    // This window has no desk token, account key, mic or socket. Its random
+    // per-opening fragment pairs its controls with the current Operations UI.
+    if(Path==TEXT("/api/desk/beltpack"))
+    {
+        const auto Request=TSAVSchedule::Read(Body);
+        FString Action,Pair;
+        if(!Request || !Request->TryGetStringField(TEXT("action"),Action))return false;
+        if(Action==TEXT("close")){CloseBeltpack();return true;}
+        FGuid Id;
+        const auto Desk=ScheduleWindow.Pin();
+        if(Action!=TEXT("open") || !Desk || !Desk->IsVisible() || !FSlateApplication::IsInitialized() ||
+           !Request->TryGetStringField(TEXT("pair"),Pair) || !FGuid::ParseExact(Pair,EGuidFormats::Digits,Id))return false;
+        CloseBeltpack();
+        const FString Base=Origin+TEXT("/beltpack.html");
+        auto View=SNew(SWebBrowser).InitialURL(Base+TEXT("#")+Id.ToString(EGuidFormats::Digits).ToLower())
+            .ShowControls(false).ShowAddressBar(false).SupportsThumbMouseButtonNavigation(false)
+            .BackgroundColor(FColor(11,20,32)).BrowserFrameRate(45)
+            .OnBeforeNavigation_Lambda([Base](const FString& Next,const FWebNavigationRequest&)
+            {
+                return Next!=Base && !Next.StartsWith(Base+TEXT("#")) && Next!=TEXT("about:blank");
+            })
+            .OnBeforePopup_Lambda([](FString,FString){return true;});
+        auto W=SNew(SWindow).Title(FText::FromString(TEXT("Crew beltpack   |   Event Production Planner")))
+            .ClientSize(FVector2f(385,515)).MinWidth(315).MinHeight(310).AutoCenter(EAutoCenter::PreferredWorkArea)
+            .SizingRule(ESizingRule::UserSized).SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
+        W->SetContent(View);
+        BeltpackWindow=W;
+        FSlateApplication::Get().AddWindow(W,true);
+        Out->SetBoolField(TEXT("opened"),true);
+        return true;
+    }
     if (Path==TEXT("/api/desk/team"))return TSAVTeam::Handle(ScheduleWindow.Pin(),Body,Out,Code,TSAVSchedule::Reviewing());
     if (Path==TEXT("/api/desk/history"))return TSAVHistory::Request(TSAVSchedule::Directory(),TSAVSchedule::Read(Body),Out,Code);
     if (Path==TEXT("/api/desk/gear"))return TSAVSchedule::Gear(TSAVSchedule::Read(Body),Out,Code);
@@ -286,6 +324,7 @@ FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
     // Keep in-flight saves alive across closing and reopening this tool.
     Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateWeakLambda(this,[this](const TSharedRef<SWindow>& W)
     {
+        CloseBeltpack();
         DeskMicrophone.Reset();
         if(auto Browser=ScheduleView.Pin()) Browser->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavclosechannels'))"));
         W->HideWindow();

@@ -6,8 +6,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 kit = Path(sys.argv[1])
 files = [root / 'ShowServer' / f for f in
-         ('server.py', 'channels.py', 'deltas.py', 'portal.html', 'portal.js', 'portal.css', 'sw.js', 'README.md')]
-files.extend(root / 'ShowPlanner' / f for f in ('jsQR.js','channels.js','channel-audio.js','channels.css'))
+         ('server.py','live.py','resilience.py','cluster.py', 'channels.py', 'deltas.py', 'portal.html', 'portal.js', 'portal.css', 'sw.js', 'README.md')]
+files.extend(root / 'ShowPlanner' / f for f in ('jsQR.js','live-ui.css','live-ui.js','beltpack.html','beltpack.js','channels.js','channel-audio.js','channels.css'))
+files.extend(root.parent / 'Docs' / f for f in ('Resilience.md','Intercom.md'))
 with zipfile.ZipFile(kit, 'w') as archive:
     for path in files:
         archive.writestr(zipfile.ZipInfo(path.name), path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)

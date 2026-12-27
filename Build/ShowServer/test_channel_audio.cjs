@@ -88,3 +88,49 @@ test('one second of duplex audio has exactly 50 packets at each device rate',()=
     assert.equal(m.streams.size,0);
   }
 });
+test('stereo gains, pan, a private return and a variable playback queue',()=>{
+  const m=new Mixer(16000,assert.fail),l=new Float32Array(320),r=new Float32Array(320);
+  m.receive({mix:[{id:1,left:1,right:0},{id:2,left:0,right:.25},{id:3,left:1,right:1,whisper:true}],buffer:3});
+  for(let id=1;id<=4;id++)queue(m,id,8192);
+  m.process(null,l,r);
+  assert.equal(m.streams.size,3,'A muted source must not enter the playback queue');
+  assert.ok(l.every(v=>v===0)&&r.every(v=>v===0));
+  for(let id=1;id<=3;id++)m.receive(packet(id,8192));
+  m.process(null,l,r);
+  assert.ok(l.every(v=>v===.5)&&r.every(v=>v===.3125));
+  m.receive({mix:[],buffer:1});
+  assert.equal(m.streams.size,0);
+  m.receive({mix:[{id:1,left:1,right:1}],buffer:1});
+  m.receive(packet(1,8192));m.process(null,l,r);
+  assert.ok(l.every(v=>v===.25)&&r.every(v=>v===.25));
+});
+test('priority ducks ordinary speakers, leaves Whisper dry and releases smoothly',()=>{
+  const m=new Mixer(16000,assert.fail),l=new Float32Array(320),r=new Float32Array(320);
+  m.receive({mix:[{id:1,left:1,right:0},{id:2,left:0,right:1,priority:true},{id:3,left:1,right:1,whisper:true}],buffer:1});
+  for(let i=0;i<5;i++){
+    for(let id=1;id<=3;id++)m.receive(packet(id,8192));
+    m.process(null,l,r);
+  }
+  assert.ok(l.every(v=>v>.299&&v<.301)&&r.every(v=>v===.5));
+  for(let i=0;i<40;i++){
+    m.receive(packet(1,8192));m.process(null,l,r);
+  }
+  assert.ok(l.at(-1)>.248);
+  assert.ok(r.every(v=>v===0));
+});
+test('native mic processing uses the correct press token, reduces echo and lifts quiet speech',()=>{
+  const sent=[],m=new Mixer(16000,(pcm,id)=>sent.push([new Int16Array(pcm),id]));
+  const l=new Float32Array(320),r=new Float32Array(320);
+  const frame=(level,id=41)=>m.receive({nativePCM:new Int16Array(320).fill(level).buffer,token:id});
+  m.receive({nativeOptions:{echo:true}});
+  queue(m,1,12288);m.process(null,l,r);
+  frame(6144);frame(8192,0);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0][1],41);
+  assert.ok(sent[0][0].every(v=>v===0));
+  m.receive({nativeOptions:{noise:true}});frame(12);
+  assert.ok(sent.at(-1)[0].every(v=>v<12));
+  m.receive({nativeOptions:{agc:true}});
+  for(let i=0;i<25;i++)frame(1024);
+  assert.ok(sent.at(-1)[0].every(v=>v>2048&&v<=4096));
+});

@@ -1,10 +1,34 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.0.4
+## Upgrade to 6.1.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Run a connected show in 6.1.0
+
+Update every desk, the host and each field page. See **Resilience.md** and **Intercom.md** in the extracted server kit. The optional failover setup uses two independent workers behind one gateway. The gateway maintains the authoritative log and must stay online. Keep a tested backup and a separate crew communications path.
+
+1. Open **Show Operations > Project & sync > Production server** as an administrator and expand **Live server dashboard**. Check connected accounts, latency, server resources and voice queues. If the desk disconnects, wait for **Offline / draft saved** before closing. Reconnect with the same key. Review competing edits before replacing local work.
+2. On the shared booking, open **Show & crew > Show caller**. Choose your operator workspace. The caller can append schedule events or add cues and choose departments. Other desks and phones can select their role and follow the relevant rundown. Field users need a published guide and must select **Join live show**. Keep the page open. Crew presence expires when the station stops checking in.
+3. Set minutes and choose **Start** for a countdown or zero for elapsed time. Send **Standby**, verify the expected people appear and wait for **Ready**. Use **GO**, **Hold** or **Cancel** as appropriate. Check who replied and when in previous calls. These are crew messages. They never fire hardware. A disconnected station can miss a call. Confirm critical cues over intercom.
+4. Report an incident from a field asset, line or task, or enter the object manually. Select the open incident at the desk and assign an online operator. The operator records progress, then enters the resolution and selects **Resolved**. Live commands require a connection and are never retried as offline cues.
+5. In **Crew channels**, open audio setup to choose supported devices, tune the channel mixer and detach the beltpack. Delegate priority carefully. Use one account per operator.
+
+## Collaborate in the room
+
+Distribute a copy of the same saved room to both planners. Open **Show Planner > Share layout**, sign in separately on each desk and choose the same booking. The room ID and object IDs must match. Claim an unlocked object, move or rotate it in the Unreal view, and finish the drag. Each desk checks for shared edits while the planner window remains open. The list uses colors and names to identify holders. Release each claim when finished.
+
+A claim controls publication. It cannot prevent someone from moving a local copy. For divergent positions choose **Use shared** or claim the object and explicitly choose **Send local**. Local undo is available. Check related cables, rigging, seats and focus, and save each local project. Coordinate new room copies for additions, deletions, assets, fixture programming or other design changes. Rehearse on a disposable copy before using a live design.
+
+## Engineering and warehouse tools
+
+- **Show Planner > Engineering** adds Design options, Survey, Projection, RF and measured audio studies. Follow **EngineeringTools.md** for file formats, assumptions and calibration. Save the original configuration before recalling an alternative.
+- **Warehouse > Substitutions** compares confirmed reservations with dated free stock, comparable output, power, dimensions, mass, interface and per-show rates. Fill in product profiles first. The approved swap overrides reservation quantities only. Review the room, budget, pick list and paperwork afterward.
+- **Warehouse > LED cabinets** uses walls from the latest gear refresh. Select a wall and cell, scan a matching tagged cabinet and enter its batch. Fault reporting removes and quarantines that asset. Use **Maintenance** for a repair ticket and inspection. Physical checkout is separate.
+- **Trucks & field > Load-in** starts with room tasks. Set access time, crew count and unload minutes per case. Link tasks to cases, work areas, leads and prerequisites. Review the proposed order and truck warnings before adding entries to the calendar.
+- **Financials > Forecast** includes actual and open labor, overtime, bill and rental commitments, inventory rates, expense estimates, remaining costs and reserve. Check amounts without rates. Allocate cost and revenue to departments. **Analytics** uses these figures, recorded parts, staff time, dated reservations and stock profiles to estimate utilization and investment returns. Keep actual receipts and invoices as the source for financial records.
 
 ## Talk to the crew
 
@@ -20,7 +44,7 @@ Upgrade the separate host too. Back up the Operations database with the server's
 
 In the booking, select **Crew channels > Join > Direct** and choose one person under **To**. Both of you need individual keys and at least one shared channel assignment. Choose **Send** to leave a message even if the other person is offline. The server and its backups retain up to 100 messages per pair per booking. Anyone sharing your key can read your messages.
 
-Choose **Whisper mode** for a one-to-one call. You leave crew audio when you call. The other person leaves it only if they **Accept**. Both microphones start off. Choose **Enable mic** on each device to talk and listen at the same time. Neither person hears group cues during the call. Choose **End** and rejoin crew voice manually. Check the Talk selections before opening your mic.
+Choose **Whisper mode** for a one-to-one call. You leave crew audio when you call. The other person leaves it only if they **Accept**. Both microphones start off. Choose **Enable mic** on each device to talk and listen at the same time. For quiet background cues, enable **Listen to crew at 25%**. Your microphone still goes only to your partner. Choose **End** and rejoin crew voice manually. Check the Talk selections before opening your mic.
 
 ## Check the audience in 6.0.1
 

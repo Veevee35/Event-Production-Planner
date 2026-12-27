@@ -58,6 +58,14 @@ const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   planWall:options=>call("wall",{...options,session}),
   venueTrace:options=>call("sightlines",{...options,session}),
   applyCoverage,
+  variant:async options=>{
+    await flush();
+    if(halt||sending||pending||checking||readingWires||applying)throw Error('Wait for room sync and retry.');
+    const result=await call('variant',{...options,session,revision});
+    if(!result.ok)throw Error(result.error||'Refresh room first.');
+    if(options.op==='apply')await refresh(true);
+    return result;
+  },
   baseItems:()=>TSAVInventory.collect(ctx,false),
   items:()=>TSAVInventory.collect(ctx,true)};
 const banner=(msg='')=>{$('notice').hidden=!msg;$('notice').textContent=msg};
@@ -397,7 +405,12 @@ function overview(el){
   if(Object.hasOwn(tabs,ev.detail)){go(ev.detail);window.scrollTo(0,0)}
  });
  window.addEventListener('blur',()=>flush());
- loaded=true;status();go(Object.hasOwn(tabs,reply.initialTab)&&here(reply.initialTab)?reply.initialTab:Object.keys(tabs).find(here));
+ loaded=true;
+ if(!windowKey)window.TSAVCollab?.mount(ctx,options=>{
+   if(halt)throw Error('The room has changed. Reopen Show planner.');
+   return call('collab',{...options,session});
+ });
+ status();go(Object.hasOwn(tabs,reply.initialTab)&&here(reply.initialTab)?reply.initialTab:Object.keys(tabs).find(here));
  if(unitQueued)queueUnits();
  if(ctx.embedded&&reply.windowTest&&!reply.mapTest&&windowKey==='inventory'){
   if(active!=='inventory'||!page.querySelector('button')||!nav.querySelector('[data-dock]'))throw Error('Detached inventory failed');

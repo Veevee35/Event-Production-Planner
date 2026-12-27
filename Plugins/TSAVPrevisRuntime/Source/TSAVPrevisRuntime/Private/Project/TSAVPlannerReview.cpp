@@ -1,6 +1,9 @@
 // Copyright TSAV. All Rights Reserved.
 #if !UE_BUILD_SHIPPING
 #include "Project/TSAVPlanningSubsystem.h"
+#include "TSAVVariants.h"
+#include "Interaction/TSAVCommandSubsystem.h"
+#include "Serialization/JsonSerializer.h"
 #include "Core/TSAVUnits.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "TSAVPrevisRuntime.h"
@@ -58,6 +61,45 @@ namespace TSAVPlanReview
             ++N;
         }
         if(N!=1)return false;
+        if(FParse::Param(FCommandLine::Get(),TEXT("TSAVVariantQA")))
+        {
+            const auto Session=Doc->PlanSession.ToString();
+            auto Request=MakeShared<FJsonObject>(),Design=MakeShared<FJsonObject>();
+            Request->SetStringField(TEXT("session"),Session);
+            Request->SetNumberField(TEXT("revision"),Doc->PlanRevision);
+            Request->SetStringField(TEXT("op"),TEXT("capture"));
+            if(!TSAVVariants::Run(*API,*Doc,Request,Session,Design).IsEmpty() ||
+               Design->GetArrayField(TEXT("items")).IsEmpty())return false;
+            Design->SetStringField(TEXT("id"),TEXT("A"));
+            const auto Previous=Doc->PlanJson;
+            auto Plan=MakeShared<FJsonObject>(),State=MakeShared<FJsonObject>(),Engineering=MakeShared<FJsonObject>();
+            Engineering->SetArrayField(TEXT("designs"),{MakeShared<FJsonValueObject>(Design)});
+            State->SetObjectField(TEXT("engineering"),Engineering);
+            Plan->SetObjectField(TEXT("state"),State);
+            Doc->PlanJson.Reset();
+            if(!FJsonSerializer::Serialize(Plan,TJsonWriterFactory<>::Create(&Doc->PlanJson)))return false;
+            for(TActorIterator<ATSAVProjection> S(W);S;++S)S->AddActorWorldOffset(FVector(10,0,0));
+            auto Fresh=MakeShared<FJsonObject>();
+            if(!TSAVVariants::Run(*API,*Doc,Request,Session,Fresh).IsEmpty())return false;
+            Request->SetStringField(TEXT("op"),TEXT("apply"));
+            Request->SetStringField(TEXT("id"),TEXT("A"));
+            Request->SetStringField(TEXT("basis"),Design->GetStringField(TEXT("basis")));
+            if(TSAVVariants::Run(*API,*Doc,Request,Session,Fresh).IsEmpty())return false;
+            Request->SetStringField(TEXT("basis"),Fresh->GetStringField(TEXT("basis")));
+            const auto Issue=TSAVVariants::Run(*API,*Doc,Request,Session,Fresh);
+            if(!Issue.IsEmpty()){UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("Variant failed %s"),*Issue);return false;}
+            auto Correct=[W](double X)
+            {
+                int32 Found=0;
+                for(TActorIterator<ATSAVProjection> S(W);S;++S)
+                    if(!FMath::IsNearlyEqual(S->GetActorLocation().X,X,.01))return false;else ++Found;
+                return Found==1;
+            };
+            auto* History=W->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+            if(!Correct(-180) || !History->Undo() || !Correct(-170) || !History->Redo() || !Correct(-180))return false;
+            Doc->PlanJson=Previous;
+            UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_VARIANTS_PASS"));
+        }
         int Panels=0,PA=0,FOH=0,Seats=0,Coordinates=0;
         auto Snapshot=API->Snapshot();
         for(const auto& Data: Snapshot->GetArrayField(TEXT("devices")))

@@ -27,6 +27,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'LiveEventTest/Content/Paks/LiveEventTest-Windows.ucas','LiveEventTest/Content/Paks/LiveEventTest-Windows.utoc',
 'ShowPlanner/index.html','ShowPlanner/app.js','ShowFixtures/Models.bin','ShowFixtures/Fixtures.json',
 'ShowPlanner/desk.html','ShowPlanner/desk.js','ShowPlanner/desk.css','Guide/Calendar.png',
+'ShowPlanner/beltpack.html','ShowPlanner/beltpack.js','ShowPlanner/live-ui.css','ShowPlanner/live-ui.js','ShowPlanner/production-tools.css','ShowPlanner/production-tools.js','ShowPlanner/collab.css','ShowPlanner/collab.js','ShowPlanner/engineering-tools.js','ShowPlanner/engineering-tools.css',
 'ShowPlanner/channels.js','ShowPlanner/channel-audio.js','ShowPlanner/channels.css','ShowPlanner/desktop-mic.js',
 'ShowPlanner/PlannerMail.exe','ShowPlanner/team.js','ShowPlanner/team.css','ShowPlanner/field.js','ShowPlanner/jsQR.js',
 'ShowPlanner/logistics.js','ShowPlanner/logistics.css','ShowPlanner/fieldtools.js','ShowPlanner/fieldtools.css',
@@ -41,7 +42,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}
 allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSAVModelTools','Guide','FixtureReview',
-'NOTICES.txt','Standalone.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
+'NOTICES.txt','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue
@@ -51,7 +52,7 @@ for path in sorted(source.rglob('*')):
     if path.suffix.lower()=='.tsav' and rel.as_posix() not in required: raise RuntimeError(rel)
     dest=payload/rel
     dest.parent.mkdir(exist_ok=True,parents=True)
-    if rel.name in {'Start-Here.html','Standalone.md'}:
+    if rel.name in {'Start-Here.html','Standalone.md','EngineeringTools.md'}:
         t=path.read_text(encoding='utf-8-sig')
         t=t.replace('Extract the whole Windows folder and double-click <strong>Event Production Planner.exe</strong>. Keep the folders beside it together.', 'Open <strong>Event Production Planner</strong> from the Start menu.')
         t=t.replace('Windows Development build','Windows '+version)

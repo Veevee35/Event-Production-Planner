@@ -8,6 +8,10 @@ Wait for routed before sending 20 ms of mono 16 kHz little-endian signed PCM
 per binary message. A listener receives each matching source only once with
 its 4-byte little-endian stream ID prepended. Whisper calls use a separate
 644-byte upstream format with the accepted call ID in front of the PCM.
+An Opus-capable client joins with opus:true and may instead send a four-byte
+little-endian call ID (zero for group voice) followed by 1..500 Opus bytes.
+Compressed audio is routed only to capable peers, with the stream ID prefix
+replacing the call ID. The server assigns priority and checks every route.
 Direct text uses directory/thread/direct/read independently of chat.
 Close 4003 ends access and 4004 indicates this account opened the booking
 on another device.
@@ -35,6 +39,27 @@ _lock = threading.Lock()
 _rooms = {}
 _streams = itertools.count(1)
 _calls = itertools.count(1)
+_dropped = {}
+
+
+def metrics(path):
+    """Snapshot counts without exposing keys, call partners or assignments."""
+    database = path.resolve()
+    with _lock:
+        users = [dict(id=p.user['id'], name=p.user['name'], role=p.user['role'],
+                      queued=len(p.queue), opus=p.opus)
+                 for (db, _), room in _rooms.items() if db == database
+                 for p in room.users.values() if not p.final]
+        return dict(connected=len(users), users=users, queued=sum(u['queued'] for u in users),
+                    dropped=_dropped.get(database, 0))
+
+
+def drop(path, count=1):
+    # Called under the same lock as metrics. Bound old counters when a test
+    # process cycles through many disposable databases.
+    if path not in _dropped and len(_dropped) >= 32:
+        del _dropped[next(iter(_dropped))]
+    _dropped[path] = _dropped.get(path, 0) + count
 
 
 def frame(opcode, payload):
@@ -117,7 +142,7 @@ class Whisper:
     def tell(self, peer, state, **extra):
         other = self.other(peer).user
         peer.enqueue(event('whisper', state=state, call=self.id, peer=other['id'],
-                           name=other['name'], **extra))
+                           name=other['name'], stream=self.other(peer).stream, **extra))
 
     def expired(self):
         if not self.active and time.monotonic() >= self.deadline:
@@ -132,15 +157,21 @@ class Whisper:
         self.callee.leave_buses()
 
     def end(self, reason):
+        refresh = False
         for peer in (self.caller, self.callee):
             peer.call = None
             # An unanswered ring cannot take a crew member off an open
             # production mic. Accepted calls always leave both mics off.
             if self.active or peer is self.caller:
+                refresh = refresh or bool(peer.listen)
+                peer.listen = []
                 peer.talk = []
+                peer.priority = False
             peer.purge()
             self.tell(peer, 'ended', reason=reason)
         self.active = False
+        if refresh:
+            self.caller.room.roster()
 
 
 class Room:
@@ -163,6 +194,7 @@ class Room:
             group = visible or peer
             if group not in packets:
                 members = [dict(id=i, name=p.user['name'], stream=p.stream, direct=p.direct,
+                                opus=p.opus, priority=p.priority and not visible.isdisjoint(p.talk),
                                 listen=[c for c in p.listen if c in visible],
                                 talk=[c for c in p.talk if c in visible])
                            for i, p in self.users.items()
@@ -216,7 +248,7 @@ class Room:
                     peer.focus(req, version)
 
 
-def configure(path, show, version, channels, assignments):
+def configure(path, show, version, channels, assignments, priority_ids=()):
     """Apply a committed catalog immediately. Grants never open the mic."""
     scope = path.resolve(), show
     with _lock:
@@ -232,6 +264,10 @@ def configure(path, show, version, channels, assignments):
             peer.channels = [c for c in channels if c in allowed]
             peer.listen = [c for c in peer.listen if c in allowed]
             peer.talk = [c for c in peer.talk if c in allowed]
+            peer.can_priority = peer.user['role'] in ('admin', 'planner') or identity in priority_ids
+            if peer.priority and (not peer.can_priority or not peer.talk):
+                peer.talk = []
+                peer.priority = False
         # Keep queued frames for unchanged routes. Old frames must not bleed
         # across a revocation of either the sender's or listener's assignment.
         for peer in list(room.users.values()):
@@ -281,6 +317,7 @@ def invalidate(path, *, account=None, show=None, field=False):
 class Peer:
     def __init__(self, handler, wake):
         self.server = handler.server
+        self.meter = getattr(handler, 'meter', lambda incoming, outgoing: None)
         self.path = self.server.database.resolve()
         self.wake = wake
         self.queue = deque()
@@ -292,6 +329,7 @@ class Peer:
         self.talk = []
         self.call = None
         self.direct = False
+        self.priority = self.can_priority = self.opus = False
         self.channel = None
         self.checking = False
         self.tokens = 100
@@ -315,6 +353,8 @@ class Peer:
                 self.final = frame(8, struct.pack('!H', 1013))
                 self.queue.clear()
                 self.notify()
+            else:
+                drop(self.path)
             return
         self.queue.append((packet, timestamp, source))
         self.queued_bytes += len(packet)
@@ -339,7 +379,8 @@ class Peer:
 
     def catalog(self, **extra):
         self.enqueue(event('catalog', channels=self.channels, version=self.version,
-                           channel=self.channel, listen=self.listen, talk=self.talk, **extra))
+                           channel=self.channel, listen=self.listen, talk=self.talk,
+                           canPriority=self.can_priority, **extra))
 
     def leave(self):
         if self.user and self.room.users.get(self.user['id']) is self:
@@ -390,6 +431,7 @@ class Peer:
             raise ProtocolError(4003)
         self.scope = self.path, show
         self.direct = req.get('direct') is True
+        self.opus = req.get('opus') is True
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
             room.connections += 1
@@ -399,7 +441,9 @@ class Peer:
             if not result:
                 return
             # Serializing a full history must not stall audio in other rooms.
-            history = event('ready', direct=True, messages=result['messages'], channel=result['channel'],
+            self.can_priority = result['user']['role'] in ('admin','planner') or result.get('priority') is True
+            history = event('ready', direct=True, opus=self.opus, canPriority=self.can_priority,
+                            monitor=True, messages=result['messages'], channel=result['channel'],
                             channels=result['channels'], version=result['version'])
             with _lock:
                 if generation != room.generation or result['version'] < room.version:
@@ -483,6 +527,7 @@ class Peer:
                                       source=generation)
 
     def leave_buses(self):
+        self.priority = False
         if self.talk or self.listen:
             self.talk = []
             self.listen = []
@@ -514,6 +559,7 @@ class Peer:
             # A failed private call must not keep a broadcast mic open.
             if self.talk:
                 self.talk = []
+                self.priority = False
                 self.room.roster()
             return
         if not call or type(req.get('call')) is not int or req['call'] != call.id:
@@ -559,8 +605,23 @@ class Peer:
                 raise ProtocolError(1008)
             listen, talk = req.get('listen'), req.get('talk')
             ack = {'requestId': req['requestId']} if type(req.get('requestId')) is int else {}
+            if 'monitor' in req:
+                # A late monitor command must never turn crew voice back on.
+                if (not self.call or not self.call.active or type(req['monitor']) is not int
+                        or self.call.id != req['monitor'] or talk != []):
+                    self.error('route', 'That Whisper monitor is unavailable.', **ack)
+                    return
             if self.call and (self.call.active or self.call.caller is self) and (listen or talk):
-                self.error('route', 'End Whisper mode before rejoining channel voice.', **ack)
+                if 'monitor' not in req:
+                    self.error('route', 'End Whisper mode before rejoining channel voice.', **ack)
+                    return
+            priority = req.get('priority') is True
+            if priority and (not self.can_priority or not talk):
+                self.error('route', 'Priority talk requires permission and a destination.', **ack)
+                if self.talk:
+                    self.talk = []
+                    self.priority = False
+                    self.room.roster()
                 return
             if not all(isinstance(bus, list) and len(bus) <= len(self.allowed)
                        and all(isinstance(c, str) and c in self.allowed for c in bus)
@@ -569,10 +630,14 @@ class Peer:
                 self.error('route', 'Choose only assigned crew channels.', **ack)
                 if self.talk:
                     self.talk = []
+                    self.priority = False
                     self.room.roster()
                 return
             previous = self.listen
             self.listen, self.talk = listen, talk
+            self.priority = priority
+            if priority:
+                ack['priority'] = True
             if not set(previous).issubset(listen):
                 self.purge()
             self.enqueue(event('routed', listen=listen, talk=talk, **ack))
@@ -602,16 +667,17 @@ class Peer:
             return
         with _lock:
             if op == 2:
-                if len(data) not in (640, 644) or not self.user:
+                compressed = self.opus and 5 <= len(data) <= 504
+                if not self.user or not compressed and len(data) not in (640, 644):
                     raise ProtocolError(1008)
-                if len(data) == 644:
+                if len(data) == 644 or compressed and any(data[:4]):
                     # A tagged packet is private or discarded, even if it
                     # arrives after hangup, channel rejoin or a new call.
                     call = self.call
                     if (call and call.active and call.id == int.from_bytes(data[:4], 'little')
                             and not self.final):
                         other = call.other(self)
-                        if (not other.final and other.call is call
+                        if (not other.final and other.call is call and (not compressed or other.opus)
                                 and min(self.user['expires'], other.user['expires']) > time.time()
                                 and not self.allowed.isdisjoint(other.allowed)):
                             other.enqueue(frame(2, self.header + data[4:]), now, call)
@@ -619,11 +685,12 @@ class Peer:
                 if self.call and (self.call.active or self.call.caller is self):
                     return
                 if self.talk and not self.final:
-                    packet = frame(2, self.header + data)
+                    packet = frame(2, self.header + (data[4:] if compressed else data))
                     destinations = frozenset(self.talk)
                     source = self, destinations
                     for peer in self.room.users.values():
-                        if peer is not self and not destinations.isdisjoint(peer.listen):
+                        if (peer is not self and (not compressed or peer.opus)
+                                and not destinations.isdisjoint(peer.listen)):
                             peer.enqueue(packet, now, source)
             elif op == 9:
                 self.enqueue(frame(10, data))
@@ -672,13 +739,18 @@ class Peer:
                 self.queued_bytes = 0
             if queued:
                 cutoff = time.monotonic() - .25
+                if any(stamp is not None and stamp < cutoff for _, stamp, _ in queued):
+                    with _lock:
+                        drop(self.path, sum(stamp is not None and stamp < cutoff for _, stamp, _ in queued))
                 batch = b''.join(packet for packet, stamp, _ in queued if stamp is None or stamp >= cutoff)
                 if batch and not self.final:
                     conn.sendall(batch)
+                    self.meter(0, len(batch))
             if pending or conn in readable:
                 data = conn.recv(MAX_MESSAGE)
                 if not data:
                     return
+                self.meter(len(data), 0)
                 for op, payload in reader.feed(data):
                     if self.final:
                         break

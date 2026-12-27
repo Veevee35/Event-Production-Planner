@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVServer])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -142,8 +142,43 @@ const [token,initial]=location.hash.slice(1).split('!');
 root.TSAVNativeMic?.init(call);
 let section=['inventory','network','trace','impact'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 let session=null,base,ticket,checking=false,connecting=false;
+let probing=false,queuedVersion=0;
+function interrupted(){
+  return !!(pending&&session?.id.startsWith('server:')&&(failed?.network||failed?.status===503));
+}
+function sealOffline(){
+  const version=++queuedVersion;
+  $('sync').textContent='Offline / saving draft';
+  TSAVServer.cache(session.id,call,{base,tag,ticket,db:pending}).then(()=>{
+    if(version===queuedVersion&&interrupted())$('sync').textContent='Offline / draft saved · auto retry';
+  },()=>{
+    if(version===queuedVersion&&interrupted())$('sync').textContent='Offline / memory only · export before closing';
+  });
+}
+async function clearOffline(){
+  ++queuedVersion;
+  if(session?.id.startsWith('server:')){
+    try{await TSAVServer.cache(session.id,call,null)}
+    catch{toast('Could not clear an older offline draft. Check it at next sign-in.')}
+  }
+}
+async function retryOffline(){
+  const ready=()=>interrupted()&&!probing&&!writing&&!connecting&&!checking&&!TSAVTeam.busy&&
+    !document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable]');
+  if(!ready())return;
+  const active=session;
+  probing=true;
+  let issue;
+  try{await TSAVTeam.job(call,{action:'poll',id:active.id})}
+  catch(error){issue=error}
+  finally{probing=false}
+  if(active!==session||!ready())return;
+  if(issue){if(issue.status===401)problem(issue);return}
+  await flush();
+}
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
+const pages={...(root.TSAVLive?{caller:root.TSAVLive}:{}),
+  ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
   sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
@@ -200,6 +235,7 @@ function problem(err){
   failed=err;$('sync').textContent='Changes not saved';$('problem').hidden=false;
   $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button> <button id="recover">Export working copy</button> <button id="reload">Reload saved copy</button>';
   $('retry').onclick=()=>pending?flush():reloadSaved();
+  if(interrupted())sealOffline();
   $('recover').onclick=backup;
   if(err.status===401&&session?.id.startsWith('server:')){
     const change=document.createElement('button');
@@ -227,7 +263,7 @@ async function reloadSaved(){
   connecting=true;
   try{
     const latest=session?{...await TSAVTeam.job(call,{action:'load',id:session.id}),projects}:await call('desk/load');
-    applySaved(latest,ctx.show?.id);pending=null;
+    applySaved(latest,ctx.show?.id);pending=null;await clearOffline();
   }catch(e){problem(e)}finally{connecting=false}
 }
 async function connect(action){
@@ -240,7 +276,21 @@ async function connect(action){
     const data=target?(action==='new'?{...await TSAVTeam.job(call,{action:'create',id:target.id,db:validate(ctx.db)}),db:ctx.db,projects}:
       {...await TSAVTeam.job(call,{action:'load',id:target.id}),projects}):await call('desk/load');
     if(target)validate(data.db);
+    const draft=target?.id.startsWith('server:')?await TSAVServer.recover(target.id,call):null;
+    if(draft){validate(draft.db);validate(draft.base)}
     session=target;ctx.ui={};TSAVTeam.reset();applySaved(data);
+    if(draft){
+      ctx.db=draft.db;TSAVImpact.prime(ctx.db);
+      ctx.show=ctx.db.shows.find(s=>s.id===ctx.show?.id)||showList()[0]||null;
+      tag=draft.tag;ticket=draft.ticket;base=draft.base;
+      pending=JSON.parse(JSON.stringify(ctx.db));render();
+      if(Number(data.tag)<Number(tag)||(tag===data.tag&&ticket!==data.ticket)){
+        problem(Object.assign(Error('The server was restored. Export this offline copy before reloading.'),{status:412}));
+      }else{
+        toast('Reconnecting your saved offline draft.');
+        await flush();
+      }
+    }
     $('team').textContent=session?'Team connected':'Team sync';
     $('sync').title=session?.path||'Local workspace';
     if(old)TSAVTeam.job(call,{action:'close',id:old.id}).catch(()=>{});
@@ -285,6 +335,7 @@ async function flush(){
         }
         tag=result.tag;ticket=result.ticket;scheduleStamp=result.scheduleStamp;if(pending===snapshot)pending=null;
       }
+      await clearOffline();
       $('sync').textContent=session?'Shared / saved':'Saved locally';
     }catch(e){problem(e)}
   })();
@@ -296,7 +347,7 @@ function save(message){
   pending=JSON.parse(JSON.stringify(ctx.db));
   render();
   if(message)toast(message);
-  if(!failed)flush();
+  if(!failed)flush();else if(interrupted())sealOffline();
 }
 function select(id){
   ctx.show=ctx.db.shows.find(s=>s.id===id)||null;
@@ -355,7 +406,7 @@ function render(){
   const crew=TSAVCalendar.conflicts(db).length;
   const details=[show?.venue,show?.project].filter(Boolean).join('  /  ')||(!show?'Create a show or link a saved design to start planning.':'Independent booking');
   $('summary').innerHTML='<span>'+esc(details)+'</span><div class="row"><span>All shows</span>'+
-    '<button id="stockCount" class="'+(gear.length?'ops-attention':'')+'">'+shortage+' gear shortages'+(unknown?' · '+unknown+' unverified':'')+'</button>'+
+    '<button id="stockCount" class="'+(gear.length?'ops-attention':'')+'">'+shortage+' gear shortage'+(shortage===1?'':'s')+(unknown?' · '+unknown+' unverified':'')+'</button>'+
     '<button id="overlapCount" class="'+(crew?'ops-attention':'')+'">'+crew+' crew / vehicle overlaps</button>'+
     (show&&section==='calendar'?'<button id="ics" title="All entries for the selected show, with timed entries converted to UTC">Export ICS</button>':'')+'</div>';
   $('stockCount').onclick=()=>{go('inventory');work.querySelector('[data-bk="issues"]')?.click()};
@@ -365,6 +416,7 @@ function render(){
   };
   if($('ics'))$('ics').onclick=()=>exportICS().catch(e=>toast(e.message));
   warnings();
+  root.TSAVLive?.close(work);
   work.replaceChildren();
   work.onclick=null;work.onchange=null;work.oninput=null;work.onsubmit=null;work.onkeydown=null;
   pages[section].render(ctx,work,section);
@@ -615,6 +667,8 @@ for(const key of Object.keys(pages))$(key).onclick=()=>go(key);
 for(const group of departments)group.onclick=()=>go(group.dataset.tabs.split(' ')[0]);
 $('openTeam').onclick=()=>go('team');
 setInterval(()=>TSAVTeam.tick(ctx),11000);
+setInterval(retryOffline,2000);
+root.addEventListener('online',retryOffline);
 setInterval(()=>{if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list(true).catch(()=>{})},2000);
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;

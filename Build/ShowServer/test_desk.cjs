@@ -10,7 +10,7 @@ const script=[
   'import server,tempfile,threading',
   'from pathlib import Path',
   'with tempfile.TemporaryDirectory() as td:',
-  '  with server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as srv:',
+  '  with server.ProductionServer(("127.0.0.1",0),server.Handler) as srv:',
   '    srv.database=Path(td)/"desk.db"',
   '    print(srv.server_port,server.init(srv.database,"Admin"),flush=True)',
   '    thread=threading.Thread(target=srv.serve_forever)',
@@ -36,7 +36,7 @@ function deviceStore(rows){
   return {open(){const r={result:db};queueMicrotask(()=>r.onsuccess());return r}};
 }
 const wait=async (fn,label)=>{
-  for(let i=0;i<180;i++){
+  for(let i=0;i<320;i++){
     if(fn())return;
     await new Promise(resolve=>setTimeout(resolve,25));
   }
@@ -74,6 +74,13 @@ async function run(server){
   form.elements.origin.value=origin;form.elements.key.value=key;form.elements.seed.checked=true;
   form.requestSubmit();
   await wait(()=>q('[data-sv="field"]'),'server');
+  const health=q('.sv-health');
+  health.open=true;
+  await wait(()=>q('.sv-health-grid'),'administrator dashboard');
+  assert.ok(health.textContent.includes('Server CPU'));
+  assert.ok(health.textContent.includes('Admin'));
+  assert.ok(!health.textContent.includes(key));
+  health.open=false;
   const grant=async role=>{
     click('add');
     const f=modal(d);f.elements.name.value='Test '+role;f.elements.role.value=role;f.requestSubmit();
@@ -96,7 +103,9 @@ async function run(server){
   await wait(()=>phone.getElementById('queue').textContent.includes('unavailable'),'pending report');
   assert.equal(stored.size,1);
   assert.equal((await api(key,'status',{show:'demo'})).inbox.length,0);
-  offline=false;mobile.dispatchEvent(new mobile.Event('online'));
+  // The server recovers without an OS network change. A field page
+  // must retry even when the browser never sends an online event.
+  offline=false;
   await wait(()=>stored.size===0,'delayed upload');
   click('reload');await wait(()=>q('[data-sv="review0"]'),'inbox');
   click('review0');assert.equal(modal(d).elements.action.value,'Applied');modal(d).requestSubmit();

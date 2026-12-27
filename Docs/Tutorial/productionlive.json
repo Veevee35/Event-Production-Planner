@@ -1,0 +1,236 @@
+[
+  {
+    "id": "caller",
+    "title": "Call a show with live crew replies",
+    "intro": "Run a rehearsal with the show caller on a Windows desk and the operators on their phones.",
+    "image": "Caller.png",
+    "caption": "Standby, operator replies and the shared countdown on a rehearsal booking.",
+    "steps": [
+      {
+        "title": "Join one booking",
+        "body": "Sign into Production server as a planner. Open **Show & crew > Show caller**. Publish a field guide. Ask each operator to open the guide, choose their role and select **Join live show**. The caller checks the names and departments online."
+      },
+      {
+        "title": "Build the rundown",
+        "body": "Append schedule events or enter a cue name, choose departments and select **Add cue**. Move a cue up or remove it before its call. Start a countdown in minutes or use zero for elapsed time."
+      },
+      {
+        "title": "Call the next cue",
+        "body": "Choose **Standby next** and check the expected operators. Ask them to select **Ready**. Review missing responses before **GO**. Use **Hold** or **Cancel** as needed. Previous calls retain reply times. The caller sends instructions to people. Devices stay under operator control."
+      },
+      {
+        "title": "Resolve a problem",
+        "body": "On a phone select **Incident** on a task, asset or line. Enter a description. The desk assigns the report to an online operator, who marks it in progress, records the fix and selects **Resolved**."
+      }
+    ],
+    "check": "Verify the same clock, call and incident status at both ends. Rehearse a missed call over intercom."
+  },
+  {
+    "id": "swaps",
+    "title": "Resolve a shortage with a compatible replacement",
+    "intro": "Find available gear to cover a shortage and review what the exchange will change.",
+    "image": "Swaps.png",
+    "caption": "A confirmed booking with a shortage and a similar product available.",
+    "steps": [
+      {
+        "title": "Set the dates",
+        "body": "Choose a reservation with a warehouse checkout and return time. Confirm stock and service counts."
+      },
+      {
+        "title": "Define comparable profiles",
+        "body": "Under **Warehouse > Substitutions**, enter the same family and comparable output units for both products. Record interface, size, weight, peak power and cost. Use zero only when it applies."
+      },
+      {
+        "title": "Check alternatives",
+        "body": "Review missing data and compatibility warnings. A partial match can cover some of the shortage. Verify rigging and system requirements independently."
+      },
+      {
+        "title": "Change reservations",
+        "body": "Choose **Substitute**, enter the quantity and review **Change impact**. Revise the linked room and issued paperwork separately."
+      }
+    ],
+    "check": "The equipment counts reflect the approved exchange and other shows retain their own stock."
+  },
+  {
+    "id": "tiles",
+    "title": "Locate and replace an LED cabinet",
+    "intro": "Map a wall by serial number so a technician can identify the correct spare and record the repair.",
+    "image": "Tiles.png",
+    "caption": "A serial number and manufacturing batch mapped to a wall position.",
+    "steps": [
+      {
+        "title": "Refresh a wall",
+        "body": "Link a saved room with an LED wall and refresh gear. Register serialized units under the matching panel product in Assets."
+      },
+      {
+        "title": "Map the cabinet",
+        "body": "In **Warehouse > LED cabinets**, select the wall, then a position from the front. Rows run down and columns run from audience left. Scan the barcode or enter a serial and add the manufacturing batch."
+      },
+      {
+        "title": "Handle a fault",
+        "body": "Choose the affected position and report a fault with a reason. The cabinet moves to damaged stock. Open a Maintenance ticket for inspection and repair."
+      },
+      {
+        "title": "Install the spare",
+        "body": "Assign an available replacement, check mixed batches and export the service history. Complete physical checkout separately."
+      }
+    ],
+    "check": "The failed cabinet is unavailable and its replacement has a unique position."
+  },
+  {
+    "id": "loadin",
+    "title": "Sequence a load-in around crews and trucks",
+    "intro": "Plan the installation around venue access, crew size and the order cases come off the truck.",
+    "image": "LoadIn.png",
+    "caption": "The order of work follows task prerequisites and estimated unload times.",
+    "steps": [
+      {
+        "title": "Set constraints",
+        "body": "In **Trucks & field > Load-in**, enter venue access in warehouse time, available people and unload time per case."
+      },
+      {
+        "title": "Add tasks",
+        "body": "Import room tasks or add installation steps. Enter duration, number of people, lead and prerequisites. Use the same work area for tasks that cannot overlap."
+      },
+      {
+        "title": "Account for trucking",
+        "body": "Assign cases to outbound trucks and run the truck plan. Choose the required case for each task. Its unload position and the truck arrival determine the earliest start."
+      },
+      {
+        "title": "Review and issue",
+        "body": "Resolve missing cases or circular dependencies. Review cutoff times and warnings. Export the sequence or add the proposed work to the calendar. Notify crew separately."
+      }
+    ],
+    "check": "Recalculate after changing a truck arrival and verify its dependent tasks move."
+  },
+  {
+    "id": "forecast",
+    "title": "Review cost at completion",
+    "intro": "Track the expected cost to finish a booking and see how overtime or rentals change the margin.",
+    "image": "Forecast.png",
+    "caption": "Current costs, remaining work and contingency determine the projected margin.",
+    "steps": [
+      {
+        "title": "Review inputs",
+        "body": "Sign in with financial access. In **Financials > Forecast**, check the approved estimate, current rates, rentals, vendor bills and actual labor."
+      },
+      {
+        "title": "Check time and materials",
+        "body": "Refresh to accrue open shifts. Review overtime, repair parts, claims, usage and any unpriced equipment lines."
+      },
+      {
+        "title": "Enter remaining costs",
+        "body": "Use **Adjust remaining** where a bill covers only part of the job. A blank uses the automatic estimate. Zero means no further cost. Enter a reserve percentage for the remaining amount."
+      },
+      {
+        "title": "Allocate the result",
+        "body": "Allocate revenue and cost to the departments that earned or incurred them. Review unallocated amounts and export the forecast."
+      }
+    ],
+    "check": "Compare the forecast with the final cost report before relying on the margin."
+  },
+  {
+    "id": "analytics",
+    "title": "Compare company results across bookings",
+    "intro": "Compare profit, overtime, repairs and stock use across shows.",
+    "image": "Analytics.png",
+    "caption": "Company results use all bookings in the shared Operations workspace.",
+    "steps": [
+      {
+        "title": "Review trends",
+        "body": "Open **Financials > Analytics**. Review revenue, gross profit and monthly counts by checkout date. Unscheduled shows are grouped separately."
+      },
+      {
+        "title": "Account for departments",
+        "body": "Use **Forecast** on each booking to allocate revenue and costs. Investigate any remaining or negative balance."
+      },
+      {
+        "title": "Check utilization",
+        "body": "Compare reserved unit-days to available ownership capacity over the booking window. Confirmed rentals are excluded. An overbooked product can exceed 100 percent."
+      },
+      {
+        "title": "Model a purchase",
+        "body": "Fill in purchase cost, per-show cost and estimated rental revenue on the product profile. Check return on cost and parts spending. Export utilization and review staff hours and overtime."
+      }
+    ],
+    "check": "Cross-check investment estimates against real receipts and acquisition records."
+  },
+  {
+    "id": "sharedlayout",
+    "title": "Move equipment with another designer",
+    "intro": "Coordinate placement edits on two copies of the same room.",
+    "image": "RoomImpact6.png",
+    "caption": "Room changes require a follow-up review of affected departments.",
+    "steps": [
+      {
+        "title": "Start with matching copies",
+        "body": "Give each designer the same saved project file and an individual planner account. Open **Show Planner > Share layout** and choose the same shared booking."
+      },
+      {
+        "title": "Claim separate objects",
+        "body": "Each designer claims an unlocked movable object. Check the colored name and short ID. Use the main 3D view to move or rotate the item and finish the drag."
+      },
+      {
+        "title": "Reconcile conflicting positions",
+        "body": "If the panel reports different positions, review the coordinates. Choose **Use shared** or claim the object and choose **Send local**. Avoid accepting a remote move during a local drag."
+      },
+      {
+        "title": "Release and save",
+        "body": "Release the object, check affected routes and save the project on each PC. Exchange a new common room file for added or removed objects, media or programming changes."
+      }
+    ],
+    "check": "Each copy shows both moves. The original assets remain on the design PCs."
+  },
+  {
+    "id": "studies",
+    "title": "Compare options and check venue measurements",
+    "intro": "Use one venue to compare designs and check predictions against measurements.",
+    "image": "Engineering6.png",
+    "caption": "Engineering studies use the active room and its equipment.",
+    "steps": [
+      {
+        "title": "Compare design options",
+        "body": "Open **Show Planner > Engineering > Design options**. Capture two alternatives, add labor and related costs, and compare stock differences. Save the current configuration before recalling another. Review downstream changes."
+      },
+      {
+        "title": "Register a survey",
+        "body": "Under **Survey**, load an ASCII point cloud or CSV. Match three landmarks to room coordinates, check the residual and independently verify a length before saving. Use measured obstacle boxes to study shadows."
+      },
+      {
+        "title": "Check projection",
+        "body": "Choose a screen and compatible lens in **Projection**. Check throw, shift, gain, brightness, blend overlap and the effect of obstructions. Verify the final combination with the equipment manufacturer."
+      },
+      {
+        "title": "Check RF and sound",
+        "body": "Import a coordination CSV under **Wireless RF**. Check spacing, antenna ports, intermodulation warnings and battery calls. Import measured audio positions and compare results with predictions. Validate on site before changing hardware."
+      }
+    ],
+    "check": "Save the project and export the relevant studies. Confirm assumptions with field measurements."
+  },
+  {
+    "id": "continuity",
+    "title": "Rehearse a connection failure",
+    "intro": "Practice recovering a desk and switching to the standby before relying on the server at a show.",
+    "image": "Server6.png",
+    "caption": "Use the production server connection for monitoring and recovery.",
+    "steps": [
+      {
+        "title": "Check status",
+        "body": "As an administrator, expand **Live server dashboard** and review active users, round trips, queue pressure, dropped audio and database write time."
+      },
+      {
+        "title": "Rehearse an interruption",
+        "body": "Use a disposable workspace. Disconnect a desk temporarily and make a small change. Wait for **Offline / draft saved** before closing. Export a working copy if the draft remains in memory."
+      },
+      {
+        "title": "Reconnect",
+        "body": "Use the same account and server. Observe the automatic retry. If two desks changed the same field, preserve both copies and reconcile manually."
+      },
+      {
+        "title": "Test the standby",
+        "body": "Follow Resilience.md in the server kit to set up the gateway and two workers. Confirm zero lag and rehearse loss of the active worker. Keep the gateway available and rejoin voice explicitly."
+      }
+    ],
+    "check": "Verify the booking, replies and pending edits after reconnection before rehearsing on the intended network."
+  }
+]

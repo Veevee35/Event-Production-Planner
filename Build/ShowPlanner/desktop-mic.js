@@ -12,9 +12,11 @@ function request(payload){
 }
 window.TSAVNativeMic={
   init(fn){call=fn},
-  async open(send,failed){
+  async devices(){return (await request({action:'devices'})).devices||[]},
+  beltpack(action,pair){return call('desk/beltpack',{action,pair})},
+  async open(send,failed,device){
     if(!call||active)throw Error('Microphone busy.');
-    const {id}=await request({action:'open'});
+    const {id}=await request({action:'open',...(device?{index:device.index,label:device.label}:{})});
     if(!id)throw Error('Microphone unavailable.');
     let seq=0;
     const entry=active={id,send,press:0};

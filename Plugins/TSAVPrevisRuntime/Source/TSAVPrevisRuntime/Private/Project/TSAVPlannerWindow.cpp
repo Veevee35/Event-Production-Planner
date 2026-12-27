@@ -260,6 +260,7 @@ void UTSAVPlanningSubsystem::DockDepartment(const FString& Department)
 
 void UTSAVPlanningSubsystem::CloseWindow()
 {
+    CloseBeltpack();
     if(auto Window=ScheduleWindow.Pin(); Window && FSlateApplication::IsInitialized())
     {
         Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride());
@@ -304,7 +305,8 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
        !Input->TryGetStringField(TEXT("name"),Name) || Name.IsEmpty() || Name.Len()>120)return false;
     if(Path==TEXT("/api/pick"))
     {
-        if((Name!=TEXT("json") && Name!=TEXT("csv")) || FApp::IsUnattended())return false;
+        const bool bSurvey=Name==TEXT("xyz") || Name==TEXT("ply") || Name==TEXT("pts");
+        if((Name!=TEXT("json") && Name!=TEXT("csv") && !bSurvey) || FApp::IsUnattended())return false;
         FString Selected;
 #if PLATFORM_WINDOWS
         FString Department;
@@ -318,7 +320,9 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         Pick.lStructSize=sizeof(Pick);
         Pick.hwndOwner=static_cast<HWND>(W->GetNativeWindow()->GetOSWindowHandle());
         Pick.lpstrFile=Filename;Pick.nMaxFile=UE_ARRAY_COUNT(Filename);
-        Pick.lpstrFilter=Name==TEXT("csv")?L"Stock CSV\0*.csv\0":L"Show plan\0*.json\0";
+        Pick.lpstrFilter=Name==TEXT("xyz")?L"Point cloud XYZ\0*.xyz\0":
+            Name==TEXT("ply")?L"ASCII PLY\0*.ply\0":Name==TEXT("pts")?L"Point cloud PTS\0*.pts\0":
+            Name==TEXT("csv")?L"CSV\0*.csv\0":L"Show plan\0*.json\0";
         Pick.lpstrInitialDir=*Directory;
         Pick.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST;
         if(!::GetOpenFileNameW(&Pick))return true;
@@ -335,9 +339,14 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
 #endif
         // Room orders and their issued crew packets travel together in JSON.
         // Keep the narrower inventory upload limit independent of plan size.
-        const int64 PickLimit=Name==TEXT("json")?40000000:8000000;
+        const int64 PickLimit=bSurvey?32000000:Name==TEXT("json")?40000000:8000000;
         if(!FPaths::GetExtension(Selected).Equals(Name,ESearchCase::IgnoreCase) ||
             Files.FileSize(*Selected)>PickLimit || !FFileHelper::LoadFileToString(Content,*Selected)){Code=422;return false;}
+        if(bSurvey && (Content.Contains(TEXT("format binary_")) || FCString::Strlen(*Content)!=Content.Len()))
+        {
+            Out->SetStringField(TEXT("issue"),TEXT("Export the point cloud as ASCII XYZ, PTS or PLY first."));
+            return true;
+        }
         Out->SetStringField(TEXT("text"),Content);
         return true;
     }

@@ -12,17 +12,38 @@ function address(value){
   return url.origin;
 }
 async function api(session,request){
-  const guard=new AbortController(),limit=setTimeout(()=>guard.abort(),30000);
+  const start=performance.now(),guard=new AbortController();
+  const limit=setTimeout(()=>guard.abort(), request.action==='poll'?4500:request.action==='save'?12000:30000);
+  if(session.rtt!=null)request={...request,clientRtt:session.rtt};
   let response,result;
   try{
     response=await fetch(session.origin+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
       signal:guard.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.key},body:JSON.stringify(request)});
     result=await response.json();
   }catch{
-    throw Error('Connection interrupted. Check the server address, trusted certificate and network. Retry or export unsaved work.');
+    throw Object.assign(Error('Connection interrupted. Check the server address, trusted certificate and network. Retry or export unsaved work.'),{network:true});
   }finally{clearTimeout(limit)}
+  session.rtt=Math.round(performance.now()-start);
   if(!response.ok)throw Object.assign(Error(result.error||'The server rejected that operation.'),{status:response.status});
   return result;
+}
+// A separate planner signs in explicitly. Only the public account and an opaque
+// window-local ID cross the boundary. Never export a bearer key to a child view.
+async function signIn(origin,key){
+  const s={origin:address(origin),key:key.trim(),id:'server:'+crypto.randomUUID()};
+  const {user,tag}=await api(s,{action:'login'});
+  requireThat(['admin','planner'].includes(user.role),'Use an administrator or planner account.');
+  sessions.set(s.id,Object.assign(s,{user,tag}));
+  return {id:s.id,user:{...user}};
+}
+async function live(id,request){
+  const s=sessions.get(id);
+  requireThat(s,'Sign in to the production server first.');
+  return api(s,{...request,action:'live'});
+}
+function sessionUser(id){
+  const user=sessions.get(id)?.user;
+  return user?{...user}:null;
 }
 // Edits address positions only within one immutable, server-issued revision.
 // User conflicts are resolved by record identity in TSAVTeam.merge before a
@@ -94,6 +115,67 @@ function replay(base,groups){
   }
   return db;
 }
+// The native desk has a different loopback port after each restart. Store
+// only a sealed draft in the per-user folder, never a cleartext server key.
+// One compare-and-swap slot per server and key prevents a second window
+// from replacing a draft it hasn't loaded.
+function b64(bytes){
+  let s='';
+  for(let i=0;i<bytes.length;i+=0x6000)s+=String.fromCharCode(...bytes.subarray(i,i+0x6000));
+  return btoa(s);
+}
+function un64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+async function draftSlot(s){
+  if(s.slot)return s.slot;
+  requireThat(crypto?.subtle,'Restart recovery requires a secure desktop context.');
+  const digest=label=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(
+    'EPP 6.1 '+label+'\n'+s.origin+'\n'+s.key));
+  const id=Array.from(new Uint8Array(await digest('slot')).slice(0,16),n=>n.toString(16).padStart(2,'0')).join('');
+  const key=await crypto.subtle.importKey('raw',await digest('draft'),'AES-GCM',false,['encrypt','decrypt']);
+  return s.slot={id,key,tag:''};
+}
+async function draftIO(call,slot,op,db){
+  const reply=await root.TSAVTeam.job(call,{action:'draft',op,id:slot.id,tag:slot.tag,db});
+  slot.tag=reply.tag||'';
+  return reply.db;
+}
+async function recover(id,call){
+  const s=sessions.get(id);
+  if(!s||!root.crypto?.subtle)return null;
+  const slot=await draftSlot(s);
+  const envelope=await draftIO(call,slot,'load');
+  if(!envelope)return null;
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(envelope.iv)},slot.key,un64(envelope.encrypted));
+  const obj=JSON.parse(new TextDecoder().decode(raw));
+  requireThat(obj.version===1&&obj.user===s.user.id&&obj.origin===s.origin&&obj.base&&obj.tag,
+    'The offline workspace does not match this server and account.');
+  if(obj.edits)obj.db=replay(obj.base,[obj.edits]);
+  requireThat(obj.db,'No saved draft data.');
+  return obj;
+}
+function cache(id,call,data){
+  const s=sessions.get(id);
+  if(!s||(!data&&!s.slot?.tag&&!s.staging&&!s.former))return Promise.resolve();
+  s.staging=(s.staging||Promise.resolve()).catch(()=>{}).then(async()=>{
+    if(!data){
+      for(let old=s;old;old=old.former){
+        if(old!==s)await old.staging?.catch(()=>{});
+        if(old.slot?.tag)await draftIO(call,old.slot,'clear');
+      }
+      delete s.former;
+      return;
+    }
+    const slot=await draftSlot(s);
+    const {base,db,tag,ticket}=data;
+    const edits=changes(base,db),iv=crypto.getRandomValues(new Uint8Array(12));
+    const raw=new TextEncoder().encode(JSON.stringify({version:1,user:s.user.id,origin:s.origin,
+      base,tag,ticket,...(edits?{edits}:{db})}));
+    requireThat(raw.byteLength<=67000000,'Draft too large for automatic recovery.');
+    const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},slot.key,raw);
+    await draftIO(call,slot,slot.tag?'save':'create',{iv:b64(iv),encrypted:b64(new Uint8Array(cipher))});
+  });
+  return s.staging;
+}
 // Only advance the displayed revision when the desk accepts the change.
 // A response racing a newly opened editor must not authorize a stale publish.
 function accepted(id,tag){
@@ -113,6 +195,9 @@ async function renew(session,key,current){
   // Keep the original tag, ticket and base. The ordinary retry checks for
   // competing changes even if the replacement account has broader access.
   replacement.user=user;
+  delete replacement.slot;
+  delete replacement.staging;
+  replacement.former=original;
   sessions.set(session.id,replacement);
   session.path=replacement.origin+' / '+user.name+' / '+user.role;
   return true;
@@ -195,6 +280,52 @@ async function scaled(file){
   requireThat(image.length<=1850000,'Choose a smaller image.');
   return image;
 }
+function monitor(session,element,e){
+  if(!element)return;
+  const content=element.querySelector('.sv-health-data');
+  const number=(v,d=1)=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:d}):'—';
+  const ms=v=>Number.isFinite(v)?number(v)+' ms':'Waiting';
+  const memory=v=>Number.isFinite(v)?number(v/1048576)+' MB':'Unavailable';
+  const bps=v=>number(v/1000000,2)+' Mb/s';
+  const item=(k,v)=>'<div><small>'+e(k)+'</small><strong>'+e(String(v))+'</strong></div>';
+  let busy=false,timer;
+  const tick=async()=>{
+    if(!element.isConnected||!element.open||busy)return;
+    busy=true;
+    try{
+      const started=performance.now(),h=await api(session,{action:'health'});
+      if(!element.isConnected)return;
+      const rtt=performance.now()-started,c=h.cluster;
+      const cluster=c?'<p><strong>'+e('Serving on '+c.node)+'</strong> · '+e('Revision '+c.sequence+
+        ' · Secondary '+(c.peerOnline?c.lag+' writes behind':'offline')+
+        ' · Last witness acknowledgment '+ms(c.commitMs))+'</p>':
+        '<p>Standalone host · No standby configured</p>';
+      const people=h.users.map(u=>'<tr><td>'+e(u.name)+'</td><td>'+e(u.role)+'</td>'+
+        '<td>'+e(u.voice?'Intercom':u.age+' s ago')+'</td><td>'+e(ms(u.rttMs))+'</td>'+
+        '<td>'+e(String(u.queued??'—'))+'</td></tr>').join('');
+      content.innerHTML=cluster+'<div class="sv-health-grid">'+
+        item('Active accounts',h.users.length)+item('Intercom connections',h.connected)+
+        item('Server CPU',h.cpu==null?'Warming up':number(h.cpu,2)+'%')+item('Server RAM',memory(h.memory))+
+        item('Inbound',bps(h.inboundBps))+item('Outbound',bps(h.outboundBps))+
+        item('Desk round trip',ms(rtt))+item('API p95',ms(h.httpMs))+
+        item('DB read p95',ms(h.readMs))+item('DB write p95',ms(h.writeMs))+
+        item('DB / journal',memory(h.dbBytes)+' / '+memory(h.walBytes))+
+        item('Waiting writers',h.waiting)+item('Queued packets',h.queued)+
+        item('Dropped voice packets',h.dropped??'—')+
+        '</div><div class="sv-health-users"><table><thead><tr><th>Operator</th><th>Role</th>'+
+        '<th>Last active</th><th>Reported round trip</th><th>Queued</th></tr></thead><tbody>'+
+        people+'</tbody></table></div><small>Updated '+e(new Date().toLocaleTimeString())+
+        ' · Active within 30 seconds or connected to intercom · CPU and RAM cover this process. '+
+        'Traffic excludes transport overhead. Timing covers up to 4,096 samples in the last minute. '+
+        'Dropped voice packets count since startup.</small>';
+    }catch(err){content.textContent='Monitor unavailable. '+err.message}
+    finally{
+      busy=false;
+      if(element.isConnected&&element.open)timer=setTimeout(tick,2000);
+    }
+  };
+  element.ontoggle=()=>{clearTimeout(timer);if(element.open)void tick()};
+}
 function render(ctx,work){
   const {esc:e,show:s,db}=ctx,session=sessions.get(ctx.session?.id);
   const btn=(id,title,primary=false)=>'<button type="button" data-sv="'+e(id)+'" class="'+(primary?'primary':'')+'">'+e(title)+'</button>';
@@ -214,7 +345,7 @@ function render(ctx,work){
       '<button class="primary">Sign in</button><output role="alert"></output></form>')+
       box('First connection','<p>Extract PlannerServer.zip from ShowServer in the installation folder. Start the Python server using its README. Use trusted HTTPS for other PCs and phones.</p>'+
       '<p>Administrators and planners can see all bookings, including finances and pay. Technicians, warehouse users and clients use a phone or browser with a booking-specific key. Reconnect after restarting Planner.</p>'+
-      '<p>Keep the local copy as a backup. Room files, linked media and mail credentials stay on their source PC.</p>')+'</div></div>';
+      '<p>During an interruption you can keep editing. The desk retries automatically. Sign in with the same server address and key to recover a saved offline draft after restarting.</p><p>Keep the local copy as a backup. Room files, linked media and mail credentials stay on their source PC.</p>')+'</div></div>';
     work.onclick=event=>{if(event.target.closest('[data-sv=file]'))ctx.go('team')};
     const form=work.querySelector('form');
     if(form)form.onsubmit=async event=>{
@@ -249,7 +380,10 @@ function render(ctx,work){
   work.innerHTML='<div class="sv">'+head+'<div class="row">'+btn('reload','Refresh inbox',true)+btn('leave','Sign out')+'</div></div>'+
     details('<strong>'+e(session.origin)+'</strong><br><small>'+e(who.name)+' / '+e(who.role)+' • Workspace revision '+e(session.tag)+'</small>',
       (admin?btn('add','Create access key'):'')+btn('audit','Access & history'))+
+    (admin?'<details class="op-card sv-health"><summary>Live server dashboard</summary>'+
+      '<div class="sv-health-data" aria-label="Production server status">Collecting performance data.</div></details>':'')+
     '<p class="sv-status" role="status">Checking for replies…</p><section class="sv-inbox"></section></div>';
+  monitor(session,work.querySelector('.sv-health'),e);
   const panel=work.querySelector('.sv-inbox'),status=work.querySelector('.sv-status');
   let result;
   const current=()=>isHere()&&panel.isConnected;
@@ -391,7 +525,7 @@ function render(ctx,work){
   work.onclick=respond;
   load().catch(error=>{status.textContent=error.message});
 }
-const apiObject={job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
+const apiObject={signIn,sessionUser,live,cache,recover,job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
 root.TSAVServer=apiObject;
 if(typeof module!=='undefined')module.exports=apiObject;
 })(globalThis);

@@ -43,6 +43,8 @@ private:
     TWeakPtr<class SWebBrowser> PlannerView;
     TWeakPtr<SWindow> ScheduleWindow;
     TWeakPtr<SWebBrowser> ScheduleView;
+    TWeakPtr<SWindow> BeltpackWindow;
+    void CloseBeltpack();
     TSharedPtr<struct FTSAVDeskMicrophone> DeskMicrophone;
     void PumpDeskMicrophone();
     bool ControlDeskMicrophone(const TSharedPtr<FJsonObject>& Request,TSharedRef<FJsonObject> Out);

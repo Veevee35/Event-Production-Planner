@@ -16,8 +16,8 @@ THIRD_PARTY_INCLUDES_END
 #endif
 
 // Embedded browsers can deny getUserMedia without presenting a prompt.
-// In that case ask in the native app. The renderer never supplies a device,
-// filename or destination. All WinMM operations run on the game thread.
+// In that case ask in the native app. A requested input must match the
+// current OS device list. All WinMM operations run on the game thread.
 struct FTSAVDeskMicrophone
 {
     FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -37,10 +37,10 @@ struct FTSAVDeskMicrophone
             if(Buffer.dwFlags & WHDR_PREPARED)waveInUnprepareHeader(Input,&Buffer,sizeof(Buffer));
         waveInClose(Input);
     }
-    bool Prepare()
+    bool Prepare(UINT DeviceIndex)
     {
         WAVEFORMATEX Format{WAVE_FORMAT_PCM,1,16000,32000,2,16,0};
-        if(waveInOpen(&Input,WAVE_MAPPER,&Format,0,0,CALLBACK_NULL)!=MMSYSERR_NOERROR)return false;
+        if(waveInOpen(&Input,DeviceIndex,&Format,0,0,CALLBACK_NULL)!=MMSYSERR_NOERROR)return false;
         for(int32 I=0;I<Count;I++)
         {
             auto& Buffer=Buffers[I];
@@ -89,13 +89,42 @@ bool UTSAVPlanningSubsystem::ControlDeskMicrophone(const TSharedPtr<FJsonObject>
     FString Action, Id;
     const auto Window=ScheduleWindow.Pin();
     if(!Request || !Request->TryGetStringField(TEXT("action"),Action) || !Window || !ScheduleView.IsValid())return false;
+    if(Action==TEXT("devices"))
+    {
+        if(!Window->IsVisible())return false;
+        TArray<TSharedPtr<FJsonValue>> Devices;
+        const UINT Count=waveInGetNumDevs();
+        for(UINT Index=0;Index<Count;++Index)
+        {
+            WAVEINCAPSW Caps{};
+            if(waveInGetDevCapsW(Index,&Caps,sizeof(Caps))!=MMSYSERR_NOERROR)continue;
+            auto Item=MakeShared<FJsonObject>();
+            Item->SetNumberField(TEXT("index"),Index);
+            Item->SetStringField(TEXT("label"),FString(Caps.szPname));
+            Devices.Add(MakeShared<FJsonValueObject>(Item));
+        }
+        Out->SetArrayField(TEXT("devices"),Devices);
+        return true;
+    }
     if(Action==TEXT("open"))
     {
         if(!Window->IsVisible() || FApp::IsUnattended() || DeskMicrophone)return false;
-        if(FMessageDialog::Open(EAppMsgType::YesNo,NSLOCTEXT("TSAV","AllowCrewMic",
-            "Allow Crew channels to use your default Windows microphone? Check who can hear you before speaking. Whisper mode sends your voice to one person. Group calls use your Talk selections. A live mic can stay on when you collapse the crew panel."))!=EAppReturnType::Yes)return false;
+        UINT Index=WAVE_MAPPER;
+        FString Label=TEXT("the default Windows microphone");
+        if(Request->HasField(TEXT("index")))
+        {
+            int32 Choice;
+            WAVEINCAPSW Caps{};
+            if(!Request->TryGetNumberField(TEXT("index"),Choice) || Choice<0 || UINT(Choice)>=waveInGetNumDevs() ||
+               waveInGetDevCapsW(UINT(Choice),&Caps,sizeof(Caps))!=MMSYSERR_NOERROR ||
+               !Request->TryGetStringField(TEXT("label"),Label) || Label!=FString(Caps.szPname))return false;
+            Index=UINT(Choice);
+        }
+        const FText Prompt=FText::Format(NSLOCTEXT("TSAV","AllowCrewMic",
+            "Allow Crew channels to use {0}? Check who can hear you before speaking. Whisper mode sends your voice to one person. Group calls use your Talk selections. A live mic can stay on when you collapse the crew panel."),FText::FromString(Label));
+        if(FMessageDialog::Open(EAppMsgType::YesNo,Prompt)!=EAppReturnType::Yes)return false;
         auto Device=MakeShared<FTSAVDeskMicrophone>();
-        if(!Device->Prepare())return false;
+        if(!Device->Prepare(Index))return false;
         DeskMicrophone=Device;
         Out->SetStringField(TEXT("id"),Device->Id);
     }

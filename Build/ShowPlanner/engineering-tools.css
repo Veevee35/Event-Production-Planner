@@ -1,0 +1,16 @@
+.eng .eng-nav{row-gap:7px}
+.eng .et-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.eng .et-pair>div{min-width:0}
+.eng .et-info,.eng .et-coords{font-variant-numeric:tabular-nums;color:var(--accent);min-width:0}
+.eng .et-info:empty,.eng .et-coords:empty,.eng .eng-result:empty,.eng .et-scan[hidden]{display:none}
+.eng .et-adjust{display:grid;gap:10px;padding:15px;border:1px solid var(--line);border-radius:var(--radius);background:var(--dim)}
+.eng .et-fit{cursor:default}
+.eng .eng-table tr:hover td{background:var(--field)}
+.eng .eng-form button{align-self:end}
+.eng .eng-result>button,.eng .eng-split section>button{justify-self:start}
+.eng .eng-stats strong{overflow-wrap:anywhere}
+.eng .eng-nav{flex-wrap:wrap}
+.eng .et-coords .eng-table,.eng .et-coords td{font-size:13px}
+.eng .eng-result table td{overflow-wrap:anywhere;max-width:35em}
+.eng .eng-result table td:first-child{min-width:104px}
+@media(max-width:640px){.eng .eng-nav button{flex:1 0 auto}.eng .eng-form{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))}}

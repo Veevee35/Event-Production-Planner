@@ -129,3 +129,71 @@ body:has(#crew-radio){padding-bottom:72px}
   #crew-radio .rc-log{height:100px}
 }
 @media print{#crew-radio{display:none!important}}
+
+/* Stage monitoring and headset setup */
+#crew-radio .rc-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+#crew-radio .rc-utilities button{font-size:14px;padding:6px 9px;min-height:34px;white-space:normal}
+#crew-radio .rc-priority{border-color:#b87944;color:#ffcb94;touch-action:none;user-select:none}
+#crew-radio .rc-priority[aria-pressed=true],#crew-radio .rc-strip button[aria-pressed=true]{color:#321904;background:#ffb269}
+#crew-radio .rc-grid{display:grid;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 0}
+#crew-radio .rc-grid button{white-space:normal}
+#crew-radio .rc-grid label{padding:5px;gap:5px;flex-wrap:wrap}
+#crew-radio .rc-grid select{min-width:80px;padding:6px;font-size:14px}
+#crew-radio .rc-setup,#crew-radio .rc-mix{padding:5px 8px;background:#0c1b2d;border-radius:7px}
+#crew-radio .rc-setup summary,#crew-radio .rc-mix summary{color:#cbe2fa;font-weight:600}
+#crew-radio .rc-setup[open],#crew-radio .rc-mix[open]{border:1px solid var(--rc-border)}
+#crew-radio .rc-strips{max-height:32vh;overflow:auto;overscroll-behavior:contain}
+#crew-radio .rc-strip{display:grid;gap:7px;grid-template-columns:1fr auto auto;align-items:center;padding:8px 0}
+#crew-radio .rc-strip+.rc-strip{border-top:1px solid var(--rc-border)}
+#crew-radio .rc-strip button{font-size:13px;min-height:33px;padding:4px 12px}
+#crew-radio .rc-strip strong{font-size:14px}
+#crew-radio .rc-strip div{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#crew-radio .rc-strip label{padding:0;gap:6px;font-variant-numeric:tabular-nums}
+#crew-radio .rc-strip input{min-height:34px;padding:0;accent-color:var(--rc-mint)}
+#crew-radio .rc-strip span{width:47px;color:#c9ddf0;font-size:13px}
+#crew-radio .rc-monitor-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;max-height:115px}
+#crew-radio .rc-monitor label{padding:3px}
+#crew-radio .rc-monitor summary{color:#cbe2fa}
+#crew-radio .rc-monitor{border-top:1px solid #ffffff35;padding-top:5px}
+#crew-radio .rc-setup select:disabled{opacity:.72}
+@media(max-width:410px){
+  #crew-radio .rc-grid label:has(select){align-items:stretch;flex-direction:column}
+  #crew-radio .rc-grid select{width:100%}
+}
+
+/* Detached beltpack. Large keys for operator touchscreens. */
+.bp-body{margin:0;background:#0a1523;color:#f2f7ff;font:15px/1.35 "Segoe UI",sans-serif}
+#beltpack{display:flex;flex-direction:column;padding:12px;box-sizing:border-box;height:100vh;gap:8px}
+#beltpack h1,#beltpack p{margin:0}
+#beltpack h1{font-size:18px}
+#beltpack header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#beltpack header div{min-width:0}
+#bp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8cfe3}
+#bp-state{padding:8px 12px;background:#153346;border-radius:7px;font-size:14px;color:#91f3de;font-weight:700}
+#bp-state.bp-hot{background:#ffb269;color:#321904}
+#bp-channels{flex:1;overflow:auto;min-height:55px}
+#beltpack button{border:1px solid #426280;border-radius:8px;font:inherit;font-size:14px;min-height:42px;font-weight:600;color:inherit;background:#172b44;cursor:pointer;touch-action:none;user-select:none}
+#beltpack button:disabled{opacity:.45;cursor:default}
+#beltpack button:not(:disabled):hover{border-color:#6ce8cc}
+#beltpack button:focus-visible{outline:2px solid white}
+#beltpack button[aria-pressed=true]{background:#ffb269;border-color:#ffb269;color:#321904}
+#beltpack .bp-listen[aria-pressed=true]{background:#69e5cf;color:#062e2a;border-color:#69e5cf}
+#bp-dock{padding-inline:14px}
+#beltpack .bp-row{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;gap:5px;align-items:center;padding:5px 2px 5px 9px;border-radius:7px;overflow-wrap:anywhere}
+#beltpack .bp-titles{text-align:center;color:#b2ccdf;padding-block:0;font-size:13px}
+#beltpack .bp-titles b:first-child{text-align:left}
+#beltpack .bp-row small{display:block;color:#ffc187}
+#beltpack .bp-air{background:#382e28;box-shadow:inset 3px 0 #ffb269}
+#beltpack footer{border-top:1px solid #426280;padding-top:9px}
+#beltpack .bp-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#beltpack #bp-note{margin-top:6px;color:#b8cfe3;font-size:13px;max-height:4em;overflow:auto}
+#beltpack #bp-priority{border-color:#e69b65}
+@media(max-height:600px){
+  #beltpack{padding:8px;gap:4px}
+  #beltpack .bp-row{padding-block:2px}
+  #beltpack .bp-row button{min-height:36px}
+  #beltpack .bp-row small{font-size:12px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+  #beltpack footer{padding-top:5px}
+  #beltpack .bp-actions button{min-height:38px}
+  #bp-state{padding:6px 10px}
+}

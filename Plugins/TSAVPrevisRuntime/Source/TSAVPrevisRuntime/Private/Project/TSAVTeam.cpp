@@ -4,6 +4,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/FileManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Widgets/SWindow.h"
 #if PLATFORM_WINDOWS
@@ -68,11 +69,13 @@ namespace TSAVTeam
     static FResult Operation(const FString& File,const FString& Body)
     {
         auto Input=Parse(Body);
-        const FString Action=Field(Input,TEXT("action"));
-        if(Action==TEXT("mail"))return Send(Body);
+        const bool Draft=Field(Input,TEXT("action"))==TEXT("draft");
+        const FString Action=Field(Input,Draft?TEXT("op"):TEXT("action"));
+        if(!Draft&&Action==TEXT("mail"))return Send(Body);
         if(File.IsEmpty())return {400,nullptr};
         const bool Create=Action==TEXT("create"), Save=Action==TEXT("save");
-        if(!Create&&!Save&&Action!=TEXT("load")&&Action!=TEXT("poll"))return {400,nullptr};
+        const bool Clear=Draft&&Action==TEXT("clear");
+        if(!Create&&!Save&&!Clear&&Action!=TEXT("load")&&Action!=TEXT("poll"))return {400,nullptr};
         HANDLE Lock=INVALID_HANDLE_VALUE;
         for(int32 Retry=0;Retry<60;++Retry)
         {
@@ -85,16 +88,20 @@ namespace TSAVTeam
         ON_SCOPE_EXIT { ::CloseHandle(Lock); };
         auto Result=MakeShared<FJsonObject>();
         FString Tag;
-        constexpr int32 Limit=40000000;
+        const int32 Limit=Draft?90000000:40000000;
         if(!Create)
         {
             HANDLE Source=::CreateFileW(*File,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
-            if(Source==INVALID_HANDLE_VALUE)return {};
+            if(Source==INVALID_HANDLE_VALUE)
+            {
+                if(Draft&&Action==TEXT("load")&&::GetLastError()==ERROR_FILE_NOT_FOUND)return {200,Result};
+                return {};
+            }
             ON_SCOPE_EXIT { ::CloseHandle(Source); };
             LARGE_INTEGER Length{};
             if(!::GetFileSizeEx(Source,&Length)||Length.QuadPart<43||Length.QuadPart>Limit)return {422,nullptr};
             // A 32-character tag is always at the start of the envelope.
-            const DWORD Size=(Save||Action==TEXT("poll"))?42u:DWORD(Length.QuadPart);
+            const DWORD Size=(Clear||Save||Action==TEXT("poll"))?42u:DWORD(Length.QuadPart);
             TArray<ANSICHAR> Buffer;Buffer.SetNumUninitialized(Size+1);
             DWORD Count=0;
             if(!::ReadFile(Source,Buffer.GetData(),Size,&Count,nullptr)||Count!=Size)return {};
@@ -111,11 +118,23 @@ namespace TSAVTeam
                 Result->SetObjectField(TEXT("db"),*Db);
             }
         }
+        if(Clear)
+        {
+            if(Tag!=Field(Input,TEXT("tag")))return {409,nullptr};
+            if(!::DeleteFileW(*File))return {};
+            return {200,Result};
+        }
         if(Create||Save)
         {
             if(Save&&Tag!=Field(Input,TEXT("tag")))return {409,nullptr};
             const FDoc* Db=nullptr;
-            if(!Input->TryGetObjectField(TEXT("db"),Db)||!(*Db)->HasTypedField<EJson::Array>(TEXT("stock"))||!(*Db)->HasTypedField<EJson::Array>(TEXT("shows")))return {422,nullptr};
+            if(!Input->TryGetObjectField(TEXT("db"),Db))return {422,nullptr};
+            if(Draft)
+            {
+                if((*Db)->Values.Num()!=2||Field(*Db,TEXT("iv")).Len()!=16||
+                   Field(*Db,TEXT("encrypted")).Len()<24)return {422,nullptr};
+            }
+            else if(!(*Db)->HasTypedField<EJson::Array>(TEXT("stock"))||!(*Db)->HasTypedField<EJson::Array>(TEXT("shows")))return {422,nullptr};
             Tag=FGuid::NewGuid().ToString(EGuidFormats::Digits);
             FString Data;
             if(!FJsonSerializer::Serialize((*Db).ToSharedRef(),TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Data)))return {422,nullptr};
@@ -130,7 +149,7 @@ namespace TSAVTeam
             ::CloseHandle(Dest);
             ON_SCOPE_EXIT { ::DeleteFileW(*Temp); };
             if(!Ok)return {};
-            if(Save&&!::CopyFileW(*File,*(File+TEXT(".bak")),false))return {};
+            if(Save&&!Draft&&!::CopyFileW(*File,*(File+TEXT(".bak")),false))return {};
             if(!::MoveFileExW(*Temp,*File,MOVEFILE_WRITE_THROUGH|(Save?MOVEFILE_REPLACE_EXISTING:0)))return {Create?409:503,nullptr};
         }
         Result->SetStringField(TEXT("tag"),Tag);
@@ -190,13 +209,26 @@ namespace TSAVTeam
             return true;
         }
         if(Action==TEXT("close")){Files.Remove(Id);return true;}
-        if(Action!=TEXT("mail")&&!Files.Contains(Id))return false;
+        // The authenticated desk submits encrypted offline snapshots only.
+        // A fixed path and an opaque slot keep these separate from team files.
+        const bool Draft=Action==TEXT("draft");
+        FString DraftPath;
+        if(Draft)
+        {
+            FGuid Slot;
+            if(!FGuid::ParseExact(Id,EGuidFormats::Digits,Slot))return false;
+            const FString Folder=FPaths::Combine(FPlatformProcess::UserSettingsDir(),TEXT("EventProductionPlanner"),TEXT("Offline"));
+            if(!IFileManager::Get().MakeDirectory(*Folder,true))return false;
+            DraftPath=Folder/(Slot.ToString(EGuidFormats::Digits)+TEXT(".draft"));
+            FPaths::MakePlatformFilename(DraftPath);
+        }
+        if(!Draft&&Action!=TEXT("mail")&&!Files.Contains(Id))return false;
         if(Jobs.Num()>=24)
         {
             for(auto It=Jobs.CreateIterator();It;++It)if(It.Value().IsReady())It.RemoveCurrent();
             if(Jobs.Num()>=24){Code=503;return false;}
         }
-        const FString File=Files.FindRef(Id);
+        const FString File=Draft?DraftPath:Files.FindRef(Id);
         Jobs.Add(Key,Async(EAsyncExecution::ThreadPool,[File,Body](){return Operation(File,Body);}));
         Out->SetStringField(TEXT("job"),Key);
         return true;

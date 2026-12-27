@@ -49,9 +49,12 @@ async function run(child){
   const users=await Promise.all(rows(i=>api('grant',{name:'Planner '+i,role:'planner',days:1})));
   const scripts=new Map();
   let uploads=0,bytes=0,stale=0,incremental=0,loads=0;
-  const desks=rows(i=>{
+  const nativeDrafts=new Map();
+  const createDesk=i=>{
     const w=new JSDOM(load('desk.html'),{runScripts:'outside-only',url:'http://127.0.0.1:'+(44080+i)+'/desk.html#test!calendar'}).window;
     windows.push(w);
+    Object.defineProperty(w,'crypto',{value:require('node:crypto').webcrypto});
+    w.TextDecoder=TextDecoder;
     w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
     w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
     w.scrollTo=()=>{};w.TextEncoder=TextEncoder;w.structuredClone=structuredClone;w.confirm=()=>true;w.AbortController=AbortController;
@@ -59,6 +62,24 @@ async function run(child){
     const desk={w,q,ack:'',loseAck:false};
     w.fetch=async(uri,options)=>{
       if(['/api/desk/load','/api/desk/list'].includes(uri))return {ok:true,json:async()=>({tag:'local',projects:[],db:{shows:[],stock:[]}})};
+      if(uri==='/api/desk/team'){
+        const req=JSON.parse(options.body);
+        assert.equal(req.action,'draft');
+        assert.match(req.id,/^[0-9a-f]{32}$/);
+        const old=nativeDrafts.get(req.id);
+        if(req.op!=='load'){
+          assert.equal(old?.tag||'',req.tag);
+          if(req.op==='clear')nativeDrafts.delete(req.id);
+          else{
+            assert.equal(req.op,old?'save':'create');
+            assert.equal(req.db.iv.length,16);
+            assert.ok(req.db.encrypted.length>24);
+            nativeDrafts.set(req.id,{tag:w.crypto.randomUUID(),db:req.db});
+          }
+        }
+        return {ok:true,json:async()=>nativeDrafts.get(req.id)||{}};
+      }
+      if(desk.offline)throw Error('Disconnected for test');
       assert.equal(uri,url+'/api');
       const req=JSON.parse(options.body);
       const response=await fetch(uri,options);
@@ -94,7 +115,8 @@ async function run(child){
       return form;
     };
     return desk;
-  });
+  };
+  const desks=rows(createDesk);
   await wait(()=>desks.every(({q})=>!q('#desk').hidden),'local startup');
   for(const [i,{q}] of desks.entries()){
     q('#server').click();
@@ -160,6 +182,34 @@ async function run(child){
   await wait(()=>third.q('#problem').hidden&&third.q('#sync').textContent.includes('saved'),'replacement key');
   assert.equal((await api('load')).db.shows[2].notes,'Replacement key edit');
   console.log('Recovered pending work after replacing a revoked desk key.');
+  const interrupted=desks[3],pending=desks[4];
+  interrupted.offline=true;
+  interrupted.edit(3,'Offline first').requestSubmit();
+  await wait(()=>interrupted.q('#sync').textContent.includes('draft saved'),'first sealed draft');
+  interrupted.edit(3,'Offline revision').requestSubmit();
+  await wait(()=>interrupted.q('#sync').textContent.includes('draft saved'),'newer sealed draft');
+  const serialized=JSON.stringify([...nativeDrafts]);
+  assert.ok(!serialized.includes('Offline revision')&&!serialized.includes(users[3].key));
+  const prior=await api('load');
+  prior.db.shows[5].notes='Remote while offline';
+  await api('save',{tag:prior.tag,db:prior.db});
+  interrupted.offline=false;
+  await wait(()=>interrupted.q('#problem').hidden&&nativeDrafts.size===0,'automatic replay');
+  const merged=await api('load');
+  assert.equal(merged.db.shows[3].notes,'Offline revision');
+  assert.equal(merged.db.shows[5].notes,'Remote while offline');
+  pending.offline=true;
+  pending.edit(4,'Reopen this desk').requestSubmit();
+  await wait(()=>pending.q('#sync').textContent.includes('draft saved'),'persistent draft');
+  pending.w.close();
+  const reopened=createDesk(4);
+  await wait(()=>!reopened.q('#desk').hidden,'restart local');
+  reopened.q('#server').click();
+  const resume=reopened.q('.sv-login');
+  resume.elements.origin.value=url;resume.elements.key.value=users[4].key;resume.requestSubmit();
+  await wait(()=>reopened.q('[data-sv="field"]')&&nativeDrafts.size===0,'restart replay');
+  assert.equal((await api('load')).db.shows[4].notes,'Reopen this desk');
+  console.log('Encrypted offline edits survived a simulated restart and reconnected without losing remote changes.');
 }
 const child=spawn('python',['-B','-c',start],{cwd:__dirname,windowsHide:true,stdio:['pipe','pipe','inherit']});
 run(child).catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{

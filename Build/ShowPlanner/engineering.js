@@ -112,9 +112,9 @@ function listeners(ctx,eye){
     z:eye,label:'Grid '+(i+1)
   }));
 }
-async function sound(ctx,model,mesh=false,progress=()=>{}){
+async function sound(ctx,model,mesh=false,progress=()=>{},samples=null){
   const {sources,zones,hz,options:o}=model;
-  const A=get('Analysis','analysis'),points=listeners(ctx,o.eye);
+  const A=get('Analysis','analysis'),points=samples||listeners(ctx,o.eye);
   req(sources.length*points.length<=4000000,'Use fewer sources per pass for this audience.');
   const items=o.scenic?A.shapes(ctx.scene.devices.filter(d=>!d.speaker)):[];
   const result=points.map(p=>({...p,re:0,im:0,energy:0,first:Infinity,near:0,blocked:0,inside:0,contributors:0}));
@@ -500,12 +500,13 @@ function issues(ctx){
       else inspect(p.name,()=>route(ctx,p,runs));
     }
   });
+  inspect('Engineering tools',()=>get('EngineeringTools','engineering-tools').review(ctx,warn));
   return result;
 }
 function circuitKey(b,row){return keyOf([b.volts,b.amps,b.limit,b.ref.poles,row.length,b.members.map(m=>[m.ref.key,m.ref.qty])])}
 function routeKey(g,db){return keyOf([g.points,g.need,db.zones||[]])}
 
-const labels={sound:'Sound',zones:'Obstacles',rigs:'Rigging',circuits:'Electrical',routes:'Routing',notes:'Evidence'};
+const labels={sound:'Sound',zones:'Obstacles',rigs:'Rigging',circuits:'Electrical',routes:'Routing',notes:'Evidence',designs:'Design options',surveys:'Survey',projection:'Projection',radio:'Wireless RF',measurements:'Measured audio'};
 const button=(act,label,tone='')=>'<button type="button" class="'+tone+'" data-eng="'+act+'">'+e(label)+'</button>';
 const note=text=>'<p class="muted">'+e(text)+'</p>';
 const alert=arr=>arr.map(s=>'<div class="eng-alert">'+e(s)+'</div>').join('');
@@ -826,7 +827,16 @@ function render(el,ctx){
       '<span class="muted">Planning studies · '+e(ctx.scene.name)+'</span></div>'+
       '<div class="row eng-nav">'+Object.entries(labels).map(([k,l])=>'<button data-view="'+k+'" aria-pressed="'+(k===mode)+'">'+l+'</button>').join('')+'</div>'+
       '<p class="eng-status" role="status"></p><div class="eng-body"></div></div>';
-    try{({sound:soundUI,zones:zonesUI,rigs:rigsUI,circuits:circuitUI,routes:routeUI,notes:notesUI})[mode]()}
+    try{
+      const tools=get('EngineeringTools','engineering-tools');
+      if(tools.modes.includes(mode)){
+        const body=q('.eng-body');
+        tools.render({ctx,mode,selected,q,act,u,lu,body,db,saved,write,save,read,split,out,message,notice,change,draw,labels,
+          e,fmt,group,stats,button,panel,details,number,text,toggle,select,note,length,alert,multi,field,
+          focus:id=>{selected=id;draw()},current:()=>q('.eng-body')===body});
+        return;
+      }
+      ({sound:soundUI,zones:zonesUI,rigs:rigsUI,circuits:circuitUI,routes:routeUI,notes:notesUI})[mode]()}
     catch(err){notice(err.message)}
   }
   el.onclick=ev=>{
@@ -843,6 +853,7 @@ function render(el,ctx){
   el.oninput=ev=>{
     if(!ev.target.name||['filter','selection'].includes(ev.target.name))return;
     generation++;
+    if(ev.target.closest('[data-keep-result]'))return;
     if(q('.eng-result')&&mode!=='notes')q('.eng-result').innerHTML=note('Inputs changed. Update the preview or save before exporting.');
     delete act.export;delete act.apply;
   };
@@ -850,15 +861,15 @@ function render(el,ctx){
   return ()=>{generation++;el.onclick=el.onchange=el.oninput=null};
 }
 function review(el){
-  req(el.querySelectorAll('.eng-nav button').length===6,'Missing engineering studies.');
-  for(const b of ['zones','rigs','circuits','routes','notes','sound']){
+  req(el.querySelectorAll('.eng-nav button').length===Object.keys(labels).length,'Missing engineering studies.');
+  for(const b of ['zones','rigs','circuits','routes','notes',...get('EngineeringTools','engineering-tools').modes,'sound']){
     el.querySelector('[data-view="'+b+'"]').click();
     req(el.querySelector('.eng-body h2')&&!el.querySelector('.eng-status').textContent,'Engineering page failed · '+b+' '+el.querySelector('.eng-status').textContent);
   }
   req(Math.abs(beam(10,[0,5,10],[],[{a:0,b:10,q:10}]).reactions[1]-62.5)<.0001,'Support review failed.');
   console.log('TSAV_ENGINEERING_PASS');
 }
-const api={render,issues,review,sourceProfile,modelSound,sound,pressure,beam,bridle,rigStudy,electric,route,applyRoute,shortest,validZone,crosses,evidence,catalog};
+const api={render,issues,review,sourceProfile,modelSound,sound,listeners,pressure,beam,bridle,rigStudy,electric,route,applyRoute,shortest,validZone,bounds,crosses,evidence,catalog};
 root.TSAVEngineering=api;
 if(typeof module!=='undefined')module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

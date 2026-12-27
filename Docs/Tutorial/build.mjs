@@ -23,7 +23,8 @@ const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageB
   ["Signal & labels","Network6.png","signals"],
   ["Engineering","Engineering6.png","engineering"],
   ["Sales & finance","Budget6.png","finance"],
-  ["Connected teams","Server6.png","connected"]];
+  ["Connected teams","Server6.png","connected"],
+  ["Live production","Caller.png","productionlive"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -194,7 +195,8 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
+section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
+section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
  ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],
  ["Revise an approved design",["impact","engineering","budget","changes","sheets","clientreview"]],

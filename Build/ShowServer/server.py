@@ -17,6 +17,9 @@ import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import channels
 import deltas
+import cluster
+import live
+import resilience
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = Path.home() / "PlannerServer" / "operations.sqlite3"
@@ -69,7 +72,9 @@ CREATE TABLE IF NOT EXISTS direct_message(
     UNIQUE(booking,first_id,second_id,sender,id));
 CREATE INDEX IF NOT EXISTS direct_history ON direct_message(booking,first_id,second_id,seq);
 CREATE INDEX IF NOT EXISTS direct_inbox ON direct_message(booking,second_id,first_id,seq);
-""" + deltas.SCHEMA
+CREATE TABLE IF NOT EXISTS channel_priority(
+    booking TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(booking,account));
+""" + deltas.SCHEMA + live.SCHEMA
 
 
 class Problem(Exception):
@@ -346,6 +351,10 @@ def channel_plan(db, show):
     return (row[0], json.loads(row[1])) if row else (0, list(ROOMS))
 
 
+def transaction(path, writing):
+    return resilience.transaction(path, writing, _writer, connection, Problem)
+
+
 def intercom(path, key, req):
     show = text(req.get('show'), 2000)
     op = req.get('op')
@@ -354,8 +363,7 @@ def intercom(path, key, req):
     # assignment grants no chat or voice access. Bind assignments to key IDs,
     # never to display names (two operators can have the same name).
     with (_plans if op else contextlib.nullcontext()):
-        with (_writer if op else contextlib.nullcontext()), connection(path) as db, db:
-            db.execute('BEGIN IMMEDIATE' if op else 'BEGIN')
+        with transaction(path, bool(op)) as db:
             user = authenticated(db, key)
             need(user['role'] in DESK, 'Only administrators and planners can manage crew channels.', 403)
             need(db.execute('SELECT 1 FROM active_show WHERE id=?', (show,)).fetchone(),
@@ -367,6 +375,8 @@ def intercom(path, key, req):
                 "SELECT id,name,role FROM account WHERE revoked=0 AND expires>? AND "
                 "(role IN ('admin','planner') OR (role IN ('technician','warehouse') AND assignment=?)) "
                 "ORDER BY name COLLATE NOCASE,id", (time.time(),show))]
+            priority_ids = {row[0] for row in db.execute(
+                'SELECT account FROM channel_priority WHERE booking=?', (show,))}
             if op:
                 need(type(req.get('version')) is int and req['version']==version,
                      'Another planner changed the channels. Refresh and try again.', 409)
@@ -392,6 +402,14 @@ def intercom(path, key, req):
                     ref = text(req.get('id'),80)
                     need(any(a['id']==ref for a in crew), 'Choose a current crew account for this booking.')
                     need('channels' in req, 'Choose the assigned channels.')
+                    if 'priority' in req:
+                        need(type(req['priority']) is bool, 'Choose a valid priority setting.')
+                        if req['priority']:
+                            priority_ids.add(ref)
+                            db.execute('INSERT OR IGNORE INTO channel_priority VALUES (?,?)', (show,ref))
+                        else:
+                            priority_ids.discard(ref)
+                            db.execute('DELETE FROM channel_priority WHERE booking=? AND account=?', (show,ref))
                     selected = req['channels']
                     if selected is None:
                         assigned.pop(ref, None)
@@ -409,9 +427,12 @@ def intercom(path, key, req):
                            (now(),user['id'],'intercom '+op,encode([show,ref])[:160]))
             for account in crew:
                 identity = account['id']
-                account.update(channels=assigned.get(identity,names), automatic=identity not in assigned)
+                if account['role'] in DESK:
+                    priority_ids.add(identity)
+                account.update(channels=assigned.get(identity,names), automatic=identity not in assigned,
+                               priority=identity in priority_ids)
         if op:
-            channels.configure(path, show, version, names, assigned)
+            channels.configure(path, show, version, names, assigned, priority_ids)
         return dict(version=version, channels=names, accounts=crew)
 
 
@@ -494,8 +515,7 @@ def channel_api(path, key, req):
     private = mode in ('directory','thread','direct','read')
     need(private or mode in ('check','join','send'), 'Choose a crew channel.')
     writing = mode in ('send','direct','read')
-    with (_writer if writing else contextlib.nullcontext()), connection(path) as db, db:
-        db.execute('BEGIN IMMEDIATE' if writing else 'BEGIN')
+    with transaction(path, writing) as db:
         user = authenticated(db, key)
         allowed = user['role'] in DESK or (
             user['role'] in FIELD and user['assignment']==show and
@@ -516,6 +536,9 @@ def channel_api(path, key, req):
         elif mode != 'check':
             need(channel in names, 'This channel is unavailable.', 403)
         result = dict(user=user,channels=names,version=version,channel=channel)
+        if mode in ('join', 'check'):
+            result['priority'] = user['role'] in DESK or bool(db.execute(
+                'SELECT 1 FROM channel_priority WHERE booking=? AND account=?',(show,user['id'])).fetchone())
         query = ('SELECT m.seq,m.id,m.user,a.name AS author,m.at,m.text FROM channel_message m '
                  'JOIN account a ON a.id=m.user WHERE m.booking=? AND m.channel=? ')
         if mode=='join':
@@ -546,11 +569,20 @@ def request(path, key, req):
     if action == 'intercom':
         return intercom(path, key, req)
     deleted = set()
-    reading = action in ('load','poll','status','packet','image','login')
-    with (contextlib.nullcontext() if reading else _writer), connection(path) as db, db:
-        db.execute('BEGIN' if reading else 'BEGIN IMMEDIATE')
+    reading = action in ('load','poll','status','packet','image','login','health') or (
+        action == 'live' and live.reading(req))
+    with transaction(path, not reading) as db:
         user = authenticated(db,key)
         role = user['role']
+        host = resilience.host(path)
+        if host:
+            host.person(user,req)
+        if action=='live':
+            return live.request(db,user,req,need)
+        if action=='health':
+            need(role=='admin','Administrator access required.',403)
+            need(host,'Start the production server to monitor its health.',503)
+            return host.snapshot(db,channels.metrics(path))
         tag = str(db.execute('SELECT coalesce(max(version),0) FROM document').fetchone()[0])
         if action=='login':
             return {'user':user,'tag':tag}
@@ -614,6 +646,8 @@ def request(path, key, req):
                     deleted = old.keys()-{x['id'] for x in data['shows']}
                     for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
+                        live.delete(db,k)
+                        db.execute('DELETE FROM channel_priority WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
                         db.execute('DELETE FROM direct_message WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_assignment WHERE booking=?',(k,))
@@ -627,6 +661,7 @@ def request(path, key, req):
                 need(req['id']!=user['id'],'Use another administrator to revoke this key.')
                 need(db.execute('UPDATE account SET revoked=1 WHERE id=?',(req['id'],)).rowcount,'Missing account.')
                 db.execute('DELETE FROM channel_assignment WHERE account=?',(req['id'],))
+                db.execute('DELETE FROM channel_priority WHERE account=?',(req['id'],))
                 result = {}
             elif action=='publish':
                 result = publish(db,user,req,latest(db))
@@ -691,18 +726,38 @@ STATIC = {
     '/channel-audio.js': ('channel-audio.js', 'text/javascript'),
     '/channels.css': ('channels.css', 'text/css'),
     '/jsQR.js': ('jsQR.js','text/javascript'),
-    '/sw.js': ('sw.js', 'text/javascript')
+    '/sw.js': ('sw.js', 'text/javascript'),
+    '/live-ui.js': ('live-ui.js','text/javascript'),
+    '/live-ui.css': ('live-ui.css','text/css'),
+    '/beltpack.html': ('beltpack.html','text/html'),
+    '/beltpack.js': ('beltpack.js','text/javascript')
 }
 
 
 class ProductionServer(ThreadingHTTPServer):
     # A whole crew may reconnect together after a switch or AP restarts.
-    request_queue_size = 128
+    request_queue_size = 256
     channel_api = staticmethod(channel_api)
 
     def __init__(self, *args, **kwargs):
-        self.slots = threading.BoundedSemaphore(128)
+        self.slots = threading.BoundedSemaphore(256)
+        self.monitor = None
         super().__init__(*args, **kwargs)
+
+    @property
+    def database(self):
+        return self.monitor.path
+
+    @database.setter
+    def database(self,path):
+        if self.monitor:
+            self.monitor.close()
+        self.monitor = resilience.Monitor(path)
+
+    def server_close(self):
+        super().server_close()
+        if self.monitor:
+            self.monitor.close()
 
     def process_request(self, sock, client):
         if not self.slots.acquire(False):
@@ -739,7 +794,20 @@ class Handler(BaseHTTPRequestHandler):
             # Idle TLS sessions and devices changing networks may close mid-request.
             self.close_connection = True
 
+    def meter(self, incoming, outgoing):
+        if getattr(self.server, "monitor", None):
+            self.server.monitor.meter(incoming,outgoing)
+
+    def available(self):
+        replica = getattr(getattr(self.server,"monitor",None),"replica",None)
+        if replica and not replica.ready():
+            self.close_connection = True
+            self.output(503,b'{"error":"Server switching. Retry in a few seconds."}')
+            return False
+        return True
+
     def output(self, status, raw=b'', mime='application/json'):
+        self.meter(0,len(raw))
         self.send_response(status)
         origin = self.headers.get('Origin','')
         if self.path == '/api' and re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}',origin):
@@ -765,6 +833,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
 
     def do_GET(self):
+        if not self.available():
+            return
         if self.path=='/channels':
             self.close_connection = True
             return channels.handle(self)
@@ -772,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.output(404)
         filename, mime = STATIC[self.path]
         source = ROOT/filename
-        if filename in ('jsQR.js','channels.js','channel-audio.js','channels.css') and not source.exists():
+        if not source.exists():
             source = ROOT.parent/'ShowPlanner'/filename
         self.output(200, source.read_bytes(), mime)
 
@@ -780,6 +850,8 @@ class Handler(BaseHTTPRequestHandler):
         self.output(204 if self.path=='/api' else 404)
 
     def do_POST(self):
+        if not self.available():
+            return
         # Don't reuse connections on which the body was rejected before reading.
         reuse = not self.close_connection
         self.close_connection = True
@@ -796,7 +868,9 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = not reuse
             req = json.loads(raw)
             need(isinstance(req,dict), 'Expected a JSON object.')
-            result = request(self.server.database, auth[7:], req)
+            self.meter(len(raw),0)
+            with (self.server.monitor.timed('http') if getattr(self.server,'monitor',None) else contextlib.nullcontext()):
+                result = request(self.server.database, auth[7:], req)
             self.output(200, encode(result).encode())
         except Problem as error:
             self.output(error.status, encode({'error':str(error)}).encode())
@@ -808,7 +882,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('command', choices=('init','serve','backup','recover-admin'))
+    ap.add_argument('command', choices=('init','serve','backup','recover-admin','pair','witness'))
     ap.add_argument('--db',type=Path,default=DEFAULT)
     ap.add_argument('--name',default='Administrator')
     ap.add_argument('--out',type=Path)
@@ -816,7 +890,39 @@ def main():
     ap.add_argument('--port',type=int,default=8791)
     ap.add_argument('--cert')
     ap.add_argument('--key')
+    ap.add_argument('--node-a',help='First worker host:port for the witness gateway.')
+    ap.add_argument('--node-b',help='Second worker host:port for the witness gateway.')
+    ap.add_argument('--node',choices=('a','b'),help='Local worker on a clustered server.')
+    ap.add_argument('--token-file',type=Path,help='Private shared worker credential file.')
+    ap.add_argument('--witness',help='HTTPS origin for the worker control connection.')
+    ap.add_argument('--ca',help='Additional trusted witness CA certificate.')
+    ap.add_argument('--public-port',type=int,default=8791,help='Witness front end for crew and desks.')
     args = ap.parse_args()
+    if args.command=='pair':
+        need(args.token_file, 'Choose an unused --token-file path.')
+        import os
+        with os.fdopen(os.open(args.token_file,os.O_CREAT|os.O_WRONLY|os.O_EXCL,0o600),'w') as target:
+            target.write(secrets.token_urlsafe(32))
+        print('Worker credential created. Copy privately to each worker.')
+        return
+    if args.command=='backup':
+        return run(args)
+    with cluster.service_lock(args.db):
+        return run(args)
+
+
+def run(args):
+    role=None
+    if args.db.is_file():
+        with connection(args.db) as db:
+            meta=cluster.identity(db)
+            role=meta[2] if meta else None
+    if role:
+        need(args.command=='backup' or (args.command=='witness' and role=='witness')
+             or (args.command=='serve' and args.node and role=='worker-'+args.node and args.witness),
+             'This is a cluster database. Start its matching server role, or back up to a fresh database.')
+    need(not (args.node or args.witness) or args.command=='serve' and args.node and args.witness,
+         'Use serve with both --node and --witness.')
     if args.command in ('init','recover-admin'):
         if args.command=='init':
             key = init(args.db,args.name)
@@ -830,18 +936,29 @@ def main():
         print('Store this administrator access key privately. It expires in 365 days.')
         print(key)
         return
-    need(args.db.is_file(),'Use init first.')
+    need(args.db.is_file() or args.witness,'Initialize the standalone database or witness first.')
     if args.command=='backup':
         need(args.out and not args.out.exists(),'Choose an unused --out database path.')
         with args.out.open('xb'):
             pass
         with connection(args.db) as source, connection(args.out) as dest:
             source.backup(dest)
+            # A named backup is a separate, offline recovery point.
+            if role:
+                dest.executescript('DROP TABLE epp_log; DROP TABLE epp_cluster;')
         print('Database backup complete.')
         return
     need(bool(args.cert)==bool(args.key), 'Use both --cert and --key.')
     need(args.bind=='127.0.0.1' or args.cert,'A trusted HTTPS certificate and key are required off loopback.')
-    upgrade(args.db)
+    replica=None
+    if args.witness:
+        need(args.node and args.token_file, 'Supply --node and --token-file.')
+        replica=cluster.Replica(args.db,args.node,args.witness,cluster.secret_file(args.token_file),_writer,args.ca)
+    else:
+        upgrade(args.db)
+        if args.command=='witness':
+            need(args.port!=args.public_port,'Use separate worker control and public ports.')
+            return cluster.witness_server(args)
     # Keep WAL open between bursts so the last request doesn't repeatedly pay
     # for a checkpoint and file teardown. This handle never holds a transaction.
     with connection(args.db) as anchor, ProductionServer((args.bind,args.port), Handler) as httpd:
@@ -853,12 +970,19 @@ def main():
             tls.load_cert_chain(args.cert,args.key)
             # Defer each TLS handshake to the worker with the socket timeout.
             httpd.socket = tls.wrap_socket(httpd.socket,server_side=True,do_handshake_on_connect=False)
-        print('Planner server listening on', args.bind, httpd.server_port, 'HTTPS' if args.cert else 'HTTP (local only)')
-        httpd.serve_forever()
+        if replica:
+            httpd.monitor.replica=replica
+            replica.thread.start()
+        print('Planner server listening on', args.bind, httpd.server_port, 'HTTPS' if args.cert else 'HTTP (local only)', flush=True)
+        try:
+            httpd.serve_forever()
+        finally:
+            if replica:
+                replica.close()
 
 
 if __name__=='__main__':
     try:
         main()
-    except Problem as e:
+    except (Problem, OSError, ValueError, sqlite3.Error) as e:
         raise SystemExit(str(e)) from None

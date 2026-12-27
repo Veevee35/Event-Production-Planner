@@ -38,7 +38,7 @@ class Plans(unittest.TestCase):
         result = self.plan(desk)
         self.assertEqual(set(a['id'] for a in result['accounts']),
                          {self.call('login')['user']['id'],self.planner['id'],tech['id'],shop['id']})
-        self.assertTrue(all(set(a)=={'name','role','id','channels','automatic'} for a in result['accounts']))
+        self.assertTrue(all(set(a)=={'name','role','id','channels','automatic','priority'} for a in result['accounts']))
         for entry in [tech,shop,other,client]:
             with self.assertRaises(server.Problem) as problem:
                 self.plan(entry['key'],op='add',name='New',version=0)
@@ -66,6 +66,22 @@ class Plans(unittest.TestCase):
         self.assertNotIn(shop['id'],[a['id'] for a in self.plan()['accounts']])
         # No operation above modifies the booking revision.
         self.assertEqual(self.call('poll')['tag'],'1')
+
+    def test_priority_limited_to_assigned_booking(self):
+        operator = self.grant('technician')
+        self.assertTrue(self.voice(self.key)['priority'])
+        self.call('publish',show='set',audience='field',tag='1',details={
+            'version':1,'id':'set','show':'Test','venue':'Hall','warehouse':'Shop',
+            'events':[],'tasks':[],'units':[],'cables':[],'trips':[]})
+        self.assertFalse(self.voice(operator['key'])['priority'])
+        with self.assertRaises(server.Problem):
+            self.plan(op='assign',id=operator['id'],channels=None,priority='true',version=0)
+        self.plan(op='assign',id=operator['id'],channels=None,priority=True,version=0)
+        self.assertTrue(self.voice(operator['key'])['priority'])
+        self.plan(op='assign',id=operator['id'],channels=['Production'],version=1)
+        self.assertTrue(self.voice(operator['key'])['priority'])
+        self.plan(op='assign',id=operator['id'],channels=None,priority=False,version=2)
+        self.assertFalse(self.voice(operator['key'])['priority'])
 
     def test_upgrade_removal_and_reuse(self):
         self.voice(self.key,'send',channel='Stage',id='line',text='Clear')

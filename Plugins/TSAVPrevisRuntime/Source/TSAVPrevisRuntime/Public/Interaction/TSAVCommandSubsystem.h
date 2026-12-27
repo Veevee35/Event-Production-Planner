@@ -83,6 +83,7 @@ public:
 	void UpdateTransformTransaction(AActor* Actor, const FTransform& NewTransform);
 	void EndTransformTransaction(AActor* Actor, const FText& Description);
 	void CancelTransformTransaction();
+	bool EditingTransform() const { return bTransformTransactionActive; }
 
 	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Commands")
 	bool Undo();

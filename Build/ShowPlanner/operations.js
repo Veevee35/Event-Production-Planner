@@ -95,7 +95,9 @@ function snapshot(ctx,payload){
       if(n)audit.Seating=[n+' guest assignments to review.'];
     }catch(e){audit.Seating=['Review the seating register. '+e.message]}
   }
-  return {audit,model:root.TSAVImpact?.room(ctx,payload),field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
+  const walls=ctx.scene.devices.filter(d=>d.key?.startsWith('panel:')&&d.columns&&d.rows)
+    .map(d=>({id:d.id,key:d.key,name:d.name||d.model,columns:d.columns,rows:d.rows}));
+  return {walls,audit,model:root.TSAVImpact?.room(ctx,payload),field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
     truck,checks:payload.checks||{},routes:warnings(root.TSAVCable),power:warnings(root.TSAVPower)};
 }
 function setDone(show,id,value){

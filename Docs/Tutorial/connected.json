@@ -32,7 +32,7 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use the 6.0.4 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use the 6.1.0 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -76,9 +76,39 @@
     "check": "The director hears simultaneous replies, a call aimed at Cameras stays off unrelated channels and reconnecting never opens a microphone."
   },
   {
+    "id": "beltpack",
+    "title": "Set up a headset and detached beltpack",
+    "intro": "Give a stage manager a dedicated set of intercom keys and verify the priority announcement before the show.",
+    "image": "Beltpack.png",
+    "caption": "The operator holds priority on Production and Audio. Green keys select incoming audio. Orange keys select microphone destinations.",
+    "steps": [
+      {
+        "title": "Prepare a headset",
+        "body": "Open **Crew channels > Join > Audio setup**. Choose **Refresh devices** and select the microphone and headset. Leave the system defaults when a device picker is unavailable. Start with **Opus if supported** and a 40 ms playback buffer. Check echo cancellation, noise suppression and automatic gain with a colleague."
+      },
+      {
+        "title": "Mix department returns",
+        "body": "Choose **Join voice** and listen to Production and Audio. In **Channel mixer**, move Audio a little to the left and lower its volume. Use **Mute** to silence a channel locally or **Solo** to isolate selected channels. A shared voice plays once through its loudest eligible strip."
+      },
+      {
+        "title": "Assign a priority caller",
+        "body": "As a planner, open **Manage > Assign crew**. Choose the stage manager, check **Allow priority talk** and **Save assignment**. Administrators and planners already have this permission."
+      },
+      {
+        "title": "Detach the keys",
+        "body": "On the stage manager's device, choose **Enable mic**, then **Detach beltpack**. Allow the pop-up on this server if prompted. Move the new window to the operator display. Keep the original window open and visible. The same connection handles both panels."
+      },
+      {
+        "title": "Make a priority call",
+        "body": "Select Production and Audio under **Talk**. Hold **Hold priority** while two operators are talking. Their other crew voices should drop to 20% for the listeners who hear you. Release the key and confirm normal levels return. Use **Dock** to close the beltpack and mute your mic."
+      }
+    ],
+    "check": "The stage manager can speak to two departments, monitor them independently and release the mic without reopening the main panel."
+  },
+  {
     "id": "whisper",
     "title": "Call or text one crew member",
-    "intro": "Give Camera 2 a framing note without interrupting the other operators. Use direct text to keep listening to the show, or use Whisper mode when both of you can step away from crew audio.",
+    "intro": "Give Camera 2 a framing note without interrupting the other operators. Send a direct text or make a Whisper call with optional low-level monitoring of the show.",
     "image": "Whisper.png",
     "caption": "Check the name under To before sending a direct message or starting a Whisper call.",
     "steps": [
@@ -96,7 +126,11 @@
       },
       {
         "title": "Talk both ways",
-        "body": "Both microphones start off. Choose **Enable mic** on both devices and allow microphone access. Speak at the same time to check full duplex. Use **Mute mic** to keep listening without transmitting. Neither caller hears the crew channels during the call."
+        "body": "Both microphones start off. Choose **Enable mic** on both devices and allow microphone access. Speak at the same time to check full duplex. Use **Mute mic** to keep listening without transmitting. Both callers start with crew monitoring off."
+      },
+      {
+        "title": "Listen for cues privately",
+        "body": "Check **Listen to crew at 25%** and open **Monitor channels**. Select Production. Ask a third operator to call a cue while you keep talking. The cue should be audible in your headset without sending your microphone to the group. Each caller chooses their own monitor."
       },
       {
         "title": "Return to the show",

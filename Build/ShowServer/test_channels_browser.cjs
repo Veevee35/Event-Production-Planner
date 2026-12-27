@@ -33,7 +33,7 @@ const frames=page=>page.evaluate(()=>framesIn);
 // counts and signal levels only, with no access to the operator's devices.
 async function probe(page){
   await page.addInitScript(()=>{
-    window.framesIn=window.peak=0;
+    window.framesIn=window.peak=window.compressed=window.opusBytes=0;
     window.totals={};
     window.sentCrew=window.sentPrivate=window.directCount=window.inviteCount=0;
     const open=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -45,7 +45,9 @@ async function probe(page){
     window.WebSocket=class extends WebSocket {
       send(data){
         if(data.byteLength===640)sentCrew++;
-        if(data.byteLength===644){
+        const encoded=data.byteLength>=5&&data.byteLength<=504;
+        if(encoded&&!new DataView(data.buffer,data.byteOffset).getUint32(0,true))sentCrew++;
+        else if(data.byteLength===644||encoded){
           const view=ArrayBuffer.isView(data)?new DataView(data.buffer,data.byteOffset):new DataView(data);
           if(window.call?.state!=='active'||view.getUint32(0,true)!==call.call)throw Error('Stale private capture');
           sentPrivate++;
@@ -58,7 +60,8 @@ async function probe(page){
         window.route=window.call=window.thread=null;
         this.addEventListener('message',e=>{
           if(e.data instanceof ArrayBuffer){
-            if(e.data.byteLength!==644)throw Error('Malformed relay frame');
+            if(e.data.byteLength>=5&&e.data.byteLength<=504){compressed++;opusBytes+=e.data.byteLength}
+            else if(e.data.byteLength!==644)throw Error('Malformed relay frame');
             const stream=new DataView(e.data).getUint32(0,true);
             totals[stream]=(totals[stream]||0)+1;
             framesIn++;
@@ -150,7 +153,9 @@ async function run(host,browser){
   await waitRoute(lead,['Production'],[]);
   await crew.waitForFunction(()=>members.every(m=>!m.talk.length));
   const [frames,peak]=await crew.evaluate(()=>[framesIn,window.peak]);
-  console.log('Synthetic mic to browser receiver:',frames,'PCM frames, decoded peak',peak);
+  const [count,bytes]=await crew.evaluate(()=>[compressed,opusBytes]);
+  assert.ok(count>=35&&bytes<count*180,'Expected transport compression');
+  console.log('Synthetic microphone to receiver:',count,'Opus frames,',Math.round(bytes/count),'mean bytes including stream ID, decoded peak',peak);
   await lead.waitForTimeout(200);
   assert.equal(await crew.evaluate(()=>framesIn),frames);
   assert.equal(await crew.evaluate(()=>document.querySelector('#rc-panel').scrollWidth>document.querySelector('#rc-panel').clientWidth),false);
@@ -160,6 +165,7 @@ async function run(host,browser){
   await lead.evaluate(()=>window.dispatchEvent(new Event('blur')));
   await lead.keyboard.up('Space');
   await waitRoute(lead,['Production'],[]);
+  await packChecks(lead,crew,a,api);
   const stage=await join(c,720);
   await stage.click('.rc-listen');
   await stage.click('.rc-mic');
@@ -252,6 +258,50 @@ async function run(host,browser){
   await directChecks(join,grant,api);
   assert.deepEqual(errors,[]);
   console.log('Passed channel chat, switching, voice, release, reconnect, draft, replacement, revocation and sign-out checks.');
+}
+async function packChecks(page,crew,account,api){
+  assert.equal(await page.isVisible('.rc-priority'),false);
+  const config=await api('intercom',{show:'one'});
+  await api('intercom',{show:'one',op:'assign',version:config.version,id:account.id,channels:null,priority:true});
+  await page.waitForSelector('.rc-priority');
+  await page.click('.rc-mix summary');
+  await page.click('[data-solo="Production"]');
+  assert.equal(await page.getAttribute('[data-solo="Production"]','aria-pressed'),'true');
+  await page.click('[data-solo="Production"]');
+  await page.click('[data-mute="Video"]');
+  await page.focus('[data-pan="Stage"]');await page.keyboard.press('Home');
+  await page.focus('[data-gain="Stage"]');await page.keyboard.press('End');
+  assert.equal(await page.inputValue('[data-pan="Stage"]'),'-100');
+  assert.equal(await page.inputValue('[data-gain="Stage"]'),'150');
+  await page.click('.rc-mix summary');
+  await page.click('.rc-setup summary');
+  await page.selectOption('.rc-buffer','3');
+  await waitText(page,'.rc-format','60 ms');
+  await page.click('.rc-setup summary');
+  const popup=page.waitForEvent('popup');
+  await page.click('.rc-pack');
+  const bp=await popup;
+  await bp.waitForSelector('.bp-talk',{state:'visible'});
+  await bp.click('[aria-label="Listen Audio"]');
+  await waitRoute(page,['Production','Audio'],[]);
+  await bp.click('[aria-label="Talk Audio"]');
+  await bp.focus('#bp-priority');
+  await bp.keyboard.down('Space');
+  await waitRoute(page,['Production','Audio'],['Production','Audio']);
+  await crew.waitForFunction(()=>members.some(m=>m.priority));
+  await waitText(bp,'#bp-state','PRIORITY');
+  if(process.env.BELTPACK_SCREENSHOT)await bp.screenshot({path:process.env.BELTPACK_SCREENSHOT});
+  await bp.keyboard.up('Space');
+  await waitRoute(page,['Production','Audio'],[]);
+  await bp.click('[aria-label="Listen Audio"]');
+  await bp.click('[aria-label="Talk Audio"]');
+  await bp.click('#bp-live');
+  await waitRoute(page,['Production'],['Production']);
+  await bp.close();
+  await waitRoute(page,['Production'],[]);
+  await waitMicOff(page);
+  if(!await page.isVisible('.rc-voice'))await page.click('.rc-launch');
+  console.log('Passed channel pan, volume, mute, solo, buffer, delegated priority and a real detached beltpack close with mic live.');
 }
 async function contact(page,id){
   if(!await page.isVisible('.rc-contact'))await page.click('.rc-direct');
@@ -369,6 +419,13 @@ async function directChecks(join,grant,api){
   await observer.click('.rc-live');
   await observer.waitForFunction(()=>sentCrew>=15);
   for(const page of [caller,callee])assert.equal(await page.evaluate(()=>Object.keys(totals).length),1);
+  await caller.check('.rc-monitor-on');
+  await waitRoute(caller,['Production'],[]);
+  await caller.waitForFunction(()=>Object.values(totals).filter(x=>x>=5).length===2);
+  await caller.uncheck('[aria-label="Monitor Production"]');
+  await waitRoute(caller,[],[]);
+  assert.equal(await callee.evaluate(()=>Object.keys(totals).length),1,'Monitor should be local to one caller');
+  assert.equal(await frames(observer),publicCount,'Monitor opened a mic onto the crew channel');
   await caller.click('.rc-whisper-mic');
   await waitText(caller,'.rc-whisper-mic','Unmute mic');
   await waitMicOff(caller);
@@ -499,6 +556,14 @@ async function desktop(browser,origin,key,crew,errors,account,api){
       events.push(action);
       if(action.action==='open')opened++;
       return response.end(JSON.stringify({id:'stream'+opened}));
+    }
+    // Simulate an empty, per-account native offline draft store.
+    if(url.pathname==='/api/desk/team'){
+      let raw='';
+      for await(const chunk of request)raw+=chunk;
+      const item=JSON.parse(raw);
+      if(item.action==='draft'&&item.op==='load')return response.end('{}');
+      return response.writeHead(422).end('{}');
     }
     if(['/api/desk/load','/api/desk/list'].includes(url.pathname))
       return response.end(JSON.stringify({tag:'1',db:{shows:[],stock:[]},projects:[]}));

@@ -144,10 +144,10 @@ class Channels(unittest.TestCase):
     def grant(self, role='planner'):
         return self.api('grant', name='Other', role=role, show='set', days=1)
 
-    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False):
+    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False, opus=False):
         c = Client(self, 'http://127.0.0.1:9921')
         self.assertEqual(c.status, 101)
-        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct)
+        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct, opus=opus)
         if denied:
             c.closed(4003)
         else:
@@ -240,6 +240,78 @@ class Channels(unittest.TestCase):
         a.speak(y)
         c.hear(a,y)
         c.barrier()
+
+    def test_priority_permission_is_checked_live_by_the_server(self):
+        account=self.grant('technician')
+        self.api('publish', show='set', audience='field', tag='1', details={
+            'version':1, 'id':'set', 'show':'Studio', 'venue':'Local', 'warehouse':'UTC',
+            'events':[], 'trips':[], 'tasks':[], 'units':[], 'cables':[]})
+        lead=self.connect()
+        camera=self.connect(account['key'])
+        lead.expect('roster')
+        self.assertTrue(lead.ready['canPriority'])
+        self.assertFalse(camera.ready['canPriority'])
+        camera.send('route',listen=[],talk=['Production'],priority=True)
+        self.assertEqual(camera.expect('error')['request'],'route')
+        lead.barrier()
+        self.config(op='assign',id=camera.identity,channels=['Production'],priority=True)
+        self.assertTrue(camera.updated()['canPriority'])
+        lead.updated()
+        camera.send('route',listen=[],talk=['Production'],priority=True)
+        self.assertTrue(camera.expect('routed')['priority'])
+        for peer in (lead,camera):
+            self.assertTrue(peer.expect('roster')['members'][1]['priority'])
+        self.config(op='assign',id=camera.identity,channels=None,priority=False)
+        self.assertFalse(camera.updated()['canPriority'])
+        lead.updated()
+        self.assertFalse(lead.members[1]['priority'])
+        self.assertEqual(lead.members[1]['talk'],[])
+        camera.speak(bytes(640))
+        lead.barrier()
+
+    def test_opus_monitor_requires_call_id_and_closed_calls_never_leak(self):
+        keys=[self.grant()['key'] for i in range(3)]
+        crew=[]
+        for key,opus in zip([self.key]+keys,[True,True,True,False]):
+            p=self.connect(key,direct=True,opus=opus)
+            for old in crew:old.expect('roster')
+            crew.append(p)
+            self.assertEqual(p.ready['opus'],opus)
+        a,b,c,legacy=crew
+        self.assertEqual(channels.metrics(self.path)['connected'],4)
+        c.route(crew,talk=['Stage','Production'])
+        legacy.route(crew,listen=['Stage'])
+        call=self.invite(a,b)
+        self.accept(a,b,call)
+        compressed=bytes.fromhex('f8 ff fe')
+        c.whisper(0,compressed)
+        for p in crew:p.barrier()
+        a.send('route',listen=['Stage'],talk=[],monitor=call+1)
+        self.assertEqual(a.expect('error')['request'],'route')
+        a.send('route',listen=['Stage'],talk=['Stage'],monitor=call)
+        self.assertEqual(a.expect('error')['request'],'route')
+        a.send('route',listen=['Stage'],talk=[],monitor=call)
+        self.assertEqual(a.expect('routed')['talk'],[])
+        for p in crew:
+            self.assertNotIn('call',p.expect('roster')['members'][0])
+        c.whisper(0,compressed)
+        a.hear(c,compressed)
+        # The listener cannot talk back on a crew route, even with a
+        # forged untagged packet. The private packet goes only to B.
+        a.whisper(0,compressed)
+        a.whisper(call,compressed)
+        b.hear(a,compressed)
+        for p in crew:p.barrier()
+        a.send('whisper',op='end',call=call)
+        self.ended(call,'Call ended',a,b)
+        for p in crew:self.assertFalse(p.expect('roster')['members'][0]['listen'])
+        a.send('route',listen=['Stage'],talk=[],monitor=call)
+        self.assertEqual(a.expect('error')['request'],'route')
+        a.route(crew,talk=['Stage'])
+        a.whisper(call,compressed)
+        for p in crew:p.barrier()
+        legacy.whisper(0,compressed)
+        legacy.closed(1008)
 
     def test_whisper_decline_cancel_busy_stale_and_timeout(self):
         a,b,c = peers = self.crew()

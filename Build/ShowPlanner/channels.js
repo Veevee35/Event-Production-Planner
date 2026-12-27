@@ -23,6 +23,10 @@ function create({origin=location.origin,key,user},show,name){
         <button class="rc-whisper-mic" type="button">Enable mic</button>
         <button class="rc-end" type="button">End</button>
       </div>
+      <div class="rc-monitor" hidden>
+        <label><input class="rc-monitor-on" type="checkbox"> Listen to crew at 25%</label>
+        <details hidden><summary>Monitor channels</summary><div class="rc-monitor-list"></div></details>
+      </div>
     </div>
     <div class="rc-dock">
       <button type="button" class="rc-launch" aria-controls="rc-panel" aria-expanded="false">
@@ -73,6 +77,21 @@ function create({origin=location.origin,key,user},show,name){
             <button class="rc-listen" type="button">Join voice</button>
             <button class="rc-mute" type="button" hidden>Mute sound</button>
           </div>
+          <details class="rc-setup">
+            <summary>Audio setup</summary>
+            <div class="rc-grid">
+              <label>Mic<select class="rc-in" aria-label="Mic input"><option value="">Default input</option></select></label>
+              <label>Headset<select class="rc-out" aria-label="Audio output"><option value="">Default output</option></select></label>
+              <button type="button" class="rc-scan">Refresh devices</button>
+              <small class="rc-device-note">Refresh after mic permission for device names. Leave voice to change devices.</small>
+              <label>Mode<select class="rc-codec" aria-label="Voice encoding"><option value="auto">Opus if supported</option><option value="pcm">PCM only</option></select></label>
+              <label>Buffer<select class="rc-buffer" aria-label="Playback buffer"><option value="1">20 ms</option><option value="2" selected>40 ms</option><option value="3">60 ms</option><option value="4">80 ms</option><option value="5">100 ms</option></select></label>
+              <label><input class="rc-echo" type="checkbox" checked>Echo cancellation</label>
+              <label><input class="rc-noise" type="checkbox" checked>Noise suppression</label>
+              <label><input class="rc-agc" type="checkbox" checked>Auto gain</label>
+            </div>
+            <small class="rc-format"></small>
+          </details>
           <div class="rc-controls" hidden>
             <div class="rc-buses">
               <div class="rc-guide"><strong>Voice routing</strong><small>Choose each side independently.</small></div>
@@ -80,10 +99,18 @@ function create({origin=location.origin,key,user},show,name){
               <div><strong>Talk</strong><div><button class="rc-talk-all" aria-label="Talk to all">All</button><button class="rc-talk-none" aria-label="Talk to none">None</button></div></div>
             </div>
             <div class="rc-matrix"></div>
+            <details class="rc-mix"><summary>Channel mixer</summary>
+              <small>Headset only. Overlapping voices play once through their loudest unmuted channel. Solo isolates monitored channels.</small>
+              <div class="rc-strips"></div>
+            </details>
             <div class="rc-row rc-actions">
               <button class="rc-mic" type="button">Enable mic</button>
               <button class="rc-live" type="button" aria-pressed="false" disabled>Open mic</button>
               <button class="rc-ptt" type="button" aria-pressed="false" disabled>Hold to talk</button>
+            </div>
+            <div class="rc-row rc-utilities">
+              <button class="rc-pack" type="button">Detach beltpack</button>
+              <button class="rc-priority" type="button" aria-pressed="false" hidden disabled>Hold priority</button>
             </div>
           </div>
           <div class="rc-floor" role="status"></div>
@@ -121,6 +148,8 @@ function create({origin=location.origin,key,user},show,name){
           </div>
           <div class="rc-assign"></div>
           <small>Access applies to voice and text. Clear all boxes to remove access. Each person controls their own mic.</small>
+          <label><input class="rc-authorize" type="checkbox"> Allow priority talk</label>
+          <small>Priority lowers other crew voices for listeners on the selected channels. Planners and administrators always have this permission.</small>
           <button class="rc-save">Save assignment</button>
           <div class="rc-note" role="status"></div>
         </div>`:''}
@@ -143,6 +172,11 @@ function create({origin=location.origin,key,user},show,name){
         whisper=find('.rc-whisper'),privateMic=find('.rc-whisper-mic');
   let direct=false,privatePage=false,contacts=[],recipient=null,threadReady=false,call=null,onlineKey='';
   let directoryTimer,loadingThread=null;
+  let priority=false,canPriority=false,opus=false,monitorAvailable=false,monitor=false;
+  let pack=null;
+  const strips=new Map(),monitors=new Set(),nativeInputs=new Map();
+  const priorityKey=find('.rc-priority'),monitorOn=find('.rc-monitor-on'),
+    inputDevice=find('.rc-in'),outputDevice=find('.rc-out'),buffer=find('.rc-buffer');
   const privateVoice=()=>call&&call.state!=='incoming';
   const activeMic=()=>held||latched;
   const routeNames=set=>channels.filter(c=>set.has(c));
@@ -199,6 +233,18 @@ function create({origin=location.origin,key,user},show,name){
     }
     if(voice&&(muted||!rx.size))info.push(muted?'Sound muted.':'No channels monitored.');
     floor.textContent=info.join(' ');
+    priorityKey.hidden=!canPriority;
+    priorityKey.disabled=!voice?.mic||latched||!targets.size||!!(held&&!priority);
+    priorityKey.setAttribute('aria-pressed',String(priority));
+    priorityKey.textContent=priority?'Priority live':'Hold priority';
+    ptt.disabled=ptt.disabled||priority;
+    const command=speakers.filter(m=>m.priority).map(m=>m.name);
+    if(command.length||priority)floor.textContent='Priority · '+(priority?'You':command.join(', '))+' · '+floor.textContent;
+    const setup=find('.rc-setup');
+    for(const el of setup.querySelectorAll('select,input,button'))if(el!==buffer)el.disabled=!!voice||starting;
+    find('.rc-format').textContent=(usingOpus()?'Opus · 24 kb/s target':'PCM · 256 kb/s')+
+      (voice?.mic?.native?' · Windows microphone':'')+' · '+(Number(buffer.value)*20)+' ms buffer';
+    statusPack();
   }
   const connected=()=>channels.length?'Connected':'Connected. No channels assigned.';
   const update=()=>status(state.textContent);
@@ -290,7 +336,7 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-contacts-refresh').hidden=!!call;
     find('.rc-presence').textContent=!person?'No crew contacts share a channel.':
       !other?'Offline · Leave a message':!other.direct?'Online · Voice update required':'Online · One-to-one';
-    find('.rc-audio-note').textContent=privateVoice()?'Crew audio is off. Direct texts go to the selected recipient.':
+    find('.rc-audio-note').textContent=privateVoice()?(monitor?'Crew monitor on. Mic goes only to the caller.':'Crew audio is off. Direct texts go to the selected recipient.'):
       activeMic()?'Crew mic live. Starting a whisper leaves crew audio.':
       'Whisper mode starts a private voice call. Your mic starts off.';
     dmInput.disabled=!ready||!threadReady||!person||dmPending.has(recipient);
@@ -302,6 +348,7 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-end').hidden=incoming;
     find('.rc-end').disabled=call.state==='closing';
     find('.rc-end').textContent=active?'End':'Cancel';
+    find('.rc-monitor').hidden=!monitorAvailable||!active;
     privateMic.hidden=!active;
     privateMic.disabled=openingMic||starting;
     privateMic.textContent=openingMic?'Waiting…':tx?'Mute mic':voice?.mic?'Unmute mic':'Enable mic';
@@ -415,6 +462,10 @@ function create({origin=location.origin,key,user},show,name){
   // on crew talk buses. The new output opens from the invite/accept gesture.
   function prepareCall(next){
     closeVoice();
+    monitor=monitorOn.checked=false;
+    monitors.clear();
+    for(const c of rx)monitors.add(c);
+    drawMonitors();
     call=next;
     alert.textContent='';
     void startVoice();
@@ -424,6 +475,7 @@ function create({origin=location.origin,key,user},show,name){
   function finishCall(message=''){
     if(privateVoice())closeVoice();
     call=null;
+    monitor=monitorOn.checked=false;
     alert.textContent=message;
     update();
   }
@@ -474,7 +526,8 @@ function create({origin=location.origin,key,user},show,name){
       }
       if(call.state==='closing')return;
       call=next;
-      voice?.push({clear:true});
+      clearAudio();
+      refreshMix();
     }
     update();
   }
@@ -512,6 +565,24 @@ function create({origin=location.origin,key,user},show,name){
     status(connected());
   }
   function roster(list){
+    // Preserve the last syllable on an ordinary PTT release. The last
+    // compressed packets may still be decoding when the roster changes.
+    // Clear this grace period synchronously on catalog and route changes.
+    const old=members;
+    if(voice&&list!==old){
+      const now=performance.now();
+      for(const item of list){
+        if(item.talk.length||!voice.listening?.has(item.stream))continue;
+        const last=old.find(m=>m.stream===item.stream);
+        if(last?.talk.length)item.tail={talk:last.talk,until:now+180,priority:last.priority};
+        else if(last?.tail?.until>now)item.tail=last.tail;
+      }
+      if(list.some(m=>m.tail)){
+        const current=voice;
+        clearTimeout(current.tailTimer);
+        current.tailTimer=setTimeout(()=>{if(voice===current)refreshMix()},190);
+      }
+    }
     members=list;
     const key=members.map(m=>m.id).sort().join(',');
     if(key!==onlineKey){
@@ -522,19 +593,21 @@ function create({origin=location.origin,key,user},show,name){
       if(members.some(m=>m.id!==user.id&&!contacts.some(c=>c.id===m.id)))refreshDirectory(350);
     }
     const inVoice=members.filter(m=>m.listen.length||m.talk.length);
-    find('summary').textContent=members.length+' online · '+inVoice.length+' in voice';
+    find('.rc-room summary').textContent=members.length+' online · '+inVoice.length+' in voice';
     find('.rc-people').textContent=members.map(m=>m.name+(m.talk.length?' → '+m.talk.join(', '):m.listen.length?' (listening)':'')).join(' • ');
     for(const row of matrix.children){
       const talkers=members.filter(m=>m.talk.includes(row.dataset.name));
       row.classList.toggle('rc-air',talkers.length>0);
       row.title=row.querySelector('small').textContent=talkers.map(m=>m.id===user.id?'You':m.name).join(', ');
     }
+    refreshMix();
     update();
   }
   function routes(){
     if(!voice||starting||!ready)return false;
     if(privateVoice())return true;
-    return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],requestId:++routeId});
+    refreshMix();
+    return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],priority,requestId:++routeId});
   }
   function applyRoute(kind,selected){
     const set=kind==='listen'?rx:targets;
@@ -542,7 +615,7 @@ function create({origin=location.origin,key,user},show,name){
     for(const c of selected)set.add(c);
     if(kind==='listen'){
       muted=false;
-      voice?.push({clear:true});
+      clearAudio();
     }else if(activeMic()){
       if(!targets.size){release();return}
       // Pause locally until the new destination set is acknowledged.
@@ -560,6 +633,8 @@ function create({origin=location.origin,key,user},show,name){
   }
   function drawRoutes(){
     matrix.replaceChildren();
+    drawMixer();
+    if(privateVoice())drawMonitors();
     for(const name of channels){
       const row=document.createElement('div'),title=document.createElement('div');
       row.dataset.name=name;
@@ -581,10 +656,18 @@ function create({origin=location.origin,key,user},show,name){
     if(!Array.isArray(msg.channels)){leave('Update the production server for full-duplex voice.');return}
     version=msg.version;
     const opening=msg.type==='ready';
-    if(opening)direct=!!msg.direct;
+    if(opening){
+      direct=!!msg.direct;opus=!!msg.opus;monitorAvailable=!!msg.monitor;
+    }
+    canPriority=!!msg.canPriority;
+    if(priority&&!canPriority)release();
     if(!direct)privatePage=false;
     channels=msg.channels;
-    if(!opening)invalidateContacts();
+    if(!opening){
+      for(const m of members){delete m.tail}
+      clearAudio();
+      invalidateContacts();
+    }
     refreshDirectory();
     for(const c of drafts.keys())if(!channels.includes(c))drafts.delete(c);
     for(const set of [rx,targets]){
@@ -620,8 +703,13 @@ function create({origin=location.origin,key,user},show,name){
   }
   function receive(data){
     if(data instanceof ArrayBuffer){
-      const receiving=privateVoice()?call.state==='active':!muted&&rx.size;
-      if(voice&&receiving&&data.byteLength===644&&voice.ctx.state==='running')voice.push(data);
+      if(!voice||starting||voice.ctx.state!=='running'||data.byteLength<5)return;
+      const id=new DataView(data).getUint32(0,true);
+      if(!voice.listening?.has(id))return;
+      if(data.byteLength===644)voice.push(data);
+      else if(opus&&data.byteLength<=504){
+        try{voice.codec.decode(data,id)}catch{codecError(voice)}
+      }
       return;
     }
     const msg=JSON.parse(data);
@@ -642,7 +730,7 @@ function create({origin=location.origin,key,user},show,name){
       case 'whisper':whisperEvent(msg);break;
       case 'routed':
         if(msg.requestId!==routeId||!activeMic()||!voice?.mic)break;
-        if(!msg.talk.length||msg.talk.length!==targets.size||msg.talk.some(c=>!targets.has(c))){release();break}
+        if(priority!==!!msg.priority||!msg.talk.length||msg.talk.length!==targets.size||msg.talk.some(c=>!targets.has(c))){release();break}
         if(!tx){
           tx=++token;
           voice.mic.enabled=true;
@@ -665,7 +753,12 @@ function create({origin=location.origin,key,user},show,name){
         if(msg.request==='thread'&&(!msg.peer||msg.peer===recipient))loadingThread=null;
         if(msg.request==='direct'||msg.request==='thread')refreshDirectory(350);
         if(msg.request==='message')pending=false;
-        if(msg.request==='route')release();
+        if(msg.request==='route'){
+          if(privateVoice()){
+            monitor=monitorOn.checked=false;
+            drawMonitors();refreshMix();
+          }else release();
+        }
         if(msg.request==='chat'&&switching)restoreChat();
         alert.textContent=msg.message;update();break;
     }
@@ -677,6 +770,9 @@ function create({origin=location.origin,key,user},show,name){
       if(!config)return;
       const member=config.accounts.find(a=>a.id===account.value);
       automatic.checked=!!member?.automatic;
+      const grant=find('.rc-authorize');
+      grant.disabled=!member||['admin','planner'].includes(member.role);
+      grant.checked=!!member&&(grant.disabled||!!member.priority);
       assign.replaceChildren();
       for(const c of config.channels){
         const label=document.createElement('label'),box=document.createElement('input');
@@ -746,7 +842,8 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-create').onsubmit=e=>{e.preventDefault();if(config&&fresh.value.trim())settings({op:'add',name:fresh.value.trim()})};
     find('.rc-confirm').onclick=()=>{if(config)settings({op:'remove',name:removeName.value})};
     find('.rc-save').onclick=()=>{
-      if(config&&account.value)settings({op:'assign',id:account.value,channels:automatic.checked?null:
+      if(config&&account.value)settings({op:'assign',id:account.value,
+        ...(find('.rc-authorize').disabled?{}:{priority:find('.rc-authorize').checked}),channels:automatic.checked?null:
         Array.from(assign.querySelectorAll('input:checked'),box=>box.value)});
     };
     find('.rc-refresh').onclick=()=>settings();
@@ -768,8 +865,9 @@ function create({origin=location.origin,key,user},show,name){
     ws=current;
     ws.binaryType='arraybuffer';
     watch(12000);
-    ws.onopen=()=>{
-      if(current===ws)current.send(JSON.stringify({type:'join',show,key,direct:true}));
+    ws.onopen=async()=>{
+      const codec=await window.TSAVRadioCodec?.supported();
+      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,opus:!!codec}));
     };
     ws.onmessage=e=>{if(current===ws)receive(e.data)};
     ws.onclose=e=>{
@@ -792,14 +890,14 @@ function create({origin=location.origin,key,user},show,name){
   function disconnect(){
     clearTimeout(retry);clearTimeout(deadline);clearTimeout(directoryTimer);
     ready=false;pending=false;switching=false;closeVoice();
-    call=null;direct=false;contacts=[];onlineKey='';loadingThread=null;dmPending.clear();
+    call=null;direct=false;contacts=[];monitor=monitorOn.checked=false;opus=false;canPriority=false;onlineKey='';loadingThread=null;dmPending.clear();
     threadReady=false;dmLog.replaceChildren();dmSeen.clear();dmInput.value='';options();
     managing=false;loading?.abort();loading=null;config=null;
     admin?.removeAttribute('inert');
     if(ws){ws.close();ws=null}
     if(focused)preferred=focused;
     members=[];
-    find('summary').textContent='Waiting for crew list';
+    find('.rc-room summary').textContent='Waiting for crew list';
     find('.rc-people').textContent='';
   }
   function leave(message='Join your crew for voice and text.'){
@@ -808,8 +906,159 @@ function create({origin=location.origin,key,user},show,name){
     status(message);
   }
   join.onclick=()=>joined?leave():open();
+  // Channel settings are per desk and per booking. Reusing a deleted
+  // channel name cannot revive a muted, soloed or panned bus.
+  function drawMixer(){
+    const list=find('.rc-strips');
+    list.replaceChildren();
+    for(const c of strips.keys())if(!channels.includes(c))strips.delete(c);
+    for(const name of channels){
+      const settings=strips.get(name)||{gain:100,pan:0,mute:false,solo:false};
+      strips.set(name,settings);
+      const strip=document.createElement('div'),title=document.createElement('strong');
+      strip.className='rc-strip';
+      title.textContent=name;strip.append(title);
+      for(const action of ['mute','solo']){
+        const button=document.createElement('button');
+        button.type='button';button.textContent=action==='mute'?'Mute':'Solo';
+        button.setAttribute('aria-label',button.textContent+' '+name);
+        button.dataset[action]=name;
+        const show=()=>button.setAttribute('aria-pressed',String(settings[action]));
+        button.onclick=()=>{settings[action]=!settings[action];show();refreshMix();update()};
+        show();strip.append(button);
+      }
+      const controls=document.createElement('div');
+      for(const prop of ['gain','pan']){
+        const label=document.createElement('label'),value=document.createElement('span'),slider=document.createElement('input');
+        const pan=prop==='pan';
+        slider.type='range';slider.min=pan?-100:0;slider.max=pan?100:150;slider.step=5;slider.value=settings[prop];
+        slider.dataset[prop]=name;
+        slider.setAttribute('aria-label',(pan?'Pan ':'Volume ')+name);
+        const show=()=>{
+          const x=settings[prop];
+          value.textContent=pan?(x===0?'Center':(x<0?'L ':'R ')+Math.abs(x)):x+'%';
+          slider.setAttribute('aria-valuetext',value.textContent);
+        };
+        slider.oninput=()=>{settings[prop]=Number(slider.value);show();refreshMix();statusPack()};
+        show();label.append(slider,value);controls.append(label);
+      }
+      strip.append(controls);list.append(strip);
+    }
+  }
+  function drawMonitors(){
+    const list=find('.rc-monitor-list');
+    find('.rc-monitor details').hidden=!monitor;
+    list.replaceChildren();
+    for(const name of monitors)if(!channels.includes(name))monitors.delete(name);
+    for(const name of channels){
+      const label=document.createElement('label'),box=document.createElement('input');
+      box.type='checkbox';box.checked=monitors.has(name);
+      box.setAttribute('aria-label','Monitor '+name);
+      box.onchange=()=>{if(box.checked)monitors.add(name);else monitors.delete(name);monitorRoute()};
+      label.append(box,name);list.append(label);
+    }
+  }
+  function monitorRoute(){
+    if(call?.state!=='active')return;
+    if(!send({type:'route',listen:monitor?routeNames(monitors):[],talk:[],monitor:call.call,requestId:++routeId})){
+      monitor=monitorOn.checked=false;
+    }
+    refreshMix();update();
+  }
+  monitorOn.onchange=()=>{
+    monitor=monitorOn.checked&&call?.state==='active';
+    find('.rc-monitor details').hidden=!monitor;
+    if(monitor)find('.rc-monitor details').open=true;
+    monitorRoute();
+  };
+  function refreshMix(){
+    if(!voice||starting)return;
+    const mix=[];
+    const privateCall=privateVoice();
+    if(privateCall&&call.state==='active'&&call.stream)
+      mix.push({id:call.stream,left:1,right:1,whisper:true});
+    if(privateCall?monitor&&call.state==='active':!muted){
+      const buses=routeNames(privateCall?monitors:rx);
+      const solo=buses.some(c=>strips.get(c)?.solo);
+      for(const member of members){
+        if(member.id===user.id||(privateCall&&member.stream===call.stream))continue;
+        const speaker=member.tail?.until>performance.now()?member.tail:member;
+        let best=null;
+        for(const name of buses){
+          const strip=strips.get(name);
+          if(strip&&!strip.mute&&(!solo||strip.solo)&&speaker.talk.includes(name)&&(!best||strip.gain>best.gain))
+            best=strip;
+        }
+        if(!best||!best.gain)continue;
+        const gain=best.gain*(privateCall ? .0025 : .01),pan=best.pan/100;
+        mix.push({id:member.stream,left:gain*(1-Math.max(0,pan)),right:gain*(1+Math.min(0,pan)),
+          priority:!!speaker.priority});
+      }
+    }
+    voice.listening=new Set(mix.map(r=>r.id));
+    voice.codec?.clear(voice.listening);
+    voice.push({mix,buffer:Number(buffer.value)});
+  }
+  function clearAudio(){
+    if(voice){
+      clearTimeout(voice.tailTimer);
+      voice.listening=null;
+      for(const m of members)delete m.tail;
+    }
+    voice?.codec?.clear();
+    voice?.push({clear:true});
+  }
+  buffer.onchange=()=>{clearAudio();refreshMix();update()};
+  find('.rc-codec').onchange=update;
+  function usingOpus(){
+    if(!opus||find('.rc-codec').value!=='auto'||voice?.pcmOnly)return false;
+    return privateVoice()?!!online(call.peer)?.opus:members.every(m=>m.opus);
+  }
+  find('.rc-scan').onclick=async()=>{
+    const note=find('.rc-device-note');
+    note.textContent='Looking for headsets…';
+    const [devices,win]=await Promise.all([navigator.mediaDevices?.enumerateDevices?.().catch(()=>[])||[],
+      window.TSAVNativeMic?.devices().catch(()=>[])||[]]);
+    if(voice||starting)return;
+    const selected=[inputDevice.value,outputDevice.value];
+    inputDevice.replaceChildren(new Option('Default input',''));
+    outputDevice.replaceChildren(new Option('Default output',''));
+    nativeInputs.clear();
+    let ins=0,outs=0;
+    for(const d of devices){
+      if(!d.deviceId||d.deviceId==='default')continue;
+      if(d.kind==='audioinput'){ins++;inputDevice.add(new Option(d.label||'Microphone '+ins,d.deviceId))}
+      if(d.kind==='audiooutput'){outs++;outputDevice.add(new Option(d.label||'Output '+outs,d.deviceId))}
+    }
+    for(const d of win){
+      const id='win:'+d.index;
+      nativeInputs.set(id,d);
+      inputDevice.add(new Option('Windows · '+d.label,id));ins++;
+    }
+    for(const [i,el] of [inputDevice,outputDevice].entries())
+      if(Array.from(el.options).some(o=>o.value===selected[i]))el.value=selected[i];
+    note.textContent=ins+' inputs · '+outs+' outputs plus system defaults. '+(!outs?'Use the system output if the browser limits device selection.':'Leave voice before changing devices.');
+  };
   // Audio is opt-in and can never start transmitting on a network reconnect.
+  function codecError(current){
+    if(current!==voice||!current)return;
+    current.pcmOnly=true;
+    current.codec.stop();
+    alert.textContent='Codec unavailable. Sending PCM. Rejoin if reception is interrupted.';
+    update();
+  }
   function write(pcm,id){
+    if(!tx||tx!==id||!voice||pcm.byteLength!==640)return;
+    if(usingOpus()){
+      try{
+        voice.codec.encode(pcm,id,privateVoice()?call.call:0);
+        return;
+      }catch{codecError(voice)}
+    }
+    voice.codec.stop();
+    writePCM(pcm,id);
+  }
+  function writePCM(pcm,id){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>=3200)return;
     if(privateVoice()){
       if(call.state!=='active'||pcm.byteLength!==640)return;
@@ -819,19 +1068,25 @@ function create({origin=location.origin,key,user},show,name){
       ws.send(packet);
     }else if(activeMic())ws.send(pcm);
   }
+  function sendOpus(data,id){
+    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>=3200)return;
+    const target=new DataView(data.buffer).getUint32(0,true);
+    if(privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
+  }
   async function startVoice(){
     alert.textContent='';starting=true;muted=false;update();
     let current;
     try{
       const ctx=new AudioContext({latencyHint:'interactive'});
       current=voice={ctx,push:()=>{}};
+      current.codec=new TSAVRadioCodec(sendOpus,pcm=>{if(voice===current)current.push(pcm)},()=>codecError(current));
       await ctx.resume();
       if(current!==voice)return;
       if(ctx.audioWorklet){
         try{
           await ctx.audioWorklet.addModule('/channel-audio.js');
           if(current!==voice)return;
-          const node=new AudioWorkletNode(ctx,'planner-voice',{outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'});
+          const node=new AudioWorkletNode(ctx,'planner-voice',{outputChannelCount:[2],channelCount:1,channelCountMode:'explicit'});
           node.port.onmessage=e=>write(e.data.pcm,e.data.token);
           current.node=node;
           current.push=data=>node.port.postMessage(data);
@@ -840,12 +1095,27 @@ function create({origin=location.origin,key,user},show,name){
       if(current!==voice)return;
       if(!current.node){
         const io=new TSAVRadioAudio(ctx.sampleRate,write);
-        current.node=ctx.createScriptProcessor(1024,1,1);
-        current.node.onaudioprocess=e=>io.process(e.inputBuffer.getChannelData(0),e.outputBuffer.getChannelData(0));
+        current.node=ctx.createScriptProcessor(512,1,2);
+        current.node.onaudioprocess=e=>io.process(e.inputBuffer.getChannelData(0),e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));
         current.push=data=>io.receive(data);
       }
-      current.node.connect(ctx.destination);
+      const sink=outputDevice.value;
+      if(sink&&ctx.setSinkId){
+        await ctx.setSinkId(sink);
+        if(current!==voice)return;
+      }
+      if(sink&&!ctx.setSinkId){
+        const player=current.player=new Audio();
+        const out=ctx.createMediaStreamDestination();
+        await player.setSinkId(sink);
+        if(current!==voice)return;
+        current.node.connect(out);
+        player.srcObject=out.stream;
+        await player.play();
+        if(current!==voice)return;
+      }else current.node.connect(ctx.destination);
       starting=false;
+      refreshMix();
       if(!routes())throw Error();
       update();
     }catch{
@@ -861,10 +1131,15 @@ function create({origin=location.origin,key,user},show,name){
     openingMic=false;update();
   }
   function closeVoice(){
+    closePack();
     closeMic();
     if(voice){
       send({type:'route',listen:[],talk:[],requestId:++routeId});
+      clearTimeout(voice.tailTimer);
+      voice.codec?.stop();
+      voice.codec?.clear();
       voice.node?.disconnect();
+      if(voice.player){voice.player.pause();voice.player.srcObject=null}
       voice.ctx.close().catch(()=>{});
       voice=null;
     }
@@ -872,8 +1147,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   listen.onclick=()=>voice?closeVoice():startVoice();
   mute.onclick=()=>{
-    muted=!muted;routes();
-    voice.push({clear:true});
+    muted=!muted;clearAudio();routes();
     if(!muted)voice.ctx.resume().catch(()=>{});
     update();
   };
@@ -888,8 +1162,12 @@ function create({origin=location.origin,key,user},show,name){
     };
     try{
       let source;
+      const device=inputDevice.value,native=nativeInputs.get(device);
+      const echo=find('.rc-echo').checked,noise=find('.rc-noise').checked,agc=find('.rc-agc').checked;
       try{
-        const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+        if(native)throw Error('Windows input selected');
+        const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,
+          echoCancellation:echo,noiseSuppression:noise,autoGainControl:agc,...(device?{deviceId:{exact:device}}:{})}});
         const stop=()=>stream.getTracks().forEach(track=>track.stop());
         if(current!==voice){stop();return}
         try{
@@ -901,30 +1179,34 @@ function create({origin=location.origin,key,user},show,name){
           source={set enabled(on){track.enabled=on},stop(){track.onended=null;node.disconnect();stop()}};
         }catch(error){stop();throw error}
       }catch(error){
-        if(current!==voice||!window.TSAVNativeMic)throw error;
-        source=await window.TSAVNativeMic.open(pcm=>{if(voice===current)write(pcm,tx)},failed);
+        if(current!==voice||!window.TSAVNativeMic||(device&&!native))throw error;
+        current.push({nativeOptions:{echo,noise,agc}});
+        source=await window.TSAVNativeMic.open(pcm=>{
+          if(voice===current&&tx)current.push({nativePCM:pcm,token:tx});
+        },failed,native);
       }
       if(current!==voice||!openingMic){source.stop();return}
       voice.mic=source;openingMic=false;update();
     }catch{failed()}
   }
   mic.onclick=()=>voice.mic?closeMic():enableMic();
-  function press(open=false){
-    if(privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
+  function press(open=false,urgent=false){
+    if((urgent&&!canPriority)||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
     if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
     alert.textContent='';
-    latched=open;held=!open;
-    if(!routes()){held=latched=false}
+    latched=open;held=!open;priority=urgent;
+    if(!routes()){priority=held=latched=false}
     update();
   }
   function silence(){
     tx=0;
+    voice?.codec?.stop();
     if(voice?.mic)voice.mic.enabled=false;
     voice?.push({token:0});
   }
   function release(){
     if(!activeMic()&&!tx)return;
-    held=latched=false;silence();
+    priority=held=latched=false;silence();
     routes();update();
   }
   function releaseHold(){if(held)release()}
@@ -938,6 +1220,97 @@ function create({origin=location.origin,key,user},show,name){
   ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=ptt.onblur=releaseHold;
   ptt.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)press()}};
   ptt.onkeyup=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();releaseHold()}};
+  priorityKey.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    priorityKey.setPointerCapture(e.pointerId);
+    press(false,true);
+  };
+  priorityKey.oncontextmenu=e=>e.preventDefault();
+  priorityKey.onpointerup=priorityKey.onpointercancel=priorityKey.onlostpointercapture=priorityKey.onblur=releaseHold;
+  priorityKey.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)press(false,true)}};
+  priorityKey.onkeyup=ptt.onkeyup;
+  function statusPack(){
+    const button=find('.rc-pack');
+    button.hidden=!window.BroadcastChannel;
+    button.textContent=pack?'Dock beltpack':'Detach beltpack';
+    if(!pack)return;
+    pack.bus.postMessage({type:'state',state:{
+      show:find('.rc-show').textContent,version,ready:!!(ready&&voice&&!privateVoice()),
+      channels:channels.map(c=>({name:c,listen:rx.has(c),talk:targets.has(c),
+        speaking:members.filter(m=>m.talk.includes(c)).map(m=>m.id===user.id?'You':m.name),
+        muted:strips.get(c)?.mute||strips.get(c)?.gain===0})),
+      muted,enabled:!!voice?.mic,selected:targets.size,held,latched,priority,canPriority,tx:!!tx,
+      status:floor.textContent
+    }});
+  }
+  function closePack(silenceMic=false){
+    const current=pack;
+    if(!current)return;
+    pack=null;
+    clearInterval(current.timer);
+    current.bus.postMessage({type:'closed'});
+    current.bus.close();
+    current.popup?.close();
+    if(current.native)void window.TSAVNativeMic.beltpack('close',current.pair).catch(()=>{});
+    if(silenceMic)release();
+    update();
+  }
+  find('.rc-pack').onclick=async()=>{
+    if(pack){closePack(true);toggle(true);return}
+    if(!voice||privateVoice()||!ready||!window.BroadcastChannel)return;
+    release();
+    const pair=crypto.randomUUID().replace(/-/g,'');
+    const bus=new BroadcastChannel('planner-radio-'+pair);
+    const current=pack={pair,bus,native:!!window.TSAVNativeMic,last:performance.now(),opened:false};
+    const fail=()=>{
+      if(pack!==current)return;
+      closePack(true);
+      alert.textContent='Could not open the beltpack. Allow pop-ups for this host and try again.';
+    };
+    bus.onmessage=({data})=>{
+      if(current!==pack||!data)return;
+      if(data.type==='ready'){current.opened=true;current.last=performance.now();toggle(false);statusPack();return}
+      if(data.type==='close'){closePack(true);toggle(true);return}
+      if(data.type==='pulse'){
+        current.last=performance.now();
+        if(held&&current.pressed&&!data.pressed){current.pressed=false;releaseHold()}
+        return;
+      }
+      if(data.type==='release'){current.pressed=false;releaseHold();return}
+      if(!current.opened||!ready||!voice||privateVoice()||data.version!==version)return;
+      if(data.type==='mute')mute.click();
+      else if(data.type==='live')live.click();
+      else if(data.type==='hold'&&(!data.priority||canPriority)){
+        if(activeMic())return;
+        current.pressed=true;
+        press(false,!!data.priority);
+      }else if(data.type==='listen'||data.type==='talk'){
+        const box=Array.from(matrix.querySelectorAll('[data-'+data.type+']'))
+          .find(b=>b.dataset[data.type]===data.name);
+        if(box)box.click();
+      }
+      statusPack();
+    };
+    current.timer=setInterval(()=>{
+      if(!current.opened){
+        if(performance.now()-current.last>6000)fail();
+        return;
+      }
+      if(current.popup?.closed||performance.now()-current.last>(current.pressed?1500:4500)){
+        closePack(true);toggle(true);
+      }else bus.postMessage({type:'pulse'});
+    },400);
+    try{
+      if(current.native){
+        const reply=await window.TSAVNativeMic.beltpack('open',pair);
+        if(!reply.opened)fail();
+      }else{
+        current.popup=window.open('/beltpack.html#'+pair,'_blank','popup,width=385,height=515,resizable');
+        if(!current.popup)fail();
+      }
+    }catch{fail()}
+    update();
+  };
   const visibility=()=>{if(document.hidden)release();else markRead()};
   const stopAudio=()=>{if(privateVoice())hangUp();else closeVoice()};
   const hide=()=>leave('Rejoin to chat with the crew.');

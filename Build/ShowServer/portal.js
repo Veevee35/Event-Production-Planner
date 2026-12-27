@@ -9,16 +9,17 @@ const msg=value=>{$('status').textContent=value};
 const on=(el,event,fn)=>el.addEventListener(event,async e=>{try{await fn(e)}catch(error){msg(error.message)}});
 let auth=null,packet=null,submitting=false,busy=false,query='',tab='tasks',limit=70;
 const api=async request=>{
-  const current=auth,controller=new AbortController(),cancel=setTimeout(()=>controller.abort(),18000);
+  const started=performance.now(),current=auth,controller=new AbortController(),cancel=setTimeout(()=>controller.abort(),18000);
   try{
     let response;
     try{
       response=await fetch('/api',{method:'POST',signal:controller.signal,redirect:'error',credentials:'omit',
-        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.key},body:JSON.stringify(request)});
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.key},body:JSON.stringify({...request,clientRtt:current.rtt})});
     }catch{throw Error('Connection unavailable. Check the network and retry.')}
     if(current!==auth)throw Error('Sign in again.');
     const result=await response.json();
-    if(!response.ok)throw Error(result.error||'The server did not accept this operation.');
+    current.rtt=Math.round(performance.now()-started);
+    if(!response.ok)throw Object.assign(Error(result.error||'The server did not accept this operation.'),{status:response.status});
     return result;
   }finally{clearTimeout(cancel)}
 };
@@ -47,9 +48,11 @@ async function outbox(){
     rows.map(x=>'<div class="entry row"><div>'+esc(x.label)+'<small>'+esc(stamp(x.at))+' • '+esc(x.error||'Queued on this device')+'</small></div>'+
       '<button class="warn" data-drop="'+esc(x.id)+'">Discard</button></div>').join('')+'</div>':'';
 }
+let retryTimer;
 async function sendQueued(){
   if(!auth||!auth.user||auth.user.role==='client'||busy)return;
   busy=true;
+  clearTimeout(retryTimer);
   const current=auth;
   let sent=0;
   try{
@@ -63,6 +66,15 @@ async function sendQueued(){
         if(current!==auth)break;
         job.error=error.message;
         await local('readwrite',store=>store.put(job));
+        // A host can fail over while Wi-Fi remains connected, so the
+        // browser may never dispatch an online event. Retry transport errors
+        // only. Rejected reports need review and retain their original ID.
+        if(!error.status||error.status>=500){
+          retryTimer=setTimeout(()=>{
+            if(auth===current&&navigator.onLine)sendQueued().catch(err=>msg(err.message));
+          },4000);
+          break;
+        }
         if(!navigator.onLine)break;
       }
     }
@@ -79,6 +91,7 @@ async function refresh(){
   if(current!==auth||$('action').open)return;
   packet=result.packet;
   const d=packet?.data;
+  window.TSAVLive?.field($('show-live'),auth.user,d,request=>api({...request,action:'live',show:current.user.assignment}));
   window.TSAVChannels?.set(auth,d&&{id:auth.user.assignment,name:d.show});
   $('show').textContent=d?.show||'Waiting for your production lead';
   $('edition').textContent=d?[d.venue,'Issued '+stamp(packet.at)].filter(Boolean).join(' • '):'No published copy is available. Refresh after it is issued.';
@@ -90,6 +103,8 @@ async function refresh(){
   await outbox();
 }
 function signout(){
+  clearTimeout(retryTimer);
+  window.TSAVLive?.close($('show-live'));
   window.TSAVChannels?.set(null);
   auth=null;packet=null;tab='tasks';query='';limit=70;
   $('booking').hidden=$('exit').hidden=true;$('login').hidden=false;$('key').value='';
@@ -183,6 +198,7 @@ function draw(){
     if(tab==='units'){title=joined(v.name,v.barcode);info=joined(v.serial,v.location,v.out?'Out':'Available');action=button(i,v.out?'Return':'Check out')}
     if(tab==='tasks'){title=esc(v.name);info=joined(v.department,v.who,v.due,v.requires?.length&&'Requires '+v.requires.map(id=>d.tasks.find(t=>t.id===id)?.name||id).join(', '));action=v.done?'Complete':button(i,'Complete')}
     if(tab==='cables'){title=joined(v.id,v.signal,v.status);info=joined(v.from,'→',v.to,v.department,v.flag);action=button(i,'Test')}
+    if(['cables','tasks','units'].includes(tab))action+='<button data-incident="'+i+'">Incident</button>';
     return '<article class="card"><div class="row"><strong>'+title+'</strong>'+action+'</div><small>'+info+'</small></article>';
   }).join('')+(limit<rows.length?'<button id="more">Show more</button>':'');
 }
@@ -229,6 +245,14 @@ function report(kind,item={}){
 on($('panel'),'click',async e=>{
   const b=e.target.closest('button');
   if(!b||submitting)return;
+  if(b.dataset.incident!=null){
+    const item=packet.data[tab][Number(b.dataset.incident)],live=$('show-live');
+    if(!item||live.hidden)return;
+    if(live.querySelector('[data-lv=body]').hidden)live.querySelector('[data-live=toggle]').click();
+    const form=live.querySelector('[data-lv=report]');
+    form.elements.namedItem('item').value=[item.barcode||item.id,item.name].filter(Boolean).join(' / ').slice(0,140);
+    form.scrollIntoView({block:'center'});form.elements.title.focus();return;
+  }
   if(b.dataset.decision)return decide(b.dataset.decision);
   if(b.dataset.tab){
     tab=b.dataset.tab;query='';limit=70;$('query').value='';draw();

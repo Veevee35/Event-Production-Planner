@@ -36,7 +36,16 @@ with tempfile.TemporaryDirectory() as d:
                 assert conn.execute('SELECT count(*) FROM report_summary').fetchone()[0]==int(expected)
             assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 `;
-const n=15, rounds=Number(process.env.PLANNER_ROUNDS||24);
+const n=Number(process.env.PLANNER_USERS||15), rounds=Number(process.env.PLANNER_ROUNDS||24);
+assert([3,6,9,12,15].includes(n));
+const all=process.env.PLANNER_MATRIX!=='split';
+// Every person transmits. The director always calls all three channels.
+// Each other person either listens and talks on all three, or listens on
+// two and speaks on one. Overlapping routes must not duplicate any audio.
+const routes=['Production','Audio','Lighting'];
+const bus=i=>!i||all?{listen:routes,talk:routes}:
+  {listen:[routes[(i+1)%3],routes[i%3]],talk:[routes[i%3]]};
+const hears=(i,j)=>i!==j&&bus(i).listen.some(s=>bus(j).talk.includes(s));
 assert(Number.isInteger(rounds)&&rounds>=6&&rounds<=600);
 const now=()=>performance.now();
 const latencies={api:[],chat:[],audio:[]},peers=[],sent=[],messages=new Map(),failures=[];
@@ -71,32 +80,36 @@ async function run(child){
     events:db.shows[0].events,trips:[],tasks:[],units:[],cables:[]};
   const {id:packet}=await api(key,'publish',{audience:'field',show,tag:revision.tag,details});
   const accounts=await Promise.all(Array.from({length:n},(_,i)=>api(key,'grant',
-    {name:'Crew '+i,role:i<5?'planner':i<10?'technician':'warehouse',days:1,show})));
+    {name:'Crew '+i,role:i<n/3?'planner':i<2*n/3?'technician':'warehouse',days:1,show})));
   for(const [i,user] of accounts.entries()){
     const ws=new WS(origin.replace('http','ws')+'/channels',{origin,perMessageDeflate:false});
-    const p={ws,send:msg=>ws.send(JSON.stringify(msg)),user,chat:[],audio:0};
+    const p={ws,send:msg=>ws.send(JSON.stringify(msg)),user,chat:[],audio:Array(n).fill(0)};
     peers.push(p);
     ws.on('error',e=>failures.push(e.message));
     ws.on('close',code=>{if(!p.leaving)failures.push('Peer '+i+' closed '+code)});
     ws.on('open',()=>p.send({type:'join',key:user.key,show,channel:'Production'}));
     ws.on('message',(data,binary)=>{
       if(binary){
-        const index=data.readUInt32LE(0);
-        assert.equal(data.length,640);assert.equal(index,p.audio++);assert(i!==0);
-        latencies.audio.push(now()-sent[index]);return;
+        const index=data.readUInt32LE(4),j=data.readUInt32LE(8);
+        assert.equal(data.length,644);
+        assert.equal(data.readUInt32LE(0),peers[j].stream);
+        assert(hears(i,j),'unexpected route '+j+' to '+i);
+        assert.equal(index,p.audio[j]++,'gap or duplicate '+j+' to '+i+' frame '+index);
+        latencies.audio.push(now()-sent[index*n+j]);return;
       }
       const m=JSON.parse(data);
-      if(m.type==='ready')p.send({type:'listen',on:true});
+      if(m.type==='ready')p.send({type:'route',...bus(i)});
       if(m.type==='error')failures.push(m.message);
-      if(m.type==='roster'){p.listening=m.members.filter(x=>x.listening).length;p.speaker=m.speaker}
+      if(m.type==='roster'){
+        p.stream=m.members.find(x=>x.id===user.id).stream;
+        p.live=m.members.filter(x=>x.listen.length&&x.talk.length).length;
+      }
       if(m.type==='message'){
         p.chat.push(m.message.id);latencies.chat.push(now()-messages.get(m.message.id));
       }
     });
   }
-  await wait(()=>peers.every(p=>p.listening===n),'15 listeners');
-  peers[0].send({type:'talk',on:true});
-  await wait(()=>peers.every(p=>p.speaker===accounts[0].id),'floor');
+  await wait(()=>peers.every(p=>p.live===n),'all microphones and listeners');
   live=true;
   const start=now();
   let reports=0;
@@ -106,15 +119,15 @@ async function run(child){
       await Promise.all(peers.map(async(p,i)=>{
         if(i===0){
           revision=await api(p.user.key,'save',{...revision,changes:[[['shows',0,'events',0,'notes'],'Call '+r]]});
-        }else if(i<5)await api(p.user.key,(r+i)%4?'poll':'status',{show,delta:1});
+        }else if(i<n/3)await api(p.user.key,(r+i)%4?'poll':'status',{show,delta:1});
         else if((r+i)%6===0){
           const report={id:randomUUID(),kind:'note',packet,note:'Standby '+r};
           await api(p.user.key,'reply',report);reports++;
-          if(i===6)await api(p.user.key,'reply',report);
+          if(i===n/3)await api(p.user.key,'reply',report);
         }else assert.equal((await api(p.user.key,'packet')).packet.id,packet);
         if((r+i)%4===0){
           const id=randomUUID();messages.set(id,now());
-          p.send({type:'message',id,text:'Ready '+r});
+          p.send({type:'message',channel:'Production',id,text:'Ready '+r});
         }
       }));
     }
@@ -122,13 +135,18 @@ async function run(child){
   const voice=async()=>{
     for(let i=0;i<25*rounds;i++){
       await pause(Math.max(0,start+20*i-now()));
-      const pcm=Buffer.alloc(640,i%256);pcm.writeUInt32LE(i);
-      sent.push(now());peers[0].ws.send(pcm);
+      for(let j=0;j<n;j++){
+        const pcm=Buffer.alloc(640,i%256);pcm.writeUInt32LE(i);pcm.writeUInt32LE(j,4);
+        sent.push(now());peers[j].ws.send(pcm);
+      }
     }
   };
   await Promise.all([voice(),operations()]);
-  peers[0].send({type:'talk',on:false});
-  await wait(()=>peers.every((p,i)=>p.speaker===null&&p.chat.length===messages.size&&(!i||p.audio===sent.length)),'delivery');
+  // Stop sending without subscribing to extra departments while other
+  // sockets are still flushing their final frames.
+  for(const [i,p] of peers.entries())p.send({type:'route',listen:bus(i).listen,talk:[]});
+  await wait(()=>peers.every((p,i)=>p.live===0&&p.chat.length===messages.size&&
+    p.audio.every((count,j)=>count===(hears(i,j)?25*rounds:0))),'delivery');
   live=false;
   assert.deepEqual(failures,[]);
   for(const p of peers){assert.deepEqual(p.chat,peers[0].chat);assert.equal(new Set(p.chat).size,messages.size)}
@@ -139,7 +157,7 @@ async function run(child){
   assert.equal(inbox.length,Math.min(reports,100));
   child.reports=reports;
   const summary={users:n,tls:origin.startsWith('https'),durationMs:Math.round(now()-start),workspaceBytes:Buffer.byteLength(JSON.stringify(db)),
-    revisions:rounds,reports,messages:messages.size,voiceFrames:sent.length};
+    matrix:all?'all':'split',revisions:rounds,reports,messages:messages.size,voiceFrames:sent.length};
   for(const [name,list] of Object.entries(latencies)){
     list.sort((a,b)=>a-b);
     const ms=q=>+list[Math.ceil(q*list.length)-1].toFixed(1);

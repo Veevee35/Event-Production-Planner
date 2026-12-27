@@ -93,7 +93,7 @@ bool UTSAVPlanningSubsystem::ControlDeskMicrophone(const TSharedPtr<FJsonObject>
     {
         if(!Window->IsVisible() || FApp::IsUnattended() || DeskMicrophone)return false;
         if(FMessageDialog::Open(EAppMsgType::YesNo,NSLOCTEXT("TSAV","AllowCrewMic",
-            "Allow Crew channels to use your default Windows microphone for push-to-talk? Only hold Talk when you want the crew to hear you."))!=EAppReturnType::Yes)return false;
+            "Allow Crew channels to use your default Windows microphone? Your selected Talk channels can hear you while you hold Talk or leave your mic live. A live mic stays on when you collapse the crew panel."))!=EAppReturnType::Yes)return false;
         auto Device=MakeShared<FTSAVDeskMicrophone>();
         if(!Device->Prepare())return false;
         DeskMicrophone=Device;

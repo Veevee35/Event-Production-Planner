@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.0.2
+## Upgrade to 6.0.3
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -11,9 +11,10 @@ Choose **Upgrade** once. Setup replaces the installed program files, including t
 Upgrade the separate host too. Back up the Operations database with the server's backup command. Stop the old server, extract the new **ShowServer/PlannerServer.zip** into a fresh folder, then start it with the original database path and HTTPS settings. Existing accounts and bookings carry over. See the enclosed README for setup and rehearsal checks.
 
 1. In **Show Operations > Project & sync > Production server**, sign in and select a booking. Publish a field guide before inviting technicians and warehouse staff. They can join from the booking page on their phones. Clients cannot join.
-2. Open **Crew channels** and choose **Production**, **Audio**, **Lighting**, **Video**, **Stage** or **Warehouse**. Choose **Join** to read the last 100 messages and send a text. Everyone with crew access to that booking can join any of its channels.
-3. Select **Join voice** to listen. Use headphones. Select **Enable mic** and grant permission. Hold **Hold to talk** while speaking, or focus it and hold Space. Wait for the on-air indication before calling a cue. Release to let the next person speak. **Leave voice** keeps text open.
-4. Minimize the panel to keep listening across tools. Switching channels, changing bookings or losing the connection turns voice off. Check the booking and join voice again. The server keeps text separately from the booking history and never stores voice.
+2. Open **Crew channels > Join**. Administrators and planners can choose **Manage** to create or remove channels. Under **Assign crew**, choose a person, clear **All current and future channels**, select their channels and choose **Save assignment**. By default every crew account has access to all channels on its booking.
+3. Select **Join voice**. Use a headset. Check **Listen** for the departments you want to hear and **Talk** for those you want to address. Select **All** or **None** independently in either column. Anyone can talk and hear simultaneous replies on their assigned channels. Each speaker is heard once even if multiple channels overlap.
+4. Select **Enable mic** and grant permission. Choose **Open mic** for hands-free conversation or **Hold to talk** for a short call. Your open mic follows the Talk selections and stays live when you collapse the panel. **Mute mic** stops transmission. **Mute sound** only affects your headphones.
+5. **Text** switches between conversations without changing your audio. Each channel keeps its last 100 messages. Removing a channel also removes its messages. **Leave voice** keeps chat open. Rejoin voice after an interruption. Planner does not record audio.
 
 ## Check the audience in 6.0.1
 

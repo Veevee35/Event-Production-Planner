@@ -68,6 +68,34 @@ class Client:
         self.test.assertEqual(value['type'], kind)
         return value
 
+    def route(self, peers, listen=(), talk=()):
+        self.send('route', listen=listen, talk=talk, requestId=14)
+        self.test.assertEqual(self.expect('routed'), dict(type='routed', listen=list(listen),
+                                                        talk=list(talk), requestId=14))
+        for p in peers:
+            p.members = p.expect('roster')['members']
+
+    def speak(self, payload):
+        self.sock.sendall(masked(2, payload))
+
+    def hear(self, sender, payload):
+        self.test.assertEqual(self.receive(), (2, struct.pack('<I', sender.stream) + payload))
+
+    def barrier(self):
+        # The next reply must be the pong, with no prior echo or duplicate.
+        self.sock.sendall(masked(9, b'ping'))
+        self.test.assertEqual(self.receive(), (10, b'ping'))
+
+    def updated(self):
+        events = {}
+        for _ in range(2):
+            op, data = self.receive()
+            self.test.assertEqual(op, 1)
+            item = json.loads(data)
+            events[item['type']] = item
+        self.members = events['roster']['members']
+        return events['catalog']
+
     def closed(self, code):
         op, payload = self.receive()
         if op == 1:
@@ -110,8 +138,10 @@ class Channels(unittest.TestCase):
         if denied:
             c.closed(4003)
         else:
-            c.history = c.expect('ready')['messages']
+            c.ready = c.expect('ready')
+            c.history = c.ready['messages']
             c.members = c.expect('roster')['members']
+            c.stream = c.members[-1]['stream']
         return c
 
     def test_handshake_framing_and_limits(self):
@@ -173,18 +203,13 @@ class Channels(unittest.TestCase):
         self.httpd.channel_api = delay
         a, b = self.connect(), self.connect(self.grant()['key'])
         a.expect('roster')
-        for c in (a,b):
-            c.send('listen',on=True)
-            a.expect('roster')
-            b.expect('roster')
-        a.send('talk',on=True)
-        a.expect('roster')
-        b.expect('roster')
+        a.route([a,b], talk=['Production'])
+        b.route([a,b], listen=['Production'])
         b.send('message',id='slow',text='Check')
         try:
             self.assertTrue(entered.wait(2))
-            a.sock.sendall(masked(2,bytes(640)))
-            self.assertEqual(b.receive(),(2,bytes(640)))
+            a.speak(bytes(640))
+            b.hear(a, bytes(640))
         finally:
             release.set()
         self.assertEqual(b.expect('message')['message']['id'],'slow')
@@ -221,8 +246,10 @@ class Channels(unittest.TestCase):
         a = self.connect()
         b = self.connect(self.grant()['key'])
         a.expect('roster')
-        other = [self.connect(show='other'), self.connect(channel='Stage')]
-        message = dict(id='one', text='Ready 🎙', author='Spoof', user='not me')
+        other = [self.connect(show='other'), self.connect(self.grant()['key'], channel='Stage')]
+        a.expect('roster')
+        b.expect('roster')
+        message = dict(id='one', text='Ready ðŸŽ™', author='Spoof', user='not me')
         a.send('message', **message)
         saved = a.expect('message')['message']
         self.assertEqual(saved['author'], 'Lead')
@@ -237,71 +264,210 @@ class Channels(unittest.TestCase):
         a.send('message', id='two', text='a'*1000)
         second = b.expect('message')['message']
         self.assertGreater(second['seq'], saved['seq'])
-        self.assertEqual([saved, second], self.connect().history)
         for c in other:
-            c.sock.sendall(masked(9, b'ping'))
-            self.assertEqual(c.receive(), (10, b'ping'))
+            c.barrier()
+        self.assertEqual([saved, second], self.connect().history)
         self.assertEqual(self.api('poll')['tag'], '1')
 
-    def test_audio_membership_arbitration_and_timeout(self):
+    def test_full_duplex_multichannel_deduplication_and_independent_chat(self):
         a, b = self.connect(), self.connect(self.grant()['key'])
         a.expect('roster')
-        spectator = self.connect(self.grant()['key'])
-        peers = (a, b, spectator)
+        c = self.connect(self.grant()['key'])
         a.expect('roster')
         b.expect('roster')
-        a.send('talk', on=True)
-        self.assertEqual(a.expect('error')['request'], 'talk')
+        peers = [a,b,c]
+        both = ['Audio', 'Stage']
+        a.route(peers, listen=both, talk=both)
+        b.route(peers, listen=both, talk=['Audio'])
+        c.route(peers, listen=['Lighting'], talk=['Stage'])
+        # Listening to two channels delivers one copy from a dual-bus sender.
+        # All three users may send at the same time, including a caller who
+        # only monitors a different department.
+        x, y, z = (secrets.token_bytes(640) for _ in peers)
+        a.speak(x)
+        b.hear(a, x)
+        b.speak(y)
+        a.hear(b, y)
+        c.speak(z)
+        a.hear(c, z)
+        b.hear(c, z)
         for peer in peers:
-            self.assertIsNone(peer.expect('roster')['speaker'])
-        for peer in (a, b):
-            peer.send('listen', on=True)
-            for listener in peers:
-                listener.expect('roster')
-        a.send('talk', on=True)
-        for peer in peers:
-            self.assertEqual(peer.expect('roster')['speaker'], a.members[0]['id'])
-        b.send('talk', on=True)
-        b.expect('error')
-        for peer in peers:
-            self.assertEqual(peer.expect('roster')['speaker'], a.members[0]['id'])
-        voice = secrets.token_bytes(640)
-        b.sock.sendall(masked(2, bytes(640)))  # No floor, no relay.
-        a.sock.sendall(masked(2, voice))
-        self.assertEqual(b.receive(), (2, voice))
-        for peer in peers:
-            self.assertIsNone(peer.expect('roster')['speaker'])  # Silence releases floor.
-        b.send('talk', on=True)
-        for peer in peers:
-            self.assertEqual(peer.expect('roster')['speaker'], b.members[1]['id'])
-        b.sock.sendall(masked(8, struct.pack('!H', 1000)))
-        b.closed(1000)
-        self.assertIsNone(a.expect('roster')['speaker'])
+            peer.barrier()
+        b.send('chat', channel='Video')
+        self.assertEqual(b.expect('history'), dict(type='history', channel='Video', messages=[]))
+        b.send('message', channel='Video', id='standby', text='Video private')
+        self.assertEqual(b.expect('message')['channel'], 'Video')
+        a.speak(y)
+        b.hear(a, y)
+        b.speak(z)
+        a.hear(b, z)
+        a.send('chat', channel='Video')
+        self.assertEqual(a.expect('history')['messages'][0]['text'], 'Video private')
+        a.route(peers, listen=both)
+        a.speak(z)
+        a.barrier()
+        b.barrier()
+        b.speak(x)
+        a.hear(b, x)
+        c.barrier()
 
-    def test_15_simultaneous_joins_and_broadcast(self):
+    def config(self, **kw):
+        current = self.api('intercom', show='set')
+        return self.api('intercom', show='set', version=current['version'], **kw)
+
+    def test_live_channel_creation_assignment_and_removal(self):
+        account = self.grant()
+        a, b = self.connect(channel=None), self.connect(account['key'])
+        self.assertEqual(a.ready['channel'], 'Production')
+        a.expect('roster')
+        custom = 'Director IFB'
+        pair = ['Audio', custom]
+        self.config(op='add', name=custom)
+        for p in (a,b):
+            self.assertIn(custom,p.updated()['channels'])
+            p.send('chat', channel=custom)
+            self.assertEqual(p.expect('history')['channel'], custom)
+        self.config(op='assign', id=account['id'], channels=pair)
+        a.updated()
+        self.assertCountEqual(b.updated()['channels'],pair)
+        a.route([a,b],listen=pair, talk=pair+['Stage'])
+        b.route([a,b],listen=pair, talk=pair)
+        self.assertEqual(b.members[0]['talk'],pair)
+        self.assertEqual(a.members[0]['talk'],pair+['Stage'])
+        self.connect(account['key'],channel='Stage',denied=True)
+        b.send('chat',channel='Stage')
+        self.assertEqual(b.expect('error')['request'],'chat')
+        b.send('message',channel='Stage',id='bad',text='No')
+        self.assertEqual(b.expect('error')['request'],'message')
+        b.send('message',channel=custom,id='memo',text='Private')
+        self.assertEqual(b.expect('message')['channel'],custom)
+        a.expect('message')
+        # A new assignment must take effect on an open socket without
+        # silently adding a new microphone destination.
+        self.config(op='assign',id=account['id'],channels=['Audio','Video'])
+        self.assertEqual(a.updated()['channel'], custom)
+        change = b.updated()
+        self.assertEqual(change['listen'], ['Audio'])
+        self.assertEqual(change['talk'], ['Audio'])
+        self.assertIn(change['channel'], ['Audio','Video'])
+        self.assertEqual(change['messages'], [])
+        a.route([a,b],listen=pair,talk=[custom])
+        a.speak(bytes(640))
+        a.barrier()
+        b.barrier()
+        b.speak(bytes(640))
+        a.hear(b,bytes(640))
+        self.config(op='remove',name=custom)
+        change = a.updated()
+        self.assertEqual(change['talk'],[])
+        self.assertNotIn(custom, change['channels'])
+        self.assertNotEqual(change['channel'], custom)
+        b.updated()
+        self.config(op='add',name=custom)
+        self.assertEqual(a.updated()['talk'],[])
+        self.assertNotIn(custom,b.updated()['channels'])
+        a.send('chat',channel=custom)
+        self.assertEqual(a.expect('history')['messages'],[])
+
+    def test_rejected_route_fails_closed_and_empty_assignments(self):
+        account = self.grant()
+        self.config(op='assign',id=account['id'],channels=['Video'])
+        a, b = self.connect(), self.connect(account['key'],channel=None)
+        a.expect('roster')
+        a.route([a,b],listen=['Video'])
+        b.route([a,b],talk=['Video'])
+        for bad in (['Video','Stage'], ['Video','Video'], [None], 'Video', [['Video']]):
+            b.send('route', listen=[], talk=bad, requestId=8)
+            error = b.expect('error')
+            self.assertEqual((error['request'],error['requestId']), ('route',8))
+            if bad == ['Video','Stage']:
+                self.assertEqual(a.expect('roster')['members'][1]['talk'],[])
+                b.expect('roster')
+            b.speak(bytes(640))
+            b.barrier()
+            a.barrier()
+        self.config(op='assign',id=account['id'],channels=[])
+        self.assertEqual(a.updated()['talk'], [])
+        change=b.updated()
+        self.assertEqual(change['channels'],[])
+        self.assertIsNone(change['channel'])
+        self.assertEqual(len(b.members),1)
+        self.assertEqual(len(a.members),1)
+        self.config(op='assign',id=account['id'],channels=None)
+        a.updated()
+        self.assertIn('Audio',b.updated()['channels'])
+        self.assertEqual(len(b.members),2)
+
+    def test_two_empty_assignments_have_separate_rosters(self):
+        first, second = self.grant(), self.grant()
+        for account in (first,second):
+            self.config(op='assign',id=account['id'],channels=[])
+        a,b = (self.connect(person['key'],channel=None) for person in (first,second))
+        self.assertEqual([person['id'] for person in a.expect('roster')['members']], [first['id']])
+        self.assertEqual([person['id'] for person in b.members],[second['id']])
+        self.assertNotEqual(a.stream,b.stream)
+
+    def test_assignment_during_chat_switch_preserves_unrelated_voice(self):
+        account = self.grant()
+        a,b = self.connect(account['key']),self.connect()
+        a.expect('roster')
+        a.route([a,b],listen=['Audio'],talk=['Audio'])
+        b.route([a,b],listen=['Audio'],talk=['Audio'])
+        entered,release = Event(),Event()
+
+        def delay(path,key,req):
+            if req['mode']=='join' and req['channel']=='Lighting':
+                entered.set()
+                if not release.wait(3):
+                    raise RuntimeError('Live channel refresh blocked on a history read.')
+            return server.channel_api(path,key,req)
+
+        self.httpd.channel_api = delay
+        a.send('chat',channel='Lighting')
+        try:
+            self.assertTrue(entered.wait(2))
+            self.config(op='assign',id=account['id'],channels=['Audio'])
+            self.assertEqual(b.updated()['channel'],'Production')
+            a.expect('roster')
+            a.speak(bytes(640))
+            b.hear(a,bytes(640))
+            b.speak(bytes(640))
+            a.hear(b,bytes(640))
+        finally:
+            release.set()
+        change = a.expect('catalog')
+        self.assertEqual(change['channel'],'Audio')
+        self.assertEqual(change['channels'],['Audio'])
+        self.assertEqual(change['talk'],['Audio'])
+        self.assertEqual(change['listen'],['Audio'])
+        self.assertEqual(change['messages'],[])
+        a.barrier()
+
+    def test_15_simultaneous_joins_and_bidirectional_fanout(self):
         keys = [self.key] + [self.grant()['key'] for _ in range(14)]
         with ThreadPoolExecutor(max_workers=15) as group:
             peers = list(group.map(self.connect, keys))
+        self.assertEqual(len({p.stream for p in peers}), 15)
         for peer in peers:
-            peer.send('listen', on=True)
+            while len(peer.members) < 15:
+                peer.members = peer.expect('roster')['members']
         for peer in peers:
-            while True:
-                members = peer.expect('roster')['members']
-                if sum(user['listening'] for user in members) == 15:
-                    break
-            self.assertEqual(len({user['id'] for user in members}), 15)
-        lead = self.api('login')['user']['id']
-        peers[0].send('talk', on=True)
+            peer.route(peers, listen=['Production','Stage'], talk=['Production','Stage'])
         for peer in peers:
-            self.assertEqual(peer.expect('roster')['speaker'], lead)
-        frames = [secrets.token_bytes(640) for _ in range(8)]
-        peers[0].sock.sendall(b''.join(masked(2, data) for data in frames))
-        peers[0].send('talk', on=False)
-        for listener in peers[1:]:
-            for data in frames:
-                self.assertEqual(listener.receive(), (2, data))
-        for peer in peers:
-            self.assertIsNone(peer.expect('roster')['speaker'])
+            self.assertEqual(sum(bool(user['talk']) for user in peer.members),15)
+        frames = {p.stream:[secrets.token_bytes(640) for _ in range(8)] for p in peers}
+        for p in peers:
+            p.sock.sendall(b''.join(masked(2, data) for data in frames[p.stream]))
+        for listener in peers:
+            heard = {s:[] for s in frames if s != listener.stream}
+            for _ in range(8*14):
+                op, packet = listener.receive()
+                self.assertEqual(op, 2)
+                stream = int.from_bytes(packet[:4],'little')
+                heard[stream].append(packet[4:])
+            for stream, packets in heard.items():
+                self.assertEqual(packets,frames[stream])
+            listener.barrier()
 
 
 if __name__ == '__main__':

@@ -13,6 +13,7 @@ import sqlite3
 import ssl
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import channels
 import deltas
@@ -28,6 +29,9 @@ HISTORY = 100
 # SQLite serializes writes. Queue before opening a transaction instead of
 # having a dozen contenders repeatedly sleep and try to upgrade a lock.
 _writer = threading.Lock()
+# Deliver channel plan changes in commit order without blocking voice or
+# unrelated workspace writes while the relay refreshes its live subscriptions.
+_plans = threading.Lock()
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS account(
     id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, assignment TEXT NOT NULL,
@@ -52,6 +56,11 @@ CREATE TABLE IF NOT EXISTS channel_message(
     user TEXT NOT NULL, id TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL,
     UNIQUE(booking,channel,user,id));
 CREATE INDEX IF NOT EXISTS channel_history ON channel_message(booking, channel, seq);
+CREATE TABLE IF NOT EXISTS channel_plan(
+    booking TEXT PRIMARY KEY, version INTEGER NOT NULL, names TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS channel_assignment(
+    booking TEXT NOT NULL, account TEXT NOT NULL, names TEXT NOT NULL,
+    PRIMARY KEY(booking,account));
 """ + deltas.SCHEMA
 
 
@@ -322,10 +331,86 @@ def reviews_for(db, show):
     return json.loads(row[0])
 
 
+def channel_plan(db, show):
+    row = db.execute('SELECT version,names FROM channel_plan WHERE booking=?', (show,)).fetchone()
+    # A missing plan means an existing six-channel show. An explicit empty
+    # plan remains empty, including after a server restart.
+    return (row[0], json.loads(row[1])) if row else (0, list(ROOMS))
+
+
+def intercom(path, key, req):
+    show = text(req.get('show'), 2000)
+    op = req.get('op')
+    need(op in (None, 'add', 'remove', 'assign'), 'Unknown crew channel operation.')
+    # An absent assignment follows the whole channel list. An explicit empty
+    # assignment grants no chat or voice access. Bind assignments to key IDs,
+    # never to display names (two operators can have the same name).
+    with (_plans if op else contextlib.nullcontext()):
+        with (_writer if op else contextlib.nullcontext()), connection(path) as db, db:
+            db.execute('BEGIN IMMEDIATE' if op else 'BEGIN')
+            user = authenticated(db, key)
+            need(user['role'] in DESK, 'Only administrators and planners can manage crew channels.', 403)
+            need(db.execute('SELECT 1 FROM active_show WHERE id=?', (show,)).fetchone(),
+                 'Booking missing. Refresh before continuing.', 404)
+            version, names = channel_plan(db, show)
+            assigned = {k: json.loads(v) for k,v in db.execute(
+                'SELECT account,names FROM channel_assignment WHERE booking=?', (show,))}
+            crew = [dict(r) for r in db.execute(
+                "SELECT id,name,role FROM account WHERE revoked=0 AND expires>? AND "
+                "(role IN ('admin','planner') OR (role IN ('technician','warehouse') AND assignment=?)) "
+                "ORDER BY name COLLATE NOCASE,id", (time.time(),show))]
+            if op:
+                need(type(req.get('version')) is int and req['version']==version,
+                     'Another planner changed the channels. Refresh and try again.', 409)
+                if op == 'add':
+                    name = unicodedata.normalize('NFKC', text(req.get('name'), 40)).strip()
+                    need(name and len(name)<=40 and name.isprintable(), 'Use a visible name of 1 to 40 characters.')
+                    name = ' '.join(name.split())
+                    need(len(names)<32, 'A booking can have up to 32 channels.')
+                    need(name.casefold() not in {s.casefold() for s in names}, 'That channel already exists.')
+                    names.append(name)
+                    ref = name
+                elif op == 'remove':
+                    ref = text(req.get('name'),40)
+                    need(ref in names, 'Choose an existing channel.')
+                    names.remove(ref)
+                    db.execute('DELETE FROM channel_message WHERE booking=? AND channel=?', (show,ref))
+                    for identity, selected in assigned.items():
+                        if ref in selected:
+                            selected.remove(ref)
+                            db.execute('UPDATE channel_assignment SET names=? WHERE booking=? AND account=?',
+                                       (encode(selected),show,identity))
+                else:
+                    ref = text(req.get('id'),80)
+                    need(any(a['id']==ref for a in crew), 'Choose a current crew account for this booking.')
+                    need('channels' in req, 'Choose the assigned channels.')
+                    selected = req['channels']
+                    if selected is None:
+                        assigned.pop(ref, None)
+                        db.execute('DELETE FROM channel_assignment WHERE booking=? AND account=?', (show,ref))
+                    else:
+                        need(isinstance(selected,list) and len(selected)<=len(names)
+                             and all(isinstance(c,str) and c in names for c in selected)
+                             and len(set(selected))==len(selected), 'Choose each available channel at most once.')
+                        assigned[ref] = [c for c in names if c in selected]
+                        db.execute('INSERT OR REPLACE INTO channel_assignment VALUES (?,?,?)',
+                                   (show,ref,encode(assigned[ref])))
+                version += 1
+                db.execute('INSERT OR REPLACE INTO channel_plan VALUES (?,?,?)', (show,version,encode(names)))
+                db.execute('INSERT INTO audit VALUES (?,?,?,?)',
+                           (now(),user['id'],'intercom '+op,encode([show,ref])[:160]))
+            for account in crew:
+                identity = account['id']
+                account.update(channels=assigned.get(identity,names), automatic=identity not in assigned)
+        if op:
+            channels.configure(path, show, version, names, assigned)
+        return dict(version=version, channels=names, accounts=crew)
+
+
 def channel_api(path, key, req):
     """Called only by authenticated WebSocket handling, never exposed as an HTTP action."""
-    show, channel, mode = text(req['show'],2000), req['channel'], req['mode']
-    need(channel in ROOMS and mode in ('check','join','send'), 'Choose a crew channel.')
+    show, channel, mode = text(req['show'],2000), req.get('channel'), req['mode']
+    need(mode in ('check','join','send'), 'Choose a crew channel.')
     with (_writer if mode=='send' else contextlib.nullcontext()), connection(path) as db, db:
         db.execute('BEGIN IMMEDIATE' if mode=='send' else 'BEGIN')
         user = authenticated(db, key)
@@ -334,7 +419,18 @@ def channel_api(path, key, req):
             db.execute("SELECT 1 FROM packet WHERE booking=? AND current=1 AND audience='field'", (show,)).fetchone())
         need(allowed and db.execute('SELECT 1 FROM active_show WHERE id=?', (show,)).fetchone(),
              'Crew access to this booking is unavailable.', 403)
-        result = {'user':user}
+        version, names = channel_plan(db, show)
+        assignment = db.execute('SELECT names FROM channel_assignment WHERE booking=? AND account=?',
+                                (show,user['id'])).fetchone()
+        if assignment:
+            names = json.loads(assignment[0])
+        if mode == 'send' and 'version' in req:
+            need(req['version']==version, 'The channel list changed. Check your destination and resend.', 409)
+        if mode == 'join' and channel is None:
+            channel = names[0] if names else None
+        elif mode != 'check':
+            need(channel in names, 'This channel is unavailable.', 403)
+        result = dict(user=user,channels=names,version=version,channel=channel)
         query = ('SELECT m.seq,m.id,m.user,a.name AS author,m.at,m.text FROM channel_message m '
                  'JOIN account a ON a.id=m.user WHERE m.booking=? AND m.channel=? ')
         if mode=='join':
@@ -362,6 +458,8 @@ def channel_api(path, key, req):
 
 def request(path, key, req):
     action = req['action']
+    if action == 'intercom':
+        return intercom(path, key, req)
     deleted = set()
     reading = action in ('load','poll','status','packet','image','login')
     with (contextlib.nullcontext() if reading else _writer), connection(path) as db, db:
@@ -432,6 +530,8 @@ def request(path, key, req):
                     for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
+                        db.execute('DELETE FROM channel_assignment WHERE booking=?',(k,))
+                        db.execute('DELETE FROM channel_plan WHERE booking=?',(k,))
                 result = save(db,user,data,changes)
             elif action=='grant':
                 if req['role'] not in DESK:
@@ -440,6 +540,7 @@ def request(path, key, req):
             elif action=='revoke':
                 need(req['id']!=user['id'],'Use another administrator to revoke this key.')
                 need(db.execute('UPDATE account SET revoked=1 WHERE id=?',(req['id'],)).rowcount,'Missing account.')
+                db.execute('DELETE FROM channel_assignment WHERE account=?',(req['id'],))
                 result = {}
             elif action=='publish':
                 result = publish(db,user,req,latest(db))

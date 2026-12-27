@@ -32,16 +32,51 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use the 6.0.2 server kit and desktop together. Select the same booking on each desk. Choose **Crew channels > Production > Join**. Send a text and check it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Crew members can also choose Audio, Lighting, Video, Stage or Warehouse. Client keys cannot join."
-      },
-      {
-        "title": "Make a headset check",
-        "body": "Choose **Join voice** on both devices. Choose **Enable mic** and allow microphone access. Hold **Hold to talk** or focus it and hold Space. Wait for the on-air indication, speak, then release. Have the second operator read back your cue. One person talks at a time on each channel. Minimize to keep listening while planning. Rejoin voice after a network interruption or channel change. The last 100 texts per channel are stored on the server. Audio is never recorded by Planner."
+        "body": "Use the 6.0.3 server kit and desktop together. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
   },
   {
+    "id": "intercom",
+    "title": "Run a full-duplex crew intercom",
+    "intro": "Monitor several departments at once, give a cue to selected crews and hear their replies while you speak. Rehearse with individual keys and headsets on the network you plan to use.",
+    "image": "Intercom.png",
+    "caption": "The Listen and Talk columns route sound independently. The live mic indicator shows which crews can hear you.",
+    "steps": [
+      {
+        "title": "Create a channel",
+        "body": "Sign in to the server as an administrator or planner. On the shared booking open **Crew channels > Join > Manage**. Add a channel named Cameras. Each booking supports up to 32 channels. The six starting channels can also be removed."
+      },
+      {
+        "title": "Assign people",
+        "body": "Under **Assign crew**, choose the camera operator. Clear **All current and future channels**, check Production and Cameras, then choose **Save assignment**. Repeat for the other operators. Leave the director on all channels. New accounts default to all channels on their booking. Save an empty selection to remove a person from every channel."
+      },
+      {
+        "title": "Set up the director",
+        "body": "Choose **Back > Join voice**. In the Listen column choose **All**. In Talk choose **None**, then select Cameras and Stage. Check both lists before opening your mic. Crew members can set their own combinations within their assignments."
+      },
+      {
+        "title": "Check simultaneous replies",
+        "body": "Choose **Enable mic**, allow access and select **Open mic**. Ask two operators to answer while you keep talking. You should hear both voices. A person on two of your channels is heard only once. Use **Mute mic** to stop sending. **Mute sound** only silences incoming audio."
+      },
+      {
+        "title": "Make an all-call",
+        "body": "Select **Talk > All**. Use **Hold to talk** for a short call to every channel assigned to you. Crew must be listening on at least one matching channel to hear it. Changing Talk selections with an open mic changes the destinations immediately."
+      },
+      {
+        "title": "Keep talking while you work",
+        "body": "Change the Text selection without changing voice routes. Each channel retains its latest 100 messages. An open mic stays live when you collapse the panel. Use the visible **Mute mic** button to stop talking. Planner does not record voice. After a network interruption rejoin voice explicitly."
+      },
+      {
+        "title": "Remove a rehearsal channel",
+        "body": "In **Manage**, select the test channel, choose **Remove** and review the confirmation. **Remove channel** clears its messages and assignments for this booking. Check that all other channels continue to work."
+      }
+    ],
+    "check": "The director hears simultaneous replies, a call aimed at Cameras stays off unrelated channels and reconnecting never opens a microphone."
+  },
+  {
+
     "id": "accesskeys",
     "title": "Give each operator the right access",
     "intro": "Assign one key per person. Use the narrowest role that covers the job and set a short expiration for temporary crews.",

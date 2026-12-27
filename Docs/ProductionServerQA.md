@@ -1,29 +1,33 @@
-# Production server rehearsal for 6.0.2
+# Full-duplex intercom and production server rehearsal for 6.0.3
 
-The target was 15 active users. These tests used synthetic bookings and individual keys on one Windows workstation. They exercised the server from the packaged ZIP against a temporary SQLite database. No live server or customer data was used.
+Fifteen simulated users on a Windows workstation sent and received audio simultaneously while editing bookings, exchanging chat and submitting field reports. Each test ran over TLS on loopback with individual keys, a disposable SQLite database and a 573,201-byte workspace. Five planners, five technicians and five warehouse users joined one booking. No customer data or live server was involved.
 
-## Mixed traffic over TLS
+## All microphones open for three minutes
 
-Five planners, five technicians and five warehouse accounts joined the same Production channel. One sent synthetic 20 ms voice frames for three minutes while the other 14 listened. All 15 sent chat. One planner edited the same 573,201-byte workspace twice per second while the other desks polled or checked the inbox. Field users refreshed their guides, submitted reports and repeated some submissions with the same receipt ID. Unreal package tests were running concurrently.
+Everyone transmitted and listened on the same three channels. Each sender generated 9,000 numbered 20 ms frames. Each listener had to receive every frame from the other 14 speakers once in order, with no local sidetone and no duplicates from shared channels. Every expected delivery passed. All 15 users also sent text messages to Production. The test verified the final cue and revision after 360 saves, 600 distinct reports and inbox summaries, and SQLite integrity.
 
-| Measurement | Observations | Median | 95th percentile | 99th percentile | Maximum |
+| Measurement | Deliveries or requests | Median | 95th percentile | 99th percentile | Maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Server request and response | 5,460 | 26.2 ms | 66.7 ms | 125.2 ms | 532 ms |
-| Chat delivery, including persistence | 20,250 | 57 ms | 169.7 ms | 332.2 ms | 679 ms |
-| Voice frame relay | 126,000 | 1.1 ms | 3.2 ms | 6.2 ms | 34.8 ms |
+| Server request and response | 5,460 | 27.6 ms | 68.5 ms | 123 ms | 350.5 ms |
+| Chat delivery including persistence | 20,250 | 59.4 ms | 158.2 ms | 287.6 ms | 391.5 ms |
+| Voice frame relay | 1,890,000 | 2.7 ms | 6.6 ms | 14.3 ms | 40 ms |
 
-All 1,350 messages arrived in order at all 15 clients. Each listener received all 9,000 voice frames in order. The test verified the final revision after 360 updates, the last cue text, 600 distinct reports, 600 inbox summaries and SQLite integrity. The voice measurement runs from socket send to socket receive. It excludes input, buffering, speakers and real network delay.
+The relay measurement covers socket send through socket receive on the test machine. It excludes microphone capture, playback buffering, speakers and venue network delay. Unreal package checks ran concurrently. The three Python server modules in this rehearsal matched the final kit byte for byte. A separate 18-second check using the final ZIP delivered all 189,000 expected frames, with a 4.2 ms 95th percentile.
 
-In an earlier run a busy listener lost frames while a text write waited on SQLite. The server now queues text writes separately from socket processing. A regression test blocks a message write until the same listener receives audio. A slow network can still lose late frames. The server discards audio queued over 250 ms.
+## Director and split departments for one minute
 
-## Concurrent editors and recovery
+The director transmitted and monitored three channels. Each other participant sent to one channel and monitored two. The test computed the expected speaker list for each recipient separately. All 435,000 expected voice deliveries arrived, with no gaps, duplicates or unexpected recipients. The 95th percentile was 4.6 ms for relay, 144.4 ms for chat and 74.8 ms for requests. This run used the final ZIP and also verified 120 saved revisions, 200 distinct reports and 6,750 chat deliveries.
 
-A separate run drove 15 actual desktop forms in simulated browser windows on one Node thread against a real HTTP server. All submitted independent edits to the same starting revision. The final run saved all 15 in 6.69 seconds under concurrent load, with 50 stale attempts merged. All desks converged. The average upload was 1,465 bytes per save attempt for a 190,356-byte workspace. This measures a simultaneous burst and includes the cost of rendering all 15 forms on one thread. The normal background check runs every two seconds while idle.
+An initial test changed every listener to all channels when stopping transmission, allowing the last frames from other departments to reach those new listeners. The corrected test leaves each listening selection unchanged when closing the mic. It still rejects any unexpected, repeated or out-of-order frame.
 
-Additional checks covered competing edits to one field, last-unit stock contention, a lost save response, replacement keys, malformed edits, long replay chains, full-copy fallback, upgrade of an older database, backup and recovery, access roles, guide withdrawal, offline resubmission, field photos, client approvals and stale proposals. Browser checks used synthetic microphone input and a simulated native Windows capture source. They covered decoded playback, text, channel switching, reconnect, push-to-talk release, duplicate sessions, revocation and sign-out.
+## Mixer, assignments and recovery
 
-## Repeating the rehearsal
+Chromium checks used synthetic microphones with three simultaneous callers on the actual field interface and a simulated Windows input on the Operations desk. They exercised two independent departments, an operator monitoring and talking to both, all-call, listen-only and send-only states, switching text during speech, collapsing an open mic, immediate mute, hidden pages, reconnect and sign-out. Mixer checks included 14 simultaneous incoming streams and local capture. Separate tests covered custom names, live reassignment, empty assignments, stale manager changes, deletion, name reuse, key revocation, database migration and backup recovery.
 
-Follow the [server setup and test instructions](../Build/ShowServer/README.md). Set PLANNER_ROUNDS to 360 for this workload. Use a test certificate trusted by the test clients. To test extracted files, set PLANNER_TEST_KIT to the folder containing the extracted server.py.
+In a separate run 15 simulated desktop forms on a single Node thread saved independent edits from the same starting revision in 5.20 seconds. All desks converged after 57 stale attempts were merged. Average upload size was 1,465 bytes per attempt for a 190,356-byte workspace. The test also verified lost acknowledgments, true conflicts and recovery after replacing an expired or revoked key.
 
-Before using this for cues, repeat the checks on the intended network with the actual devices and headsets. Test Wi-Fi roaming, audio handoff, a server restart and the largest expected booking data. Use a backup communication path during a show. A three-minute loopback run cannot establish all-day performance, WAN behavior or performance near the 96 MB document limit.
+## Repeat the test
+
+Follow the [server setup and test instructions](../Build/ShowServer/README.md). Set PLANNER_ROUNDS to 360 for the three-minute run. For the split test use PLANNER_MATRIX=split and PLANNER_ROUNDS=120. Set PLANNER_TEST_KIT to the extracted kit directory and use a test certificate trusted by the clients.
+
+Before relying on the intercom for cues, rehearse with actual headsets on the intended network. Include Wi-Fi roaming, a server restart and the largest expected bookings. Fifteen continuously open microphones with all users listening to everyone require approximately 54 Mb/s outbound for audio on the server before transport overhead. Leave headroom for other traffic. The server drops audio delayed more than 250 ms to avoid playing old cues. A loopback test cannot establish all-day performance or end-to-end latency at a venue. Keep a backup communications path available.

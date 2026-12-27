@@ -1,16 +1,18 @@
-"""Booking-scoped crew channels over browser WebSockets, with no media storage.
+"""One full-duplex WebSocket per user and booking. No media storage.
 
-Join using JSON {type:"join",key,show,channel}. The server returns ready with
-message history, then roster with members and the current speaker account ID.
-{type:"message",id,text} gets a persisted message echo (including seq).
-{type:"listen",on:bool} opts into audio. Request the floor with "talk" in
-the same format. Wait for roster.speaker to match your ID before sending
-20 ms binary frames (320 signed little-endian 16 kHz mono PCM samples).
-Close 4003 means access denied, 4004 means the channel was opened elsewhere.
+Join with {type:"join",key,show,channel?}. The ready event contains the
+available channels, catalog version, focused text channel and its messages.
+Switch chat with {type:"chat",channel}. Audio is independent of chat focus.
+{type:"route",listen:[...],talk:[...]} atomically replaces both voice buses.
+Wait for routed before sending 20 ms of mono 16 kHz little-endian signed PCM
+per binary message. A listener receives each matching source only once with
+its 4-byte little-endian stream ID prepended. Close 4003 ends access and
+4004 indicates this account opened the booking on another device.
 """
 import base64
 from collections import deque
 import hashlib
+import itertools
 import json
 import re
 import select
@@ -26,6 +28,7 @@ MAX_MESSAGE = 16384
 _slots = threading.BoundedSemaphore(96)
 _lock = threading.Lock()
 _rooms = {}
+_streams = itertools.count(1)
 
 
 def frame(opcode, payload):
@@ -72,7 +75,10 @@ class Reader:
             if len(buf) < end:
                 return
             mask = buf[i:i+4]
-            payload = bytes(b ^ mask[j % 4] for j, b in enumerate(buf[i+4:end]))
+            # XOR in C for audio packets from simultaneous speakers.
+            word = int.from_bytes(buf[i+4:end], 'little')
+            key = int.from_bytes((mask * ((n + 3) // 4))[:n], 'little')
+            payload = (word ^ key).to_bytes(n, 'little')
             del buf[:end]
             if op >= 8:
                 yield op, payload
@@ -88,42 +94,45 @@ class Reader:
 
 
 class Room:
+    """All people in one booking, each with an independent set of routes."""
     def __init__(self):
-        # Order history reads and message commits without ever holding the
-        # relay lock over SQLite, TLS or blocking socket operations.
         self.order = threading.Lock()
         self.outbox = deque()
         self.sending = False
         self.users = {}
         self.connections = 0
         self.generation = 0
-        self.speaker = None
-        self.last_frame = 0
+        self.version = -1
 
     def roster(self):
-        packet = event('roster', speaker=self.speaker and self.speaker.user['id'],
-                       members=[dict(id=i, name=p.user['name'], listening=p.listening)
-                                for i, p in self.users.items()])
+        # Peers with the same permissions can share the serialized packet.
+        packets = {}
         for peer in self.users.values():
-            peer.enqueue(packet)
-
-    def expire_floor(self, now):
-        if self.speaker and now - self.last_frame > 2:
-            self.speaker = None
-            self.roster()
+            visible = peer.allowed
+            # Two people with no assignments must each see only themselves.
+            group = visible or peer
+            if group not in packets:
+                members = [dict(id=i, name=p.user['name'], stream=p.stream,
+                                listen=[c for c in p.listen if c in visible],
+                                talk=[c for c in p.talk if c in visible])
+                           for i, p in self.users.items()
+                           if p is peer or not visible.isdisjoint(p.allowed)]
+                packets[group] = event('roster', members=members)
+            peer.enqueue(packets[group])
 
     def submit(self, peer, req):
-        # Never hold up this listener's socket while a database writer is
-        # saving a booking, a photo or another message. Bound outstanding
-        # work and keep at most one short-lived sender per busy room.
-        with _lock:
-            if len(self.outbox) >= 64:
-                peer.enqueue(event('error', request='message', message='Channel busy. Please send again.'))
-                return
-            self.outbox.append((peer,req))
-            if not self.sending:
-                self.sending = True
-                threading.Thread(target=self.drain, args=(peer.scope,), daemon=True).start()
+        # Called under the relay lock. Serialize history reads and chat
+        # commits off the socket threads so a busy database can't stall audio.
+        if len(self.outbox) >= 96:
+            if req['type'] == 'catalog':
+                peer.close(1012, 'Refresh crew assignments.')
+            else:
+                peer.error(req['type'], 'Channel busy. Please send again.')
+            return
+        self.outbox.append((peer, req, peer.version))
+        if not self.sending:
+            self.sending = True
+            threading.Thread(target=self.drain, args=(peer.scope,), daemon=True).start()
 
     def drain(self, scope):
         while True:
@@ -133,25 +142,61 @@ class Room:
                     if not self.connections:
                         del _rooms[scope]
                     return
-                peer, req = self.outbox.popleft()
+                peer, req, version = self.outbox.popleft()
+                if peer.final:
+                    continue
+                if version != peer.version:
+                    if req['type'] != 'catalog':
+                        peer.error(req['type'], 'Channel assignments changed. Please retry.')
+                    continue
             with self.order:
-                result = peer.api('send', id=req.get('id'), text=req.get('text'))
-                if result:
-                    packet = event('message', message=result['message'])
-                    with _lock:
-                        recipients = [peer] if result.get('duplicate') else self.users.values()
-                        for target in recipients:
-                            target.enqueue(packet)
+                if req['type'] == 'message':
+                    peer.post(req, version)
+                else:
+                    peer.focus(req, version)
+
+
+def configure(path, show, version, channels, assignments):
+    """Apply a committed catalog immediately. Grants never open the mic."""
+    scope = path.resolve(), show
+    with _lock:
+        room = _rooms.get(scope)
+        if not room or version <= room.version:
+            return
+        room.generation += 1
+        room.version = version
+        for identity, peer in room.users.items():
+            allowed = frozenset(assignments.get(identity, channels))
+            peer.version = version
+            peer.allowed = allowed
+            peer.channels = [c for c in channels if c in allowed]
+            peer.listen = [c for c in peer.listen if c in allowed]
+            peer.talk = [c for c in peer.talk if c in allowed]
+        # Keep queued frames for unchanged routes. Old frames must not bleed
+        # across a revocation of either the sender's or listener's assignment.
+        for peer in list(room.users.values()):
+            peer.purge()
+            if peer.channel not in peer.allowed and (peer.channels or peer.channel is not None):
+                peer.channel = None
+                if peer.channels:
+                    room.submit(peer, dict(type='catalog', channel=peer.channels[0]))
+                else:
+                    peer.catalog(messages=[])
+            else:
+                peer.catalog()
+        room.roster()
 
 
 def invalidate(path, *, account=None, show=None, field=False):
     """Stop affected streams immediately after revocation, withdrawal or deletion."""
     path = path.resolve()
     with _lock:
-        for (database, booking, _), room in _rooms.items():
+        for (database, booking), room in _rooms.items():
             if database != path or show is not None and booking != show:
                 continue
             room.generation += 1
+            if account is None and not field:
+                room.version = -1
             for user_id, peer in list(room.users.items()):
                 if account is not None and account != user_id:
                     continue
@@ -166,8 +211,14 @@ class Peer:
         self.path = self.server.database.resolve()
         self.wake = wake
         self.queue = deque()
+        self.queued_bytes = 0
         self.final = self.room = self.user = None
-        self.listening = False
+        self.stream = next(_streams) % 0xffffffff or 0xffffffff
+        self.header = struct.pack('<I', self.stream)
+        self.listen = []
+        self.talk = []
+        self.channel = None
+        self.checking = False
         self.tokens = 100
         self.started = self.last_request = self.last_ping = self.pong = time.monotonic()
 
@@ -178,10 +229,10 @@ class Peer:
         except BlockingIOError:
             pass
 
-    def enqueue(self, packet, timestamp=None):
+    def enqueue(self, packet, timestamp=None, source=None):
         if self.final:
             return
-        if len(self.queue) >= 64:
+        if len(self.queue) >= 256 or self.queued_bytes + len(packet) > 4 * 1024 * 1024:
             # Never build a backlog for a slow listener. Drop late audio.
             # A control overflow reconnects and reloads committed history.
             if timestamp is None:
@@ -190,15 +241,30 @@ class Peer:
                 self.queue.clear()
                 self.notify()
             return
-        self.queue.append((packet, timestamp))
+        self.queue.append((packet, timestamp, source))
+        self.queued_bytes += len(packet)
         if len(self.queue) == 1:
             self.notify()
+
+    def purge(self):
+        def keep(source):
+            if source is None:
+                return True
+            sender, routes = source
+            return any(c in self.listen and c in sender.allowed for c in routes)
+        self.queue = deque(item for item in self.queue if keep(item[2]))
+        self.queued_bytes = sum(len(item[0]) for item in self.queue)
+
+    def error(self, request, message, **extra):
+        self.enqueue(event('error', request=request, message=message, **extra))
+
+    def catalog(self, **extra):
+        self.enqueue(event('catalog', channels=self.channels, version=self.version,
+                           channel=self.channel, listen=self.listen, talk=self.talk, **extra))
 
     def leave(self):
         if self.user and self.room.users.get(self.user['id']) is self:
             del self.room.users[self.user['id']]
-            if self.room.speaker is self:
-                self.room.speaker = None
             self.room.roster()
 
     def close(self, code, reason=''):
@@ -211,18 +277,22 @@ class Peer:
         self.notify()
         self.leave()
 
-    def api(self, mode, **extra):
+    def api(self, mode, channel=None, *, focus_version=None, **extra):
         if self.final:
             return None
-        _, show, channel = self.scope
+        _, show = self.scope
         try:
             return self.server.channel_api(self.path, self.key, dict(
                 action='channels', mode=mode, show=show, channel=channel, **extra))
         except Exception as exc:
             status = getattr(exc, 'status', None)
             with _lock:
+                if status == 403 and focus_version is not None and self.version != focus_version:
+                    # This async history request lost its channel during a live
+                    # reassignment. The newer catalog supplies a valid focus.
+                    return None
                 if mode == 'send' and status in (409, 422, 429):
-                    self.enqueue(event('error', request='message', message=str(exc)))
+                    self.error('message', str(exc), channel=channel)
                 elif status in (401, 403, 404, 409, 422):
                     self.close(4003, 'Check your key, booking and channel access.')
                 else:
@@ -233,26 +303,31 @@ class Peer:
         self.key, show, channel = req.get('key'), req.get('show'), req.get('channel')
         if not (req.get('type') == 'join' and isinstance(self.key, str)
                 and re.fullmatch('[A-Za-z0-9_-]{43}', self.key) and isinstance(show, str)
-                and 0 < len(show) <= 2000 and channel in CHANNELS):
+                and 0 < len(show) <= 2000 and (channel is None or isinstance(channel, str))):
             raise ProtocolError(4003)
-        self.scope = self.path, show, channel
+        self.scope = self.path, show
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
             room.connections += 1
             generation = room.generation
         with room.order:
-            result = self.api('join')
+            result = self.api('join', channel)
             if not result:
                 return
             # Serializing a full history must not stall audio in other rooms.
-            history = event('ready', messages=result['messages'])
+            history = event('ready', messages=result['messages'], channel=result['channel'],
+                            channels=result['channels'], version=result['version'])
             with _lock:
-                if generation != room.generation:
+                if generation != room.generation or result['version'] < room.version:
                     # The revoked account may be unrelated. Retry the join and
                     # check access again without sending stale history.
                     self.close(1012, 'Channel access changed. Reconnecting.')
                     return
                 self.user = result['user']
+                self.channels = result['channels']
+                self.allowed = frozenset(self.channels)
+                self.version = result['version']
+                self.channel = result['channel']
                 identity = self.user['id']
                 if identity in room.users:
                     room.users[identity].close(4004, 'Channel opened on another device.')
@@ -261,33 +336,84 @@ class Peer:
                 self.enqueue(history)
                 room.roster()
 
+    def post(self, req, version):
+        channel = req['channel']
+        result = self.api('send', channel, id=req.get('id'), text=req.get('text'), version=version)
+        if not result:
+            return
+        packet = event('message', channel=channel, message=result['message'])
+        with _lock:
+            if self.version != version:
+                self.error('message', 'Channel assignments changed. Review your message.', channel=channel)
+                return
+            recipients = [self] if result.get('duplicate') else self.room.users.values()
+            for target in recipients:
+                if target.channel == channel and channel in target.allowed:
+                    target.enqueue(packet)
+
+    def focus(self, req, version):
+        channel = req['channel']
+        result = self.api('join', channel, focus_version=version)
+        if not result:
+            return
+        kind = 'catalog' if req['type'] == 'catalog' else 'history'
+        messages = result['messages']
+        with _lock:
+            if self.final or self.version != version or result['version'] != version:
+                if kind == 'history':
+                    self.error('chat', 'Channel assignments changed. Please retry.')
+                return
+            self.channel = channel
+            if kind == 'catalog':
+                self.catalog(messages=messages)
+            else:
+                self.enqueue(event(kind, channel=channel, messages=messages))
+
     def text(self, req):
         kind = req.get('type')
         if not self.room:
             return self.join(req)
-        room = self.room
-        if kind == 'message':
-            room.submit(self,req)
-            return
-        on = req.get('on')
-        if kind not in ('listen', 'talk') or type(on) is not bool:
-            raise ProtocolError(1008)
         with _lock:
             if self.final:
                 return
-            now = time.monotonic()
-            room.expire_floor(now)
-            if kind == 'listen':
-                self.listening = on
-            elif on:
-                if self.listening and room.speaker in (None, self):
-                    room.speaker, room.last_frame = self, now
-                else:
-                    self.enqueue(event('error', request='talk',
-                                       message='Channel busy.' if self.listening else 'Join voice first.'))
-            if not on and room.speaker is self:
-                room.speaker = None
-            room.roster()
+            if kind in ('message', 'chat'):
+                channel = req.get('channel', self.channel if kind == 'message' else None)
+                if (not isinstance(channel, str) or channel not in self.allowed
+                        or kind == 'message' and channel != self.channel):
+                    self.error(kind, 'Select an assigned chat channel.')
+                    return
+                req['channel'] = channel
+                self.room.submit(self, req)
+                return
+            if kind != 'route':
+                raise ProtocolError(1008)
+            listen, talk = req.get('listen'), req.get('talk')
+            ack = {'requestId': req['requestId']} if type(req.get('requestId')) is int else {}
+            if not all(isinstance(bus, list) and len(bus) <= len(self.allowed)
+                       and all(isinstance(c, str) and c in self.allowed for c in bus)
+                       and len(set(bus)) == len(bus) for bus in (listen, talk)):
+                # Never continue sending on an old bus after a failed switch.
+                self.error('route', 'Choose only assigned crew channels.', **ack)
+                if self.talk:
+                    self.talk = []
+                    self.room.roster()
+                return
+            previous = self.listen
+            self.listen, self.talk = listen, talk
+            if not set(previous).issubset(listen):
+                self.purge()
+            self.enqueue(event('routed', listen=listen, talk=talk, **ack))
+            self.room.roster()
+
+    def check(self):
+        try:
+            result = self.api('check')
+            with _lock:
+                if result and result['version'] > self.version:
+                    # A second process may have updated this database.
+                    self.close(1012, 'Refresh crew assignments.')
+        finally:
+            self.checking = False
 
     def process(self, op, data):
         now = time.monotonic()
@@ -305,13 +431,13 @@ class Peer:
             if op == 2:
                 if len(data) != 640 or not self.user:
                     raise ProtocolError(1008)
-                self.room.expire_floor(now)
-                if self.room.speaker is self:
-                    self.room.last_frame = now
-                    packet = frame(2, data)
+                if self.talk and not self.final:
+                    packet = frame(2, self.header + data)
+                    destinations = frozenset(self.talk)
+                    source = self, destinations
                     for peer in self.room.users.values():
-                        if peer is not self and peer.listening:
-                            peer.enqueue(packet, now)
+                        if peer is not self and not destinations.isdisjoint(peer.listen):
+                            peer.enqueue(packet, now, source)
             elif op == 9:
                 self.enqueue(frame(10, data))
             elif op == 10:
@@ -330,13 +456,14 @@ class Peer:
             now = time.monotonic()
             if not self.user and now - self.started > 8:
                 raise ProtocolError(4003)
-            if self.user and now >= self.check_at:
-                if not self.api('check'):
-                    break
+            if self.user and now >= self.check_at and not self.checking:
+                self.checking = True
                 self.check_at = now + 3
+                threading.Thread(target=self.check, daemon=True).start()
             with _lock:
-                if self.room:
-                    self.room.expire_floor(now)
+                if self.user and self.user['expires'] <= time.time():
+                    self.close(4003, 'Access expired.')
+                    break
                 if now - self.last_ping >= 10:
                     if self.pong < self.last_ping:
                         self.close(1001)
@@ -349,13 +476,16 @@ class Peer:
             readable = select.select([conn, wake], [], [], 0 if pending else .5)[0]
             if wake in readable:
                 wake.recv(4096)
-            while True:
-                with _lock:
-                    if not self.queue:
-                        break
-                    packet, timestamp = self.queue.popleft()
-                if timestamp is None or time.monotonic() - timestamp <= .25:
-                    conn.sendall(packet)
+            # Batch frames into one TLS write, alternating with reads even
+            # under continuous fan-in so a listener can always talk back.
+            with _lock:
+                queued, self.queue = self.queue, deque()
+                self.queued_bytes = 0
+            if queued:
+                cutoff = time.monotonic() - .25
+                batch = b''.join(packet for packet, stamp, _ in queued if stamp is None or stamp >= cutoff)
+                if batch and not self.final:
+                    conn.sendall(batch)
             if pending or conn in readable:
                 data = conn.recv(MAX_MESSAGE)
                 if not data:

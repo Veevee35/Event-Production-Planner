@@ -533,6 +533,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	};
 	for (UInstancedStaticMeshComponent* Batch : Furniture) if (Batch) Batch->DestroyComponent();
 	Furniture.Reset();
+	SeatContacts.Reset();
 	using TSAVFurniture::EModel;
 	auto FurnitureBatch=[&](EModel Kind)
 	{
@@ -590,6 +591,9 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	case EPiece::CustomFurniture:
 	{
 		const auto& Item=TSAVFurnish::Item(Piece.FurnitureType);
+		if (Piece.FurnitureType==ETSAVFurnitureType::Chair || Piece.FurnitureType==ETSAVFurnitureType::Lounge ||
+			Piece.FurnitureType==ETSAVFurnitureType::Stool || Piece.FurnitureType==ETSAVFurnitureType::Sofa)
+			SeatContacts=Piece.Contacts;
 		auto* Batch=FApp::CanEverRender() ? FurnitureBatch(Item.Model) : Black.Get();
 		if (!Batch) return false;
 		const auto Shape=Batch->GetStaticMesh()->GetBoundingBox();
@@ -679,6 +683,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		const float ToeIn = Piece.Kind==EPiece::Chevron ? (GetActorLocation().Y < 0 ? 24.f : -24.f) : 0;
 		auto Seated = [&](FVector At, float Yaw)
 		{
+			SeatContacts.Add(At);
 			Chair(At,Yaw);
 			if (Piece.Height > 100) Guest(At,Yaw,false);
 		};

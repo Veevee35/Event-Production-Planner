@@ -52,7 +52,7 @@ namespace TSAVSchedule
 bool FTSAVTimelineData::Validate() const
 {
 	if (Cues.Num()>20000 || Bindings.Num()>20004 || Input.Len()>512 || Output.Len()>512 ||
-		!TSAVSchedule::ValidRate(FrameRate) || !ValidateBlocking() || !ValidateCameraMoves()) return false;
+		!TSAVSchedule::ValidRate(FrameRate) || !ValidateBlocking() || !ValidateCameraMoves() || !ValidateTakes()) return false;
 	TSet<FGuid> Ids;
 	for (const auto& C : Cues)
 	{

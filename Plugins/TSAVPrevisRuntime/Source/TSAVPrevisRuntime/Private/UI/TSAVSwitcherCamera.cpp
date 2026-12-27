@@ -177,7 +177,7 @@ namespace TSAVSwitch
 		{
 			if(!Consumes(App,Event.GetKey()))return false;
 			const auto Desk=Panel.Pin();
-			if (!Desk || Desk->bSuspended || Desk->Pad.Connected() || FTSAVCameraPreferences::Get().Slot>=0 ||
+			if (!Desk || Desk->bSuspended || Desk->bDual || Desk->Pad.Connected() || FTSAVCameraPreferences::Get().Slot>=0 ||
 				App.AnyMenusVisible() || Event.IsRepeat() || (!Axes.IsEmpty() && Event.GetInputDeviceId()!=Device)) return true;
 			if (Event.GetKey()==EKeys::Gamepad_RightThumbstick && !Axes.IsEmpty()) bFocusPressed=true;
 			if (Event.GetKey()==EKeys::Gamepad_LeftShoulder) SpeedStep=-1;
@@ -196,7 +196,7 @@ namespace TSAVSwitch
 			const auto Input=Event.GetKey();
 			if (!Consumes(App,Input)) return false;
 			const auto Desk=Panel.Pin();
-			if (!Desk || Desk->bSuspended || Desk->Pad.Connected() || FTSAVCameraPreferences::Get().Slot>=0 || App.AnyMenusVisible()) return true;
+			if (!Desk || Desk->bSuspended || Desk->bDual || Desk->Pad.Connected() || FTSAVCameraPreferences::Get().Slot>=0 || App.AnyMenusVisible()) return true;
 			if (Input!=EKeys::Gamepad_LeftX && Input!=EKeys::Gamepad_LeftY &&
 				Input!=EKeys::Gamepad_RightX && Input!=EKeys::Gamepad_RightY &&
 				Input!=EKeys::Gamepad_LeftTriggerAxis && Input!=EKeys::Gamepad_RightTriggerAxis) return true;
@@ -217,6 +217,8 @@ namespace TSAVSwitch
 	void SCameraDesk::Construct(const FArguments& Args)
 	{
 		Router=Args._Owner->Router;
+		SlotA=FMath::Max(0,FTSAVCameraPreferences::Get().Slot);
+		SlotB=SlotA==0?1:0;
 		Main=Args._Owner->Main;
 		Show=Args._Owner->GetWorld()->GetSubsystem<UTSAVTimeline>();
 		History=Args._Owner->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
@@ -329,7 +331,8 @@ namespace TSAVSwitch
 
 	void SCameraDesk::Choose(ATSAVCameraActor* Cam,FGuid Id)
 	{
-		if (bTake || (Target.Get()==Cam && InputId==Id)) return;
+		if (bTake || Request.IsValid() || (Target.Get()==Cam && InputId==Id) || (bDual && Cam && Cam->bBankB)) return;
+		StopRecall();
 		if (bOperating)
 		{
 			SetMonitor(false);
@@ -356,7 +359,7 @@ namespace TSAVSwitch
 		{
 			if (Source.Kind!=ETSAVVideoInputKind::CameraFeed) continue;
 			auto* Cam=Cast<ATSAVCameraActor>(Source.ProviderActor.Get());
-			if (!IsValid(Cam)) continue;
+			if (!IsValid(Cam) || (bDual && Cam->bBankB)) continue;
 			if (Cam==Preferred) {Choose(Cam,Source.InputId);return;}
 			if (!Best || Source.InputId==Preview) {Best=Cam; Id=Source.InputId;}
 		}
@@ -365,12 +368,13 @@ namespace TSAVSwitch
 
 	void SCameraDesk::SelectInput(FGuid Input)
 	{
-		if (bTake || !Router.IsValid()) return;
+		if (bTake || Request.IsValid() || !Router.IsValid()) return;
 		for (const auto& Source:Router->Inputs)
 			if (Source.InputId==Input && Source.Kind==ETSAVVideoInputKind::CameraFeed)
 			{
 				auto* Cam=Cast<ATSAVCameraActor>(Source.ProviderActor.Get());
-				if (IsValid(Cam) && (!bOperating || Camera::CanDrive(Cam))) Choose(Cam,Input);
+				if (IsValid(Cam) && bDual && Cam->bBankB) ChooseB(Cam,Input);
+				else if (IsValid(Cam) && (!bOperating || Camera::CanDrive(Cam))) Choose(Cam,Input);
 				return;
 			}
 	}
@@ -385,7 +389,7 @@ namespace TSAVSwitch
 		{
 			const auto& Feed=*Feeds[(Start+N*Direction+Feeds.Num())%Feeds.Num()];
 			auto* Cam=Cast<ATSAVCameraActor>(Feed.ProviderActor.Get());
-			if (Cam!=Target.Get() && Camera::CanDrive(Cam)) {Choose(Cam,Feed.InputId);return;}
+			if (Cam!=Target.Get() && Camera::CanDrive(Cam) && (!bDual || !Cam->bBankB)) {Choose(Cam,Feed.InputId);return;}
 		}
 	}
 
@@ -398,7 +402,7 @@ namespace TSAVSwitch
 	bool SCameraDesk::Ready() const
 	{
 		if (!Router.IsValid() || !Target.IsValid() || !Show.IsValid()) return false;
-		return Camera::CanDrive(Target.Get()) && !Show->Chase() &&
+		return Camera::CanDrive(Target.Get()) && ValidB() && !Show->Chase() &&
 			!Show->ControlledId().IsValid() && ((!Show->Playing() && !Show->RecordingCamera()) || OwnsTake());
 	}
 
@@ -479,6 +483,7 @@ namespace TSAVSwitch
 		SetMonitor(false);
 		Guard.Reset();
 		bOperating=false;
+		VerifyOperations();
 		ReviewFrame=0;
 		UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_CONTROL_PASS click=1 pan=1 wrap=1 repeat=0 locked=1 order=1 buses=1"));
 	}
@@ -598,6 +603,7 @@ namespace TSAVSwitch
 		if (Time<NextCheck) return;
 		NextCheck=Time+.25;
 		if (!Router.IsValid()) {Operate(false);return;}
+		RefreshTools();
 		if (!HasInput())
 		{
 			Operate(false);
@@ -616,7 +622,8 @@ namespace TSAVSwitch
 
 	void SCameraDesk::EndTake(bool bKeep)
 	{
-		if(!bKeep)SetAutoFocus(false);
+		if (!bKeep) {SetAutoFocus(false);bAutoB=false;}
+		if (bTake) StopRecall();
 		const auto* World=OwnsTake()?Show->GetWorld():nullptr;
 		if (World && !World->bIsTearingDown)
 		{
@@ -628,14 +635,16 @@ namespace TSAVSwitch
 
 	bool SCameraDesk::Connected() const
 	{
-		return Pad.Connected()?Pad.Centered():FTSAVCameraPreferences::Get().Slot<0 && Guard && !Guard->Axes.IsEmpty();
+		return Pad.Connected()?Pad.Centered():!bDual && FTSAVCameraPreferences::Get().Slot<0 && Guard && !Guard->Axes.IsEmpty();
 	}
 
 	void SCameraDesk::StartTake()
 	{
 		if (!Ready() || !bOperating || bSuspended || !Connected() || bTake || !Focused(FSlateApplication::Get())) return;
+		if (Request.IsValid() || (bDual && !PadB.Centered())) return;
 		Commit();
-		bTake=Show->BeginCameraMove(Target.Get());
+		CommitB();
+		bTake=Show->BeginCameraPair(Target.Get(),bDual?TargetB.Get():nullptr);
 		Feedback=bTake?FString():Show->Status();
 	}
 
@@ -646,12 +655,21 @@ namespace TSAVSwitch
 		auto* Cam=Target.Get();
 		const auto* World=Cam?Cam->GetWorld():nullptr;
 		if (World && !World->bIsTearingDown) Cam->SetTSAVRealtimeCapture(Cam,bEnable);
+		if (bDual && TargetB.IsValid())
+		{
+			const auto* WorldB=TargetB->GetWorld();
+			if (WorldB && !WorldB->bIsTearingDown) TargetB->SetTSAVRealtimeCapture(TargetB.Get(),bEnable);
+		}
 	}
 
 	void SCameraDesk::Operate(bool bEnable)
 	{
 		if (bEnable==bOperating || (bEnable && !Ready())) return;
 		bOperating=bEnable;
+		bAutoB=false;
+		Request.Invalidate();
+		StopRecall();
+		PadB.Reset();
 		bRemainder=false;
 		SetAutoFocus(false);
 		bSuspended=false;
@@ -670,6 +688,7 @@ namespace TSAVSwitch
 			Guard.Reset();
 			EndTake(true);
 			Commit();
+			CommitB();
 		}
 	}
 
@@ -713,6 +732,9 @@ namespace TSAVSwitch
 	{
 		if (bPause==bSuspended) return;
 		bSuspended=bPause;
+		PadB.Reset();
+		Request.Invalidate();
+		StopRecall();
 		bRemainder=false;
 		FlushSpeed();
 		Pad.Reset();
@@ -722,6 +744,7 @@ namespace TSAVSwitch
 		{
 			EndTake(true);
 			Commit();
+			CommitB();
 		}
 	}
 
@@ -734,6 +757,7 @@ namespace TSAVSwitch
 	void SCameraDesk::FrameStage()
 	{
 		if(!Ready() || bTake || !bOperating || bSuspended)return;
+		StopRecall();
 		Commit();
 		Before=Target->CaptureTSAVState();
 		SetAutoFocus(false);
@@ -767,6 +791,35 @@ namespace TSAVSwitch
 		bPendingSpeed=true;
 	}
 
+	void SCameraDesk::DriveB(float Delta)
+	{
+		if (!ValidB() || !PadB.Centered()) return;
+		if (!bTake && !Request.IsValid())
+		{
+			if (PadB.Pressed(EKeys::Gamepad_DPad_Up)) StepB(1);
+			if (PadB.Pressed(EKeys::Gamepad_DPad_Down)) StepB(-1);
+		}
+		auto* Cam=TargetB.Get();
+		FTSAVCameraKey Pose;
+		Cam->CaptureCameraKey(Pose);
+		const float LT=PadB.Axis(EKeys::Gamepad_LeftTriggerAxis),RT=PadB.Axis(EKeys::Gamepad_RightTriggerAxis);
+		if (PadB.Pressed(EKeys::Gamepad_RightThumbstick)) bAutoB=!bAutoB;
+		if (LT>.07f || RT>.07f) bAutoB=false;
+		const bool bChanged=Camera::Drive(Pose,RatesB,FMath::Clamp(double(Delta),0.,.1),
+			PadB.Axis(EKeys::Gamepad_RightX),PadB.Axis(EKeys::Gamepad_RightY),
+			PadB.Axis(EKeys::Gamepad_LeftX),PadB.Axis(EKeys::Gamepad_LeftY),LT,RT,&AxisB);
+		const int32 Step=int32(PadB.Pressed(EKeys::Gamepad_RightShoulder))-int32(PadB.Pressed(EKeys::Gamepad_LeftShoulder));
+		if (Step) RatesB.Adjust(AxisB,Step);
+		float Distance=0;
+		const bool bFocus=bAutoB && Cam->ResolveCenterFocus(Distance) && Distance>0;
+		if (bFocus) Pose.Focus=FMath::FInterpTo(Pose.Focus,double(Distance),double(Delta),12.);
+		if (bFocus || bChanged)
+		{
+			if (!bTake && BeforeB.IsEmpty()) BeforeB=Cam->CaptureTSAVState();
+			Cam->ApplyCameraKey(Pose);
+		}
+	}
+
 	void SCameraDesk::UpdatePad(FSlateApplication& App,float Delta)
 	{
 		if (!bOperating) return;
@@ -776,12 +829,32 @@ namespace TSAVSwitch
 			Operate(false);
 			return;
 		}
+		if (!ValidB())
+		{
+			Operate(false);
+			SetDual(false);
+			Feedback=TEXT("Check camera ownership, lock state and patch before enabling two operators again.");
+			return;
+		}
 		Suspend(!Focused(App) || !Ready());
 		if (bSuspended) return;
 		if (bTake && !OwnsTake()) {bTake=false; Feedback=Show->Status();}
 		if (App.AnyMenusVisible()) {FlushSpeed(); Guard->Clear();return;}
 		const auto& Pref=FTSAVCameraPreferences::Get();
-		Pad.PollCamera(Pref.Slot,Pref.Dead);
+		Pad.PollCamera(bDual?SlotA:Pref.Slot,Pref.Dead);
+		if (bDual)
+		{
+			PadB.PollCamera(SlotB,RatesB.Dead);
+			HandleTransfer();
+			if (bTake && (!Connected() || !PadB.Centered())) EndTake(true);
+			DriveB(Delta);
+		}
+		if (!MovingName.IsEmpty())
+		{
+			AdvanceRecall(Delta);
+			Guard->Clear();
+			return;
+		}
 		const int32 Step=Pad.Connected()?
 			int32(Pad.Pressed(EKeys::Gamepad_DPad_Up))-int32(Pad.Pressed(EKeys::Gamepad_DPad_Down)):
 			(Pref.Slot<0?Guard->CameraStep:0);
@@ -792,7 +865,7 @@ namespace TSAVSwitch
 		Guard->CameraStep=0;
 		if (Pad.Connected() || Pref.Slot>=0 || (FPlatformTime::Seconds()-Guard->LastEvent>1. && !App.IsGamepadAttached()))
 			Guard->Clear();
-		if (Step && !bTake) StepCamera(Step);
+		if (Step && !bTake && !Request.IsValid()) StepCamera(Step);
 		if (!Connected()) {FlushSpeed(); EndTake(true);return;}
 		const auto Value=[this](const FKey& Input){return Pad.Connected()?Pad.Axis(Input):Guard->Axis(Input);};
 		FTSAVCameraKey Pose;
@@ -862,7 +935,7 @@ namespace TSAVSwitch
 			{
 				if (Source.Kind!=ETSAVVideoInputKind::CameraFeed) continue;
 				auto* Cam=Cast<ATSAVCameraActor>(Source.ProviderActor.Get());
-				if (!IsValid(Cam)) continue;
+				if (!IsValid(Cam) || (bDual && Cam->bBankB)) continue;
 				const TWeakObjectPtr<ATSAVCameraActor> Weak=Cam;
 				const auto Id=Source.InputId;
 				Menu->AddSlot().Padding(2)
@@ -917,7 +990,7 @@ namespace TSAVSwitch
 			.Text_Lambda([this]{return Show.IsValid()?FText::FromString(Show->Format(Show->Position())):FText::GetEmpty();})];
 		Bar->AddSlot().AutoWidth()
 		[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(15,7))
-			.IsEnabled_Lambda([this]{return bOperating && Ready() && (bTake || Connected());})
+			.IsEnabled_Lambda([this]{return bOperating && Ready() && (bTake || (Connected() && (!bDual || PadB.Centered()) && !Request.IsValid()));})
 			.ButtonColorAndOpacity_Lambda([this]{return bTake?Camera::Teal:Camera::Red;})
 			.ToolTipText(FText::FromString(TEXT("Set the start time in Timeline. Recording runs the show, including armed cues.")))
 			.OnClicked_Lambda([this]{
@@ -926,7 +999,7 @@ namespace TSAVSwitch
 				return FReply::Handled();
 			})
 			[SNew(STextBlock).Font(Camera::Typeface()).ColorAndOpacity(TSAVDialog::Label)
-				.Text_Lambda([this]{return FText::FromString(bTake?TEXT("Keep move"):TEXT("Record move"));})]];
+				.Text_Lambda([this]{return FText::FromString(bDual?(bTake?TEXT("Keep both"):TEXT("Record both")):(bTake?TEXT("Keep move"):TEXT("Record move")));})]];
 		Bar->AddSlot().AutoWidth()
 		[SNew(SBox).Padding(FMargin(6,0,0,0)).Visibility_Lambda([this]{return bTake?EVisibility::Visible:EVisibility::Collapsed;})
 			[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(11,7))
@@ -989,6 +1062,17 @@ namespace TSAVSwitch
 			return Target.IsValid() && Target->GetSceneCaptureComponent() && Target->GetSceneCaptureComponent()->bCaptureEveryFrame;
 		};
 		auto Info=SNew(SVerticalBox);
+		auto Side=SNew(SVerticalBox);
+		Side->AddSlot().AutoHeight().Padding(0,0,0,9)[Pages()];
+		Side->AddSlot().AutoHeight().Padding(0,0,0,6)
+			[SNew(STextBlock).Font(Camera::Typeface()).ColorAndOpacity(Camera::Green).AutoWrapText(true)
+				.Visibility_Lambda([this]{return bDual?EVisibility::Visible:EVisibility::Collapsed;})
+				.Text(this,&SCameraDesk::OperatorStatus)];
+		Side->AddSlot().AutoHeight()
+			[SNew(SBox).Visibility_Lambda([this]{return DeskPage==EDeskPage::Controls?EVisibility::Visible:EVisibility::Collapsed;})[Info]];
+		Side->AddSlot().AutoHeight()
+			[SNew(SBox).Visibility_Lambda([this]{return DeskPage!=EDeskPage::Controls?EVisibility::Visible:EVisibility::Collapsed;})
+				[SAssignNew(Extras,SVerticalBox)]];
 		Info->AddSlot().AutoHeight().Padding(0,0,0,9)
 		[SNew(STextBlock).Font(Camera::Typeface(12)).ColorAndOpacity_Lambda([this]{
 				return bTake?FLinearColor(1.f,.33f,.3f):Camera::Green;})
@@ -1034,6 +1118,7 @@ namespace TSAVSwitch
 		{
 			Tools->AddSlot().AutoWidth().Padding(1,0)
 			[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(7,6))
+				.Visibility_Lambda([this]{return bDual?EVisibility::Collapsed:EVisibility::Visible;})
 				.IsEnabled_Lambda([this]{return !bTake && !bSuspended;})
 				.ButtonColorAndOpacity_Lambda([Slot]{return Slot==FTSAVCameraPreferences::Get().Slot?Camera::Teal:TSAVDialog::Surface;})
 				.ToolTipText(FText::FromString(Slot<0?TEXT("Detect the active controller"):FString::Printf(TEXT("Only use XInput %d"),Slot+1)))
@@ -1049,13 +1134,13 @@ namespace TSAVSwitch
 					.Text(FText::FromString(Slot<0?TEXT("Auto"):FString::FromInt(Slot+1)))]];
 		}
 		Info->AddSlot().AutoHeight().Padding(0,9,0,0)[Tools];
-		Info->AddSlot().AutoHeight().Padding(0,8,0,0)
+		Side->AddSlot().AutoHeight().Padding(0,8,0,0)
 		[SNew(STextBlock).Font(Camera::Typeface()).ColorAndOpacity(TSAVDialog::Muted).AutoWrapText(true)
 			.Text_Lambda([this]{
+				if (!Feedback.IsEmpty() && !bSuspended) return FText::FromString(Feedback);
 				if (!bOperating && !Ready()) return FText::FromString(TEXT("Choose an unlocked camera, pause playback and leave Blocking or timecode chase."));
 				if (bSuspended) return FText::FromString(Ready()?TEXT("Return to this window to resume camera control."):
 					TEXT("Pause playback, leave Blocking and unlock the camera to resume."));
-				if (!Feedback.IsEmpty()) return FText::FromString(Feedback);
 				return FText::FromString(bTake?TEXT("Recording stays on this camera in Multiview. Leaving both pages keeps the take."):
 					TEXT("Record move runs the timeline from the playhead, including armed cues."));
 			})];
@@ -1063,7 +1148,9 @@ namespace TSAVSwitch
 			.BorderBackgroundColor(TSAVDialog::Panel).Padding(9)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(1.f)
-					[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor::Black)
+					[SNew(SVerticalBox)
+						+SVerticalBox::Slot().FillHeight(1)
+						[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor::Black)
 						[SNew(SOverlay)
 							+SOverlay::Slot()
 							[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
@@ -1073,7 +1160,12 @@ namespace TSAVSwitch
 							[SNew(STextBlock).Font(Camera::Typeface(13)).ColorAndOpacity(TSAVDialog::Muted)
 								.Visibility_Lambda([HasFeed]{return HasFeed()?EVisibility::Collapsed:EVisibility::Visible;})
 								.Text(FText::FromString(TEXT("Private monitor idle")))]]]
-				+SHorizontalBox::Slot().AutoWidth().Padding(16,0,0,0).VAlign(VAlign_Center)
-					[SNew(SBox).WidthOverride(440)[Info]]];
+						+SVerticalBox::Slot().FillHeight(1).Padding(0,5,0,0)
+							[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor::Black)
+								.Visibility_Lambda([this]{return bDual && IsControlling()?EVisibility::Visible:EVisibility::Collapsed;})
+								[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+									[SNew(Camera::SIsolatedFeed).Source_Lambda([this]{return TargetB;}).Paused(false)]]]]
+				+SHorizontalBox::Slot().AutoWidth().Padding(16,0,0,0)
+					[SNew(SBox).WidthOverride(472)[SNew(SScrollBox)+SScrollBox::Slot().Padding(0,4,6,4)[Side]]]];
 	}
 }

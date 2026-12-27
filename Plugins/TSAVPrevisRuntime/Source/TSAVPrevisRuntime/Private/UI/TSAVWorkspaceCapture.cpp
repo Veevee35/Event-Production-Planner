@@ -76,20 +76,20 @@ namespace TSAVWorkspaceCapture
 					TArray<UUserWidget*> Widgets;
 					UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
 					auto* Main=Widgets.IsEmpty()?nullptr:CastChecked<UTSAVMainWidget>(Widgets[0]);
-					if (!Main || !Main->ReviewSettings(Step))
+					if (!Main || !(Step<=9 ? Main->ReviewSettings(Step) : Main->ReviewProduction(Step)))
 					{
 						UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_SETTINGS_FAIL step=%d"),Step);
 						FPlatformMisc::RequestExit(false);return false;
 					}
-					if (Step==9)
+					if (Step==13)
 					{
 						UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_SETTINGS_PASS tabs=7 bind=1 cancel=1 apply=1 reset=1"));
 						FPlatformMisc::RequestExit(false);return false;
 					}
-					if (Step>0)
+					if (Step>0 && Step!=9)
 					{
 						const TCHAR* Shots[]={TEXT("Settings.png"),TEXT("Graphics.png"),TEXT("Viewer.png"),TEXT("BlockingSettings.png"),
-							TEXT("CameraControl.png"),TEXT("Keybinds.png"),TEXT("ViewerKeys.png"),TEXT("ShowControl.png")};
+							TEXT("CameraControl.png"),TEXT("Keybinds.png"),TEXT("ViewerKeys.png"),TEXT("ShowControl.png"),TEXT(""),TEXT("Finder.png"),TEXT("OutputLocks.png"),TEXT("FocusPositions.png")};
 						FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Shots[Step-1]),true,false);
 					}
 					++Step;

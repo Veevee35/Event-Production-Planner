@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Video/TSAVCameraActor.h"
+#include "TSAVOutputPolicy.h"
 #include "Timeline/TSAVTimeline.h"
 #include "Scene/TSAVPreviewExposure.h"
 #include "Scene/TSAVScenerySurface.h"
@@ -345,6 +346,65 @@ void ATSAVCameraActor::UpdateHousing()
 	Part(SceneRoot,Cube,FVector(10.25,0,-18.2),FVector(.2,1.35,.6),FColor(42,191,166));
 }
 
+void ATSAVCameraActor::SetOperatorVideoEnabled(bool bEnable)
+{
+	bEnableVideoOutput=bEnable;
+	ApplyCameraConfiguration();
+}
+
+bool ATSAVCameraActor::StoreShot(const FString& Name)
+{
+	const FString Clean=Name.TrimStartAndEnd();
+	if (Clean.IsEmpty() || Clean.Len()>80 || Shots.Num()>=100 ||
+		Shots.ContainsByPredicate([&](const auto& Shot){return Shot.Name.Equals(Clean,ESearchCase::IgnoreCase);})) return false;
+	auto& Shot=Shots.AddDefaulted_GetRef();
+	Shot.Name=Clean;
+	CaptureCameraKey(Shot.Pose);
+	return true;
+}
+
+UTexture* ATSAVCameraActor::SampleMonitor(int32 WidthLimit,int32 FramesPerSecond,double Now)
+{
+	if (!bEnableVideoOutput || !SceneCapture || !SceneCapture->IsRegistered() || !VideoRenderTarget) return nullptr;
+	// A real bus, private monitor or another full-rate consumer always wins.
+	if (SceneCapture->bCaptureEveryFrame || WidthLimit<=0 || FramesPerSecond<=0) return VideoRenderTarget;
+	if (!MonitorSensor)
+	{
+		MonitorSensor=NewObject<USceneCaptureComponent2D>(this,NAME_None,RF_Transient);
+		MonitorSensor->SetupAttachment(SceneCapture);
+		MonitorSensor->bCaptureEveryFrame=false;
+		MonitorSensor->bCaptureOnMovement=false;
+		MonitorSensor->bRenderInMainRenderer=false;
+		MonitorSensor->CaptureSource=SceneCapture->CaptureSource;
+		MonitorSensor->ShowFlags=SceneCapture->ShowFlags;
+		MonitorSensor->HiddenComponents=SceneCapture->HiddenComponents;
+		MonitorSensor->RegisterComponent();
+	}
+	const int32 Width=FMath::Min(VideoRenderTarget->SizeX,FMath::Max(160,WidthLimit));
+	const int32 Height=FMath::Max(1,FMath::RoundToInt(double(Width)*VideoRenderTarget->SizeY/VideoRenderTarget->SizeX));
+	UTextureRenderTarget2D* RT=MonitorSensor->TextureTarget;
+	if (!RT || RT->SizeX!=Width || RT->SizeY!=Height)
+	{
+		RT=NewObject<UTextureRenderTarget2D>(this,NAME_None,RF_Transient);
+		RT->RenderTargetFormat=RTF_RGBA8;
+		RT->ClearColor=FLinearColor::Black;
+		RT->InitAutoFormat(Width,Height);
+		MonitorSensor->TextureTarget=RT;
+		NextMonitor=0.;
+	}
+	if (Now>=NextMonitor)
+	{
+		// Keep fractional frame time between updates; never queue catch-up renders.
+		const double Period=1./FramesPerSecond;
+		NextMonitor=NextMonitor<=Now-Period ? Now+Period : NextMonitor+Period;
+		MonitorSensor->FOVAngle=SceneCapture->FOVAngle;
+		MonitorSensor->PostProcessSettings=SceneCapture->PostProcessSettings;
+		MonitorSensor->PostProcessBlendWeight=SceneCapture->PostProcessBlendWeight;
+		MonitorSensor->CaptureSceneDeferred();
+	}
+	return RT;
+}
+
 void ATSAVCameraActor::SetTSAVRealtimeCapture(AActor* Router, bool bActive)
 {
 	if (bActive) RealtimeRouters.Add(Router);
@@ -594,6 +654,7 @@ bool ATSAVCameraActor::SendViscaStop()
 
 bool ATSAVCameraActor::SendViscaPayload(const TArray<uint8>& Payload)
 {
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::Visca)) return false;
 	FIPv4Address Address;
 	if (Payload.IsEmpty() || !FIPv4Address::Parse(ViscaIpAddress, Address))
 	{
@@ -701,6 +762,24 @@ FString ATSAVCameraActor::CaptureTSAVState() const
 	Root->SetNumberField(TEXT("viscaPort"), ViscaPort);
 	Root->SetNumberField(TEXT("panSpeed"), ViscaPanSpeed);
 	Root->SetNumberField(TEXT("tiltSpeed"), ViscaTiltSpeed);
+	if (bBankB) Root->SetBoolField(TEXT("operatorB"),true);
+	if (!Shots.IsEmpty())
+	{
+		TArray<TSharedPtr<FJsonValue>> Values;
+		for (const auto& Shot:Shots)
+		{
+			const auto Value=MakeShared<FJsonObject>();
+			Value->SetStringField(TEXT("name"),Shot.Name);
+			Value->SetNumberField(TEXT("pan"),Shot.Pose.Pan);
+			Value->SetNumberField(TEXT("tilt"),Shot.Pose.Tilt);
+			Value->SetNumberField(TEXT("focal"),Shot.Pose.Focal);
+			Value->SetNumberField(TEXT("iris"),Shot.Pose.Aperture);
+			Value->SetNumberField(TEXT("focus"),Shot.Pose.Focus);
+			Value->SetNumberField(TEXT("zoom"),Shot.Pose.Zoom);
+			Values.Add(MakeShared<FJsonValueObject>(Value));
+		}
+		Root->SetArrayField(TEXT("shots"),Values);
+	}
 	FString Result;
 	FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Result));
 	return Result;
@@ -736,6 +815,26 @@ bool ATSAVCameraActor::RestoreTSAVState(const FString& State)
 	ViscaPort = Root->GetIntegerField(TEXT("viscaPort"));
 	ViscaPanSpeed = Root->GetIntegerField(TEXT("panSpeed"));
 	ViscaTiltSpeed = Root->GetIntegerField(TEXT("tiltSpeed"));
+	bBankB=false;
+	Root->TryGetBoolField(TEXT("operatorB"),bBankB);
+	Shots.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+	if (Root->TryGetArrayField(TEXT("shots"),Values))
+		for (const auto& Value:*Values)
+		{
+			const TSharedPtr<FJsonObject>* Json=nullptr;
+			FTSAVNamedCameraShot Shot;
+			auto& K=Shot.Pose;
+			if (Shots.Num()>=100) break;
+			if (!Value || !Value->TryGetObject(Json) || !Json || !*Json ||
+				!(*Json)->TryGetStringField(TEXT("name"),Shot.Name) || Shot.Name.Len()>80 || Shot.Name.TrimStartAndEnd().IsEmpty() ||
+				!(*Json)->TryGetNumberField(TEXT("pan"),K.Pan) || !(*Json)->TryGetNumberField(TEXT("tilt"),K.Tilt) ||
+				!(*Json)->TryGetNumberField(TEXT("focal"),K.Focal) || !(*Json)->TryGetNumberField(TEXT("iris"),K.Aperture) ||
+				!(*Json)->TryGetNumberField(TEXT("focus"),K.Focus) || !(*Json)->TryGetNumberField(TEXT("zoom"),K.Zoom)) continue;
+			if (FMath::Abs(K.Pan)<=180. && FMath::Abs(K.Tilt)<=90. && K.Focal>=1. && K.Focal<=2000. &&
+				K.Aperture>=.7 && K.Aperture<=64. && K.Focus>=1. && K.Focus<=1000000. && K.Zoom>=0. && K.Zoom<=1.)
+				Shots.Add(MoveTemp(Shot));
+		}
 	ApplyCameraConfiguration();
 	return true;
 }

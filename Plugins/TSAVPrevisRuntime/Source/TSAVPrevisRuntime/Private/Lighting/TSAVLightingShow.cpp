@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Lighting/TSAVLightingShow.h"
+#include "TSAVOutputPolicy.h"
 #include "Lighting/TSAVFader.h"
 #include "TSAVDMXFixture.h"
 #include "Lighting/TSAVBasicLights.h"
@@ -177,6 +178,29 @@ void ATSAVLightingShow::ClearProgrammer() { if (!SceneSent.IsEmpty()) KeepLiveEd
 bool ATSAVLightingShow::StoreGroup(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures)
 {
 	return StoreLightGroup(Number,Name,TArray<AActor*>(Fixtures));
+}
+
+bool ATSAVLightingShow::StoreFocusMark(const FTSAVFocusMark& Mark)
+{
+	auto Candidate=Data;
+	auto* Previous=Candidate.FocusMarks.FindByPredicate([&](const auto& Entry){return Entry.Id==Mark.Id;});
+	if (Previous) *Previous=Mark;
+	else Candidate.FocusMarks.Add(Mark);
+	FString Error;
+	if (!Validate(Candidate,Error)) return false;
+	Modify();
+	Data.FocusMarks=MoveTemp(Candidate.FocusMarks);
+	Changed();
+	return true;
+}
+
+bool ATSAVLightingShow::RemoveFocusMark(FGuid Id)
+{
+	if (!Data.FocusMarks.ContainsByPredicate([Id](const auto& M){return M.Id==Id;})) return false;
+	Modify();
+	Data.FocusMarks.RemoveAll([Id](const auto& M){return M.Id==Id;});
+	Changed();
+	return true;
 }
 
 bool ATSAVLightingShow::StoreLightGroup(int32 Number, const FString& Name, const TArray<AActor*>& Lights)
@@ -1076,6 +1100,7 @@ void ATSAVLightingShow::Flush()
 
 void ATSAVLightingShow::SendNetwork(ATSAVDMXFixture* Fixture,const TMap<FName,float>& Values)
 {
+	if (UTSAVOutputPolicy::Blocked(Fixture,ETSAVOutput::DMX)) return;
 	UDMXEntityFixturePatch* Patch = Fixture->GetFixturePatch();
 	const FDMXFixtureMode* Mode = Patch ? Patch->GetActiveMode() : nullptr;
 	if (!Mode) return;
@@ -1099,6 +1124,25 @@ void ATSAVLightingShow::SendNetwork(ATSAVDMXFixture* Fixture,const TMap<FName,fl
 bool ATSAVLightingShow::Validate(const FTSAVLightingShowData& Candidate, FString& Error)
 {
 	const auto Fail = [&](const TCHAR* Message) { Error = Message; return false; };
+	TSet<FGuid> MarkIds;
+	TSet<FString> MarkNames;
+	if (Candidate.FocusMarks.Num()>1024) return Fail(TEXT("Too many focus marks."));
+	for (const auto& Mark:Candidate.FocusMarks)
+	{
+		const FString Key=Mark.Name.TrimStartAndEnd().ToLower();
+		if (!Mark.Id.IsValid() || MarkIds.Contains(Mark.Id) || Key.IsEmpty() || MarkNames.Contains(Key) ||
+			Mark.Name.Len()>80 || Mark.LastPosition.ContainsNaN() || Mark.LocalOffset.ContainsNaN() ||
+			Mark.LastPosition.GetAbsMax()>1.e8 || Mark.LocalOffset.GetAbsMax()>1.e8 || Mark.Groups.Num()>1024)
+			return Fail(TEXT("Check focus mark identity, name and coordinates."));
+		TSet<int32> Bound;
+		for (int32 Number:Mark.Groups)
+		{
+			if (Number<1 || Bound.Contains(Number)) return Fail(TEXT("Invalid focus group."));
+			Bound.Add(Number);
+		}
+		MarkIds.Add(Mark.Id);
+		MarkNames.Add(Key);
+	}
 	if (Candidate.Version != 1) return Fail(TEXT("Unsupported lighting show version."));
 	if (Candidate.SelectedStack<0 || Candidate.SelectedStack>Candidate.OtherStacks.Num()
 		|| Candidate.StackName.TrimStartAndEnd().IsEmpty() || Candidate.StackName.Len()>64)

@@ -246,12 +246,13 @@ function stockLabel(ctx,m) {
   if(Math.abs(Math.round(f)-f)<1e-6)return `${Math.round(f)} ft`;
   return `${rounded(m,4)} m`;
 }
+const stockKey=c=>'cable|'+c.media.toLowerCase()+'|'+Math.round(c.packed*1000000);
 function requirements(ctx) {
   // Group by physical medium and ordered length. A different signal on the
   // same BNC assembly does not consume a second inventory SKU.
   const totals=new Map();
   for(const {r,g,lines} of compute(read(ctx))) if(!g.invalid) for (const c of lines) {
-    const key=`cable|${c.media.toLowerCase()}|${Math.round(c.packed*1000000)}`;
+    const key=stockKey(c);
     if(!totals.has(key)) totals.set(key,{key,category:'Cable',name:`${c.media} · ${stockLabel(ctx,c.packed)}`,qty:0,uses:[]});
     const row=totals.get(key);
     row.qty+=c.qty;
@@ -275,8 +276,11 @@ function issues(ctx){
 function fmt(m,unit,precision=2){return rounded(m/(unit==='m'?1:FT),precision);}
 function csvRows(ctx){
   const d=read(ctx),u=Units.forScene(ctx);
+  const numbered=d.runs.some(r=>list(r.cables).some(c=>Array.isArray(c.crewIds)));
   const rows=[['Route','From','To','From port','To port','Signal','Cable','Qty','Path (m)','Slack (%)','Loop each end (m)','Minimum each (m)','Pull each (m)','Pull each (ft)','Extra in link (m)','Link (m)','Limit (m)','Result','Source','Waypoints X Y Z (m)','Crew notes','Mass (kg/m)','Total pull mass (kg)','Passive link ID','Link limit (m)','Limit basis','From connector','To connector','Max current (A)','Route ID','From device ID','To device ID','From port ID','To port ID']];
+  if(numbered)rows[0].push('Cable IDs','Bundle ID');
   for(const {r,g,lines} of compute(d)) {
+    const raw=list(r.cables);
     for (const [i,c] of (lines.length?lines:[{}]).entries()) {
       const lengthCell=(n)=>g.invalid||n===undefined?'':u.active?n:rounded(n,4);
       const routeCell=g.points.map(p=>[p.x,p.y,p.z].map(n=>u.to(n,'length',3)).join(' ')).join(' / ');
@@ -285,6 +289,7 @@ function csvRows(ctx){
         c.extra??'',lengthCell(c.link),c.limit||'',[g.invalid||c.status||'No cables',g.provisional?'Example location':'',g.outside?'Outside room':''].filter(Boolean).join(' · '),c.p?.url||'',g.invalid?'':routeCell,text(r.notes),
         c.kgPerM||'',c.kgPerM?lengthCell(c.packed*c.kgPerM*c.qty):'',c.channel||'',c.effectiveLimit||'',c.basis||'',c.fromPortType||'',c.toPortType||'',c.maxAmps||'',
         text(r.id),text(r.from?.id),text(r.to?.id),c.fromPortId||'',c.toPortId||'']);
+      if(numbered)rows.at(-1).push(Array.isArray(raw[i]?.crewIds)?raw[i].crewIds.slice(0,c.qty).join(', '):'',text(r.crewBundle));
     }
   }
   if(u.active)rows[0][19]='Waypoints X Y Z ('+u.suffix('length')+')';
@@ -431,7 +436,7 @@ function nextRun(ctx,d,prior,actor){
   // manual passive-link IDs. DMX defaults to a single continuous link.
   for(const c of prior.cables){
     const next={...c};
-    for(const k of ['fromPort','toPort','fromPortId','toPortId','packed','extra','maxAmps'])delete next[k];
+    for(const k of ['fromPort','toPort','fromPortId','toPortId','packed','extra','maxAmps','crewIds'])delete next[k];
     if(!text(c.channel)&&['dmx','dmx3'].includes(c.profile))next.channel=c.channel='DMX-'+ctx.uid();
     r.cables.push(next);
   }
@@ -838,6 +843,7 @@ function render(root,ctx){
     const opts=Array.from(groups,([group,items])=>`<optgroup label="${group}">${
       items.map(a=>option(a.id,a.id==='custom'?'Custom cable type':`${a.signal} · ${a.media}`,a===p)).join('')}</optgroup>`).join('');
     return `<div class="cb-cable" data-cable="${i}">
+      ${Array.isArray(c.crewIds)?`<div class="cb-info">${esc([r.crewBundle,...c.crewIds.slice(0,t.qty)].filter(Boolean).join(' · '))}</div>`:''}
       <div class="cb-spec">
         ${field('Signal and assembly',`<select data-prop="profile">${customLines.length?`<optgroup label="Copy a custom type">${customLines.map((line,j)=>option('type:'+j,`${line.signal||'Custom'} · ${line.media}`,false)).join('')}</optgroup>`:''}${opts}</select>`)}
         ${field('Qty',number('qty',t.qty,1,10000,'qty'))}
@@ -916,6 +922,7 @@ function render(root,ctx){
           ${button('colors','Cable colors'+(s.hidden?.length?' ('+all.length+' / '+s.runs.length+')':''),'primary')}
           ${button('walls','LED walls','',ctx.nova?'':'disabled')}
           ${button('csv','Export CSV','',s.runs.length?'':'disabled')}
+          ${button('labels','Cable labels')}
         </div>
       </div>
       <div class="row cb-bar">
@@ -1119,6 +1126,7 @@ function render(root,ctx){
       if(action==='power'){ctx.openCableLoads=true;return ctx.go('power');}
       if(action==='inventory')return ctx.go('inventory');
       if(action==='csv')return ctx.csv('Cable-schedule.csv',csvRows(ctx));
+      if(action==='labels'){ctx.crewView={tab:'patch'};return ctx.go('crew');}
       if(action==='undo'&&undo){
         s.runs=JSON.parse(undo.runs);s.ports=JSON.parse(undo.ports);index=undo.index;undo=null;commit(false);return;
       }
@@ -1144,7 +1152,8 @@ function render(root,ctx){
           const clone=JSON.parse(JSON.stringify(r));
           clone.id=ctx.uid();clone.name=`${label(r)} copy`;clone.color=rgb('',s.runs.length);
           delete clone.ledWall;delete clone.wallPlan;
-          for(const c of clone.cables)delete c.channel;
+          delete clone.crewBundle;
+          for(const c of clone.cables){delete c.channel;delete c.crewIds;}
           s.runs.push(clone);index=s.runs.length-1;commit(false);return;
         }
         case 'delete':remember();s.runs.splice(index,1);index=Math.max(0,index-1);commit(false);return;
@@ -1273,7 +1282,8 @@ function render(root,ctx){
   }
   repaint();
 }
-const api={render,requirements,paths,issues,csvRows,ports:ctx=>read(ctx).ports};
+const api={render,requirements,paths,issues,csvRows,ports:ctx=>read(ctx).ports,
+  crewRows:ctx=>compute(read(ctx)),area,stockKey};
 if(typeof window!=='undefined')window.TSAVCable=api;
 if(typeof module!=='undefined'&&module.exports)module.exports={...api,profiles,read,compute,newRun,insert,nextRun,setPort,visible,hits,replaceWall,trunk,patchCameras};
 })();

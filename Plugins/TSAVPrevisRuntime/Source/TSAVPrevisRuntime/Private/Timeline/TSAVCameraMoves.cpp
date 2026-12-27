@@ -77,10 +77,15 @@ namespace TSAVCameraMoves
 
 struct UTSAVTimeline::FCameraRun
 {
-	TWeakObjectPtr<ATSAVCameraActor> Actor;
-	FGuid Id;
-	ETSAVLensPreset InitialLens=ETSAVLensPreset::Custom;
-	TArray<FTSAVCameraKey> Pending;
+	struct FHead
+	{
+		TWeakObjectPtr<ATSAVCameraActor> Actor;
+		FGuid Id;
+		ETSAVLensPreset InitialLens=ETSAVLensPreset::Custom;
+		TArray<FTSAVCameraKey> Pending;
+		bool Capture(double Cursor,bool bForce);
+	};
+	TArray<FHead> Heads;
 };
 
 bool FTSAVTimelineData::ValidateCameraMoves() const
@@ -94,7 +99,7 @@ bool FTSAVTimelineData::ValidateCameraMoves() const
 	for (const auto& Row : CameraTracks)
 	{
 		if (!Row.Id.IsValid() || Seen.Contains(Row.Id) || Row.Name.TrimStartAndEnd().IsEmpty() || Row.Name.Len()>200 ||
-			Row.Keys.Num()<2 || !Row.Keys[0].bCut) return false;
+			(!Row.Keys.IsEmpty() && (Row.Keys.Num()<2 || !Row.Keys[0].bCut))) return false;
 		Seen.Add(Row.Id);
 		Count+=Row.Keys.Num();
 		if (Count>TSAVCameraMoves::MaxSamples) return false;
@@ -110,19 +115,18 @@ bool FTSAVTimelineData::ValidateCameraMoves() const
 
 FGuid UTSAVTimeline::RecordingCameraId() const
 {
-	return CameraRecording?CameraRecording->Id:FGuid();
+	return CameraRecording?CameraRecording->Heads[0].Id:FGuid();
 }
 
 void UTSAVTimeline::EvaluateCameraMoves()
 {
 	if (Data.CameraTracks.IsEmpty()) return;
-	const FGuid Live=RecordingCameraId();
 	// Resolve saved source IDs against the current world, including replacements
 	// after load or undo. Missing cameras retain their takes for later recovery.
 	for (TActorIterator<ATSAVCameraActor> It(GetWorld()); It; ++It)
 	{
 		const FGuid Id=It->CameraId;
-		if (Id==Live) continue;
+		if (CameraRecording && CameraRecording->Heads.ContainsByPredicate([Id](const auto& Head){return Head.Id==Id;})) continue;
 		const auto* Row=Data.CameraTracks.FindByPredicate([Id](const auto& Track){return Track.Id==Id;});
 		if (Row && !Row->Keys.IsEmpty())
 			It->ApplyCameraKey(TSAVCameraMoves::At(Row->Keys,Cursor,It->IsPTZ()));
@@ -131,9 +135,16 @@ void UTSAVTimeline::EvaluateCameraMoves()
 
 bool UTSAVTimeline::CaptureCameraMove(bool bForce)
 {
-	auto* Camera=CameraRecording->Actor.Get();
-	if (!Camera || Camera->CameraId!=CameraRecording->Id) return false;
-	auto& Samples=CameraRecording->Pending;
+	for (auto& Head:CameraRecording->Heads)
+		if (!Head.Capture(Cursor,bForce)) return false;
+	return true;
+}
+
+bool UTSAVTimeline::FCameraRun::FHead::Capture(double Cursor,bool bForce)
+{
+	auto* Camera=Actor.Get();
+	if (!Camera || Camera->CameraId!=Id) return false;
+	auto& Samples=Pending;
 	if (!bForce && !Samples.IsEmpty() && Cursor-Samples.Last().Seconds<TSAVCameraMoves::Interval-TSAVCameraMoves::Epsilon)
 		return true;
 	FTSAVCameraKey K;
@@ -158,36 +169,47 @@ bool UTSAVTimeline::CaptureCameraMove(bool bForce)
 
 bool UTSAVTimeline::BeginCameraMove(ATSAVCameraActor* Camera)
 {
-	if (!IsValid(Camera) || Camera->GetWorld()!=GetWorld() || !Camera->CameraId.IsValid() ||
+	return BeginCameraPair(Camera,nullptr);
+}
+
+bool UTSAVTimeline::BeginCameraPair(ATSAVCameraActor* First,ATSAVCameraActor* Second)
+{
+	if (!IsValid(First) || (Second && (!IsValid(Second) || First->CameraId==Second->CameraId)) ||
 		bPlaying || bChase || RecordingCamera() || ControlledId().IsValid() || Cursor>=86399.999)
 	{
-		Note=TEXT("Pause playback, leave Blocking and choose a camera before recording.");
+		Note=TEXT("Pause playback, leave Blocking and choose distinct cameras before recording.");
 		return false;
 	}
-	if (Data.CameraTracks.Num()>=TSAVCameraMoves::MaxTracks &&
-		!Data.CameraTracks.ContainsByPredicate([Camera](const auto& Row){return Row.Id==Camera->CameraId;}))
+	auto Session=MakeShared<FCameraRun>();
+	int32 Count=Data.CameraTracks.Num();
+	for (auto* Camera:{First,Second})
 	{
-		Note=TEXT("Camera track limit reached.");
-		return false;
+		if (!Camera) continue;
+		if (Camera->GetWorld()!=GetWorld() || !Camera->CameraId.IsValid() || FindCue(Camera->CameraId) || FindPerformer(Camera->CameraId))
+		{
+			Note=TEXT("Check the camera and its timeline ID.");
+			return false;
+		}
+		if (!Data.CameraTracks.ContainsByPredicate([Camera](const auto& Row){return Row.Id==Camera->CameraId;}) &&
+			++Count>TSAVCameraMoves::MaxTracks)
+		{
+			Note=TEXT("Camera track limit reached.");
+			return false;
+		}
+		auto& Head=Session->Heads.AddDefaulted_GetRef();
+		Head.Actor=Camera;
+		Head.Id=Camera->CameraId;
+		Head.InitialLens=Camera->LensPreset;
+		if (!Head.Capture(Cursor,true))
+		{
+			Note=TEXT("Check the camera and lens settings before recording.");
+			return false;
+		}
 	}
-	if (FindCue(Camera->CameraId) || FindPerformer(Camera->CameraId))
-	{
-		Note=TEXT("The camera and another timeline row share an ID.");
-		return false;
-	}
-	CameraRecording=MakeShared<FCameraRun>();
-	CameraRecording->Actor=Camera;
-	CameraRecording->Id=Camera->CameraId;
-	CameraRecording->InitialLens=Camera->LensPreset;
-	if (!CaptureCameraMove(true))
-	{
-		CameraRecording.Reset();
-		Note=TEXT("Check the camera and lens settings before recording.");
-		return false;
-	}
+	CameraRecording=Session;
 	Play();
 	if (!bPlaying) {CameraRecording.Reset();return false;}
-	Note=TEXT("Recording a camera move. Other tracks follow the timeline.");
+	Note=Second?TEXT("Recording both camera operators in sync."):TEXT("Recording a camera move. Other tracks follow the timeline.");
 	++Generation;
 	return true;
 }
@@ -195,48 +217,59 @@ bool UTSAVTimeline::BeginCameraMove(ATSAVCameraActor* Camera)
 void UTSAVTimeline::EndCameraMove(bool bKeep)
 {
 	if (!RecordingCamera()) return;
-	const bool bComplete=bKeep && CaptureCameraMove(true);
+	bool bComplete=bKeep && CaptureCameraMove(true);
 	auto Session=MoveTemp(CameraRecording);
 	Release(false);
-	auto& Take=Session->Pending;
-	const auto* Camera=Session->Actor.Get();
-	if (bComplete && Camera && Take.Num()>=2)
+	// Both punches must fit, including the archived versions. Commit atomically
+	// to avoid a half-saved show if an operator loses their camera mid-take.
+	if (bComplete)
 	{
-		int32 Capacity=TSAVCameraMoves::MaxSamples;
-		FTSAVCameraTrack* Target=nullptr;
-		for (auto& Row : Data.CameraTracks)
-			if (Row.Id==Session->Id) Target=&Row;
-			else Capacity-=Row.Keys.Num();
-		FTSAVCameraTrack New;
-		if (TSAVCameraMoves::Splice(Target?Target->Keys:New.Keys,Take,Camera->IsPTZ(),Capacity))
+		auto Candidate=Data;
+		for (auto& Head:Session->Heads)
 		{
-			if (!Target) Target=&Data.CameraTracks.Add_GetRef(MoveTemp(New));
-			Target->Id=Session->Id;
-			Target->Name=Camera->GetTSAVVideoSourceName().ToString().TrimStartAndEnd().Left(200);
-			if (Target->Name.IsEmpty()) Target->Name=TEXT("Camera");
-			Note=TEXT("Camera move recorded. Save the event to keep it.");
+			const auto* Camera=Head.Actor.Get();
+			if (!Camera || Head.Pending.Num()<2) { bComplete=false; break; }
+			auto* Target=Candidate.CameraTracks.FindByPredicate([&Head](const auto& Row){return Row.Id==Head.Id;});
+			if (!Target)
+			{
+				Target=&Candidate.CameraTracks.AddDefaulted_GetRef();
+				Target->Id=Head.Id;
+				Target->Name=Camera->GetTSAVVideoSourceName().ToString().TrimStartAndEnd().Left(200);
+				if (Target->Name.IsEmpty()) Target->Name=TEXT("Camera");
+			}
+			else if (!Target->Keys.IsEmpty() && !ArchiveCameraTake(*Target)) {bComplete=false;break;}
+			if (!TSAVCameraMoves::Splice(Target->Keys,Head.Pending,Camera->IsPTZ(),TSAVCameraMoves::MaxSamples))
+				{bComplete=false;break;}
+		}
+		if (bComplete && Candidate.ValidateCameraMoves() && Candidate.Validate())
+		{
+			Data.CameraTracks=MoveTemp(Candidate.CameraTracks);
+			Note=Session->Heads.Num()==2?TEXT("Two moves recorded. Save the show to keep both tracks."):
+				TEXT("Camera move recorded. Save the event to keep it.");
 			Changed();
 			return;
 		}
 	}
-	Seek(Take[0].Seconds);
-	if (auto* Actor=Session->Actor.Get(); Actor && Actor->CameraId==Session->Id)
-	{
-		// Restoring focal length can itself switch a prime to Custom. Restore
-		// the original preset after the optical values and head pose are back.
-		Actor->ApplyCameraKey(Take[0]);
-		Actor->LensPreset=Session->InitialLens;
-	}
+	Seek(Session->Heads[0].Pending[0].Seconds);
+	for (const auto& Head:Session->Heads)
+		if (auto* Actor=Head.Actor.Get(); Actor && Actor->CameraId==Head.Id)
+		{
+			Actor->ApplyCameraKey(Head.Pending[0]);
+			Actor->LensPreset=Head.InitialLens;
+		}
 	Note=!bKeep ? TEXT("Camera take discarded. Previous moves preserved.") :
-		Take.Num()<2 ? TEXT("Take too short. Previous moves preserved.") : TEXT("Unable to keep the camera take. Previous moves preserved.");
+		Session->Heads[0].Pending.Num()<2 ? TEXT("Take too short. Previous moves preserved.") :
+		TEXT("Unable to keep camera moves. Check take limits. Previous moves preserved.");
 	++Generation;
 }
 
 bool UTSAVTimeline::ClearCameraMoves(FGuid Id)
 {
-	if (bPlaying || bChase || ControlledId().IsValid() ||
-		!Data.CameraTracks.RemoveAll([Id](const auto& Row){return Row.Id==Id;})) return false;
-	Note=TEXT("Camera moves cleared.");
+	if (bPlaying || bChase || ControlledId().IsValid()) return false;
+	auto* Row=Data.CameraTracks.FindByPredicate([Id](const auto& Item){return Item.Id==Id;});
+	if (!Row || Row->Keys.IsEmpty() || !ArchiveCameraTake(*Row)) return false;
+	Row->Keys.Reset();
+	Note=TEXT("Camera moves cleared. The take remains in the library.");
 	Changed();
 	return true;
 }

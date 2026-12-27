@@ -1,10 +1,63 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.22
+## Upgrade to 5.9.23
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Production tools in 5.9.23
+
+### Issue crew paperwork and paired labels
+
+Give every department the same revision of the show. Use a spare example project to rehearse a last-minute patch change.
+
+1. **Prepare the pull**  In **Show planner > Cable paths**, finish the routes and port names. In **Truck pack**, pack the selected stock, add case destinations and assign unload waves. Resolve cases blocking earlier drops.
+2. **Schedule the crew**  Open **Build > Crew packets and labels > Calls & tasks**. Add department leads and calls. Assign checks to the crew and set prerequisite tasks, such as testing power before running a wall.
+3. **Issue the plan**  Review **Patch & labels** in rack and stage order. Check the physical cable IDs, any parent bundle IDs and packed case references. Resolve warnings and choose **Issue**. Add a note and save the event.
+4. **Print a department copy**  Select the issued revision and team in **Paperwork**. Use **View sheet** for a proof, **Export crew set** for separate department files or **Export packet** for the selected team. You can also choose labels, line checks, calls, manifest or case cards separately. Open the exported HTML in a browser to print or save as PDF. Verify the scale with one label pair.
+5. **Check cases offline**  In **Cases & scans**, choose a checkpoint and team. Scan the card with a keyboard-style QR reader or type the case ID and press Enter. Check missing and duplicate cases at prep, truck loading, arrival and return. Export the scan log as CSV.
+6. **Change a patch**  Choose **Return to draft**, edit the port in Cable paths, then open **Changes**. Issue the revised plan. Use **Export changes & replacement pairs** and collect retired labels. Save the event again.
+
+Match the run ID on both ends to the patch sheet. Confirm the prior revision still shows the original port.
+
+### Check sightlines, clearances and loads
+
+Open Build > Design checks after laying out the room. Use a copy of your event to compare alternatives.
+
+1. **Look from each seat**  In **Sightlines**, select a target or enter a point. Set eye height above the seating surface. Review the colored seats and the listed blockers. With an imported venue, choose **Include venue mesh** to trace the model. Export seat results to CSV.
+2. **Try a trim change**  In **Clearance sweep**, choose the moving object, axis, start and end offsets and extra space. Scrub the motion or use **First contact**. Check the contact intervals before editing the room. This tests translation of approximate equipment envelopes.
+3. **Hand off an LED processor**  Apply the wall routing in **Cable paths**. In **Processor packet**, verify the raster, crops, port loads and first cabinet on each output. Set the issue number. Choose **Export packet + test pattern** and **Cabinet CSV**.
+4. **Prepare a delay worksheet**  Choose a **Reference** and a **Listener mark** in **Delay alignment**. Enter the listener position and ear height, speed of sound and device latency. Compare arrival times and export the worksheet for field measurement.
+5. **Compare equipment profiles**  In **What-if loads**, select a stock profile and enter the replacement ratings. Choose **Compare loads**. Review phase, circuit, PA and rigging differences before confirming **Apply planning ratings**. This edits planning data for matching product keys and leaves the 3D geometry in place.
+
+Confirm the original plan remains unchanged when you leave a comparison without applying it. Use site measurements and qualified review for equipment and rigging decisions.
+
+### Run two cameras and rehearse a backup
+
+Use two local XInput controllers on the same Windows machine. An operator can also run the camera desk alone.
+
+1. **Check the camera bank**  Open **Video > Camera control > Readiness**. Review each camera number and resolve missing, locked or disabled feeds. Reconnect a feed or use **Locate** to find it in the room.
+2. **Save a shot**  In **Shot presets** name the framing and choose **Store shot**. Change the lens and aim. Recall with **Cut** or a timed **Move**. Put the camera off Program before recalling.
+3. **Assign the second operator**  Stop playback. In **Operators**, assign B cameras, choose distinct controller slots and enable two operators. Select **Control camera** and center both controllers. The D-pad cycles each assigned bank.
+4. **Transfer a camera**  Request the camera for A or B. The current operator accepts with gamepad A or declines with gamepad B. Use **Record both** and **Keep both** to put both moves on the timeline.
+5. **Budget background views**  In **Multiview** adjust resolution and frame rate for background tiles. Watch the frame time and LOW badges while switching Program, Preview or control. The priority feeds keep the normal capture path.
+6. **Rehearse failover**  With external output locked, open **Video switcher > Backup drill** and pair the current Program feed with a standby. **Simulate loss** masks the local monitor and cues the real Preview bus. Verify Preview before using **CUT**, which changes Program. End the drill.
+
+Review the two camera rows on the timeline. Verify the backup appears on Preview before you confirm the cut.
+
+### Rehearse privately and compare takes
+
+Keep the rig offline while testing virtual cues, alternate movement and new stage marks.
+
+1. **Lock outputs first**  Open **Outputs > Lock all show outputs**. Verify **PRIVATE** on the top bar. This stops MIDI out, direct Art-Net, DMX ports, VISCA and NDI Program. Local sound and inputs remain available. The lock applies for this application session. It does not stop physical motion or guarantee a receiver blackout.
+2. **Find an editor**  Press `Ctrl+K` in the viewer or choose **Find**. Search for pixel map, focus or a department. Follow the menu path or choose **Open**. A missing prerequisite appears on the result.
+3. **Bind a lighting position**  Save a fixture group. Select the lectern in 3D and open **Lighting > Focus positions**. Name the mark, choose **Link to selection**, adjust height, select the groups and save. A fixed mark can use world coordinates without a link.
+4. **Check aim before committing**  Move the lectern, reopen its mark and choose **Preview aim**. Review the old and proposed target, included heads and skips. Choose **Approve aim for listed fixtures** only when the list is correct.
+5. **Save alternate takes**  Keep a camera move or walk in Blocking. Name the active take in the movement inspector. Record another pass. The previous track, including sections outside the punch, becomes an alternate. Compare finish times and choose **Use** at a cue to see the difference. Save the show.
+6. **Review one protocol at a time**  Choose **PRIVATE > Review** on the needed protocol. Confirm the destination and allow only that output. VISCA commands may resume immediately. Restart stopped senders in their respective tools. The top bar shows **PARTIAL LOCK** while some protocols remain locked.
+
+Reopen the show and confirm the named take and linked mark are still available. Recheck output permissions after restarting the application.
 
 ## Set up the workspace
 

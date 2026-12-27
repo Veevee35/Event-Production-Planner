@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Lighting/TSAVArtNetOutput.h"
+#include "TSAVOutputPolicy.h"
 #include "Lighting/TSAVArtChannels.h"
 #include "Lighting/TSAVLightingShow.h"
 #include "TSAVDMXFixtureCatalog.h"
@@ -178,6 +179,7 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 
 bool UTSAVArtNetOutput::Start(const FTSAVArtRoute& Route,const FTSAVArtReview& Approved)
 {
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::ArtNet)) {Note=TEXT("Private rehearsal locks Art-Net. Review Outputs first."); return false;}
 	if(Sending())return false;
 	if(const auto* Show=ATSAVLightingShow::Find(GetWorld());Show && Show->IsBlind())
 	{
@@ -253,6 +255,7 @@ void UTSAVArtNetOutput::Stop(const FString& Reason)
 }
 bool UTSAVArtNetOutput::SendFrame()
 {
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::ArtNet)) {Stop(TEXT("Private rehearsal"));return false;}
 	if(!Sending())return false;
 	const auto* Show=ATSAVLightingShow::Find(GetWorld());
 	const bool bBlind=Show && Show->IsBlind();

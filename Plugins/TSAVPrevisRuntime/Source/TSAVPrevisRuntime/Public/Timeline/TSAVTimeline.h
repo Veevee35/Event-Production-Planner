@@ -55,6 +55,14 @@ struct FTSAVBlockingKey
 };
 
 USTRUCT()
+struct FTSAVBlockingTake
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<FTSAVBlockingKey> Keys;
+};
+
+USTRUCT()
 struct FTSAVPerformerTrack
 {
 	GENERATED_BODY()
@@ -64,6 +72,8 @@ struct FTSAVPerformerTrack
 	UPROPERTY() double Yaw=180;
 	UPROPERTY() int32 ColorIndex=0;
 	UPROPERTY() TArray<FTSAVBlockingKey> Keys;
+	UPROPERTY() FString ActiveTake=TEXT("Take 1");
+	UPROPERTY() TArray<FTSAVBlockingTake> Alternates;
 };
 
 /** A virtual camera pose. Focal length is in mm and focus distance is in cm. */
@@ -82,12 +92,22 @@ struct FTSAVCameraKey
 };
 
 USTRUCT()
+struct FTSAVCameraTake
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<FTSAVCameraKey> Keys;
+};
+
+USTRUCT()
 struct FTSAVCameraTrack
 {
 	GENERATED_BODY()
 	UPROPERTY() FGuid Id;
 	UPROPERTY() FString Name;
 	UPROPERTY() TArray<FTSAVCameraKey> Keys;
+	UPROPERTY() FString ActiveTake=TEXT("Take 1");
+	UPROPERTY() TArray<FTSAVCameraTake> Alternates;
 };
 
 USTRUCT()
@@ -102,6 +122,7 @@ struct FTSAVTimelineData
 	UPROPERTY() FString Input;
 	UPROPERTY() FString Output;
 	bool Validate() const;
+	bool ValidateTakes() const;
 	bool ValidateBlocking() const;
 	bool ValidateCameraMoves() const;
 };
@@ -146,6 +167,9 @@ public:
 	bool SetPerformerHome(FGuid Id,FVector Feet,double Yaw);
 	bool RemovePerformer(FGuid Id);
 	bool ClearMovement(FGuid Id);
+	bool SelectTake(FGuid Id,int32 Index);
+	bool NameTake(FGuid Id,const FString& Name);
+	bool DeleteTake(FGuid Id,int32 Index);
 	bool ShiftMovement(FGuid Id,double NewStart);
 	bool ControlPerformer(FGuid Id);
 	void LeavePerformer();
@@ -160,6 +184,7 @@ public:
 	double TakeStart() const;
 
 	bool BeginCameraMove(ATSAVCameraActor* Camera);
+	bool BeginCameraPair(ATSAVCameraActor* First,ATSAVCameraActor* Second);
 	void EndCameraMove(bool bKeep=true);
 	bool RecordingCamera() const { return CameraRecording.IsValid(); }
 	FGuid RecordingCameraId() const;
@@ -186,6 +211,8 @@ private:
 	TSharedPtr<FRun> Run;
 	struct FCameraRun;
 	TSharedPtr<FCameraRun> CameraRecording;
+	bool ArchiveCameraTake(FTSAVCameraTrack& Row);
+	bool ArchiveMovementTake(FTSAVPerformerTrack& Row);
 	void EvaluateCameraMoves();
 	bool CaptureCameraMove(bool bForce);
 	struct FBlockingRun;

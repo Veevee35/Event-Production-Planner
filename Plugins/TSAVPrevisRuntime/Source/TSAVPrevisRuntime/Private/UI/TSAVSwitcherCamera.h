@@ -11,11 +11,14 @@ class ATSAVCameraActor;
 class ATSAVVideoSwitcher;
 class FSlateApplication;
 class SWindow;
+class SVerticalBox;
+class SScrollBox;
 class UTSAVCommandSubsystem;
 class UTSAVCameraControlWidget;
 class UTSAVMainWidget;
 class UTSAVTimeline;
 struct FTSAVCameraSelection;
+struct FTSAVVideoInput;
 
 namespace TSAVSwitch
 {
@@ -29,12 +32,14 @@ namespace TSAVSwitch
 		virtual ~SCameraDesk() override;
 		void SelectInput(FGuid Input);
 		FGuid SelectedInput() const {return InputId;}
+		FGuid StationBInput() const {return bDual && IsControlling()?InputB:FGuid();}
 		bool IsControlling() const {return bOperating && !bSuspended;}
 		bool IsTaking() const {return bTake;}
 		FText SensitivityLabel() const;
 		void KeepMove() {if (bTake) EndTake(true);}
 #if !UE_BUILD_SHIPPING
 		void VerifyMultiviewControl();
+		void VerifyOperations();
 #endif
 		virtual void Tick(const FGeometry& Geometry,double Time,float Delta) override;
 
@@ -64,6 +69,49 @@ namespace TSAVSwitch
 		void SetAutoFocus(bool bOn);
 		void FrameStage();
 		FGuid InputId;
+
+		// Per-desk assignments stay independent of the single-user auto-detect slot.
+		bool bDual=false;
+		int32 SlotA=0,SlotB=1;
+		TWeakObjectPtr<ATSAVCameraActor> TargetB;
+		FGuid InputB,Request;
+		bool bFromB=false;
+		FTSAVBlockingPad PadB;
+		FTSAVCameraPreferences RatesB;
+		FTSAVCameraPreferences::EAxis AxisB=FTSAVCameraPreferences::EAxis::Pan;
+		bool bAutoB=false;
+		FString BeforeB;
+		bool ValidB() const;
+		void SetDual(bool bEnable);
+		void ChooseB(ATSAVCameraActor* Camera,FGuid Id);
+		void StepB(int32 Direction);
+		void CommitB();
+		void DriveB(float Delta);
+		void Assign(ATSAVCameraActor* Camera);
+		void HandleTransfer();
+		void Transfer(ATSAVCameraActor* Camera);
+		FText OperatorStatus() const;
+
+		enum class EDeskPage : uint8 { Controls, Readiness, Presets, Operators };
+		EDeskPage DeskPage=EDeskPage::Controls;
+		TSharedPtr<SVerticalBox> Extras;
+		uint32 ExtrasHash=0;
+		void RefreshTools(bool bForce=false);
+		TSharedRef<SWidget> Pages();
+		void BuildReadiness(const TArray<ATSAVCameraActor*>& Cameras);
+		void BuildPresets();
+		void BuildOperators(const TArray<ATSAVCameraActor*>& Cameras);
+		void Locate(ATSAVCameraActor* Camera);
+		void Reconnect(ATSAVCameraActor* Camera);
+		const FTSAVVideoInput* InputFor(const ATSAVCameraActor* Camera) const;
+
+		FString ShotDraft,MovingName;
+		FTSAVCameraKey StartPose,EndPose;
+		float Duration=2,Elapsed=0;
+		bool OnProgram() const;
+		void Recall(const FString& Name,bool bTimed);
+		void StopRecall();
+		void AdvanceRecall(float Delta);
 #if !UE_BUILD_SHIPPING
 		int32 ReviewFrame=0;
 		bool bReviewFocus=true;

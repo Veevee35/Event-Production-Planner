@@ -34,6 +34,10 @@ struct TSAVLEDTOOLS_API FTSAVVideoInput
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Video Input")
 	FGuid InputId;
 
+	/** Optional backup for a Preview-first loss drill. Session state stays in the local monitor. */
+	UPROPERTY()
+	FGuid StandbyId;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Video Input")
 	FText Label;
 
@@ -107,6 +111,11 @@ public:
 
 	/** Empty resets to automatic order. This never changes an input or bus. */
 	bool SetMultiviewOrder(const TArray<FGuid>& Order);
+	int32 TileWidth=640;
+	int32 TileRate=15;
+	bool SetStandby(FGuid Primary,FGuid Standby);
+	FGuid GetStandby(FGuid Primary) const;
+	bool CueStandby(FGuid Primary);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Event Production Planner|Video|Buses")
 	TArray<FTSAVVideoBus> Buses;

@@ -58,17 +58,32 @@ namespace TSAVPlanReview
             ++N;
         }
         if(N!=1)return false;
-        int Panels=0,PA=0,FOH=0;
+        int Panels=0,PA=0,FOH=0,Seats=0,Coordinates=0;
         auto Snapshot=API->Snapshot();
         for(const auto& Data: Snapshot->GetArrayField(TEXT("devices")))
         {
             auto D=Data->AsObject();
+            if(D->HasField(TEXT("seats")))
+            {
+                const auto& Points=D->GetArrayField(TEXT("seats"));
+                if(Points.Num()!=3*D->GetIntegerField(TEXT("qty")))return false;
+                Seats+=Points.Num()/3;
+            }
+            if(D->HasField(TEXT("panelGrid")))
+            {
+                const int32 Count=D->GetArrayField(TEXT("panelGrid")).Num();
+                if(D->GetArrayField(TEXT("cabinetMap")).Num()!=9*Count ||
+                   D->GetIntegerField(TEXT("tileWidth"))!=192 || D->GetIntegerField(TEXT("tileHeight"))!=96)return false;
+                Coordinates+=Count;
+            }
             if(D->GetStringField(TEXT("category"))==TEXT("FOH"))FOH++;
             if(D->GetStringField(TEXT("key")).StartsWith(TEXT("panel:")) && D->GetStringField(TEXT("model")).Contains(TEXT("192 x 96")))Panels+=D->GetIntegerField(TEXT("qty"));
             if(D->GetStringField(TEXT("category"))==TEXT("Audio"))PA+=D->GetIntegerField(TEXT("qty"));
         }
         UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PLAN_SCENE panels=%d pa=%d foh=%d"),Panels,PA,FOH);
         if(!FOH||!PA||Panels!=Options.Video.Columns*Options.Video.Rows*2)return false;
+        if(Seats!=Options.Guests || Coordinates!=Panels)return false;
+        UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PLANNER_GEOMETRY_PASS seats=%d cabinets=%d"),Seats,Coordinates);
         CastChecked<ATSAVPlayerController>(W->GetFirstPlayerController())->ViewFrom(Layout.ViewLocation,Layout.ViewTarget);
         return true;
     }

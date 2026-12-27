@@ -230,6 +230,7 @@ bool UTSAVTimeline::ClearMovement(FGuid Id)
 {
 	auto* Row=FindPerformer(Id);
 	if (!CanEditCast() || !Row) return false;
+	if (!ArchiveMovementTake(*Row)) return false;
 	Row->Keys.Empty();
 	EvaluateBlocking();
 	Note=TEXT("Movement cleared. Character returned to its starting mark.");
@@ -347,7 +348,7 @@ void UTSAVTimeline::EndMovement(bool bKeep)
 	auto& Take=CastState->Pending;
 	int32 Available=TSAVBlocking::MaxSamples;
 	for (const auto& Item : Data.Performers) Available-=Item.Keys.Num();
-	if (bKeep && Row && Take.Num()>=2 && Take.Num()+2<=Available)
+	if (bKeep && Row && Take.Num()>=2 && Take.Num()+2<=Available && ArchiveMovementTake(*Row))
 	{
 		TSAVBlocking::Splice(*Row,Take);
 		Note=TEXT("Movement recorded. Save the event to keep it.");
@@ -357,7 +358,7 @@ void UTSAVTimeline::EndMovement(bool bKeep)
 	{
 		Seek(CastState->Start);
 		Note=!bKeep?TEXT("Take discarded. Previous motion preserved."):
-			Take.Num()<2?TEXT("Take too short. Try again."):TEXT("Movement capacity reached. Previous take preserved.");
+			Take.Num()<2?TEXT("Take too short. Try again."):TEXT("Movement or alternate capacity reached. Remove a saved take or shorten the recording.");
 	}
 	Take.Empty();
 	EvaluateBlocking(true);

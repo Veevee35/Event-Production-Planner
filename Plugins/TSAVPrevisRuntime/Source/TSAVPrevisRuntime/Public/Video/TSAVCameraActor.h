@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "TSAVStateSerializable.h"
 #include "TSAVVideoSourceProvider.h"
+#include "Timeline/TSAVTimeline.h"
 
 #include "TSAVCameraActor.generated.h"
 
@@ -16,7 +17,11 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UTexture;
 class UTextureRenderTarget2D;
-struct FTSAVCameraKey;
+struct FTSAVNamedCameraShot
+{
+	FString Name;
+	FTSAVCameraKey Pose;
+};
 
 UENUM(BlueprintType)
 enum class ETSAVCameraType : uint8
@@ -116,6 +121,16 @@ public:
 	/** Local head and lens movement. Leaves the mount, gain and VISCA transport untouched. */
 	void CaptureCameraKey(FTSAVCameraKey& Key) const;
 	void ApplyCameraKey(const FTSAVCameraKey& Key);
+
+	/** Head-relative lens and framing marks. Never issue a VISCA command. */
+	TArray<FTSAVNamedCameraShot> Shots;
+	bool StoreShot(const FString& Name);
+	// Operator bank is saved, controller assignments and active sessions are local.
+	bool bBankB=false;
+
+	/** Dedicated, rate-limited off-air sample. The output target is never resized. */
+	UTexture* SampleMonitor(int32 WidthLimit,int32 FramesPerSecond,double Now);
+	void SetOperatorVideoEnabled(bool bEnable);
 	/** Recover a wide shot of the largest visible stage. No change if none is available. */
 	bool FrameStageForOperator();
 	/** Sample the center of the simulated feed. A miss leaves the last focus distance intact. */
@@ -216,6 +231,9 @@ private:
 	TObjectPtr<UTextureRenderTarget2D> VideoRenderTarget;
 	UPROPERTY(Transient, DuplicateTransient)
 	TObjectPtr<USceneCaptureComponent2D> FocusSensor;
+	UPROPERTY(Transient, DuplicateTransient)
+	TObjectPtr<USceneCaptureComponent2D> MonitorSensor;
+	double NextMonitor=0.;
 	TSharedPtr<struct FTSAVFocusReadback,ESPMode::ThreadSafe> FocusReadback;
 
 	FSocket* ViscaSocket = nullptr;

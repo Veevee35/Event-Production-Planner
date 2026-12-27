@@ -1,0 +1,31 @@
+.dc-head{margin-bottom:16px}
+.dc-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.dc-tabs button[aria-pressed=true]{background:var(--selection);border-color:var(--accent);color:var(--accent)}
+.dc-card,.dc-card [data-results]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.dc-card [data-results]:empty{display:none}
+.dc-card [data-results]>*{min-width:0}
+.dc-card h2,.dc-card h3{margin:0}
+.dc-fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));align-items:end}
+.dc-fields label{display:grid;gap:4px;font-size:.9rem;color:var(--muted);min-width:0}
+.dc-fields select,.dc-fields input{width:100%}
+.dc-fields .dc-wide{grid-column:span 2}
+.dc-card input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
+.dc-card output{font-variant-numeric:tabular-nums}
+.dc-map{width:100%;height:auto;display:block;max-width:1100px;margin:auto;border-radius:6px;background:#0c1928;touch-action:pan-y}
+.dc-card .dc-note{border-left:3px solid var(--accent);padding:10px 12px;background:var(--field);overflow-wrap:anywhere}
+.dc-card .dc-key{display:flex;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.dc-key span{border-radius:4px;background:var(--selection);padding:6px 10px}
+.dc-table{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.dc-table th,.dc-table td{overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums}
+.dc-table th{position:sticky;top:0;background:var(--dim);z-index:1}
+.dc-card [data-contact]{display:block;margin:0}
+.dc-card [data-distance]{font-weight:650;color:var(--accent);margin-left:15px}
+.dc-card svg{max-width:100%;max-height:425px;display:block;margin:auto}
+.dc-preview{border-radius:6px;background:#0c1928;padding:15px}
+.dc-chart{display:grid;gap:9px}
+.dc-track{position:relative;display:block;height:14px;background:var(--dim);border-radius:3px}
+.dc-track span{background:var(--warm);position:absolute;top:0;bottom:0;min-width:2px;border-radius:3px}
+.dc-track i{position:absolute;width:2px;top:-3px;bottom:-3px;background:white}
+.dc-track span.now{background:var(--bad)}
+.dc-card .dc-issue{max-height:185px;overflow:auto;padding-left:22px;margin:0}
+@media(max-width:700px){.dc-fields .dc-wide{grid-column:auto}}

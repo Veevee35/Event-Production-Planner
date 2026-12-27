@@ -1,0 +1,30 @@
+.crew h1{margin-bottom:5px}
+.crew .crew-tools{align-items:flex-end}
+.crew .crew-tools label{max-width:min(260px,100%)}
+.crew .crew-tabs{display:flex;flex-wrap:wrap;gap:5px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:19px}
+.crew .crew-tabs button{background:transparent;border-color:transparent;color:var(--muted)}
+.crew .crew-tabs [aria-pressed=true]{background:var(--selection);color:var(--ink);border-color:#4389c2}
+.crew .crew-tabs button:hover{border-color:var(--accent)}
+.crew .steps{align-items:center;gap:8px}
+.crew .steps button{flex-shrink:0}
+.crew .crew-options,.crew .crew-scan,.crew .crew-list-head{margin-bottom:16px}
+.crew .crew-options p,.crew .crew-scan p:last-child{margin-bottom:0}
+.crew td{min-width:86px;max-width:320px}
+.crew td,.crew .steps,.crew p,.crew output{overflow-wrap:anywhere}
+.crew td button{margin:2px}
+.crew .crew-scan input[name=barcode]{width:16em}
+.crew [data-count]{font-variant-numeric:tabular-nums}
+.crew dialog .field{margin-top:12px}
+.crew dialog:has(.crew-proof){width:min(990px,96vw)}
+.crew .crew-proof{overflow:auto;border-radius:4px;background:white}
+.crew dialog output:not(:empty),.crew dialog h3{display:block;margin-top:18px}
+.crew .crew-checks{display:grid;gap:6px;max-height:36vh;overflow:auto}
+.crew .crew-checks input{width:auto}
+.crew .crew-checks label{overflow-wrap:anywhere}
+.crew .crew-checks label:has(input:checked){color:var(--accent)}
+@media(max-width:680px){
+  .crew .crew-tools{width:100%}
+  .crew .crew-tools .field{flex:1 1 130px;min-width:0}
+  .crew .crew-list-head .field{flex:1 1 155px}
+  .crew .crew-tabs button{padding:7px 8px}
+}

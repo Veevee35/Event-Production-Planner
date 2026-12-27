@@ -33,7 +33,8 @@ namespace TSAVPlannerWindows
         {TEXT("overview"),TEXT("Show overview")},{TEXT("inventory"),TEXT("Inventory")},
         {TEXT("cable"),TEXT("Cable paths")},{TEXT("coverage"),TEXT("PA coverage")},
         {TEXT("pa"),TEXT("PA loads")},{TEXT("rigging"),TEXT("Truss & motors")},
-        {TEXT("power"),TEXT("Power")},{TEXT("truck"),TEXT("Truck pack")}};
+        {TEXT("power"),TEXT("Power")},{TEXT("truck"),TEXT("Truck pack")},
+        {TEXT("crew"),TEXT("Crew packets")},{TEXT("analysis"),TEXT("Design checks")}};
 
     static FTSAVWorkbench* Workbench(UWorld* World)
     {
@@ -326,8 +327,11 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
 #else
         return false;
 #endif
+        // Room orders and their issued crew packets travel together in JSON.
+        // Keep the narrower inventory upload limit independent of plan size.
+        const int64 PickLimit=Name==TEXT("json")?40000000:8000000;
         if(!FPaths::GetExtension(Selected).Equals(Name,ESearchCase::IgnoreCase) ||
-            Files.FileSize(*Selected)>8000000 || !FFileHelper::LoadFileToString(Content,*Selected)){Code=422;return false;}
+            Files.FileSize(*Selected)>PickLimit || !FFileHelper::LoadFileToString(Content,*Selected)){Code=422;return false;}
         Out->SetStringField(TEXT("text"),Content);
         return true;
     }
@@ -338,7 +342,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     for(TCHAR C : Stem)if(!FChar::IsAlnum(C) && C!='-' && C!='_' && C!=' ')return false;
     if(Stem.IsEmpty() || Name!=Stem+TEXT(".")+Ext || !FPaths::ValidatePath(Name))return false;
     if(Ext==TEXT("html"))
-        Content=TEXT("<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>Truck pack</title>")+Content;
+        Content=TEXT("<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'\"><title>Production export</title>")+Content;
     const FString File=Directory/Name;
     FString Target=File;
     int32 N=1;

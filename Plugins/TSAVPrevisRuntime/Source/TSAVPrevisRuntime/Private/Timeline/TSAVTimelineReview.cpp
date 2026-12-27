@@ -101,6 +101,9 @@ bool UTSAVTimeline::VerifyCameraMoves(FString& Error)
 	EndCameraMove();
 	if (!PanAt(A,2.,2.) || !PanAt(A,4.,7.) || !PanAt(A,6.,10.) || !Data.Validate())
 		return Fail(TEXT("Camera punch boundaries"));
+	if (!NameTake(A->CameraId,TEXT("Rehearsal")) || !SelectTake(A->CameraId,0) || !PanAt(A,4.,6.) ||
+		!SelectTake(A->CameraId,0) || !PanAt(A,4.,7.) || Data.CameraTracks[0].ActiveTake!=TEXT("Rehearsal"))
+		return Fail(TEXT("Review and restore camera takes"));
 	if (!ClearCameraMoves(B->CameraId) || !ShiftCameraMoves(A->CameraId,70.) || Length()<76. ||
 		ShiftCameraMoves(A->CameraId,86399.) || !PanAt(A,73.,7.)) return Fail(TEXT("Clear, retime and duration"));
 	Stop();
@@ -116,6 +119,23 @@ bool UTSAVTimeline::VerifyCameraMoves(FString& Error)
 	Invalid=Original;
 	Invalid.CameraTracks[0].Keys[0].Focal=-1.;
 	if (Invalid.Validate()) return Fail(TEXT("Invalid lens accepted"));
+	Restore(Original);
+	Seek(2.);
+	if (BeginCameraPair(A,A) || !BeginCameraPair(A,B)) return Fail(TEXT("Operator camera ownership"));
+	Pose(A,24.,4.,35.,4.,1000.);
+	Pose(B,-28.,7.,42.,3.,2200.);
+	AdvanceTo(2.5);
+	EndCameraMove();
+	if (!Data.Validate() || !PanAt(A,2.5,24.) || B->PanDegrees!=-28.f) return Fail(TEXT("Paired camera recording"));
+	const auto Both=Data;
+	if (!BeginCameraPair(A,B)) return Fail(TEXT("Paired camera retake"));
+	Pose(A,5.,0.,25.,4.,1200.);
+	Pose(B,9.,0.,30.,4.,1300.);
+	AdvanceTo(3.);
+	EndCameraMove(false);
+	if (!FTSAVTimelineData::StaticStruct()->CompareScriptStruct(&Data,&Both,0) || A->PanDegrees!=24.f || B->PanDegrees!=-28.f)
+		return Fail(TEXT("Paired cancel should preserve both takes"));
+	UE_LOG(LogTemp,Display,TEXT("TSAV_DUAL_CAMERA_PASS independent=1 cancel=1 ownership=1"));
 	Restore(Original);
 	return true;
 }
@@ -167,6 +187,8 @@ bool UTSAVTimeline::VerifyBlocking(FString& Error)
 	if (!At(Host,2).Equals(Mark+FVector(0,20,0),.05) || !At(Host,2.75).Equals(Mark+FVector(0,38,0),.05) ||
 		!At(Host,4.).Equals(Mark+FVector(0,40,0),.05) || !ShiftMovement(Host,10.) ||
 		!At(Host,11).Equals(Mark+FVector(0,20,0),.05)) return Fail(TEXT("Punch boundaries and retime"));
+	if (!SelectTake(Host,0) || !At(Host,2.75).Equals(Mark+FVector(0,35,0),.05) || !SelectTake(Host,0) ||
+		!At(Host,11).Equals(Mark+FVector(0,20,0),.05)) return Fail(TEXT("Compare walk-on passes"));
 	const auto Temp=AddPerformer();
 	if (!RemovePerformer(Temp) || FindPerformer(Temp) || !ClearMovement(Host) ||
 		!At(Host,2).Equals(Mark,.05)) return Fail(TEXT("Remove and clear"));
@@ -190,6 +212,9 @@ bool UTSAVTimeline::VerifyBlocking(FString& Error)
 	if (!Data.Validate() || !At(Host,18.).Equals(Mark+FVector(-64,0,0),.05) ||
 		!At(Host,40.).Equals(Mark,.05)) return Fail(TEXT("Motion held between takes"));
 	auto Invalid=Data;
+	Invalid.Performers[0].Alternates[0].Keys[0].Seconds=-1;
+	if (Invalid.Validate()) return Fail(TEXT("Invalid archived movement accepted"));
+	Invalid=Data;
 	Invalid.Performers[0].Keys[1].Seconds=Invalid.Performers[0].Keys[0].Seconds;
 	if (Invalid.Validate()) return Fail(TEXT("Duplicate timestamps accepted"));
 	Invalid=Data;

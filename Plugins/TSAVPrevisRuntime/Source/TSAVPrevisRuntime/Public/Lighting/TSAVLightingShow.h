@@ -140,12 +140,26 @@ struct TSAVPREVISRUNTIME_API FTSAVLightingStack
 	UPROPERTY() FGuid StackId = FGuid::NewGuid();
 };
 
+/** An optional object-local offset follows the target, never the fixtures. */
+USTRUCT()
+struct FTSAVFocusMark
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid Id;
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<int32> Groups;
+	UPROPERTY() FVector LastPosition=FVector::ZeroVector;
+	UPROPERTY() FGuid Anchor;
+	UPROPERTY() FVector LocalOffset=FVector::ZeroVector;
+};
+
 /** Keep the selected stack at the document root for compatibility with original single-stack shows. */
 USTRUCT(BlueprintType)
 struct TSAVPREVISRUNTIME_API FTSAVLightingShowData : public FTSAVLightingStack
 {
 	GENERATED_BODY()
 	UPROPERTY() int32 Version = 1;
+	UPROPERTY() TArray<FTSAVFocusMark> FocusMarks;
 	UPROPERTY() int32 SelectedStack = 0;
 	UPROPERTY() TArray<FTSAVLightingStack> OtherStacks;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FTSAVLightingGroup> Groups;
@@ -172,6 +186,8 @@ public:
 	bool ApplyPixelMap(const TArray<ATSAVDMXFixture*>& Fixtures,int32 Columns,const FString& ImagePath,FString& Error);
 	void ClearProgrammer();
 	bool StoreGroup(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures);
+	bool StoreFocusMark(const FTSAVFocusMark& Mark);
+	bool RemoveFocusMark(FGuid Id);
 	bool StoreLightGroup(int32 Number, const FString& Name, const TArray<AActor*>& Lights);
 	bool StorePreset(int32 Number, const FString& Name, const TArray<ATSAVDMXFixture*>& Fixtures, ETSAVLightingStoreScope Scope=ETSAVLightingStoreScope::All);
 	bool RecallPreset(int32 Number);

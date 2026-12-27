@@ -192,6 +192,20 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     if (positive(v.payload) && total > +v.payload+EPS) errors.push('Over payload');
     return errors;
   }
+  // Rear door at +X. Test a straight pull to the door, including any load
+  // on the lid. An unassigned wave is unknown and cannot prove clearance.
+  function obstructions(placed) {
+    const conflicts=[];
+    for(const c of placed) if(count(c.wave)) for(const b of placed) {
+      if(!(count(b.wave)>count(c.wave))) continue;
+      const above=b.z>=c.z+c.height-EPS && overlap(c,b);
+      const behind=b.x>=c.x+c.length-EPS &&
+        Math.min(c.y+c.width,b.y+b.width)>Math.max(c.y,b.y)+EPS &&
+        Math.min(c.z+c.height,b.z+b.height)>Math.max(c.z,b.z)+EPS;
+      if(above || behind)conflicts.push({caseNo:c.no,blocker:b.no,above});
+    }
+    return conflicts;
+  }
   function pack(v, cases) {
     const bySupport = c => canSupport(c)?1:0;
     const strategies = [
@@ -201,10 +215,15 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       ['compact',c=>-area(c),volume], ['row',c=>c.width,area]
     ];
     let best=null, bestRank=null;
-    for (const [mode,first,second] of strategies) {
-      const sorted=[...cases].sort((a,b)=>first(b)-first(a) || second(b)-second(a) || a.no-b.no);
+    const waves=cases.some(c=>count(c.wave));
+    // Keep the original packing alternatives so a wave preference never
+    // forces us to reject an otherwise packable case.
+    const options=waves?[...strategies.map(s=>[...s,true]),...strategies]:strategies;
+    for (const [mode,first,second,byWave] of options) {
+      const sorted=[...cases].sort((a,b)=>(byWave && count(b.wave)-count(a.wave)) || first(b)-first(a) || second(b)-second(a) || a.no-b.no);
       const trial=attempt(v,sorted,mode);
-      const rank=[trial.rejected.length,-trial.used,trial.end,trial.highest,trial.floorArea];
+      trial.blocks=waves?obstructions(trial.placed):[];
+      const rank=[trial.rejected.length,-trial.used,trial.blocks.length,trial.end,trial.highest,trial.floorArea];
       if (less(rank,bestRank)) { best=trial; bestRank=rank; }
     }
     const errors=validate(v,best);
@@ -261,6 +280,12 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     const reserveWarning = margin!==null && !over && positive(v.reserve) && margin < +v.reserve-EPS;
     const warnings = [];
     const add = (level,message) => warnings.push({level,message});
+    if(plan.blocks.length) {
+      const {caseNo,blocker}=plan.blocks[0];
+      add('warn',plan.blocks.length+' unload conflicts. #'+caseTag(prep.cases[caseNo-1])+' needs #'+caseTag(prep.cases[blocker-1])+' moved first. Review Cases & scans in Crew packets.');
+    }
+    if(prep.cases.some(c=>count(c.wave))&&prep.cases.some(c=>!count(c.wave)))
+      add('warn','Assign every case an unload wave to check the full order.');
     if (plan.rejected.length) add('error','Cases left off the truck · '+plan.rejected.length+'. Check the load list.');
     if (loose) add('warn','Required units without a case · '+loose+'.');
     if (excess) add('warn','Inventory lines over-assigned or removed · '+excess+'.');
@@ -319,6 +344,12 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       const lengths=c?[c.x,c.y,c.z,c.length,c.width,c.height]:Array(6).fill(null);
       const weights=[c?.known?c.mass:null,v.payload||null,a.full,plan.mass,a.left,a.margin,v.reserve||null];
       rows[i].push(...lengths.map(n=>n==null?'':number(n/INCH,3)),...weights.map(n=>n==null?'':number(n/POUND,3)));
+    }
+    rows[0].push('Department','Destination','Unload wave','Blocked by');
+    for(let i=1;i<rows.length;i++){
+      const c=allCases[i-1];
+      rows[i].push(c?.department||'',c?.destination||'',c?.wave||'',
+        plan.blocks.filter(b=>b.caseNo===c?.no).map(b=>'#'+caseTag(prep.cases[b.blocker-1])).join(', '));
     }
     const report=a.display.columns(rows,{1:'size',2:'size',3:'size',4:'size',5:'size',6:'mass',
       12:'size',13:'size',14:'size',15:'size',16:'size',17:'size',21:'mass',22:'mass',23:'mass',24:'mass',
@@ -390,6 +421,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       <div><strong>#${caseTag(c)} &nbsp; ${esc(c.name)}</strong>
         <div>${esc(labelList(c))}</div><div class="muted">${u.dims(c)} · ${u.load(c)}</div></div>
       <div><strong>${footing}</strong><div class="${c.reason?'bad':'muted'}">${offset}</div>
+        <div>Unload ${count(c.wave)||'pending'} · ${esc(c.destination||'Set destination')}</div>
         <div class="muted">${canSupport(c)?'Above this case '+u.weigh(c.above||0)+' of '+u.weigh(c.top):'Nothing stacks on this case'}</div></div>
       <button type="button" class="small" data-edit="${c.no}">Edit case</button></div>`;
   }
@@ -419,6 +451,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
         <div class="row">
           <button type="button" data-print>${embedded?"Save print view":"Print pack"}</button>
           <button type="button" data-export${!list.length&&!loose?' disabled':''}>Export load CSV</button>
+          <button type="button" data-crew>Case cards &amp; scans</button>
           <button type="button" class="primary" data-new>+ New case</button>
         </div>
       </div>
@@ -544,6 +577,13 @@ const Units=globalThis.TSAVUnits || require("./units.js");
         <label class="field">Stack group<input name="group" maxlength="60" list="truck-groups" value="${esc(c.group||'')}" placeholder="Example, LED"></label>
         <datalist id="truck-groups">${groups.map(group=>`<option value="${esc(group)}"></option>`).join('')}</datalist>
         ${editing?'':`<label class="field">Copies<input type="number" name="copies" value="1" required min="1" max="200" step="1"></label>`}
+      </div>
+      <h3>Delivery</h3>
+      <div class="truck-three">
+        <label class="field">Department<select name="department"><option value="">From contents</option>
+          ${['Video','Lighting','Audio','Rigging','Power','Truck','General'].map(d=>`<option${select(c.department===d)}>${d}</option>`).join('')}</select></label>
+        <label class="field">Destination<input name="destination" maxlength="72" value="${esc(c.destination||'')}" placeholder="FOH video"></label>
+        <label class="field">Unload wave<input type="number" name="wave" min="1" max="999" step="1" value="${count(c.wave)||''}" placeholder="1 unloads first"></label>
       </div>
       <div class="truck-heading">
         <h3>Outside size</h3>
@@ -739,6 +779,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
         return commit('Vehicle saved and load recalculated.');
       }
       const c={name,contents:readContents(form),group:label(input(form,'group').value),
+        department:input(form,'department').value,destination:label(input(form,'destination').value),wave:count(input(form,'wave').value),
         rotate:input(form,'rotate').checked,floor:input(form,'floor').checked,
         accepts:input(form,'accepts').value,allow:label(input(form,'allow').value)};
       for(const k of ['length','width','height']) c[k]=value(form,k,u.sizeFactor,original[k]);
@@ -786,6 +827,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
       if('copy' in d) return edit(+d.copy,true);
       if('cancel' in d) return dialog.close();
       if('inventory' in d) return ctx.go('inventory');
+      if('crew' in d){ctx.crewView={tab:'cases'};return ctx.go('crew');}
       if('print' in d) {
         const filter=section.querySelector('[data-filter]');
         filter.value='';
@@ -852,7 +894,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     refresh();
     return ()=>{if(dialog?.open) dialog.close();};
   }
-  const api={prepare,pack,validate,vehicleDefault,newCase,analyze,issues,manifest,diagram,units,render};
+  const api={prepare,pack,validate,vehicleDefault,newCase,analyze,issues,manifest,diagram,units,render,obstructions};
   root.TSAVTruck=api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

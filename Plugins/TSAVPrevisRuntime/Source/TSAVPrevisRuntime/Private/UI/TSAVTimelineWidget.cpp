@@ -561,6 +561,7 @@ namespace TSAVTimelineUI
 		FGuid LastCue,LastTrack;
 		enum class EPrompt : uint8 {None,Clear,Delete,Preview};
 		EPrompt Prompt=EPrompt::None;
+		int32 RemoveIndex=INDEX_NONE;
 		int32 Revision=-1;
 		static constexpr int32 PageSize=128;
 		int32 PageIndex=0;
@@ -772,7 +773,7 @@ namespace TSAVTimelineUI
 			bDirty=true;
 			WarningUntil=0;
 			if(Id.IsValid())bCast=MotionIndex(Show.Get(),Id)!=INDEX_NONE;
-			Selected=Id;
+			Selected=Id;RemoveIndex=INDEX_NONE;
 			(bCast?LastTrack:LastCue)=Id;
 			Lanes->Choose(Id,bReveal);
 			Inspector->ScrollToStart();
@@ -867,7 +868,7 @@ namespace TSAVTimelineUI
 		void Refresh()
 		{
 			bDirty=false;
-			if(Revision!=Show->Revision())Prompt=EPrompt::None;
+			if(Revision!=Show->Revision()){Prompt=EPrompt::None;RemoveIndex=INDEX_NONE;}
 			Revision=Show->Revision();
 			if(bCast)
 			{
@@ -1045,9 +1046,50 @@ namespace TSAVTimelineUI
 			}
 			if(Host.IsValid() && Host->IsInViewport())Host->RemoveFromParent();
 		}
+		template<class T> void RehearsalTakes(const T& Track)
+		{
+			if(Track.Keys.IsEmpty() && Track.Alternates.IsEmpty())return;
+			const auto Id=Track.Id;
+			auto Box=SNew(SVerticalBox).IsEnabled_Lambda([this]{return Editable();});
+			Inspector->AddSlot().Padding(0,12,0,3)[Box];
+			Box->AddSlot().AutoHeight()[Label(TEXT("Rehearsal takes"),Mint,12)];
+			const auto Timing=[this,&Track](const auto& Keys,bool Active){
+				const auto Start=Keys[0].Seconds,End=Keys.Last().Seconds;
+				FString Out=Show->Format(Start)+TEXT(" - ")+Show->Format(End);
+				Out+=FString::Printf(TEXT("   /   %.2f s"),End-Start);
+				if(!Active && !Track.Keys.IsEmpty())
+					Out+=FString::Printf(TEXT("   /   end %+.2f s"),End-Track.Keys.Last().Seconds);
+				return Out;
+			};
+			if(!Track.Keys.IsEmpty())
+			{
+				Box->AddSlot().AutoHeight().Padding(0,5,0,0)[TrackEdit(TEXT("Active take"),Track.ActiveTake,[this,Id](const FString& Value){
+					if(!Show->NameTake(Id,Value))Warn(TEXT("Enter a unique take name, 1 to 80 characters."));
+				})];
+				Box->AddSlot().AutoHeight()[Hint(Timing(Track.Keys,true))];
+			}
+			Box->AddSlot().AutoHeight().Padding(0,6,0,0)[Hint(TEXT("Recording saves the previous track here. Compare finish times against the active track. Switch takes to check the same playhead position."))];
+			for(int32 I=0;I<Track.Alternates.Num();++I)
+			{
+				const auto& Alt=Track.Alternates[I];
+				const bool Confirm=RemoveIndex==I;
+				auto Actions=SNew(SHorizontalBox);
+				Actions->AddSlot().FillWidth(1)[Label(Alt.Name,White,10)];
+				Actions->AddSlot().AutoWidth()[Button(Confirm?TEXT("Cancel"):TEXT("Use"),[this,Id,I,Confirm]{
+					if(!Confirm)Show->SelectTake(Id,I);
+					RemoveIndex=INDEX_NONE;bDirty=true;
+				},TSAVDialog::Action)];
+				Actions->AddSlot().AutoWidth().Padding(5,0)[Button(Confirm?TEXT("Delete take"):TEXT("Remove"),[this,Id,I,Confirm]{
+					if(Confirm)Show->DeleteTake(Id,I);
+					RemoveIndex=Confirm?INDEX_NONE:I;bDirty=true;
+				},Confirm?TSAVDialog::Danger:Key)];
+				Box->AddSlot().AutoHeight().Padding(0,9,0,2)[Actions];
+				Box->AddSlot().AutoHeight()[Hint(Timing(Alt.Keys,false))];
+			}
+		}
 		void CameraMoves(const FTSAVCameraTrack& Track)
 		{
-			if(Track.Keys.IsEmpty())return;
+			if(Track.Keys.IsEmpty()){RehearsalTakes(Track);return;}
 			const FGuid Id=Track.Id;
 			const double Start=Track.Keys[0].Seconds;
 			auto Form=SNew(SVerticalBox).IsEnabled_Lambda([this]{return Editable();});
@@ -1061,10 +1103,11 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Go to start"),[this,Start]{Show->Seek(Start);Lanes->Follow();})]
 				+SHorizontalBox::Slot().AutoWidth().Padding(6,0)[Button(TEXT("Play from start"),[this,Id]{Preview(Id);},Mint,
 					TEXT("Play the full show from this camera's first recorded frame, including armed outputs."))]
-				+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Clear takes"),[this]{Prompt=EPrompt::Clear;bDirty=true;},TSAVDialog::Danger)]];
+				+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Archive"),[this]{Prompt=EPrompt::Clear;bDirty=true;},TSAVDialog::Danger)]];
 			if(Prompt!=EPrompt::None){ConfirmMovement(Form,Id,true);return;}
 			Form->AddSlot().AutoHeight()[Hint(TEXT("Watch the camera feed in the video switcher. Drag a take to move this entire track, or enter a new start time."))];
 			Form->AddSlot().AutoHeight().Padding(0,5,0,0)[Hint(TEXT("Recording again replaces only the time you record. Playback moves the virtual camera only."))];
+			RehearsalTakes(Track);
 		}
 		void Blocking(const FTrack& Track)
 		{
@@ -1096,20 +1139,21 @@ namespace TSAVTimelineUI
 			Form->AddSlot().AutoHeight()[Hint(TEXT("Walk with WASD and the mouse or both sticks. Record with R or gamepad A. Return with Esc or gamepad B."))];
 			if(Recorded)Form->AddSlot().AutoHeight().Padding(0,4,0,0)[Hint(TEXT("A new take replaces only the time you record on this row."))];
 			auto Manage=SNew(SHorizontalBox);
-			if(Recorded)Manage->AddSlot().AutoWidth()[Button(TEXT("Clear takes"),[this]{Prompt=EPrompt::Clear;bDirty=true;})];
+			if(Recorded)Manage->AddSlot().AutoWidth()[Button(TEXT("Archive"),[this]{Prompt=EPrompt::Clear;bDirty=true;})];
 			Manage->AddSlot().FillWidth(1).HAlign(HAlign_Right)[Button(TEXT("Remove character"),[this]{Prompt=EPrompt::Delete;bDirty=true;},TSAVDialog::Danger)];
 			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Manage];
+			RehearsalTakes(Track);
 		}
 		void ConfirmMovement(TSharedRef<SVerticalBox> Form,FGuid Id,bool bCamera)
 		{
 			const EPrompt Action=Prompt;
-			const TCHAR* Clear=bCamera?TEXT("Clear all recorded takes on this row and keep the camera?"):
-				TEXT("Clear all takes on this row and keep the character?");
+			const TCHAR* Clear=bCamera?TEXT("Archive the active camera take and clear playback?"):
+				TEXT("Archive this take and return the character to its mark?");
 			Form->AddSlot().AutoHeight()[Hint(Action==EPrompt::Delete?TEXT("Remove this character and all their recorded movement?"):
 				Action==EPrompt::Clear?Clear:TEXT("MIDI output is armed. Playback will send MIDI cues."))];
 			Form->AddSlot().AutoHeight().Padding(0,8,0,0)[Pair(
 				Button(TEXT("Cancel"),[this]{Prompt=EPrompt::None;bDirty=true;}),
-				Button(Action==EPrompt::Delete?TEXT("Remove character"):Action==EPrompt::Clear?TEXT("Clear all takes"):TEXT("Play with MIDI"),
+				Button(Action==EPrompt::Delete?TEXT("Remove character"):Action==EPrompt::Clear?TEXT("Archive take"):TEXT("Play with MIDI"),
 					[this,Id,Action,bCamera]{
 						if(Prompt!=Action || !Editable())return;
 						if(Action==EPrompt::Preview){Preview(Id);return;}

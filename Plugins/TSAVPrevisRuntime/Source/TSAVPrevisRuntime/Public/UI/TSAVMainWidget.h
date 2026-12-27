@@ -47,13 +47,14 @@ class TSAVPREVISRUNTIME_API UTSAVMainWidget final : public UUserWidget
 
 public:
 	bool IsModalOpen() const;
-	bool IsSettingsOpen() const {return SettingsOverlay.IsValid();}
+	bool IsSettingsOpen() const {return SettingsOverlay.IsValid() || ProductionOverlay.IsValid();}
 	class FTSAVWorkbench* GetWorkbench() const { return Workbench.Get(); }
 #if !UE_BUILD_SHIPPING
 	bool ValidateWorkspace();
 	void CaptureFixturePicker() { OpenFixtureBrowser(); }
 	bool ReviewLightPatch();
 	bool ReviewSettings(int32 Step);
+	bool ReviewProduction(int32 Step);
 	void CaptureVideoSwitcher() { ExecuteMenuAction(ETSAVMenuAction::SelectSwitcher); }
 	void CaptureCameraControl() { ExecuteMenuAction(ETSAVMenuAction::CameraControl); }
 	void CaptureMultiview() { ExecuteMenuAction(ETSAVMenuAction::Multiview); }
@@ -75,6 +76,11 @@ protected:
 private:
 	TMap<TWeakObjectPtr<ATSAVVideoSwitcher>,TSharedPtr<struct FTSAVCameraSelection>> VideoSelections;
 	friend class STSAVSettings;
+	friend class STSAVProduction;
+	TSharedPtr<class STSAVProduction> ProductionOverlay;
+	void ShowProduction(ETSAVMenuAction Action);
+	void CloseProduction();
+	UPROPERTY(Transient) TObjectPtr<UTSAVMenuButton> OutputStatus;
 	TSharedPtr<class STSAVSettings> SettingsOverlay;
 	void ShowSettings();
 	void CloseSettings();

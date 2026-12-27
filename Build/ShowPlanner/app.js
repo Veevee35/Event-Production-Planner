@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id), page=$('page'), nav=$('sections');
 const [token,windowKey='']=location.hash.slice(1).split('!');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
+const maxPlanBytes=40000000;
 async function pick(ext){
  if(ctx.embedded){
   const {text,issue}=await call('pick',{name:ext,tab:windowKey});
@@ -42,7 +43,7 @@ window.TSAVUnits?.enableMath(document,(message,field)=>{
  dialog.append(error);
  setTimeout(()=>error.remove(),3600);
 });
-const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack'};
+const tabs={overview:'Show overview',inventory:'Inventory',cable:'Cable paths',coverage:'PA coverage',pa:'PA loads',rigging:'Truss & motors',power:'Power',truck:'Truck pack',crew:'Crew packets',analysis:'Design checks'};
 const detached=new Set();
 const here=key=>windowKey?windowKey===key:!detached.has(key);
 let stateBase={},renderBase={};
@@ -51,6 +52,7 @@ let cableBase,readingWires=false,wireQueued=false;
 let session,revision,active='overview',cleanup,pending=false,sending=false,halt=false,loaded=false,scheduled,dirty;
 const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   planWall:options=>call("wall",{...options,session}),
+  venueTrace:options=>call("sightlines",{...options,session}),
   applyCoverage,
   baseItems:()=>TSAVInventory.collect(ctx,false),
   items:()=>TSAVInventory.collect(ctx,true)};
@@ -109,7 +111,7 @@ async function flush(attempt=0){
  try{
   const sent=snapshot(ctx.state),cableSent=sent.cable;
   const body={session,revision,cableEdited:cableSent!==cableBase,plan:{state:ctx.state,paths:TSAVCable.paths(ctx)}};
-  if(new Blob([JSON.stringify(body)]).size>8000000)throw Error('Plan is above 8 MB. Export a backup and reduce the inventory.');
+  if(new Blob([JSON.stringify(body)]).size>maxPlanBytes)throw Error('Plan exceeds 40 MB. Export a backup and remove older crew revisions or unused inventory.');
   const reply=await call('save',body);revision=reply.revision;dirty=reply.dirty;
   stateBase=sent;cableBase=cableSent;renderBase={};
   if(reply.cable){
@@ -210,7 +212,7 @@ async function refresh(explicit){
  }catch(e){stop(e)}finally{checking=false}
 }
 $('refresh').onclick=()=>{if(halt){if(!pending||confirm('Unsynced changes will be lost. Export first if needed. Reload?')){pending=false;location.reload()}return;}refresh(true)};
-$('backup').onclick=()=>{if(loaded)download('Show-plan.json',new Blob([JSON.stringify({format:'tsav-plan-1',name:ctx.scene.name,state:ctx.state},null,2)],{type:'application/json'}))};
+$('backup').onclick=()=>{if(loaded)download('Show-plan.json',new Blob([JSON.stringify({format:'tsav-plan-1',name:ctx.scene.name,state:ctx.state})],{type:'application/json'}))};
 let windowBusy=false;
 async function manage(action,tab,point){
  if(windowBusy||!ctx.embedded||!Object.hasOwn(tabs,tab))return;
@@ -307,7 +309,7 @@ function go(key){
  page.replaceChildren();
  // A fresh container keeps event listeners on the previous department isolated.
  const el=document.createElement('section');page.append(el);
- const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck}[key];
+ const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,analysis:window.TSAVAnalysis}[key];
  const before=snapshot(ctx.state);
  if(key==='overview')overview(el);
  else {const fn=module.render(el,ctx);if(typeof fn==='function')cleanup=fn}
@@ -328,7 +330,7 @@ function overview(el){
  const all=ctx.items().filter(i=>i.qty>0), shortage=all.filter(i=>i.shortage>0);
  const paths=TSAVCable.paths(ctx), rig=TSAVPA.loads(ctx);
  const problems={inventory:ctx.scene.devices.filter(d=>d.review).map(d=>({level:'warn',message:d.name+' / '+d.review})),cable:TSAVCable.issues(ctx),pa:TSAVPA.issues(ctx),rigging:TSAVRigging.issues(ctx),power:TSAVPower.issues(ctx),truck:TSAVTruck.issues(ctx)};
- const detail={inventory:'Match the build against available stock and resolve cross-rentals.',cable:'Trace the route, select runs and check lengths.',coverage:'Check aim and splay from the audience. Preview changes before applying.',pa:'Check each array, bumper and estimated cable load.',rigging:'Connect equipment to F34 and review motor loads.',power:'Assign loads, confirm breakers and check each leg.',truck:'Assign equipment to cases and fit the vehicle.'};
+ const detail={inventory:'Match the build against available stock and resolve cross-rentals.',cable:'Trace the route, select runs and check lengths.',coverage:'Check aim and splay from the audience. Preview changes before applying.',pa:'Check each array, bumper and estimated cable load.',rigging:'Connect equipment to F34 and review motor loads.',power:'Assign loads, confirm breakers and check each leg.',truck:'Assign equipment to cases and fit the vehicle.',crew:'Issue numbered crew packets, print cable labels and scan cases.',analysis:'Check sightlines, trim, delay and swaps. Print LED processor packets.'};
  let html='<div class="spread"><div><small class="eyebrow">PRODUCTION &nbsp; / &nbsp; '+esc(ctx.scene.name)+'</small><h1>From room to load-in</h1></div><div class="row"><button id="restore">Import plan</button><button class="primary" id="pull">Export pull list</button></div></div>';
  html+='<div class="metrics">'+[['Equipment lines',all.length,'Room and additions'],['Shortages',shortage.length,'Product lines to source'],['Cable paths',paths.length,'Including multi-line runs'],['PA groups',rig.length,'Flown or stacked']].map(([title,n,sub])=>'<div class="card"><span class="muted">'+title+'</span><strong>'+n+'</strong><small>'+sub+'</small></div>').join('')+'</div>';
  html+='<div class="grid2"><div class="card"><h2>Plan the show</h2>';
@@ -348,12 +350,17 @@ function overview(el){
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
  $('pull').onclick=()=>TSAVInventory.exportItems(ctx);
  $('restore').onclick=async()=>{
-   try{const f=await pick('json');if(!f)return;if(f.size>8000000)throw Error('Choose a plan under 8 MB.');
+   try{const f=await pick('json');if(!f)return;if(f.size>maxPlanBytes)throw Error('Choose a plan under 40 MB.');
    const p=JSON.parse(await f.text(),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);
    if(p.format!=='tsav-plan-1'||!p.state||Array.isArray(p.state)||typeof p.state!=='object')throw Error('Choose an exported Show-plan.json.');
    if(!confirm('Replace the planning data in this room with '+String(p.name)+'? Check that device links match.'))return;
    const prev=ctx.state;
-   try{ctx.state=p.state;go('overview');save()}catch(e){ctx.state=prev;go('overview');throw e}
+   try{
+     ctx.state=p.state;
+     const imported={session,revision,cableEdited:true,plan:{state:ctx.state,paths:TSAVCable.paths(ctx)}};
+     if(new Blob([JSON.stringify(imported)]).size>maxPlanBytes)throw Error('The restored plan and its cable paths exceed 40 MB.');
+     delete ctx.crewView;go('overview');save();
+   }catch(e){ctx.state=prev;go('overview');throw e}
    }catch(e){toast('Plan import failed. '+e.message)}
 
  };
@@ -399,6 +406,8 @@ function overview(el){
    for(const key of Object.keys(tabs)){
     go(key);
     if(!page.querySelector('button'))throw Error('No controls in '+key);
+    if(key==='analysis')window.TSAVAnalysis.review(page);
+    if(key==='crew')window.TSAVCrew.review(page,ctx);
    }
    go('overview');
    const file=await download('Check-test.csv',new Blob(['Name,Quantity\r\nTest,3']));
@@ -435,7 +444,7 @@ function overview(el){
      clearInterval(verify);ctx.state.mapTest=true;save();flush();
     },150);
    }
-  }catch(err){console.error('Window check: '+err.stack)}
+  }catch(err){console.error('Window check: '+active+' / '+String(err.stack||err).replace(/[\r\n]+/g,' | '))}
  }
  setInterval(()=>{if(!document.hidden&&!halt)refresh(false)},6500);
  }catch(e){console.error(e.stack);stop(e)}

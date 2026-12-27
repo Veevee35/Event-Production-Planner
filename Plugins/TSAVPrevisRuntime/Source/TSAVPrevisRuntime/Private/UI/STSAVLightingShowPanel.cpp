@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVLightingShowPanel.h"
+#include "TSAVOutputPolicy.h"
 #include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVLightingMenu.h"
 #include "UI/TSAVCalculation.h"
@@ -213,14 +214,14 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 					.Text(FText::FromString(TEXT("Stop effects"))).OnClicked_Lambda([this] { if (auto* S = Show(false)) S->StopEffects(); return FReply::Handled(); })]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SCheckBox)
 					.IsEnabled_Lambda([this]{const auto* S=LastShow.Get();return !S||!S->IsBlind()||S->bNetworkOutput;})
-					.ToolTipText(FText::FromString(TEXT("Exit Blind before starting output.")))
+					.ToolTipText(FText::FromString(TEXT("Exit Blind and review the Outputs lock before starting output.")))
 					.IsChecked_Lambda([this] { auto* S = Show(false); return S && S->bNetworkOutput ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 					.OnCheckStateChanged_Lambda([this](ECheckBoxState State) {
 						if(auto* S=Show())
 						{
 							const bool Enable=State==ECheckBoxState::Checked;
 							auto* Direct=S->GetWorld()->GetSubsystem<UTSAVArtNetOutput>();
-							if(Enable && (S->IsBlind() || (Direct&&Direct->Sending())))return;
+							if(Enable && (UTSAVOutputPolicy::Blocked(S,ETSAVOutput::DMX) || S->IsBlind() || (Direct&&Direct->Sending())))return;
 							S->bNetworkOutput=Enable;
 							S->Flush();
 						}

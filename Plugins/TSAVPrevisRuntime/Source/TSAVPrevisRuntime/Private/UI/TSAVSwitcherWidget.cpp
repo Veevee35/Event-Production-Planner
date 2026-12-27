@@ -30,6 +30,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SWindow.h"
 #if !UE_BUILD_SHIPPING
@@ -261,7 +262,11 @@ namespace TSAVSwitch
 			History = Owner->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
 			auto Root = SNew(SVerticalBox);
 			auto CutButton = Button(TEXT("CUT"),[this] {
-				if (CanCut()) Edit(TEXT("Cut Preview to Program"),[](ATSAVVideoSwitcher* R){ R->Cut(); });
+				if (CanCut()) Edit(TEXT("Cut Preview to Program"),[this](ATSAVVideoSwitcher* R){
+					R->Cut();
+					if (Loss.IsValid()) Message=TEXT("Backup taken live. Drill complete.");
+					Loss.Invalidate();
+				});
 			},Live);
 			CutButton->SetToolTipText(FText::FromString(TEXT("Swap Preview and Program")));
 			CutButton->SetEnabled(TAttribute<bool>::CreateLambda([this]{ return CanCut(); }));
@@ -277,6 +282,12 @@ namespace TSAVSwitch
 					[Button(TEXT("Multiview"),[this]{
 						if (Owner.IsValid() && Owner->Main.IsValid()) Owner->Main->OpenVideoPanel(Router.Get(),ETSAVMenuAction::Multiview);
 					},Aux)]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
+					[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
+						.Method(EPopupMethod::UseCurrentWindow).ButtonColorAndOpacity(Key).ContentPadding(FMargin(10,6))
+						.ToolTipText(FText::FromString(TEXT("Pair Program with a backup and rehearse a simulated loss.")))
+						.OnGetMenuContent(this,&SPanel::StandbyMenu)
+						.ButtonContent()[Label(TEXT("Backup drill"))]]
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)
 					[Button(TEXT("Load still..."),[this]{LoadStill();})]
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Button(TEXT("Refresh inputs"),[this]
@@ -298,6 +309,7 @@ namespace TSAVSwitch
 							.AutoWrapText(true).Text_Lambda([this] {
 								if (!Router.IsValid()) return FText::FromString(TEXT("Switcher removed"));
 								if (!Editable(Router.Get())) return FText::FromString(TEXT("Switcher locked"));
+								if (Loss.IsValid()) return FText::FromString(CanCut()?TEXT("Confirm backup live"):TEXT("Restore backup on PVW or end drill"));
 								if (!CanCut()) return FText::FromString(TEXT("Select another input on PVW"));
 								return FText::FromString(TEXT("Take preview live"));
 							})]
@@ -350,6 +362,8 @@ namespace TSAVSwitch
 		virtual void Tick(const FGeometry& Geometry, const double Time, const float Delta) override
 		{
 			SCompoundWidget::Tick(Geometry,Time,Delta);
+			if (Loss.IsValid() && (!Router.IsValid() || Router->GetBusInputId(Buses[1])!=Loss || Router->GetStandby(Loss)!=Backup))
+				Loss.Invalidate();
 			if (Time >= NextRefresh) { NextRefresh = Time + .25; Refresh(false); }
 		}
 	private:
@@ -401,10 +415,88 @@ namespace TSAVSwitch
 								.Text_Lambda([Running]{return FText::FromString(Running()?TEXT("Stop NDI"):TEXT("Start NDI"));})]]];
 		}
 
+		FGuid Loss, Backup, OriginalPreview;
+
+		void StartDrill(FGuid Primary)
+		{
+			Edit(TEXT("Rehearse source loss"),[this,Primary](ATSAVVideoSwitcher* R){
+				const FGuid Before=R->GetBusInputId(Buses[0]);
+				if (!R->CueStandby(Primary))
+				{
+					Message=TEXT("Unable to cue backup. Check the pair and Program source.");
+					return;
+				}
+				Loss=Primary;
+				Backup=R->GetStandby(Primary);
+				OriginalPreview=Before;
+				Message=TEXT("Simulated loss on this monitor only. Verify the backup on Preview. CUT changes real Program.");
+			});
+			FSlateApplication::Get().DismissAllMenus();
+		}
+
+		void CancelDrill()
+		{
+			if (Router.IsValid() && Router->GetBusInputId(Buses[1])==Loss && Router->GetBusInputId(Buses[0])==Backup)
+				Edit(TEXT("End loss rehearsal"),[this](ATSAVVideoSwitcher* R){
+					const auto* Previous=R->Inputs.FindByPredicate([this](const auto& I){return I.InputId==OriginalPreview;});
+					if (Previous && (Previous->Kind!=ETSAVVideoInputKind::CameraFeed || IsValid(Previous->ProviderActor.Get())))
+						R->SetBusInput(Buses[0],OriginalPreview);
+				});
+			Loss.Invalidate();
+			Message=TEXT("Drill ended. Program was not taken.");
+			FSlateApplication::Get().DismissAllMenus();
+		}
+
+		TSharedRef<SWidget> StandbyMenu()
+		{
+			auto Menu=SNew(SVerticalBox);
+			if (!Router.IsValid()) return Menu;
+			const auto Primary=Router->GetBusInputId(Buses[1]);
+			const auto BackupId=Router->GetStandby(Primary);
+			Menu->AddSlot().AutoHeight().Padding(3)[Label(TEXT("PROGRAM   /   ")+Router->GetBusInputLabel(Buses[1]).ToString(),Aux)];
+			Menu->AddSlot().AutoHeight().Padding(3,6)
+				[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Text).AutoWrapText(true)
+					.Text(FText::FromString(TEXT("Pair the current Program input below. Simulating loss masks this local monitor and routes the backup to real Preview. CUT is the only step here that changes Program.")))];
+			if (Loss.IsValid())
+				Menu->AddSlot().AutoHeight().Padding(3)[Button(TEXT("End drill without taking"),[this]{CancelDrill();},Next)];
+			else if (Editable(Router.Get()) && Primary.IsValid())
+			{
+				if (BackupId.IsValid())
+				{
+					Menu->AddSlot().AutoHeight().Padding(3)[Button(TEXT("Simulate loss   /   cue backup on PVW"),[this,Primary]{StartDrill(Primary);},Next)];
+					Menu->AddSlot().AutoHeight().Padding(3)[Button(TEXT("Unpair backup"),[this,Primary]{
+						Edit(TEXT("Clear backup"),[Primary](auto* R){R->SetStandby(Primary,{});});
+						FSlateApplication::Get().DismissAllMenus();
+					})];
+				}
+				auto List=SNew(SScrollBox);
+				int32 Count=0;
+				for (const auto& Input:Router->Inputs)
+				{
+					if (Input.InputId==Primary || Input.NotesOwnerId.IsValid()) continue;
+					++Count;
+					const auto Id=Input.InputId;
+					const FString Title=(Id==BackupId?TEXT("PAIRED   /   "):TEXT("Pair   /   "))+Input.Label.ToString();
+					List->AddSlot().Padding(3)[Button(*Title,[this,Primary,Id]{
+						Edit(TEXT("Pair backup"),[this,Primary,Id](auto* R){
+							Message=R->SetStandby(Primary,Id)?TEXT("Backup paired. Open Backup drill to rehearse."):TEXT("Input not available.");
+						});
+						FSlateApplication::Get().DismissAllMenus();
+					},Id==BackupId?Aux:Key)];
+				}
+				if (Count) Menu->AddSlot().AutoHeight()[SNew(SBox).MaxDesiredHeight(230)[List]];
+				else Menu->AddSlot().AutoHeight()[Label(TEXT("Add another public input to pair."),Muted)];
+			}
+			else Menu->AddSlot().AutoHeight()[Label(TEXT("Unlock the switcher and select Program."),Muted)];
+			return SNew(SBox).WidthOverride(394)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(10)[Menu]];
+		}
+
 		bool CanCut() const
 		{
 			return Router.IsValid() && Editable(Router.Get()) && Router->GetBusInputId(Buses[0]).IsValid()
-				&& Router->GetBusInputId(Buses[0]) != Router->GetBusInputId(Buses[1]);
+				&& Router->GetBusInputId(Buses[0]) != Router->GetBusInputId(Buses[1])
+				&& (!Loss.IsValid() || (Router->GetBusInputId(Buses[1])==Loss && Router->GetBusInputId(Buses[0])==Backup &&
+					Router->GetStandby(Loss)==Backup));
 		}
 		TSharedRef<SWidget> Monitor(int32 Index)
 		{
@@ -412,7 +504,15 @@ namespace TSAVSwitch
 			const auto Bus = Buses[Index];
 			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Color).Padding(2)
 				[SNew(SVerticalBox)
-					+SVerticalBox::Slot().AutoHeight()[SNew(SFeed).Router(Router.Get()).Bus(Bus)]
+					+SVerticalBox::Slot().AutoHeight()
+					[SNew(SOverlay)
+						+SOverlay::Slot()[SNew(SFeed).Router(Router.Get()).Bus(Bus)]
+						+SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor::Black)
+							.Visibility_Lambda([this,Index]{return Index==1 && Loss.IsValid()?EVisibility::Visible:EVisibility::Collapsed;})
+							.HAlign(HAlign_Center).VAlign(VAlign_Center)
+							[SNew(SVerticalBox)
+								+SVerticalBox::Slot().AutoHeight()[Label(TEXT("SIMULATED LOSS   /   Monitor only"),Live,12)]
+								+SVerticalBox::Slot().AutoHeight().Padding(0,9)[Button(TEXT("End drill"),[this]{CancelDrill();})]]]]
 					+SVerticalBox::Slot().AutoHeight()
 						[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(FMargin(10,6))
 							[SNew(SBox).WidthOverride(348)[SNew(STextBlock).Font(Font(11,true))
@@ -802,6 +902,7 @@ TSharedRef<SWidget> UTSAVMultiviewWidget::RebuildWidget()
 	auto Grid=SNew(STSAVMultiview).Router(Router.Get()).Owner(GetOwningPlayer())
 		.Controlling_Lambda([Choice]{const auto Desk=Choice->Desk.Pin();return Desk && Desk->IsControlling();})
 		.Recording_Lambda(Recording)
+		.Secondary_Lambda([Choice]{const auto Desk=Choice->Desk.Pin();return Desk?Desk->StationBInput():FGuid();})
 		.Selected_Lambda([Choice]{return Choice->Input;}).OnSelect(Select);
 	View=Grid;
 	Choice->Multiview=Grid;

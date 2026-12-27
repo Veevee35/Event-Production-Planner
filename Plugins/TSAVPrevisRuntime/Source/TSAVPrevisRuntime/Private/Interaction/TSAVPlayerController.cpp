@@ -226,6 +226,12 @@ void ATSAVPlayerController::PlayerTick(const float DeltaTime)
 		UpdateBlocking(DeltaTime);
 		return;
 	}
+	if (MainWidget && IsControlDown() && WasInputKeyJustPressed(EKeys::K) && CanUseShortcuts() &&
+		!IsPresenting() && !bDraggingGizmo && !bBoxPending && NavigationDrag==ENavigationDrag::None)
+	{
+		MainWidget->LightingAction(ETSAVMenuAction::FindTool);
+		return;
+	}
 	if (GetPawn() && GetViewTarget() == GetPawn())
 	{
 		if (IsControlDown() && (WasInputKeyJustPressed(EKeys::Zero) || WasInputKeyJustPressed(EKeys::NumPadZero))

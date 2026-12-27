@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Timeline/TSAVTimeline.h"
+#include "TSAVOutputPolicy.h"
 #include "Timeline/TSAVTimelineAudio.h"
 #include "Timeline/TSAVTimelineMidi.h"
 #include "EngineUtils.h"
@@ -445,6 +446,7 @@ bool UTSAVTimeline::Armed(bool bInput) const
 
 void UTSAVTimeline::Arm(bool bInput,bool bEnable)
 {
+	if (!bInput && bEnable && UTSAVOutputPolicy::Blocked(this,ETSAVOutput::Midi)) {Note=TEXT("Private rehearsal locks MIDI out. Review Outputs first."); return;}
 	if (bEnable==Armed(bInput)) return;
 	if (!bEnable)
 	{
@@ -517,6 +519,7 @@ void UTSAVTimeline::Forget(const FString& Action,FGuid Id)
 
 void UTSAVTimeline::DispatchMidi(const FTSAVTimelineCue& Cue)
 {
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::Midi)) {Note=TEXT("Private rehearsal skipped MIDI out.");return;}
 	if (!Armed(false)) {Note=TEXT("MIDI output disarmed. Skipped / ")+Cue.Name; return;}
 	const int32 Channel=Cue.Channel-1;
 	const int32 Key=(Channel<<7)|Cue.Data1;

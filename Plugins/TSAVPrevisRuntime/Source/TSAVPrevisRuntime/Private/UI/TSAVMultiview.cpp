@@ -48,6 +48,7 @@ namespace TSAVMultiview
 		TWeakObjectPtr<ATSAVCameraActor> Camera;
 		TStrongObjectPtr<UTexture> Texture;
 		FSlateBrush Brush;
+		bool bProxy=false;
 		FVector2D Position=FVector2D::ZeroVector;
 		FTile() { Brush.DrawAs=ESlateBrushDrawType::Image; }
 	};
@@ -81,6 +82,7 @@ public:
 		Router=Args._Router;
 		Owner=Args._Owner;
 		Selection=Args._Selected;
+		Secondary=Args._Secondary;
 		Controlling=Args._Controlling;
 		Recording=Args._Recording;
 		Select=Args._OnSelect;
@@ -112,6 +114,34 @@ public:
 		const auto* Identity=Router.IsValid()?Router->FindComponentByClass<UTSAVSceneObjectComponent>():nullptr;
 		return Router.IsValid() && (!Identity || !Identity->bLocked);
 	}
+	FText BudgetLabel() const
+	{
+		if (!Router.IsValid() || !Router->TileWidth) return FText::FromString(TEXT("Background   /   Full"));
+		return FText::FromString(FString::Printf(TEXT("Background   /   %d px"),Router->TileWidth));
+	}
+	FText RateLabel() const
+	{
+		return FText::FromString(Router.IsValid() && Router->TileWidth?
+			FString::Printf(TEXT("%d fps"),Router->TileRate):FString(TEXT("Live")));
+	}
+	FText FrameTime() const {return FText::FromString(FString::Printf(TEXT("%.1f ms"),FrameMs));}
+	FReply ChangeBudget(bool bRate)
+	{
+		if (!CanArrange()) return FReply::Handled();
+		auto* R=Router.Get();
+		const auto Before=R->CaptureTSAVState();
+		if (bRate)
+		{
+			if (!R->TileWidth) return FReply::Handled();
+			R->TileRate=R->TileRate==5?10:R->TileRate==10?15:R->TileRate==15?30:5;
+		}
+		else R->TileWidth=R->TileWidth==320?640:R->TileWidth==640?960:R->TileWidth==960?0:320;
+		if (auto* Game=R->GetGameInstance())
+			if (auto* History=Game->GetSubsystem<UTSAVCommandSubsystem>())
+				History->CommitAppliedActorState(R,Before,FText::FromString(TEXT("Multiview background budget")));
+		NextRefresh=0.;
+		return FReply::Handled();
+	}
 	bool CanReset() const { return CanArrange() && !Router->MultiviewOrder.IsEmpty(); }
 	FReply ResetOrder()
 	{
@@ -141,6 +171,33 @@ public:
 			Refresh();
 			NextRefresh=Time+.2;
 		}
+		// Source membership is refreshed periodically. Route and controller
+		// priority are evaluated every frame, including through detached desks.
+		const auto Program=Router->GetBusInputId(TEXT("Program")), Preview=Router->GetBusInputId(TEXT("Preview"));
+		const FGuid First=Controlling.Get(false)?Selection.Get(FGuid()):FGuid();
+		const auto Second=Secondary.Get(FGuid());
+		TSet<TWeakObjectPtr<ATSAVCameraActor>> Full;
+		for (const auto& Tile:Tiles)
+			if (Tile->Camera.IsValid() && Tile->Camera->GetTSAVVideoTexture() &&
+				(!Router->TileWidth || Tile->Id==Program || Tile->Id==Preview || Tile->Id==First || Tile->Id==Second))
+				Full.Add(Tile->Camera);
+		for (const auto& Camera:Active)
+			if (Camera.IsValid() && !Full.Contains(Camera)) TSAVMultiview::Monitor(Owner.Get(),Camera.Get(),false);
+		for (const auto& Camera:Full)
+			if (!Active.Contains(Camera)) TSAVMultiview::Monitor(Owner.Get(),Camera.Get(),true);
+		Active=MoveTemp(Full);
+		for (const auto& Tile:Tiles)
+		{
+			auto* Source=Tile->Camera.Get();
+			auto* Texture=Source?Source->SampleMonitor(Router->TileWidth,Router->TileRate,Time):nullptr;
+			Tile->bProxy=Texture && Texture!=Source->GetTSAVVideoTexture();
+			if (Texture!=Tile->Texture.Get())
+			{
+				Tile->Texture.Reset(Texture);
+				Tile->Brush.SetResourceObject(Texture);
+			}
+		}
+		FrameMs=FrameMs>0?FMath::Lerp(FrameMs,double(Delta)*1000.,.08):double(Delta)*1000.;
 		Arrange(G.GetLocalSize());
 		Invalidate(EInvalidateWidgetReason::Paint);
 	}
@@ -153,6 +210,7 @@ public:
 		const auto Program=Router.IsValid()?Router->GetBusInputId(TEXT("Program")):FGuid();
 		const auto Preview=Router.IsValid()?Router->GetBusInputId(TEXT("Preview")):FGuid();
 		const auto Chosen=Selection.Get(FGuid());
+		const auto Second=Secondary.Get(FGuid());
 		const bool bControl=Controlling.Get(false), bRecording=Recording.Get(false);
 		const auto* Solid=FCoreStyle::Get().GetBrush("WhiteBrush");
 		auto Rect=[&G](double X,double Y,double W,double H){
@@ -204,7 +262,10 @@ public:
 			};
 			if (bProgram) Badge(TEXT("PGM"),Live,FLinearColor::White);
 			if (bPreview) Badge(TEXT("PVW"),Next,TSAVDialog::Chrome);
-			if (bSelected && bControl) Badge(bRecording?TEXT("REC"):TEXT("CTRL"),bRecording?Live:Selected,bRecording?FLinearColor::White:TSAVDialog::Chrome);
+			if (Tile.bProxy) Badge(TEXT("LOW"),TSAVDialog::Surface,TSAVDialog::Muted);
+			if (Tile.Id==Second) Badge(bRecording?TEXT("B R"):TEXT("OP B"),bRecording?Live:Selected,bRecording?FLinearColor::White:TSAVDialog::Chrome);
+			if (bSelected && bControl) Badge(Second.IsValid()?(bRecording?TEXT("A R"):TEXT("OP A")):
+				bRecording?TEXT("REC"):TEXT("CTRL"),bRecording?Live:Selected,bRecording?FLinearColor::White:TSAVDialog::Chrome);
 			if (Right>X+35)
 			{
 				Out.PushClip(FSlateClippingZone(Rect(X+32,Bar,Right-X-33,Footer-2)));
@@ -267,7 +328,8 @@ public:
 private:
 	TWeakObjectPtr<ATSAVVideoSwitcher> Router;
 	TWeakObjectPtr<APlayerController> Owner;
-	TAttribute<FGuid> Selection;
+	TAttribute<FGuid> Selection,Secondary;
+	double FrameMs=0.;
 	TAttribute<bool> Controlling,Recording;
 	TFunction<void(FGuid)> Select;
 	TArray<TSharedPtr<TSAVMultiview::FTile>> Tiles;
@@ -332,7 +394,6 @@ private:
 	void Refresh()
 	{
 		TArray<TSharedPtr<TSAVMultiview::FTile>> NextTiles;
-		TSet<TWeakObjectPtr<ATSAVCameraActor>> NextCameras;
 		for (const auto* Feed:TSAVMultiview::OrderedInputs(*Router.Get()))
 		{
 			const auto& Input=*Feed;
@@ -345,20 +406,8 @@ private:
 					if (It->CameraId==Input.ProviderId) {Camera=*It;break;}
 			Tile->Camera=Camera;
 			Tile->Name=IsValid(Camera)?Camera->GetTSAVVideoSourceName().ToString():Input.Label.ToString();
-			UTexture* Texture=IsValid(Camera)?Camera->GetTSAVVideoTexture():nullptr;
-			if (Texture) NextCameras.Add(Camera);
-			if (Texture!=Tile->Texture.Get())
-			{
-				Tile->Texture.Reset(Texture);
-				Tile->Brush.SetResourceObject(Texture);
-			}
 			NextTiles.Add(Tile);
 		}
-		for (const auto& Camera:Active)
-			if (Camera.IsValid() && !NextCameras.Contains(Camera)) TSAVMultiview::Monitor(Owner.Get(),Camera.Get(),false);
-		for (const auto& Camera:NextCameras)
-			if (!Active.Contains(Camera)) TSAVMultiview::Monitor(Owner.Get(),Camera.Get(),true);
-		Active=MoveTemp(NextCameras);
 		Tiles=MoveTemp(NextTiles);
 	}
 };
@@ -373,6 +422,23 @@ void STSAVMultiview::Construct(const FArguments& Args)
 			+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
 			[SNew(STextBlock).Font(TSAVMultiview::Font(10)).ColorAndOpacity(TSAVDialog::Muted)
 				.OverflowPolicy(ETextOverflowPolicy::Ellipsis).Text(Grid.Get(),&STSAVMultiviewGrid::Hint)]
+			+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,8,0)
+			[SNew(STextBlock).Font(TSAVMultiview::Font(10)).ColorAndOpacity(TSAVDialog::Muted)
+				.Text(Grid.Get(),&STSAVMultiviewGrid::FrameTime).ToolTipText(FText::FromString(TEXT("Smoothed application frame time")))]
+			+SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)
+			[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,7))
+				.ButtonColorAndOpacity(TSAVDialog::Surface).OnClicked(Grid.Get(),&STSAVMultiviewGrid::ChangeBudget,false)
+				.IsEnabled(Grid.Get(),&STSAVMultiviewGrid::CanArrange)
+				.ToolTipText(FText::FromString(TEXT("Cycle background width cap: 320, 640, 960 or Full. LOW marks reduced tiles. Output and controlled feeds stay at full quality.")))
+				[SNew(STextBlock).Font(TSAVMultiview::Font(10)).ColorAndOpacity(TSAVDialog::Label)
+					.Text(Grid.Get(),&STSAVMultiviewGrid::BudgetLabel)]]
+			+SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)
+			[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,7))
+				.ButtonColorAndOpacity(TSAVDialog::Surface).OnClicked(Grid.Get(),&STSAVMultiviewGrid::ChangeBudget,true)
+				.IsEnabled(Grid.Get(),&STSAVMultiviewGrid::CanArrange)
+				.ToolTipText(FText::FromString(TEXT("Cycle background rate: 5, 10, 15 or 30 fps. Full uses live capture.")))
+				[SNew(STextBlock).Font(TSAVMultiview::Font(10)).ColorAndOpacity(TSAVDialog::Label)
+					.Text(Grid.Get(),&STSAVMultiviewGrid::RateLabel)]]
 			+SHorizontalBox::Slot().AutoWidth().Padding(10,0,0,0)
 			[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(13,7))
 				.ButtonColorAndOpacity(TSAVDialog::Surface).OnClicked(Grid.Get(),&STSAVMultiviewGrid::ResetOrder)

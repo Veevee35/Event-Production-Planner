@@ -30,6 +30,7 @@
 #include "UI/TSAVLightConsoleWidget.h"
 #include "UI/TSAVLightPatchWidget.h"
 #include "UI/TSAVLightingMenu.h"
+#include "TSAVOutputPolicy.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "UI/TSAVRigWidget.h"
 #include "UI/TSAVDMXNetworkWidget.h"
@@ -342,6 +343,7 @@ void UTSAVMainWidget::NativeConstruct()
 
 void UTSAVMainWidget::NativeDestruct()
 {
+	CloseProduction();
 	CloseSettings();
 	TSAVUnits::OnChanged().RemoveAll(this);
 	Workbench.Reset();
@@ -514,6 +516,10 @@ void UTSAVMainWidget::BuildLayout()
 	AddTool(TopActions,TEXT("Save"),ETSAVMenuAction::SaveProject);
 	AddTool(TopActions,TEXT("Undo"),ETSAVMenuAction::Undo);
 	AddTool(TopActions,TEXT("Redo"),ETSAVMenuAction::Redo);
+	AddTool(TopActions,TEXT("Find"),ETSAVMenuAction::FindTool);
+	OutputStatus=ActionButton(TEXT("Outputs"),ETSAVMenuAction::OutputReview);
+	OutputStatus->SetToolTipText(FText::FromString(TEXT("Private rehearsal and output permissions")));
+	TopActions->AddChildToHorizontalBox(OutputStatus)->SetPadding(FMargin(2,0));
 	AddTool(TopActions,TEXT("Settings"),ETSAVMenuAction::Settings);
 	AddTool(TopActions,TEXT("Present"),ETSAVMenuAction::Presentation);
 	MenuDismiss=WidgetTree->ConstructWidget<UButton>();
@@ -851,6 +857,9 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
 		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
 		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
+		AddMenuEntry(FText::FromString(TEXT("Crew packets and labels")),ETSAVMenuAction::CrewPackets);
+		AddMenuEntry(FText::FromString(TEXT("Design checks")),ETSAVMenuAction::DesignChecks);
+		AddMenuEntry(FText::FromString(TEXT("Truck pack")),ETSAVMenuAction::TruckPack);
 		AddMenuEntry(FText::FromString(TEXT("Show timeline   /   Blocking, audio, lights, video and MIDI")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Speakers, arrays and amps")),ETSAVMenuAction::AudioTool);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
@@ -1303,7 +1312,7 @@ void UTSAVMainWidget::HandleMenuActionClicked(const ETSAVMenuAction Action)
 
 void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 {
-	if (SettingsOverlay) return;
+	if (IsSettingsOpen()) return;
 	// Never leave placement armed under a different editor or presentation.
 	if (Action!=ETSAVMenuAction::CustomSeating && Action!=ETSAVMenuAction::Undo && Action!=ETSAVMenuAction::Redo &&
 		Action!=ETSAVMenuAction::ToggleUnits && Action!=ETSAVMenuAction::Top && Action!=ETSAVMenuAction::Front &&
@@ -1311,6 +1320,18 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		FTSAVSeatingTool::Close(GetOwningPlayer());
 	switch (Action)
 	{
+	case ETSAVMenuAction::FindTool:
+	case ETSAVMenuAction::FocusMarks:
+	case ETSAVMenuAction::OutputReview:
+		ShowProduction(Action);
+		break;
+	case ETSAVMenuAction::TruckPack:
+	case ETSAVMenuAction::CrewPackets:
+	case ETSAVMenuAction::DesignChecks:
+		if (auto* P=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+			ReportExport(P->OpenPlanner(true,Action==ETSAVMenuAction::TruckPack?TEXT("truck"):
+				Action==ETSAVMenuAction::CrewPackets?TEXT("crew"):TEXT("analysis")));
+		break;
 	case ETSAVMenuAction::Settings:
 		ShowSettings();
 		break;
@@ -2821,7 +2842,7 @@ void UTSAVMainWidget::FilterScene(const FText&) { RefreshOutliner(); }
 
 bool UTSAVMainWidget::IsModalOpen() const
 {
-	return SettingsOverlay.IsValid() || (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
+	return IsSettingsOpen() || (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
 		(LEDWallConfiguratorScreen && LEDWallConfiguratorScreen->IsInViewport()) ||
 		(!bFloatingPicker && FixtureBrowserLayer && FixtureBrowserLayer->GetVisibility()==ESlateVisibility::Visible) ||
 		OpenMenu!=ETSAVTopMenu::None || UTSAVProjectBrowserWidget::IsOpen(GetOwningPlayer());
@@ -2921,6 +2942,16 @@ void UTSAVMainWidget::NativeTick(const FGeometry& Geometry,float DeltaSeconds)
 	}
 	const auto* LightingShow=ATSAVLightingShow::Find(GetWorld());
 	const bool bBlind=LightingShow&&LightingShow->IsBlind();
+	if (auto* Policy=UTSAVOutputPolicy::Find(this);Policy && OutputStatus)
+	{
+		auto* Caption=CastChecked<UTextBlock>(OutputStatus->GetContent());
+		const TCHAR* Title=Policy->All()?TEXT("PRIVATE"):Policy->Any()?TEXT("PARTIAL LOCK"):TEXT("Outputs");
+		if (Caption->GetText().ToString()!=Title)
+		{
+			Caption->SetText(FText::FromString(Title));
+			OutputStatus->SetBackgroundColor(Policy->All()?TSAVDialog::Action:Policy->Any()?TSAVDialog::Danger:TSAVDialog::Surface);
+		}
+	}
 	if(BlindStatus)BlindStatus->SetVisibility(bBlind?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
     if(auto* Out=GetWorld()->GetSubsystem<UTSAVArtNetOutput>();Out&&ArtNetStatus&&ArtNetText&&ArtNetDark)
     {

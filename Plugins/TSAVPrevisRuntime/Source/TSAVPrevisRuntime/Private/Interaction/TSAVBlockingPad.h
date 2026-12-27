@@ -19,6 +19,8 @@ public:
 	float Axis(const FKey& Key) const;
 #if !UE_BUILD_SHIPPING
 	static bool Verify();
+	/** An isolated sample for unattended camera desk tests. Does not poll or inject OS inputs. */
+	void ReviewCameraSample(int32 Slot,float RX,bool bAccept);
 #endif
 
 private:

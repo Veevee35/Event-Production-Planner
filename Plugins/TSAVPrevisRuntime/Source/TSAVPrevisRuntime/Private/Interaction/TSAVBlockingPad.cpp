@@ -174,6 +174,17 @@ float FTSAVBlockingPad::Axis(const FKey& Key) const
 }
 
 #if !UE_BUILD_SHIPPING
+void FTSAVBlockingPad::ReviewCameraSample(int32 Slot,float RX,bool bAccept)
+{
+	check(FApp::IsUnattended() && Slot>=0 && Slot<Slots);
+	FSample Samples[Slots]{};
+	auto& Sample=Samples[Slot];
+	Sample.bPresent=true;
+	Sample.RX=RX;
+	if (bAccept) Sample.Buttons=TSAVBlockingInput::Mask(EKeys::Gamepad_FaceButton_Bottom);
+	UpdateCamera(Samples,Slot,.24f);
+}
+
 bool FTSAVBlockingPad::Verify()
 {
 #if PLATFORM_WINDOWS

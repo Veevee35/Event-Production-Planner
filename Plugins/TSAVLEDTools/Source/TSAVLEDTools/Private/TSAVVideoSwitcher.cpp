@@ -572,6 +572,35 @@ FName ATSAVVideoSwitcher::SetConfidenceInput(FGuid MonitorId, FGuid InputId)
 	return NAME_None;
 }
 
+FGuid ATSAVVideoSwitcher::GetStandby(FGuid Primary) const
+{
+	const auto* From=FindInput(Primary);
+	const auto* To=From && From->StandbyId.IsValid()?FindInput(From->StandbyId):nullptr;
+	if (From==To || !To || From->NotesOwnerId.IsValid() || To->NotesOwnerId.IsValid()) return {};
+	return To->InputId;
+}
+
+bool ATSAVVideoSwitcher::SetStandby(FGuid Primary,FGuid Standby)
+{
+	auto* From=FindInput(Primary);
+	const auto* To=Standby.IsValid()?FindInput(Standby):nullptr;
+	if (!From || From->NotesOwnerId.IsValid() || Primary==Standby ||
+		(Standby.IsValid() && (!To || To->NotesOwnerId.IsValid()))) return false;
+	From->StandbyId=Standby;
+	return true;
+}
+
+bool ATSAVVideoSwitcher::CueStandby(FGuid Primary)
+{
+	// Avoid SetBusInput's stale-camera cleanup path during a drill. A loss
+	// simulation must never delete an input or change Program.
+	if (GetBusInputId(TEXT("Program"))!=Primary) return false;
+	const FGuid Standby=GetStandby(Primary);
+	auto* To=Standby.IsValid()?FindInput(Standby):nullptr;
+	if (!To || (To->Kind==ETSAVVideoInputKind::CameraFeed && !ResolveProvider(*To))) return false;
+	return SetBusInput(TEXT("Preview"),Standby);
+}
+
 bool ATSAVVideoSwitcher::SetBusInput(const FName BusName, const FGuid InputId)
 {
 	FTSAVVideoBus* Bus = FindBus(BusName);
@@ -890,11 +919,15 @@ FString ATSAVVideoSwitcher::CaptureTSAVState() const
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("switcherId"), SwitcherId.ToString(EGuidFormats::DigitsWithHyphens));
 	Root->SetBoolField(TEXT("autoDiscover"), bAutoDiscoverSources);
+	Root->SetNumberField(TEXT("tileWidth"),TileWidth);
+	Root->SetNumberField(TEXT("tileRate"),TileRate);
 	TArray<TSharedPtr<FJsonValue>> InputValues;
 	for (const FTSAVVideoInput& Input : Inputs)
 	{
 		TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
 		Json->SetStringField(TEXT("id"), Input.InputId.ToString(EGuidFormats::DigitsWithHyphens));
+		if (Input.StandbyId.IsValid() && GetStandby(Input.InputId).IsValid())
+			Json->SetStringField(TEXT("standby"),Input.StandbyId.ToString(EGuidFormats::DigitsWithHyphens));
 		Json->SetStringField(TEXT("label"), Input.Label.ToString());
 		Json->SetNumberField(TEXT("kind"), static_cast<uint8>(Input.Kind));
 		Json->SetStringField(TEXT("mediaSource"), Input.MediaSource ? Input.MediaSource->GetPathName() : FString());
@@ -935,6 +968,12 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 	}
 	SwitcherId = TSAVVideoSwitcher::Private::ParseGuid(Root->GetStringField(TEXT("switcherId")));
 	bAutoDiscoverSources = Root->GetBoolField(TEXT("autoDiscover"));
+	TileWidth=640;
+	TileRate=15;
+	Root->TryGetNumberField(TEXT("tileWidth"),TileWidth);
+	Root->TryGetNumberField(TEXT("tileRate"),TileRate);
+	if (TileWidth!=320 && TileWidth!=960 && TileWidth!=0) TileWidth=640;
+	if (TileRate!=5 && TileRate!=10 && TileRate!=30) TileRate=15;
 	Inputs.Reset();
 	RuntimeStreamSources.Reset();
 	SpoutReceivers.Reset();
@@ -947,6 +986,8 @@ bool ATSAVVideoSwitcher::RestoreTSAVState(const FString& State)
 			if (!Json) { continue; }
 			FTSAVVideoInput& Input = Inputs.AddDefaulted_GetRef();
 			Input.InputId = TSAVVideoSwitcher::Private::ParseGuid(Json->GetStringField(TEXT("id")));
+			FString Standby;
+			if (Json->TryGetStringField(TEXT("standby"),Standby)) FGuid::Parse(Standby,Input.StandbyId);
 			Input.Label = FText::FromString(Json->GetStringField(TEXT("label")));
 			Input.Kind = static_cast<ETSAVVideoInputKind>(Json->GetIntegerField(TEXT("kind")));
 			if(Input.Kind==ETSAVVideoInputKind::StillImage)
@@ -1019,8 +1060,17 @@ bool ATSAVVideoSwitcher::ValidateMultiviewOrderOffline()
 	const auto Legacy=CaptureTSAVState();
 	const bool bRoundTrip=RestoreTSAVState(Custom) && MultiviewOrder==Cameras && SameRoutes() &&
 		RestoreTSAVState(Legacy) && MultiviewOrder.IsEmpty() && SameRoutes();
+	TileWidth=320;
+	TileRate=5;
+	const bool bPaired=!SetStandby(Cameras[0],Cameras[0]) && SetStandby(Cameras[0],Cameras[1]) && SameRoutes();
+	const auto Drill=CaptureTSAVState();
+	const bool bDrill=bPaired && RestoreTSAVState(Drill) && TileWidth==320 && TileRate==5 &&
+		GetStandby(Cameras[0])==Cameras[1] && SetBusInput(TEXT("Program"),Cameras[0]) &&
+		SetBusInput(TEXT("Preview"),Cameras[0]) && !CueStandby(Cameras[1]) && CueStandby(Cameras[0]) &&
+		GetBusInputId(TEXT("Program"))==Cameras[0] && GetBusInputId(TEXT("Preview"))==Cameras[1];
 	const bool bRestored=RestoreTSAVState(Original) && SameRoutes();
-	if (!bSet || !bReset || !bRoundTrip || !bRestored) return false;
+	if (!bSet || !bReset || !bRoundTrip || !bRestored || !bDrill) return false;
+	UE_LOG(LogTemp,Display,TEXT("TSAV_STANDBY_PASS preview=1 pgm=1 saved=1 budget=1"));
 	UE_LOG(LogTemp,Display,TEXT("TSAV_MULTIVIEW_ORDER_PASS cameras=%d reset=1 routes=1 reload=1"),Cameras.Num());
 	return true;
 }

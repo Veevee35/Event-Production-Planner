@@ -24,6 +24,7 @@ public:
 		SLATE_ARGUMENT(ATSAVVideoSwitcher*, Router)
 		SLATE_ARGUMENT(APlayerController*, Owner)
 		SLATE_ATTRIBUTE(FGuid, Selected)
+		SLATE_ATTRIBUTE(FGuid, Secondary)
 		SLATE_ATTRIBUTE(bool, Controlling)
 		SLATE_ATTRIBUTE(bool, Recording)
 		SLATE_ARGUMENT(TFunction<void(FGuid)>, OnSelect)

@@ -170,5 +170,141 @@
         "caption": "The host has two recorded sections. Guest speaker and Moderator have their own rows. All three use the same playhead as the lighting, switcher and MIDI cues."
       }
     ]
+  },
+  {
+    "id": "crew",
+    "title": "Issue crew paperwork and paired labels",
+    "intro": "Give every department the same revision of the show. Use a spare example project to rehearse a last-minute patch change.",
+    "image": "cable.png",
+    "caption": "The cable plan supplies the source and destination for both labels. Edit the original route before issuing a revision.",
+    "steps": [
+      {
+        "title": "Prepare the pull",
+        "body": "In **Show planner > Cable paths**, finish the routes and port names. In **Truck pack**, pack the selected stock, add case destinations and assign unload waves. Resolve cases blocking earlier drops."
+      },
+      {
+        "title": "Schedule the crew",
+        "body": "Open **Build > Crew packets and labels > Calls & tasks**. Add department leads and calls. Assign checks to the crew and set prerequisite tasks, such as testing power before running a wall."
+      },
+      {
+        "title": "Issue the plan",
+        "body": "Review **Patch & labels** in rack and stage order. Check the physical cable IDs, any parent bundle IDs and packed case references. Resolve warnings and choose **Issue**. Add a note and save the event."
+      },
+      {
+        "title": "Print a department copy",
+        "body": "Select the issued revision and team in **Paperwork**. Use **View sheet** for a proof, **Export crew set** for separate department files or **Export packet** for the selected team. You can also choose labels, line checks, calls, manifest or case cards separately. Open the exported HTML in a browser to print or save as PDF. Verify the scale with one label pair."
+      },
+      {
+        "title": "Check cases offline",
+        "body": "In **Cases & scans**, choose a checkpoint and team. Scan the card with a keyboard-style QR reader or type the case ID and press Enter. Check missing and duplicate cases at prep, truck loading, arrival and return. Export the scan log as CSV."
+      },
+      {
+        "title": "Change a patch",
+        "body": "Choose **Return to draft**, edit the port in Cable paths, then open **Changes**. Issue the revised plan. Use **Export changes & replacement pairs** and collect retired labels. Save the event again."
+      }
+    ],
+    "check": "Match the run ID on both ends to the patch sheet. Confirm the prior revision still shows the original port.",
+    "gallery": []
+  },
+  {
+    "id": "checks",
+    "title": "Check sightlines, clearances and loads",
+    "intro": "Open Build > Design checks after laying out the room. Use a copy of your event to compare alternatives.",
+    "image": "PACoverage.png",
+    "caption": "Check the audience layout and the position of equipment before reviewing the model.",
+    "steps": [
+      {
+        "title": "Look from each seat",
+        "body": "In **Sightlines**, select a target or enter a point. Set eye height above the seating surface. Review the colored seats and the listed blockers. With an imported venue, choose **Include venue mesh** to trace the model. Export seat results to CSV."
+      },
+      {
+        "title": "Try a trim change",
+        "body": "In **Clearance sweep**, choose the moving object, axis, start and end offsets and extra space. Scrub the motion or use **First contact**. Check the contact intervals before editing the room. This tests translation of approximate equipment envelopes."
+      },
+      {
+        "title": "Hand off an LED processor",
+        "body": "Apply the wall routing in **Cable paths**. In **Processor packet**, verify the raster, crops, port loads and first cabinet on each output. Set the issue number. Choose **Export packet + test pattern** and **Cabinet CSV**."
+      },
+      {
+        "title": "Prepare a delay worksheet",
+        "body": "Choose a **Reference** and a **Listener mark** in **Delay alignment**. Enter the listener position and ear height, speed of sound and device latency. Compare arrival times and export the worksheet for field measurement."
+      },
+      {
+        "title": "Compare equipment profiles",
+        "body": "In **What-if loads**, select a stock profile and enter the replacement ratings. Choose **Compare loads**. Review phase, circuit, PA and rigging differences before confirming **Apply planning ratings**. This edits planning data for matching product keys and leaves the 3D geometry in place."
+      }
+    ],
+    "check": "Confirm the original plan remains unchanged when you leave a comparison without applying it. Use site measurements and qualified review for equipment and rigging decisions.",
+    "gallery": []
+  },
+  {
+    "id": "operators",
+    "title": "Run two cameras and rehearse a backup",
+    "intro": "Use two local XInput controllers on the same Windows machine. An operator can also run the camera desk alone.",
+    "image": "CameraControl.png",
+    "caption": "Camera control manages the active virtual camera separately from Program and Preview.",
+    "steps": [
+      {
+        "title": "Check the camera bank",
+        "body": "Open **Video > Camera control > Readiness**. Review each camera number and resolve missing, locked or disabled feeds. Reconnect a feed or use **Locate** to find it in the room."
+      },
+      {
+        "title": "Save a shot",
+        "body": "In **Shot presets** name the framing and choose **Store shot**. Change the lens and aim. Recall with **Cut** or a timed **Move**. Put the camera off Program before recalling."
+      },
+      {
+        "title": "Assign the second operator",
+        "body": "Stop playback. In **Operators**, assign B cameras, choose distinct controller slots and enable two operators. Select **Control camera** and center both controllers. The D-pad cycles each assigned bank."
+      },
+      {
+        "title": "Transfer a camera",
+        "body": "Request the camera for A or B. The current operator accepts with gamepad A or declines with gamepad B. Use **Record both** and **Keep both** to put both moves on the timeline."
+      },
+      {
+        "title": "Budget background views",
+        "body": "In **Multiview** adjust resolution and frame rate for background tiles. Watch the frame time and LOW badges while switching Program, Preview or control. The priority feeds keep the normal capture path."
+      },
+      {
+        "title": "Rehearse failover",
+        "body": "With external output locked, open **Video switcher > Backup drill** and pair the current Program feed with a standby. **Simulate loss** masks the local monitor and cues the real Preview bus. Verify Preview before using **CUT**, which changes Program. End the drill."
+      }
+    ],
+    "check": "Review the two camera rows on the timeline. Verify the backup appears on Preview before you confirm the cut.",
+    "gallery": []
+  },
+  {
+    "id": "rehearse",
+    "title": "Rehearse privately and compare takes",
+    "intro": "Keep the rig offline while testing virtual cues, alternate movement and new stage marks.",
+    "image": "Timeline.png",
+    "caption": "The timeline plays camera and character tracks against the same cues. Select a movement row to compare its passes.",
+    "steps": [
+      {
+        "title": "Lock outputs first",
+        "body": "Open **Outputs > Lock all show outputs**. Verify **PRIVATE** on the top bar. This stops MIDI out, direct Art-Net, DMX ports, VISCA and NDI Program. Local sound and inputs remain available. The lock applies for this application session. It does not stop physical motion or guarantee a receiver blackout."
+      },
+      {
+        "title": "Find an editor",
+        "body": "Press `Ctrl+K` in the viewer or choose **Find**. Search for pixel map, focus or a department. Follow the menu path or choose **Open**. A missing prerequisite appears on the result."
+      },
+      {
+        "title": "Bind a lighting position",
+        "body": "Save a fixture group. Select the lectern in 3D and open **Lighting > Focus positions**. Name the mark, choose **Link to selection**, adjust height, select the groups and save. A fixed mark can use world coordinates without a link."
+      },
+      {
+        "title": "Check aim before committing",
+        "body": "Move the lectern, reopen its mark and choose **Preview aim**. Review the old and proposed target, included heads and skips. Choose **Approve aim for listed fixtures** only when the list is correct."
+      },
+      {
+        "title": "Save alternate takes",
+        "body": "Keep a camera move or walk in Blocking. Name the active take in the movement inspector. Record another pass. The previous track, including sections outside the punch, becomes an alternate. Compare finish times and choose **Use** at a cue to see the difference. Save the show."
+      },
+      {
+        "title": "Review one protocol at a time",
+        "body": "Choose **PRIVATE > Review** on the needed protocol. Confirm the destination and allow only that output. VISCA commands may resume immediately. Restart stopped senders in their respective tools. The top bar shows **PARTIAL LOCK** while some protocols remain locked."
+      }
+    ],
+    "check": "Reopen the show and confirm the named take and linked mark are still available. Recheck output permissions after restarting the application.",
+    "gallery": []
   }
 ]

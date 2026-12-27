@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "TSAVVideoSwitcher.h"
+#include "TSAVOutputPolicy.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -183,6 +184,7 @@ public:
 
 void ATSAVVideoSwitcher::StartNDIProgram(const FString& Name)
 {
+	if (UTSAVOutputPolicy::Blocked(this,ETSAVOutput::NDI)) { NDIError=TEXT("Private rehearsal locks NDI. Review Outputs first."); return; }
 	if (NDIProgram) return;
 	const FString Clean = Name.TrimStartAndEnd();
 	if (Clean.IsEmpty() || Clean.Len() > 64 || Clean.Contains(TEXT("\n")) || Clean.Contains(TEXT("\r")))

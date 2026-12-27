@@ -12,6 +12,7 @@ namespace TSAVLightingMenu
 		using A=ETSAVMenuAction;
 		Add(FText::FromString(TEXT("Light console   /   fixtures and groups")),A::OpenLightConsole);
 		Add(FText::FromString(TEXT("Patch   /   DMX addresses")),A::OpenLightPatch);
+		Add(FText::FromString(TEXT("Focus positions")),A::FocusMarks);
 		Add(FText::FromString(TEXT("Art-Net output")),A::ArtNetOutput);
 		Add(FText::FromString(TEXT("Export full lighting patch (CSV)")),A::ExportLightPatch);
 		Add(NSLOCTEXT("TSAVPreVis","MenuLaserPreview","Laser preview and ILDA"),A::OpenLaserPreview);

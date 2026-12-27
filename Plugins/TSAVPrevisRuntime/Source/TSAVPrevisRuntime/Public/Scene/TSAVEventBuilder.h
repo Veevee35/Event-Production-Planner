@@ -428,11 +428,14 @@ public:
 	float GetFOHHeightCm() const { return FOH.Top(); }
 	TArray<FTSAVStageItem> GetFOHItems() const;
 	const FTSAVEventPieceSettings& GetSettings() const { return Piece; }
+	/** Local floor contacts populated by the same layout pass as the rendered seats. */
+	const TArray<FVector>& GetSeatContacts() const { return SeatContacts; }
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	TArray<FVector> SeatContacts;
 	bool bWashShadowBudget=false;
 	void UpdateWashShadows(bool bActive);
 	UPROPERTY() FTSAVEventPieceSettings Piece;

@@ -1,6 +1,8 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Misc/Base64.h"
+#include "Components/PrimitiveComponent.h"
+#include "CollisionQueryParams.h"
 #include "Core/TSAVUnits.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVEventBuilder.h"
@@ -54,6 +56,49 @@ namespace TSAVPlanning
     static void Loc(FObj Item,FVector P)
     {
         Item->SetNumberField(TEXT("x"),P.X*.01);Item->SetNumberField(TEXT("y"),P.Y*.01);Item->SetNumberField(TEXT("z"),P.Z*.01);
+    }
+    // Keep the room meshes in Unreal. Only a bounded batch of eye-to-target
+    // segments crosses the planner bridge when the user requests a mesh check.
+    static bool TraceVenue(UWorld* World, const FObj& Request, const FObj& Out)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Eyes=nullptr;
+        auto Read=[&](const TSharedPtr<FJsonObject>& O,FVector& P)
+        {
+            if(!O || !O->TryGetNumberField(TEXT("x"),P.X) || !O->TryGetNumberField(TEXT("y"),P.Y) ||
+                !O->TryGetNumberField(TEXT("z"),P.Z) || P.ContainsNaN() || P.GetAbsMax()>50000.)return false;
+            P*=100.;
+            return true;
+        };
+        FVector Goal;
+        if(!Read(Request,Goal) || !Request->TryGetArrayField(TEXT("eyes"),Eyes) || Eyes->Num()>512)return false;
+        TArray<UPrimitiveComponent*> Parts;
+        for(TActorIterator<ATSAVModel> It(World);It;++It)
+        {
+            if(It->GetSpec().bStage)continue;
+            TInlineComponentArray<UPrimitiveComponent*> Meshes(*It);
+            for(auto* Part:Meshes)
+                if(Part->IsCollisionEnabled() && Part->Bounds.SphereRadius>0 && Part->IsPhysicsStateCreated())
+                    Parts.Add(Part);
+        }
+        FCollisionQueryParams Query;
+        Query.bTraceComplex=true;
+        TArray<TSharedPtr<FJsonValue>> Hits;
+        for(const auto& Eye:*Eyes)
+        {
+            FVector From;
+            if(!Eye || Eye->Type!=EJson::Object || !Read(Eye->AsObject(),From))return false;
+            double Nearest=1.;
+            for(auto* Part:Parts)
+            {
+                FHitResult Hit;
+                if(Part->LineTraceComponent(Hit,From,Goal,Query) && Hit.Time>0 && Hit.Time<Nearest)
+                    Nearest=Hit.Time;
+            }
+            Hits.Add(MakeShared<FJsonValueNumber>(Nearest));
+        }
+        Out->SetNumberField(TEXT("parts"),Parts.Num());
+        Out->SetArrayField(TEXT("hits"),Hits);
+        return true;
     }
     static FString CoverageKey(const ATSAVAudioActor* A)
     {
@@ -186,6 +231,20 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             D->SetNumberField(TEXT("yaw"),Actor->GetActorRotation().Yaw);
             Loc(D,Position);return D;
         };
+        auto Contacts=[&](FObj D,const TArray<FVector>& Points,const TCHAR* Field)
+        {
+            if(Points.IsEmpty())return;
+            TArray<TSharedPtr<FJsonValue>> Coordinates;
+            Coordinates.Reserve(Points.Num()*3);
+            const FTransform Pose=Actor->GetActorTransform();
+            for(const FVector& Point:Points)
+            {
+                const FVector P=Pose.TransformPosition(Point);
+                for(int Axis=0;Axis<3;++Axis)
+                    Coordinates.Add(MakeShared<FJsonValueNumber>(FMath::RoundToDouble(P[Axis]*10)*.001));
+            }
+            D->SetArrayField(Field,Coordinates);
+        };
         if(const auto* Piece=Cast<ATSAVEventScenery>(Actor))
         {
             auto& S=Piece->GetSettings();
@@ -202,6 +261,8 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             {
                 const auto& Item=TSAVFurnish::Item(S.FurnitureType);
                 auto Entry=Device(TEXT("Furniture"),Item.Stock,Item.Name,S.Count);
+                if(Piece->GetSeatContacts().IsEmpty())Contacts(Entry,S.Contacts,TEXT("furniturePoints"));
+                else Contacts(Entry,Piece->GetSeatContacts(),TEXT("seats"));
                 Dims(Entry,S.Width*Scale.Y,S.Depth*Scale.X,S.Height*Scale.Z);
                 Entry->SetBoolField(TEXT("powered"),false);
                 continue;
@@ -209,7 +270,10 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             const int32 PerTable=FTSAVEventBuilder::SeatsPerTable(S.Kind);
             if(S.Kind==ETSAVEventPiece::Seats || S.Kind==ETSAVEventPiece::Chevron || PerTable>0)
             {
-                Device(TEXT("Furniture"),TEXT("seat"),TEXT("Chair"),S.Count)->SetBoolField(TEXT("powered"),false);
+                auto Seating=Device(TEXT("Furniture"),TEXT("seat"),TEXT("Chair"),S.Count);
+                Seating->SetBoolField(TEXT("powered"),false);
+                Contacts(Seating,Piece->GetSeatContacts(),TEXT("seats"));
+                Seating->SetNumberField(TEXT("seatsPerRow"),S.Columns*FMath::Max(1,PerTable));
                 if(PerTable>0)
                 {
                     const bool Desk=S.Kind==ETSAVEventPiece::Classroom,Long=S.Kind==ETSAVEventPiece::Communal;
@@ -304,12 +368,24 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
                     ImportedBounds->SetBoolField(TEXT("estimated"),false);
                 }
             }
-            if(!S.bInventory) Device(TEXT("Model"),S.Key,S.Name,0)->SetBoolField(TEXT("powered"),false);
+            FObj D=S.bInventory?Device(S.bStage?TEXT("Stage asset"):TEXT("Venue"),S.Key,S.Name):
+                Device(TEXT("Model"),S.Key,S.Name,0);
+            D->SetBoolField(TEXT("powered"),false);
+            D->SetBoolField(TEXT("venueMesh"),!S.bStage);
+            if(S.bStage)
+            {
+                const FBox Bounds=Model->GetComponentsBoundingBox(true);
+                if(Bounds.IsValid)
+                {
+                    auto Shape=MakeShared<FJsonObject>();
+                    Loc(Shape,Bounds.GetCenter());
+                    Dims(Shape,Bounds.GetSize().Y,Bounds.GetSize().X,Bounds.GetSize().Z);
+                    D->SetObjectField(TEXT("scenicBounds"),Shape);
+                }
+            }
             if(S.bInventory)
             {
-                auto D=Device(S.bStage?TEXT("Stage asset"):TEXT("Venue"),S.Key,S.Name);
                 Dims(D,Size.Y,Size.X,Size.Z);
-                D->SetBoolField(TEXT("powered"),false);
                 D->SetNumberField(TEXT("massKg"),S.MassKg);
             }
         }
@@ -395,6 +471,16 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             LED(D,*Wall,X,Y,Wall->bUseFantekTowers);
             const auto Resolution=Wall->GetEffectivePanelResolution();
             D->SetNumberField(TEXT("tilePixels"),double(Resolution.X)*Resolution.Y);
+            D->SetNumberField(TEXT("tileWidth"),Resolution.X);
+            D->SetNumberField(TEXT("tileHeight"),Resolution.Y);
+            D->SetNumberField(TEXT("canvasWidth"),Wall->CanvasResolution.X);
+            D->SetNumberField(TEXT("canvasHeight"),Wall->CanvasResolution.Y);
+            D->SetBoolField(TEXT("canvasMapped"),Wall->bUseCanvasMapping);
+            D->SetBoolField(TEXT("canvasValid"),Wall->IsCanvasMappingValid());
+            D->SetNumberField(TEXT("cabinetWidth"),Wall->GetEffectivePanelWidthCm()*Scale.Y*.01);
+            D->SetNumberField(TEXT("cabinetHeight"),Wall->GetEffectivePanelHeightCm()*Scale.Z*.01);
+            D->SetNumberField(TEXT("cabinetDepth"),Wall->GetEffectivePanelDepthCm()*Scale.X*.01);
+            TArray<TSharedPtr<FJsonValue>> Patch;
             TArray<TSharedPtr<FJsonValue>> Grid;
             for(const auto& Link:Wall->PanelLinks)
             {
@@ -402,7 +488,18 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
                 Tile.Add(MakeShared<FJsonValueNumber>(Link.GridPosition.X));
                 Tile.Add(MakeShared<FJsonValueNumber>(Link.GridPosition.Y));
                 Grid.Add(MakeShared<FJsonValueArray>(Tile));
+                const FVector P=Wall->GetActorTransform().TransformPosition(Link.RearSocket);
+                const int32 Cell=Link.GridPosition.X+X*Link.GridPosition.Y;
+                const FIntPoint Data=Wall->CabinetDataLinks.IsValidIndex(Cell) ?
+                    Wall->CabinetDataLinks[Cell] : FIntPoint::ZeroValue;
+                // Physical index matches panelGrid. Crop XY, world socket XYZ,
+                // orientation, then the optional one-based manual signal patch.
+                for(double Value:{double(Link.CanvasPixelPosition.X),double(Link.CanvasPixelPosition.Y),
+                    P.X*.01,P.Y*.01,P.Z*.01,double(Link.ColumnAngleDegrees),double(Link.RowAngleDegrees),
+                    double(Data.X),double(Data.Y)})
+                    Patch.Add(MakeShared<FJsonValueNumber>(Value));
             }
+            D->SetArrayField(TEXT("cabinetMap"),Patch);
             D->SetArrayField(TEXT("panelGrid"),Grid);
             const int32 FirstSupport=Devices.Num();
             Wall->AppendSupportDevices(Devices,D);
@@ -444,6 +541,25 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             const FString Label=FString::Printf(TEXT("%s %.2f x %.2f x %.2f m"),*Item,S.Width*.01,S.Depth*.01,S.Height*.01);
             auto D=Device(S.Kind==ETSAVScenicKind::Stage?TEXT("Stage"):TEXT("Rig & stage"),TEXT("scenic:")+Label,FString::Printf(TEXT("%s %.2f x %.2f x %.2f %s"),*Item,TSAVUnits::ToDisplay(S.Width),TSAVUnits::ToDisplay(S.Depth),TSAVUnits::ToDisplay(S.Height),TSAVUnits::DistanceUnit()));
             Dims(D,S.Width*Scale.Y,S.Depth*Scale.X,S.Height*Scale.Z);
+            // These older scenic generators use local X for width. Keep
+            // inventory dimensions unchanged and export the moving body
+            // separately. A looping animation uses a stable zero reference.
+            if(S.Kind==ETSAVScenicKind::Lift || S.Kind==ETSAVScenicKind::Rail)
+            {
+                const bool Lift=S.Kind==ETSAVScenicKind::Lift;
+                const double H=Lift?FMath::Min(FMath::Min3(S.Thickness,S.Width,S.Depth),S.Height):S.Height;
+                const FVector Offset=S.bAnimate?(Lift?FVector::ZeroVector:FVector(-.5*S.Width,0,0)):Scenic->GetMotionOffset();
+                const auto Pose=Scenic->GetActorTransform();
+                auto Moving=MakeShared<FJsonObject>();
+                Loc(Moving,Pose.TransformPosition(Offset+FVector(0,0,H*.5)));
+                Dims(Moving,S.Depth*Scale.Y,(Lift?S.Width:S.Depth)*Scale.X,H*Scale.Z);
+                Moving->SetNumberField(TEXT("yaw"),Pose.Rotator().Yaw);
+                Moving->SetNumberField(TEXT("stroke"),(Lift?S.Height*Scale.Z:S.Width*Scale.X)*.01);
+                Moving->SetNumberField(TEXT("position"),S.bAnimate?0.:double(S.Position));
+                Moving->SetBoolField(TEXT("animated"),S.bAnimate);
+                Moving->SetBoolField(TEXT("lift"),Lift);
+                D->SetObjectField(TEXT("movingBody"),Moving);
+            }
             if(S.Kind!=ETSAVScenicKind::Lift)D->SetBoolField(TEXT("powered"),false);
         }
         else if(Cast<ATSAVVideoSwitcher>(Actor))Device(TEXT("Video"),TEXT("switcher"),TEXT("Video switcher"));
@@ -489,7 +605,7 @@ void UTSAVPlanningSubsystem::Deinitialize()
 }
 FString UTSAVPlanningSubsystem::OpenPlanner(bool Launch,FString Department)
 {
-    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa"))?Department:FString();
+    if(Launch) NextTab=(Department==TEXT("cable") || Department==TEXT("inventory") || Department==TEXT("rigging") || Department==TEXT("power") || Department==TEXT("coverage") || Department==TEXT("pa") || Department==TEXT("crew") || Department==TEXT("analysis") || Department==TEXT("truck"))?Department:FString();
     if(TSAVPlanning::Asset(TEXT("index.html")).IsEmpty())return TEXT("ShowPlanner folder missing. Restore the complete app package.");
     if(!Listener)
     {
@@ -573,6 +689,13 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     else if((Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && HasPlannerViews())
     {
         if(!HandleFiles(Path,Body,Out,Code))return false;
+    }
+    else if(Path==TEXT("/api/sightlines"))
+    {
+        auto Req=Parse(Body);
+        FString Expected;
+        if(!Req || !Req->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
+        if(!TraceVenue(GetWorld(),Req.ToSharedRef(),Out)){Code=400;return false;}
     }
     else if(Path==TEXT("/api/coverage"))
     {
@@ -667,7 +790,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-           ((Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -683,7 +806,8 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         {
             const FString Name=Path==TEXT("/")?TEXT("index.html"):Path.Mid(1);
             static const TSet<FString> Files={TEXT("index.html"),TEXT("coverage.js"),TEXT("coverage.css"),TEXT("units.js"),TEXT("app.js"),TEXT("app.css"),TEXT("power.js"),TEXT("power.css"),
-                TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css")};
+                TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
+                TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css")};
             if(Files.Contains(Name))
             {
                 Mime=Name.EndsWith(TEXT(".js"))?TEXT("text/javascript"):Name.EndsWith(TEXT(".css"))?TEXT("text/css"):TEXT("text/html");

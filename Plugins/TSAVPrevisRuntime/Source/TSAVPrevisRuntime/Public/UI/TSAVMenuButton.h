@@ -104,6 +104,12 @@ enum class ETSAVMenuAction : uint8
 	Multiview,
 	CameraControl,
 	CustomSeating,
+	FindTool,
+	FocusMarks,
+	OutputReview,
+	CrewPackets,
+	DesignChecks,
+	TruckPack,
 
 };
 

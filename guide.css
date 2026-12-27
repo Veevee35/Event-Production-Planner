@@ -130,10 +130,10 @@ p strong{color:#f6f8ff;font-weight:630}
 .shot span{position:absolute;right:8px;bottom:8px;background:#050911d4;border:1px solid #ffffff36;padding:7px;border-radius:7px}
 .shot .icon{width:16px;height:16px}
 figcaption{color:#a3acc1;line-height:1.55;font-size:14px;margin-top:10px}
-.gallery{display:flex;gap:12px;margin-top:20px}
-.gallery figure{width:33%;flex:1;max-width:50%}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:18px 12px;margin-top:20px}
+.gallery figure{min-width:0}
 .gallery figcaption{font-size:13px;line-height:1.5}
-.gallery .shot img{aspect-ratio:1.55;object-fit:cover}.gallery .shot span{padding:3px;right:3px;bottom:3px}
+.gallery .shot img{aspect-ratio:16/9;object-fit:contain}.gallery .shot span{padding:3px;right:3px;bottom:3px}
 .sample{padding:16px;background:var(--card);border:1px solid var(--line);border-radius:9px;margin-top:22px}.sample svg:last-child{margin-left:auto}
 .check,.demo{background:var(--card);border-radius:15px;border:1px solid #2e3644;padding:clamp(20px,2.4vw,36px);margin-block:25px}
 .check h2{gap:10px}.check h2 .icon{color:var(--mint)}
@@ -182,8 +182,8 @@ body:has(dialog[open]){overflow:hidden}
 .monitors>div{color:var(--mint);border:2px solid;border-radius:8px;overflow:hidden}
 .monitors>div+div{color:#ff827d}
 .monitors b{display:block;padding:9px 12px}
-.feed{aspect-ratio:16 / 9;background:#192532 url(media/Switcher.png) no-repeat 3.9% 31%;background-size:273% auto}
-.feed:not(.detail){background-position:96.1% 31%}
+.feed{aspect-ratio:16 / 9;background:#192532 url(media/Switcher.png?v=6.0.1) no-repeat 31.3% 33.7%;background-size:533.33% auto}
+.feed:not(.detail){background-position:68.7% 33.7%}
 .sources,.numbers{grid-template-columns:1fr 1fr 1fr}
 .sources button,.zones button,.numbers input{background:#242b39;border-radius:7px;padding:10px;font-weight:600;border:1px solid #ffffff20}
 button[aria-pressed=true]:not(.slides button){border-color:var(--mint)}
@@ -199,7 +199,7 @@ button[aria-pressed=true]:not(.slides button){border-color:var(--mint)}
  .wrap{width:92%}.bar{gap:30px}#topnav{gap:20px}.reader{grid-template-columns:208px minmax(0,1fr);gap:30px}
  .walk{grid-template-columns:minmax(0,1fr) minmax(250px,39%);gap:23px}
  .headline{width:50%}.chapters{gap:16px}.chapter>div{padding-inline:14px}.row{gap:9px}
- .gallery{flex-wrap:wrap}.gallery figcaption{display:none}.gallery figure{max-width:48%;flex-basis:30%}
+ .gallery{gap:14px 10px}
  .hero h1{font-size:62px}
 }
 @media(max-width:1000px){
@@ -238,7 +238,7 @@ button[aria-pressed=true]:not(.slides button){border-color:var(--mint)}
  .cover{min-height:145px;padding:18px}.row{font-size:15.5px}
  .reader{padding-block:27px 46px}.intro{font-size:18px}.walk{display:flex;flex-direction:column;margin-top:23px;padding-top:22px;gap:26px}
  .ref{order:-1;position:static;width:100%}.ref img{max-height:38vh}
- .gallery figure{flex:1;max-width:34%}.walk li{padding:0 0 25px 0}.walk li:before{height:25px;width:25px;top:0}.walk li h2{padding-left:37px}
+ .gallery{grid-template-columns:1fr}.walk li{padding:0 0 25px 0}.walk li:before{height:25px;width:25px;top:0}.walk li h2{padding-left:37px}
  .walk li:last-child{padding-bottom:0}.walk p,.check p,.resource section p{font-size:16px}
  .end a{font-size:14px;gap:6px}.end svg{width:16px}
  footer>div{gap:12px}footer .wrap>span{width:100%}.resource{padding:33px 0 44px}.resource section{padding:26px 0}

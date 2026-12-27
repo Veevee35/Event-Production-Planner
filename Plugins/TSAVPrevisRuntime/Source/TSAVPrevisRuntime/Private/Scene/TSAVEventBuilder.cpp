@@ -407,31 +407,8 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 			if (Mesh != Black.Get() && (Piece.Kind != EPiece::Audience || (Mesh != Clothing.Get() && Mesh != AccentClothing.Get())))
 				Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
-		// Cooked command-line validation has no render resources. Its collision
-		// proxies still need the same units, guest count and envelope.
-		if (!FApp::CanEverRender())
-		{
-			Clothing->SetStaticMesh(Dark->GetStaticMesh());
-			AccentClothing->SetStaticMesh(Dark->GetStaticMesh());
-		}
-		else
-		{
-			using namespace TSAVCrowd;
-			auto* Body=Shape(EShape::Body);
-			if(!Body || !Shape(EShape::Face) || !Shape(EShape::Hair) || !Shape(EShape::Legs))return false;
-			Clothing->SetStaticMesh(Body); AccentClothing->SetStaticMesh(Body);
-			Upholstery->SetStaticMesh(Dark->GetStaticMesh());
-			Skin->SetStaticMesh(Shape(EShape::Face));
-			Hair->SetStaticMesh(Shape(EShape::Hair));
-			if(Piece.Kind==EPiece::Audience)
-			{
-				Black->SetStaticMesh(Shape(EShape::Legs));
-				Black->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Glass->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-				Lamps->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-			}
-		}
 	}
+	TSAVCrowd::FSection AudienceFigures(Piece.Kind!=EPiece::Audience,bCompact);
 	const bool bSound = Piece.Kind == ETSAVEventPiece::SoundStack;
 	Tint(Dark, bOutside ? FColor(59,88,66) : bRoom ? FColor(65, 74, 89) : FColor(39, 46, 58));
 	Tint(Fabric, Piece.Accent, Piece.Kind == ETSAVEventPiece::Backdrop ? 19.f : 2.f);
@@ -445,13 +422,8 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	Tint(Clothing, FColor(44,62,86), .42f);
 	Tint(AccentClothing, FColor(135,68,72), .4f);
 	Tint(Hair, FColor(50,36,35), .32f);
-	// Reuse two passive instance batches on audience sections for extra wardrobe colors.
-	// Large crowds keep their selectable torsos in the collidable clothing batches.
-	const bool bWardrobe=bGuests;
-	Glass->SetStaticMesh(bWardrobe?Clothing->GetStaticMesh():Dark->GetStaticMesh());
-	Lamps->SetStaticMesh(bWardrobe?Clothing->GetStaticMesh():Dark->GetStaticMesh());
-	Tint(Glass, bWardrobe ? FColor(51,100,95) : FColor(31,112,141), bWardrobe?.4f:2.5f);
-	Tint(Lamps, bWardrobe ? FColor(156,143,124) : FColor(75,213,194), bWardrobe?.4f:4.f);
+	Tint(Glass,FColor(31,112,141),2.5f);
+	Tint(Lamps,FColor(75,213,194),4.f);
 
 	TMap<UInstancedStaticMeshComponent*, TArray<FTransform>> Batches;
 	FVector WorktopOffset=FVector::ZeroVector;
@@ -465,7 +437,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		const FQuat Rotation = FQuat::FindBetweenNormals(FVector::UpVector, Delta.GetSafeNormal());
 		Batches.FindOrAdd(Metal.Get()).Emplace(Rotation,(Start+End)*.5+WorktopOffset,FVector(Diameter,Diameter,Delta.Size())*.01);
 	};
-	// Lower-detail sightline figures use actual seat and shoulder heights. Positions and
+	// Sightline figures use actual seat and shoulder heights. Positions and
 	// variations are deterministic so opening a project does not change its sightlines.
 	FRandomStream People(401 + FMath::RoundToInt(GetActorLocation().Y));
 	auto Guest = [&](FVector Center, float Yaw, bool bStanding)
@@ -473,63 +445,23 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		const FRotator Facing(0, Yaw + People.FRandRange(-5,5), 0);
 		const double Height = People.FRandRange(.945f,1.07f);
 		const double Waist = bStanding ? 91 * Height : 53;
-		auto P = [&](double X, double Y, double Z){ return Center + Facing.RotateVector(FVector(X,Y,Z)); };
 		const float Pick=People.FRand();
-		auto* Jacket = Pick < .18f ? AccentClothing.Get() : bWardrobe && Pick<.38f ? Glass.Get() :
-			bWardrobe && Pick<.56f ? Lamps.Get() : Clothing.Get();
-		const double Shoulder = Waist + Height * 47;
-		const double Crown = Shoulder + 31;
-		const double Lean = People.FRandRange(-4, 4);
-		if (bCompact)
+		const double Lean=People.FRandRange(-4,4);
+		if (!FApp::CanEverRender())
 		{
-			if(!FApp::CanEverRender())
-			{
-				Part(Jacket,P(0,0,(Waist+Shoulder)*.5),FVector(24,42,Shoulder-Waist+12),Facing);
-				Part(Skin,P(Lean,0,Crown-13),FVector(21,18,26),Facing);
-				if(bStanding) Part(Black,P(0,0,Waist*.5),FVector(19,29,Waist),Facing);
-				return;
-			}
-			const float Build=People.FRandRange(.86f,1.04f);
-			const FRotator Gaze(0,Facing.Yaw+People.FRandRange(-20,20),0);
-			const auto Head=P(Lean*.7,0,Crown-22);
-			Part(Jacket,P(0,0,Waist),FVector(100*Build,100*Build,100*Height),Facing);
-			Part(Skin,Head,FVector(100,100,100),Gaze);
-			if (People.FRand()>.09f)Part(Hair,Head,FVector(100,100,People.FRandRange(95.f,109.f)),Gaze);
-			if (bStanding) Part(Black,Center,FVector(100,100*Build,100*Height),Facing);
+			Part(Clothing,Center+FVector(0,0,Waist+23*Height),FVector(24,42,59*Height),Facing);
+			Part(Skin,Center+FVector(Lean,0,Waist+47*Height+18),FVector(21,18,26),Facing);
+			if (bStanding) Part(Black,Center+FVector(0,0,Waist*.5),FVector(19,29,Waist),Facing);
 			return;
 		}
-		Part(Jacket, P(0,0,Waist+23*Height), FVector(26,40,63*Height), Facing);
-		Part(Jacket, P(0,0,Shoulder-3), FVector(23,43,21), Facing);
-		Part(Skin, P(1,0,Shoulder+7), FVector(13,13,17), Facing);
-		Part(Skin, P(1+Lean,0,Crown-11), FVector(21,17,24), Facing);
+		// Preserve the random stream used by older shows. Changing the number
+		// of draws would move later standing guests, including after a reload.
+		const float Build=bCompact?People.FRandRange(.86f,1.04f):.89f+.13f*FMath::Frac(Pick*7.f);
+		const float Look=bCompact?People.FRandRange(-20,20):0.f;
 		const float Style=People.FRand();
-		if(Style>.075f) Part(Hair, P(Lean-1,0,Crown-6), FVector(21,18,Style>.8f?20:16), Facing);
-		if (Style>.68f) Part(Hair,P(Lean-7,0,Crown-17),FVector(10,19,Style>.86f?38:24),Facing);
-		else if(Style>.55f) Part(Hair,P(Lean-10,0,Crown-5),FVector(11,12,13),Facing);
-		else if(Style>.40f)
-		{
-			Part(Jacket,P(Lean-1,0,Crown-4),FVector(23,19,13),Facing);
-			Part(Jacket,P(Lean+10,0,Crown-7),FVector(15,18,2),Facing);
-		}
-		for (int S : {-1,1})
-		{
-			auto Limb = [&](UInstancedStaticMeshComponent* Mesh,FVector A,FVector B,double Radius)
-			{
-				const FVector Delta=B-A;
-				const FQuat Rotation=FQuat::FindBetweenNormals(FVector::UpVector,Delta.GetSafeNormal());
-				Batches.FindOrAdd(Mesh).Emplace(Rotation,(A+B)*.5,FVector(Radius,Radius,Delta.Size()+7)*.01);
-			};
-			const FVector Hip = P(0,S*9,Waist), Knee = P(bStanding ? 3 : 36,S*11,bStanding ? Waist*.5 : 50);
-			const FVector Foot = P(bStanding ? -1 : 37,S*13,7);
-			Limb(Clothing,Hip,Knee,17);
-			Limb(Clothing,Knee,Foot,13);
-			Part(Hair,Foot+Facing.Vector()*6,FVector(26,12,11),Facing);
-			const FVector Elbow = P(-3,S*21,Shoulder-27);
-			const FVector Hand = P(bStanding ? 9 : 23,S*(bStanding ? 22 : 12),bStanding ? Waist-5 : Waist+8);
-			Limb(Jacket,P(0,S*16,Shoulder),Elbow,12);
-			Limb(Jacket,Elbow,Hand,10);
-			Part(Skin,Hand,FVector(8,7,11),Facing);
-		}
+		if (bCompact && Style>.09f) People.FRand();
+		const float Turn=bCompact?Look:(FMath::Frac(Style*23.f)-.5f)*18.f;
+		AudienceFigures.Add(Center,Facing.Yaw,Height,Build,Lean,Turn,Pick,Style);
 	};
 	for (UInstancedStaticMeshComponent* Batch : Furniture) if (Batch) Batch->DestroyComponent();
 	Furniture.Reset();
@@ -547,6 +479,11 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		Batch->SetCollisionProfileName(TEXT("BlockAll"));
 		Batch->SetCollisionEnabled(Kind==EModel::Setting ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
 		Batch->SetCastShadow(!bCompact);
+		if (bCompact)
+		{
+			Batch->SetAffectDynamicIndirectLighting(false);
+			Batch->SetAffectDistanceFieldLighting(false);
+		}
 		Batch->SetCanEverAffectNavigation(false);
 		Batch->RegisterComponent();
 		return Batch;
@@ -1006,7 +943,7 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 		break;
 	}
 	for (auto& Batch : Batches) Batch.Key->AddInstances(Batch.Value,false,false,false);
-	return true;
+	return AudienceFigures.Commit(GetRootComponent(),Furniture);
 }
 
 namespace TSAVEvent

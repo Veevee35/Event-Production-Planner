@@ -1,98 +1,115 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="1200" height="660" viewBox="0 0 1200 660" role="img" aria-labelledby="title description">
-  <title id="title">Fan, circle and Lissajous laser preview patterns</title>
-  <desc id="description">Three illustrations show the built-in laser patterns on ILDA projector 0. The fan projects a horizontal line that sweeps up and down. The circle expands and contracts. The Lissajous curve traces three horizontal cycles for every two vertical cycles.</desc>
+     width="960" height="672" viewBox="0 0 960 672" role="img" aria-labelledby="title description">
+  <title id="title">Laser preview and ILDA pattern controls</title>
+  <desc id="description">Projector 0 at the first frame, with projection width and height equal. Circle expands and contracts, Fan sweeps a horizontal line vertically, and Lissajous shifts three horizontal cycles against two vertical cycles. Dashed guides show the limits of the circle and fan. With Loop frames on at 24 frames per second, the 60 built-in frames repeat after 2.5 seconds.</desc>
   <defs>
-    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse" x="24" y="12">
-      <path d="M0 36V0H36" fill="none" stroke="#a9a4ff" stroke-opacity=".11" stroke-width="1"/>
-      <circle r="1.4" fill="#a9a4ff" opacity=".28"/>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="-120" y1="0" x2="120" y2="0">
+      <stop offset="0.00%" stop-color="#ff5957"/>
+      <stop offset="6.25%" stop-color="#ff8c40"/>
+      <stop offset="12.50%" stop-color="#ffba33"/>
+      <stop offset="18.75%" stop-color="#ffea36"/>
+      <stop offset="25.00%" stop-color="#d1fb34"/>
+      <stop offset="31.25%" stop-color="#90ff44"/>
+      <stop offset="37.50%" stop-color="#49fa62"/>
+      <stop offset="43.75%" stop-color="#3bffa9"/>
+      <stop offset="50.00%" stop-color="#46ffe3"/>
+      <stop offset="56.25%" stop-color="#45e2ff"/>
+      <stop offset="62.50%" stop-color="#588fff"/>
+      <stop offset="68.75%" stop-color="#7761ff"/>
+      <stop offset="75.00%" stop-color="#9a61ff"/>
+      <stop offset="81.25%" stop-color="#ce51ff"/>
+      <stop offset="87.50%" stop-color="#ff59cd"/>
+      <stop offset="93.75%" stop-color="#ff5d92"/>
+      <stop offset="1" stop-color="#ff5957"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M0 30V0H30" fill="none" stroke="#20374c" stroke-width="1.5"/>
     </pattern>
-    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="-135" x2="135" y1="0" y2="0">
-      <stop stop-color="#5ae4c2"/>
-      <stop offset=".33" stop-color="#72dcff"/>
-      <stop offset=".7" stop-color="#a9a4ff"/>
-      <stop offset="1" stop-color="#ff97cb"/>
-    </linearGradient>
-    <radialGradient id="wash">
-      <stop stop-color="#354481" stop-opacity=".48"/>
-      <stop offset="1" stop-color="#0d1120" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="cone" x2="0" y2="1">
-      <stop stop-color="#5ae4c2" stop-opacity=".2"/>
-      <stop offset=".56" stop-color="#75d9ff" stop-opacity=".08"/>
-      <stop offset="1" stop-color="#a9a4ff" stop-opacity=".45"/>
-    </linearGradient>
-    <path id="fan" d="M-134-94H134"/>
-    <circle id="circle" r="116"/>
-    <path id="curve" d="M0 0C34.3 -22.2 68.4 -44.3 92.6 -63.5C116.9 -82.7 131 -98.9 131 -110C131 -121.1 116.9 -127 92.6 -127C68.4 -127 34.3 -121.1 0 -110C-34.3 -98.9 -68.4 -82.7 -92.6 -63.5C-116.9 -44.3 -131 -22.2 -131 0C-131 22.2 -116.9 44.3 -92.6 63.5C-68.4 82.7 -34.3 98.9 0 110C34.3 121.1 68.4 127 92.6 127C116.9 127 131 121.1 131 110C131 98.9 116.9 82.7 92.6 63.5C68.4 44.3 34.3 22.2 0 0C-34.3 -22.2 -68.4 -44.3 -92.6 -63.5C-116.9 -82.7 -131 -98.9 -131 -110C-131 -121.1 -116.9 -127 -92.6 -127C-68.4 -127 -34.3 -121.1 0 -110C34.3 -98.9 68.4 -82.7 92.6 -63.5C116.9 -44.3 131 -22.2 131 0C131 22.2 116.9 44.3 92.6 63.5C68.4 82.7 34.3 98.9 0 110C-34.3 121.1 -68.4 127 -92.6 127C-116.9 127 -131 121.1 -131 110C-131 98.9 -116.9 82.7 -92.6 63.5C-68.4 44.3 -34.3 22.2 0 0Z"/>
-    <g id="axes" fill="none" stroke="#607095">
-      <circle r="180" fill="url(#wash)" stroke="none"/>
-      <path d="M-153 0H153M0-148V148" stroke-width="1.3" stroke-dasharray="3 6" opacity=".75"/>
+    <g id="projection">
+      <rect x="-136" y="-136" width="272" height="272" rx="10" fill="#091524" stroke="#304861" stroke-width="2"/>
+      <rect x="-120" y="-120" width="240" height="240" fill="url(#grid)"/>
+      <path d="M-120 0H120M0-120V120" stroke="#385370" stroke-width="1.5"/>
     </g>
+    <!-- Phase zero of MakePattern. Each polyline spans eight of the 128 segments.
+         Projection coordinates use positive Y up. SVG uses positive Y down. -->
+    <g id="circle" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <polyline stroke="#ff5957" points="90 0 89.89 -4.42 89.57 -8.82 89.03 -13.21 88.27 -17.56 87.3 -21.87 86.12 -26.13 84.74 -30.32 83.15 -34.44"/>
+      <polyline stroke="#ff8c40" points="83.15 -34.44 81.36 -38.48 79.37 -42.43 77.2 -46.27 74.83 -50 72.29 -53.61 69.57 -57.1 66.69 -60.44 63.64 -63.64"/>
+      <polyline stroke="#ffba33" points="63.64 -63.64 60.44 -66.69 57.1 -69.57 53.61 -72.29 50 -74.83 46.27 -77.2 42.43 -79.37 38.48 -81.36 34.44 -83.15"/>
+      <polyline stroke="#ffea36" points="34.44 -83.15 30.32 -84.74 26.13 -86.12 21.87 -87.3 17.56 -88.27 13.21 -89.03 8.82 -89.57 4.42 -89.89 0 -90"/>
+      <polyline stroke="#d1fb34" points="0 -90 -4.42 -89.89 -8.82 -89.57 -13.21 -89.03 -17.56 -88.27 -21.87 -87.3 -26.13 -86.12 -30.32 -84.74 -34.44 -83.15"/>
+      <polyline stroke="#90ff44" points="-34.44 -83.15 -38.48 -81.36 -42.43 -79.37 -46.27 -77.2 -50 -74.83 -53.61 -72.29 -57.1 -69.57 -60.44 -66.69 -63.64 -63.64"/>
+      <polyline stroke="#49fa62" points="-63.64 -63.64 -66.69 -60.44 -69.57 -57.1 -72.29 -53.61 -74.83 -50 -77.2 -46.27 -79.37 -42.43 -81.36 -38.48 -83.15 -34.44"/>
+      <polyline stroke="#3bffa9" points="-83.15 -34.44 -84.74 -30.32 -86.12 -26.13 -87.3 -21.87 -88.27 -17.56 -89.03 -13.21 -89.57 -8.82 -89.89 -4.42 -90 0"/>
+      <polyline stroke="#46ffe3" points="-90 0 -89.89 4.42 -89.57 8.82 -89.03 13.21 -88.27 17.56 -87.3 21.87 -86.12 26.13 -84.74 30.32 -83.15 34.44"/>
+      <polyline stroke="#45e2ff" points="-83.15 34.44 -81.36 38.48 -79.37 42.43 -77.2 46.27 -74.83 50 -72.29 53.61 -69.57 57.1 -66.69 60.44 -63.64 63.64"/>
+      <polyline stroke="#588fff" points="-63.64 63.64 -60.44 66.69 -57.1 69.57 -53.61 72.29 -50 74.83 -46.27 77.2 -42.43 79.37 -38.48 81.36 -34.44 83.15"/>
+      <polyline stroke="#7761ff" points="-34.44 83.15 -30.32 84.74 -26.13 86.12 -21.87 87.3 -17.56 88.27 -13.21 89.03 -8.82 89.57 -4.42 89.89 0 90"/>
+      <polyline stroke="#9a61ff" points="0 90 4.42 89.89 8.82 89.57 13.21 89.03 17.56 88.27 21.87 87.3 26.13 86.12 30.32 84.74 34.44 83.15"/>
+      <polyline stroke="#ce51ff" points="34.44 83.15 38.48 81.36 42.43 79.37 46.27 77.2 50 74.83 53.61 72.29 57.1 69.57 60.44 66.69 63.64 63.64"/>
+      <polyline stroke="#ff59cd" points="63.64 63.64 66.69 60.44 69.57 57.1 72.29 53.61 74.83 50 77.2 46.27 79.37 42.43 81.36 38.48 83.15 34.44"/>
+      <polyline stroke="#ff5d92" points="83.15 34.44 84.74 30.32 86.12 26.13 87.3 21.87 88.27 17.56 89.03 13.21 89.57 8.82 89.89 4.42 90 0"/>
+    </g>
+    <g id="lissajous" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <polyline stroke="#ff5957" points="0 0 17.61 -11.76 34.83 -23.41 51.31 -34.83 66.67 -45.92 80.59 -56.57 92.76 -66.67 102.93 -76.13 110.87 -84.85"/>
+      <polyline stroke="#ff8c40" points="110.87 -84.85 116.4 -92.76 119.42 -99.78 119.86 -105.83 117.69 -110.87 112.99 -114.83 105.83 -117.69 96.38 -119.42 84.85 -120"/>
+      <polyline stroke="#ffba33" points="84.85 -120 71.48 -119.42 56.57 -117.69 40.43 -114.83 23.41 -110.87 5.89 -105.83 -11.76 -99.78 -29.16 -92.76 -45.92 -84.85"/>
+      <polyline stroke="#ffea36" points="-45.92 -84.85 -61.69 -76.13 -76.13 -66.67 -88.91 -56.57 -99.78 -45.92 -108.48 -34.83 -114.83 -23.41 -118.7 -11.76 -120 0"/>
+      <polyline stroke="#d1fb34" points="-120 0 -118.7 11.76 -114.83 23.41 -108.48 34.83 -99.78 45.92 -88.91 56.57 -76.13 66.67 -61.69 76.13 -45.92 84.85"/>
+      <polyline stroke="#90ff44" points="-45.92 84.85 -29.16 92.76 -11.76 99.78 5.89 105.83 23.41 110.87 40.43 114.83 56.57 117.69 71.48 119.42 84.85 120"/>
+      <polyline stroke="#49fa62" points="84.85 120 96.38 119.42 105.83 117.69 112.99 114.83 117.69 110.87 119.86 105.83 119.42 99.78 116.4 92.76 110.87 84.85"/>
+      <polyline stroke="#3bffa9" points="110.87 84.85 102.93 76.13 92.76 66.67 80.59 56.57 66.67 45.92 51.31 34.83 34.83 23.41 17.61 11.76 0 0"/>
+      <polyline stroke="#46ffe3" points="0 0 -17.61 -11.76 -34.83 -23.41 -51.31 -34.83 -66.67 -45.92 -80.59 -56.57 -92.76 -66.67 -102.93 -76.13 -110.87 -84.85"/>
+      <polyline stroke="#45e2ff" points="-110.87 -84.85 -116.4 -92.76 -119.42 -99.78 -119.86 -105.83 -117.69 -110.87 -112.99 -114.83 -105.83 -117.69 -96.38 -119.42 -84.85 -120"/>
+      <polyline stroke="#588fff" points="-84.85 -120 -71.48 -119.42 -56.57 -117.69 -40.43 -114.83 -23.41 -110.87 -5.89 -105.83 11.76 -99.78 29.16 -92.76 45.92 -84.85"/>
+      <polyline stroke="#7761ff" points="45.92 -84.85 61.69 -76.13 76.13 -66.67 88.91 -56.57 99.78 -45.92 108.48 -34.83 114.83 -23.41 118.7 -11.76 120 0"/>
+      <polyline stroke="#9a61ff" points="120 0 118.7 11.76 114.83 23.41 108.48 34.83 99.78 45.92 88.91 56.57 76.13 66.67 61.69 76.13 45.92 84.85"/>
+      <polyline stroke="#ce51ff" points="45.92 84.85 29.16 92.76 11.76 99.78 -5.89 105.83 -23.41 110.87 -40.43 114.83 -56.57 117.69 -71.48 119.42 -84.85 120"/>
+      <polyline stroke="#ff59cd" points="-84.85 120 -96.38 119.42 -105.83 117.69 -112.99 114.83 -117.69 110.87 -119.86 105.83 -119.42 99.78 -116.4 92.76 -110.87 84.85"/>
+      <polyline stroke="#ff5d92" points="-110.87 84.85 -102.93 76.13 -92.76 66.67 -80.59 56.57 -66.67 45.92 -51.31 34.83 -34.83 23.41 -17.61 11.76 0 0"/>
+    </g>
+    <path id="fan" fill="none" stroke="url(#spectrum)" stroke-linecap="round" d="M-120 0H120"/>
   </defs>
-  <rect width="1200" height="660" fill="#0d1120"/>
-  <rect width="1200" height="660" fill="url(#grid)"/>
-  <g font-family="Segoe UI, Arial, sans-serif" fill="#f5f6ff">
-    <text x="60" y="73" font-size="40" font-weight="700">Laser preview patterns</text>
-    <text x="1140" y="70" text-anchor="end" fill="#a9a4ff" font-size="22" font-weight="600" letter-spacing="1.5">ILDA PROJECTOR 0</text>
-    <path d="M60 100H1140M60 590H1140M410 144V552M790 144V552" stroke="#36405c" stroke-width="1.5"/>
+  <rect width="960" height="672" fill="#101b2b"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#edf5ff">
+    <text x="34" y="56" font-size="38" font-weight="700">Laser preview and ILDA</text>
+    <text x="926" y="55" font-size="31" fill="#76cdff" font-weight="600" text-anchor="end">Projector 0</text>
+    <path d="M32 85H928" stroke="#304861" stroke-width="2"/>
 
-    <g transform="translate(220 307)">
-      <use xlink:href="#axes"/>
-      <path d="M-134-94H134L0 119Z" fill="url(#cone)"/>
-      <g fill="none" stroke-width="1.8" stroke-linecap="round">
-        <path d="M-134-94L0 119-112-94M-89-94L0 119-67-94" stroke="#5ae4c2" opacity=".77"/>
-        <path d="M-45-94L0 119-22-94M0 119V-94" stroke="#75d9ff" opacity=".86"/>
-        <path d="M22-94L0 119 45-94M67-94L0 119 89-94" stroke="#a9a4ff" opacity=".85"/>
-        <path d="M112-94L0 119 134-94" stroke="#ff97cb" opacity=".76"/>
-        <path d="M-134-132H134M-134-56H134" stroke="url(#spectrum)" stroke-dasharray="5 7" opacity=".6"/>
-        <path d="M150-128V-60M144-120L150-130 156-120M144-68L150-58 156-68" stroke="#d5d8ff" stroke-width="2.5"/>
-      </g>
-      <g fill="none" stroke="url(#spectrum)" stroke-linecap="round">
-        <use xlink:href="#fan" stroke-width="22" opacity=".07"/>
-        <use xlink:href="#fan" stroke-width="12" opacity=".17"/>
-        <use xlink:href="#fan" stroke-width="5"/>
-      </g>
-      <rect x="-22" y="116" width="44" height="21" rx="5" fill="#202947" stroke="#a9a4ff" stroke-width="2"/>
-      <circle cy="117" r="12" fill="#75d9ff" opacity=".25"/>
-      <circle cy="117" r="5" fill="#f5f6ff"/>
+    <g text-anchor="middle" font-size="30" font-weight="600">
+      <text x="174" y="137">Circle pattern</text>
+      <text x="480" y="137">Fan pattern</text>
+      <text x="786" y="137">Lissajous pattern</text>
     </g>
-
-    <g transform="translate(600 307)" fill="none">
-      <use xlink:href="#axes"/>
-      <g stroke="url(#spectrum)" stroke-dasharray="6 7" stroke-width="2" opacity=".52">
-        <circle r="85"/>
-        <circle r="147"/>
+    <g transform="translate(174 301)">
+      <use xlink:href="#projection"/>
+      <g stroke="#8db0c9" stroke-width="2" stroke-dasharray="6 8" fill="none">
+        <circle r="66"/>
+        <circle r="114"/>
       </g>
-      <g stroke="url(#spectrum)">
-        <use xlink:href="#circle" stroke-width="23" opacity=".06"/>
-        <use xlink:href="#circle" stroke-width="12" opacity=".18"/>
-        <use xlink:href="#circle" stroke-width="5"/>
-      </g>
-      <path d="M0-7V7M-7 0H7" stroke="#a9a4ff" stroke-width="2.5"/>
-      <path d="M88 0H144M96-6L87 0 96 6M136-6L145 0 136 6" stroke="#f5f6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <use xlink:href="#circle" opacity=".14" stroke-width="17"/>
+      <use xlink:href="#circle" stroke-width="6"/>
+      <path d="M65-21L108-35M74-31L65-21 78-18M95-38L108-35 99-25" fill="none" stroke="#edf5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-
-    <g transform="translate(980 307)" fill="none">
-      <use xlink:href="#axes"/>
-      <g stroke="url(#spectrum)" stroke-linejoin="round">
-        <use xlink:href="#curve" stroke-width="22" opacity=".055"/>
-        <use xlink:href="#curve" stroke-width="11" opacity=".16"/>
-        <use xlink:href="#curve" stroke-width="4.5"/>
-      </g>
+    <g transform="translate(480 301)">
+      <use xlink:href="#projection"/>
+      <path d="M-120-48H120M-120 48H120" stroke="#8db0c9" stroke-width="2" stroke-dasharray="6 8"/>
+      <use xlink:href="#fan" opacity=".14" stroke-width="19"/>
+      <use xlink:href="#fan" stroke-width="6"/>
+      <path d="M0-44V44M-9-33L0-44 9-33M-9 33L0 44 9 33" fill="none" stroke="#edf5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-
-    <g text-anchor="middle" font-size="32" font-weight="700">
-      <text x="220" y="510">Fan</text>
-      <text x="600" y="510">Circle</text>
-      <text x="980" y="510">Lissajous</text>
+    <g transform="translate(786 301)">
+      <use xlink:href="#projection"/>
+      <use xlink:href="#lissajous" opacity=".14" stroke-width="15"/>
+      <use xlink:href="#lissajous" stroke-width="5"/>
     </g>
-    <g text-anchor="middle" font-size="23" fill="#d1d7ee">
-      <text x="220" y="548">Sweeps up and down</text>
-      <text x="600" y="548">Expands and contracts</text>
-      <text x="980" y="548">Traces intersecting loops</text>
+    <g text-anchor="middle" font-size="28" fill="#c1d8ef">
+      <text x="174" y="477">Changes size</text>
+      <text x="480" y="477">Sweeps vertically</text>
+      <text x="786" y="477">Shifts the loops</text>
     </g>
-    <circle cx="73" cy="623" r="6" fill="#5ae4c2"/>
-    <text x="95" y="631" font-size="23" fill="#d1d7ee">Turn on Show beam rays to see the paths from the preview projector to the pattern.</text>
+    <rect x="32" y="509" width="896" height="137" fill="#172a40" stroke="#304861" stroke-width="2" rx="10"/>
+    <text x="62" y="561" font-size="30" fill="#c1d8ef"><tspan font-weight="600" fill="#76cdff">First frame</tspan><tspan dx="24">Equal projection width and height</tspan></text>
+    <text x="62" y="615" font-size="30" fill="#edf5ff"><tspan font-weight="600" fill="#60efd2">Loop frames</tspan><tspan dx="24">60 frames at 24 fps repeat every 2.5 s</tspan></text>
   </g>
 </svg>

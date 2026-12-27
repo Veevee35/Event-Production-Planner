@@ -61,5 +61,6 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Spheres;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> MovingBoxes;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Cloth;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> CrowdBatches;
 	float MotionTime=0;
 };

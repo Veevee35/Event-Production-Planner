@@ -56,7 +56,7 @@ const fmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,(_,v)=>"<strong>"+v.replaceAll(" &g
 const imgs=new Set();
 function media(name){
   assert(name===basename(name)&&/^[A-Za-z0-9.-]+\.(svg|png)$/.test(name),name);
-  imgs.add(name);return "media/"+name;
+  imgs.add(name);return "media/"+name+"?v="+version;
 }
 const baseURL="https://veevee35.github.io/Event-Production-Planner/";
 const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
@@ -76,8 +76,8 @@ function page(file,name,desc,html,active="Tutorial",id=""){
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0a0c12">
-<link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}media/UplightsRoom.png">
-<link rel="stylesheet" href="guide.css"><script>document.documentElement.classList.add('enabled')</script>
+<link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}${media("UplightsRoom.png")}">
+<link rel="stylesheet" href="guide.css?v=${version}"><script>document.documentElement.classList.add('enabled')</script>
 <script defer src="catalog.js?v=${version}"></script><script defer src="guide.js?v=${version}"></script></head>
 <body data-lesson="${id}">${header(active)}<main id="main">${html}</main>${footer}${search}${zoom}</body></html>\n`);
 }
@@ -98,19 +98,19 @@ page("index.html","The complete Windows tutorial",intro,`
 <section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2><a class="directorylink" href="tools.html">Browse all tools ${icon("right")}</a>${progress}</div>
 <div class="chapters">${chapters}</div>
 <div class="info" id="downloads"><strong>Windows ${version}</strong> &nbsp; <span data-status>Look for v${version} in the public releases. The installer and checksum appear here once both are available.</span> ${installer()}${checksum}</div>
-<div class="info">Written for <strong>Windows ${version}</strong>. Some screenshots show earlier layouts. Look for the version note on lessons with newer controls. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`);
+<div class="info">Written for <strong>Windows ${version}</strong>. Select any lesson image to open it at full size. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`);
 
 function photo(image,caption,prime=false){
   return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
 }
 const notices={
- workspace:"Version 5.9.11 adds Edit show, calculations in numeric fields and window controls in the 3D view. In 5.9.17, open Settings on the top bar or under File to customize controls.",
- fixtures:"In 5.9.10 mixed sliders adjust each fixture from its current level. Type an exact percentage to match the group.",
- aim:"Version 5.9.10 adds SVG gobos, color tuning and fixture exchange. The camera can be 500 ft from the projection. The throw is measured separately.",
- switcher:"In 5.9.20, choose NDI and Spout inputs under External sources. Camera control has its own page. Use LB and RB to adjust the last control you moved. For fast pans, try Sharp video under Graphics. Leave NDI off while you rehearse privately.",
- scenes:"Version 5.9.12 adds Blind edit to the Light console and scene stacks. Earlier versions can send your changes to the rig as you work.",
- timeline:"Version 5.9.13 adds the shared show timeline. Camera tracks require 5.9.17. In 5.9.20, record them in Video > Camera control. Verify your controller, receiving app and timecode source in a private rehearsal.",
- blocking:"Version 5.9.15 adds Free cam and shows the Windows XInput slot in Blocking. In 5.9.17, press C or click the left stick to lock your shot and control the performer. Disarm external outputs before an offline rehearsal."
+ workspace:"Use Edit show to reopen the setup. Settings is on the top bar and under File.",
+ fixtures:"A mixed slider moves each light from its current level. Type an exact percentage to match the group.",
+ aim:"Check the SVG gobo slot and color tuning before you export a fixture. The viewer can be 500 ft from a projection. Fixture throw is measured separately.",
+ switcher:"Select NDI and Spout inputs under External sources. Open Camera control for joystick moves. LB and RB adjust the last control you moved. For fast pans, try Sharp video under Graphics.",
+ scenes:"Turn on Blind edit before adjusting a look while the rig is live. Check the scene transition before leaving Blind edit.",
+ timeline:"Record camera tracks under Video > Camera control. Rehearse your controller, receiving app and timecode source with external outputs disarmed.",
+ blocking:"Use F or the right stick button for Free cam. Press C or click the left stick to lock your shot and move the performer."
 };
 const demos={
   house:`<h3>Balance the room</h3><p>Set the master to 50%. A zone at 80% now receives a 40% level. Click a zone to change it. These are control levels, not measured light output.</p>
@@ -127,7 +127,7 @@ function lesson(l){
  <aside><div class="side"><a href="./#chapters">${icon("left")} All chapters</a>${progress}<nav aria-label="Lessons">${nav}</nav></div></aside>
  <article><div class="breadcrumbs"><a href="./#${l.group.key}">${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num} of ${lessons.length}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
  <h1>${esc(l.title)}</h1><p class="intro">${fmt(l.intro)}</p>
- ${notices[l.id]?`<p class="version"><strong>Version note</strong> ${notices[l.id]}</p>`:""}
+ ${notices[l.id]?`<p class="version"><strong>Tip</strong> ${notices[l.id]}</p>`:""}
  <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
  <div class="ref">${photo(l.image,l.caption,true)}
  ${l.gallery?.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
@@ -151,7 +151,7 @@ ${download("FOH-Cable-Practice.tsav","Cable show · .tsav")}${download("FOH-Cabl
 const keys=[
  ["Move around the room",["Home","Fit the room"],["F","Focus on the selection"],["Wheel","Zoom in place"],["Shift + wheel","Zoom in finer steps"],["Ctrl + 0","Reset the lens in place"],["Middle drag","Pan"],["Alt + left drag","Orbit"],["Right mouse + W A S D","Move through the room"],["Right mouse + Q / E","Move down or up"],["Right mouse + wheel","Adjust flight speed"],["Esc","Leave presentation view"]],
  ["Edit objects",["W","Move the selection"],["E","Rotate"],["R","Scale"],["Shift after grabbing","Bypass snapping"],["Ctrl or Shift + click","Toggle an object in the room selection"],["Ctrl + D","Duplicate the selection"],["Del","Delete the selection"],["Ctrl + Z / Ctrl + Y","Undo or redo"]],
- ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console (5.9.7)"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
+ ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
  ["Cable routes",["Ctrl + click","Cycle through overlapping routes in 3D"],["Shift + click","Add a bend"],["Backspace","Go back one point"],["Enter","Finish the route"],["Esc","Stop routing and keep completed links"]],
  ["Show timeline",["Enter","Seek to the value in Go to time"],["Wheel","Zoom at the pointer"],["Shift + wheel","Pan along the timeline"],["Left drag","Move a cue or scrub the ruler"]],
  ["Blocking",["WASD / Left stick","Walk in Follow or Locked cam"],["Mouse / Right stick","Turn the performer in Follow or Locked cam"],["Shift / RT","Walk faster"],["R / A","Start recording or keep the take"],["Backspace / X","Discard the current take"],["Home / Y","Rewind while stopped"],["Esc / B","Keep and return to the timeline"]],
@@ -215,12 +215,25 @@ console.log(plannerItems.length+" planner tabs, "+deskCount+" Operations tabs, "
 const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[...(l.tools||[]),l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
 emit("catalog.js","const lessons="+JSON.stringify(entries)+";\n");
 emit(".nojekyll","");
-for(const file of ["guide.js","guide.css"])emit(file,read(file));
+emit("guide.js",read("guide.js"));
+emit("guide.css",read("guide.css").replaceAll("media/Switcher.png",media("Switcher.png")));
 for(const file of imgs){
  const folder=file==="AppIcon.png"?resolve(root,"Build/ShowPlanner"):existsSync(join(src,file))?src:resolve(src,"../Guide");
  assert(readdirSync(folder).includes(file),"Missing or incorrect image case "+file);
  emit("media/"+file,readFileSync(join(folder,file)));
 }
+// The installed manuals also open full-size captures through text links.
+// Check those files without adding the offline-only images to the public site.
+const screenshots=new Set([...imgs].filter(n=>n.endsWith(".png")&&n!=="AppIcon.png"));
+const offline=new Set(), guideFiles=new Set(readdirSync(resolve(src,"../Guide")));
+for(const page of readdirSync(resolve(src,"..")).filter(n=>n.endsWith(".html"))){
+  for(const [,file] of read("../"+page).matchAll(/(?:src|href)=["']Guide\/([^"'?#]+\.png)\b/gi)){
+    assert(guideFiles.has(file),page+" references missing or incorrectly cased image "+file);
+    screenshots.add(file);
+    offline.add(file);
+  }
+}
+console.log(screenshots.size+" screenshots across both guides, including "+offline.size+" linked from the offline manuals");
 for(const name of ["Scene-Stack-Practice","FOH-Cable-Practice"]){
  const text=read("practice/"+name+".json"), state=JSON.parse(text);
  assert(state.formatVersion===1&&state.objects.length===50&&JSON.parse(state.showPlan).state.cable.runs.length);

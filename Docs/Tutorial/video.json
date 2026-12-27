@@ -115,7 +115,7 @@
       },
       {
         "image": "BackdropOpening.png",
-        "caption": "The center opening reveals the stage behind the LED surface while both side screens stay active."
+        "caption": "The opening on the left of the backdrop reveals the stage while both side screens stay active."
       },
       {
         "image": "BackdropRig.png",
@@ -204,7 +204,7 @@
       },
       {
         "title": "Change cameras without cutting",
-        "body": "In 5.9.22, reopening a show reconnects every saved camera, including those off air. On older versions, choose **Video switcher > Refresh inputs** if the list is short. With **Control camera** active, click an available feed in that switcher's **Multiview**, even on a second monitor. The **CTRL** badge marks the camera you can move. In Camera control or Multiview, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. The order follows the tiles, skips locked or unavailable cameras and wraps at both ends. Watch **CTRL** move while **PGM** and **PVW** stay put."
+        "body": "Reopening a show reconnects every saved camera, including those off air. Choose **Video switcher > Refresh inputs** if the list is short. With **Control camera** active, click an available feed in that switcher's **Multiview**, even on a second monitor. The **CTRL** badge marks the camera you can move. In Camera control or Multiview, press **D-pad Up** for the next camera or **D-pad Down** for the previous one. The order follows the tiles, skips locked or unavailable cameras and wraps at both ends. Watch **CTRL** move while **PGM** and **PVW** stay put."
       },
       {
         "title": "Frame the starting shot",

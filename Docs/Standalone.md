@@ -1,10 +1,14 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.0.0
+## Upgrade to 6.0.1
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Check the audience in 6.0.1
+
+Use the guest option for an occupied seating plan, or choose standing attendees for a concert. You can also add a standing crowd under **Build > Scenery and props**. Inspect the view across a row, then move to the back and check the screens and stage. The refreshed figures load when you open a saved show. The planner uses a simpler shared mesh for large audiences.
 
 ## Planning and connected teams in 6.0.0
 

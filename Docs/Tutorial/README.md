@@ -10,6 +10,12 @@ Edit the JSON lessons in this folder. Keep the existing IDs so links and progres
 
 Use the two synthetic sample projects under `practice`. Both contain virtual cameras with VISCA disabled. The cable example matches all 84 route IDs in the guide CSV. Keep these fixtures independent from operator projects and strip discovered sources from any replacement samples.
 
+## Refresh screenshots
+
+Capture the same synthetic show and panel shown in each lesson. For the front-row seating example, use the development build with `-TSAVSample=Conference -TSAVAdvanced -TSAVOutdoor -TSAVScreens -TSAVCrowdView -TSAVCrowdDistance=156` at 1920 × 1080. Review the resulting Audience.png before replacing Docs/Guide/Crowd.png. Check the two monitor crops in the switcher exercise if the monitor positions change.
+
+The build counts screenshots across the website and the installed HTML manuals, including text links to full-size views. It checks filenames with exact casing. Check the count against the reviewed captures and confirm the example in each image matches its caption.
+
 ## Build and check
 
 From the repository root with Node.js 22 or newer, run

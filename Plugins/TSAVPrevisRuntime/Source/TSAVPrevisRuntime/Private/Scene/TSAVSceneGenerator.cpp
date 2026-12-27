@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Scene/TSAVSceneGenerator.h"
 #include "TSAVScenerySurface.h"
+#include "TSAVCrowdGeometry.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
@@ -74,6 +75,8 @@ void ATSAVSceneGenerator::Rebuild()
 	Tint(Spheres, bCrowd ? FColor(151,147,139) : FColor(150,161,179));
 	Tint(MovingBoxes, FColor(82,96,118));
 	Tint(Cloth, FColor(37,50,80));
+	for (auto& Batch : CrowdBatches) if (Batch) Batch->DestroyComponent();
+	CrowdBatches.Reset();
 	Boxes->ClearInstances(); Rods->ClearInstances(); Spheres->ClearInstances(); MovingBoxes->ClearInstances(); Cloth->ClearAllMeshSections();
 	const float W=Settings.Width,D=Settings.Depth,H=Settings.Height,T=FMath::Min(FMath::Min3(Settings.Thickness,W,D),H);
 	const int32 NX=Settings.Columns,NY=Settings.Rows;
@@ -124,6 +127,25 @@ void ATSAVSceneGenerator::Rebuild()
 		for (float Level : {0.4f,1.0f}) Rod(FVector(-W*0.5f,0,H*Level),FVector(W*0.5f,0,H*Level),T);
 		break;
 	case ETSAVScenicKind::Crowd:
+		if (FApp::CanEverRender())
+		{
+			TSAVCrowd::FSection Figures(false,NX*NY>1500);
+			FRandomStream People(715);
+			for (int32 Y=0; Y<NY; ++Y) for (int32 X=0; X<NX; ++X)
+			{
+				const FVector P((X+.5f)*W/NX-W*.5f,(Y+.5f)*D/NY-D*.5f,0);
+				const float Yaw=People.FRandRange(-99,-81);
+				const float Look=People.FRandRange(-14,14);
+				const float Build=People.FRandRange(.86f,1.02f);
+				const float Pick=People.FRand();
+				const float Style=People.FRand();
+				Figures.Add(P,Yaw,1.,Build,0,Look,Pick,Style,H/171.);
+			}
+			if (Figures.Commit(GetRootComponent(),CrowdBatches)) break;
+			for (auto& Batch : CrowdBatches) if (Batch) Batch->DestroyComponent();
+			CrowdBatches.Reset();
+		}
+		// Headless validation uses the original proxy envelope.
 		for (int32 Y=0; Y<NY; ++Y) for (int32 X=0; X<NX; ++X) {
 			const FVector P((X+0.5f)*W/NX-W*0.5f,(Y+0.5f)*D/NY-D*0.5f,0);
 			Spheres->AddInstance(FTransform(FQuat::Identity,P+FVector(0,0,H*0.9f),FVector(H*0.2f/100)));
@@ -145,7 +167,12 @@ void ATSAVSceneGenerator::UpdateMotion() { MotionRoot->SetRelativeLocation(Setti
 void ATSAVSceneGenerator::SetMotionPosition(float Value) { if (FMath::IsFinite(Value)) { Settings.Position=FMath::Clamp(Value,0.0f,1.0f); UpdateMotion(); } }
 void ATSAVSceneGenerator::Tick(float DeltaSeconds) { Super::Tick(DeltaSeconds); if (Settings.bAnimate && Validate(Settings)) { MotionTime+=DeltaSeconds; SetMotionPosition(0.5f-0.5f*FMath::Cos(MotionTime*2*PI/Settings.PeriodSeconds)); } }
 void ATSAVSceneGenerator::OnConstruction(const FTransform& Transform) { Super::OnConstruction(Transform); Rebuild(); }
-int32 ATSAVSceneGenerator::GetPartCount() const { return Boxes->GetInstanceCount()+Rods->GetInstanceCount()+Spheres->GetInstanceCount()+MovingBoxes->GetInstanceCount()+Cloth->GetNumSections(); }
+int32 ATSAVSceneGenerator::GetPartCount() const
+{
+	int32 Count=Boxes->GetInstanceCount()+Rods->GetInstanceCount()+Spheres->GetInstanceCount()+MovingBoxes->GetInstanceCount()+Cloth->GetNumSections();
+	for (const auto& Batch : CrowdBatches) if (Batch) Count+=Batch->GetInstanceCount();
+	return Count;
+}
 FVector ATSAVSceneGenerator::GetMotionOffset() const { return MotionRoot->GetRelativeLocation(); }
 FString ATSAVSceneGenerator::CaptureTSAVState() const { FString Result; FJsonObjectConverter::UStructToJsonObjectString(Settings,Result); return Result; }
 bool ATSAVSceneGenerator::RestoreTSAVState(const FString& State) { FTSAVScenicSettings Value; return FJsonObjectConverter::JsonObjectStringToUStruct(State,&Value) && Configure(Value); }

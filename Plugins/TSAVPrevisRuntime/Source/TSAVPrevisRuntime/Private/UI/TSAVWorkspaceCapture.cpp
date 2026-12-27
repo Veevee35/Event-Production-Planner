@@ -16,7 +16,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TSAVVideoSwitcher.h"
-#include "Scene/TSAVEventBuilder.h"
 #include "Interaction/TSAVPlayerController.h"
 #include "Lighting/TSAVHouseLights.h"
 #include "Misc/App.h"
@@ -299,6 +298,28 @@ namespace TSAVWorkspaceCapture
 				else if (Step==1 && !FParse::Param(FCommandLine::Get(), TEXT("TSAVWelcome")))
 				{
 					Player->ViewAudience();
+					// Frame the first occupied row from the center aisle for the seating guide.
+					// Follow the actual seat contacts as room size and aisle width change.
+					if (FParse::Param(FCommandLine::Get(),TEXT("TSAVCrowdView")))
+					{
+						TOptional<FVector> Front;
+						for (TActorIterator<ATSAVEventScenery> It(World); It; ++It)
+						{
+							if (It->GetSettings().Kind!=ETSAVEventPiece::Seats || It->GetSettings().Height<=100) continue;
+							for (const FVector& Local : It->GetSeatContacts())
+							{
+								const FVector Seat=It->GetActorTransform().TransformPosition(Local);
+								if (Seat.Y>=0 && (!Front.IsSet() || Seat.X>Front->X || (Seat.X==Front->X && Seat.Y<Front->Y))) Front=Seat;
+							}
+						}
+						if (Front.IsSet())
+						{
+							float Distance=145.f;
+							FParse::Value(FCommandLine::Get(),TEXT("TSAVCrowdDistance="),Distance);
+							Player->ViewFrom(Front.GetValue()+FVector(Distance,-108,139),Front.GetValue()+FVector(0,88,100));
+							UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_CROWD_VIEW"));
+						}
+					}
 					TArray<UUserWidget*> Widgets;
 					UWidgetBlueprintLibrary::GetAllWidgetsOfClass(World,Widgets,UTSAVMainWidget::StaticClass(),true);
 					if (Widgets.Num()) CastChecked<UTSAVMainWidget>(Widgets[0])->SetPresentation(true);

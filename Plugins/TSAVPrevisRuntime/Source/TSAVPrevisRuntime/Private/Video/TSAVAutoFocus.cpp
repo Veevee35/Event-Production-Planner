@@ -19,6 +19,8 @@ struct FTSAVFocusReadback
 	std::atomic<bool> Pending{false};
 	std::atomic<float> Result{0};
 	double NextCapture=0;
+	uint64 LastPollFrame=0;
+	bool bDiscardStale=false;
 
 	void Submit(FRHICommandListImmediate& RHICmdList,FTextureRenderTargetResource* Resource)
 	{
@@ -72,13 +74,22 @@ bool ATSAVCameraActor::ResolveCenterFocus(float& DistanceCm)
 	}
 	const auto Request=FocusReadback;
 	const double Now=FPlatformTime::Seconds();
+	// A slow GPU can take several frames to deliver a valid reading. Invalidate
+	// the previous shot only after the operator actually stopped polling.
+	if(GFrameCounter>Request->LastPollFrame+1 && Now-Request->NextCapture>.35)
+		Request->bDiscardStale=true;
+	Request->LastPollFrame=GFrameCounter;
 	if(Request->Pending)
 	{
 		ENQUEUE_RENDER_COMMAND(TSAVReadFocus)([Request](FRHICommandListImmediate&){Request->Read();});
 	}
 	else if(Now>=Request->NextCapture)
 	{
-		if(Now-Request->NextCapture>.35) Request->Result=0;
+		if(Request->bDiscardStale)
+		{
+			Request->Result=0;
+			Request->bDiscardStale=false;
+		}
 		Request->NextCapture=Now+.075;
 		FocusSensor->HiddenActors=SceneCapture->HiddenActors;
 		FocusSensor->HiddenComponents=SceneCapture->HiddenComponents;
@@ -100,6 +111,7 @@ bool ATSAVCameraActor::ResolveCenterFocus(float& DistanceCm)
 			});
 		}
 	}
+	if(Request->bDiscardStale)return false;
 	const float Distance=Request->Result;
 	if(!(Distance>0))return false;
 	DistanceCm=Distance;

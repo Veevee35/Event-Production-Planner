@@ -46,7 +46,7 @@ namespace TSAVSceneUI
 	{
 		return SNew(SVerticalBox)
 			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Label(Title,10,Muted,true)]
-			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(true)
+			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(true)
 				.MinValue(0.f).MaxValue(86400.f).Delta(.1f).Font(Font(12))
 				.Value_Lambda([Value]{return *Value;}).OnValueChanged_Lambda([Value](float V){if(FMath::IsFinite(V))*Value=FMath::Clamp(V,0.f,86400.f);})];
 	}
@@ -233,7 +233,7 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneRecorder()
 			TEXT("Set your lights in the room. Capture saves the look and positions of this stack's fixtures."):
 			TEXT("Change the timing without changing the look. To replace it, set the lights in the room first."));})];
 	Form->AddSlot().AutoHeight().Padding(0,0,0,5)[Label(TEXT("Scene name"),10,Muted,true)];
-	Form->AddSlot().AutoHeight()[SAssignNew(SceneNameBox,SEditableTextBox).Font(Font(12)).Padding(FMargin(8,7))
+	Form->AddSlot().AutoHeight()[SAssignNew(SceneNameBox,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Font(Font(12)).Padding(FMargin(8,7))
 		.HintText(FText::FromString(TEXT("Opening wash")))
 		.OnTextChanged_Lambda([this](const FText& V){SceneName=V.ToString();})];
 	Form->AddSlot().AutoHeight().Padding(0,13,0,0)[SNew(SHorizontalBox)
@@ -613,7 +613,7 @@ void STSAVLightingShowPanel::OpenStackEditor(bool bNew)
 	auto List=SNew(SVerticalBox);
 	List->AddSlot().AutoHeight()[Label(TEXT("Choose fixtures"),16,Bright,true)];
 	List->AddSlot().AutoHeight().Padding(0,12,0,10)[SNew(SHorizontalBox)
-		+SHorizontalBox::Slot().FillWidth(1)[SNew(SEditableTextBox).Padding(FMargin(9,7)).Font(Font(11))
+		+SHorizontalBox::Slot().FillWidth(1)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,7)).Font(Font(11))
 			.HintText(FText::FromString(TEXT("Search name or DMX address")))
 			.OnTextChanged_Lambda([Matches](const FText& Text){*Matches=Text.ToString().TrimStartAndEnd();})]
 		+SHorizontalBox::Slot().AutoWidth().Padding(6,0,0,0)[SNew(SBox).IsEnabled_Lambda(Editable)[Action(TEXT("Add shown"),[ToggleMatches]{ToggleMatches(true);})]]
@@ -649,7 +649,7 @@ void STSAVLightingShowPanel::OpenStackEditor(bool bNew)
 			return FText::FromString(bStackAll?FString(TEXT("All lights")):FString::Printf(TEXT("%d %s assigned"),StackFixtureIds.Num(),StackFixtureIds.Num()==1?TEXT("light"):TEXT("lights")));
 		})];
 	Form->AddSlot().AutoHeight().Padding(0,0,0,5)[Label(TEXT("Stack name"),10,Muted,true)];
-	Form->AddSlot().AutoHeight()[SAssignNew(StackNameBox,SEditableTextBox).Padding(FMargin(9,8)).Font(Font(12)).IsEnabled_Lambda(Editable)
+	Form->AddSlot().AutoHeight()[SAssignNew(StackNameBox,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,8)).Font(Font(12)).IsEnabled_Lambda(Editable)
 		.Text(FText::FromString(Title)).HintText(FText::FromString(TEXT("Perimeter wash")))
 		.OnTextChanged_Lambda([this](const FText&){bStackDeleteArmed=false;})];
 	Form->AddSlot().AutoHeight().Padding(0,16,0,7)[Label(TEXT("Replace selection with"),10,Muted,true)];

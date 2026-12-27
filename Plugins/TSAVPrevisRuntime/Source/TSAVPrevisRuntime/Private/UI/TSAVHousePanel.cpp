@@ -264,7 +264,7 @@ namespace TSAVHousePanel
 				+SHorizontalBox::Slot().FillWidth(1).Padding(8,0).VAlign(VAlign_Center)[Control]
 				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[SNew(SBox).WidthOverride(66)
-					[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(Low).MaxValue(High).MaxFractionalDigits(0)
+					[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(Low).MaxValue(High).MaxFractionalDigits(0)
 						.UndeterminedString(Text(TEXT("Mixed")))
 						.Value_Lambda([this,Fader]{return Read(Fader,true);})
 						.OnUndeterminedValueCommitted_Lambda([this,Fader,bKelvin,Low,High](FText Input,ETextCommit::Type How)
@@ -411,7 +411,7 @@ namespace TSAVHousePanel
 							FString::Printf(TEXT("%d zones"),Selected.Num()));})]
 					+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Select all"),[this]{SelectAll();})]]
 				+SVerticalBox::Slot().AutoHeight()
-				[SNew(SEditableTextBox).Padding(FMargin(8,6)).Font(Font(11)).IsEnabled_Lambda([this]{return Selected.Num()==1;})
+				[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,6)).Font(Font(11)).IsEnabled_Lambda([this]{return Selected.Num()==1;})
 					.Text_Lambda([this]{return Selected.Num()==1?ZoneName(Selected[0]):Text(TEXT("Multiple zones"));})
 					.HintText(Text(TEXT("Zone name"))).ToolTipText(Text(TEXT("Rename a single zone")))
 					.OnTextCommitted_Lambda([this](const FText& Name,ETextCommit::Type How){if(How!=ETextCommit::OnCleared)Rename(Name);})]];

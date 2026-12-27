@@ -883,7 +883,7 @@ namespace TSAVSwitch
 		const auto Valid=[this]{return Target.IsValid() && Show.IsValid() && Router.IsValid();};
 		auto Bar=SNew(SHorizontalBox);
 		Bar->AddSlot().FillWidth(1).Padding(0,0,8,0)
-		[SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).Method(EPopupMethod::UseCurrentWindow)
+		[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).Method(EPopupMethod::UseCurrentWindow)
 			.ContentPadding(FMargin(10,6)).ButtonColorAndOpacity(TSAVDialog::Surface).ForegroundColor(TSAVDialog::Label)
 			.IsEnabled_Lambda([this,Valid]{return Valid() && !bTake;})
 			.ToolTipText(FText::FromString(TEXT("Select the control target without changing any switcher bus.")))

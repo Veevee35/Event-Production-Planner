@@ -170,7 +170,7 @@ namespace TSAVSwitch
 					[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight()[Label(TEXT("External sources"),Text,14)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,4)
-							[SNew(SEditableTextBox).Padding(7).HintText(FText::FromString(TEXT("Find a sender")))
+							[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(7).HintText(FText::FromString(TEXT("Find a sender")))
 								.OnTextChanged_Lambda([this](const FText& Value){Filter=Value.ToString();Rebuild();})]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SBox).MaxDesiredHeight(330)[SAssignNew(List,SScrollBox)]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
@@ -325,7 +325,7 @@ namespace TSAVSwitch
 			Patch->AddSlot().AutoHeight()
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,0)
-					[SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
+					[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
 						.ContentPadding(FMargin(11,7)).VAlign(VAlign_Center)
 						.ToolTipText(FText::FromString(TEXT("Choose NDI network senders or Spout senders running on this PC.")))
 						.OnGetMenuContent_Lambda([this]{
@@ -335,9 +335,9 @@ namespace TSAVSwitch
 							});
 						}).ButtonContent()[Label(TEXT("External sources"),Text,11)]]
 				+SHorizontalBox::Slot().FillWidth(.27f).Padding(0,0,6,0)
-					[SAssignNew(SourceName,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Input name")))]
+					[SAssignNew(SourceName,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(9).HintText(FText::FromString(TEXT("Input name")))]
 				+SHorizontalBox::Slot().FillWidth(.73f).Padding(0,0,8,0)
-					[SAssignNew(Address,SEditableTextBox).Padding(9).HintText(FText::FromString(TEXT("Stream URL, ndi://name or spout://name")))]
+					[SAssignNew(Address,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(9).HintText(FText::FromString(TEXT("Stream URL, ndi://name or spout://name")))]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Add input"),[this]{AddStream();},Next)]];
 			Root->AddSlot().FillHeight(1)[Patch];
 			ChildSlot[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Ink).Padding(0)
@@ -378,7 +378,7 @@ namespace TSAVSwitch
 						[Label(TEXT("NDI   /   Program"), Aux)]
 					+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 						[SNew(SBox).WidthOverride(250)
-							[SNew(SEditableTextBox).Padding(FMargin(8,6)).HintText(FText::FromString(TEXT("NDI sender name")))
+							[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,6)).HintText(FText::FromString(TEXT("NDI sender name")))
 								.ToolTipText(FText::FromString(TEXT("Choose this name in your NDI receiver.")))
 								.IsEnabled_Lambda([this,Running]{return !Running() && Editable(Router.Get());})
 								.Text_Lambda([this,Running]{return FText::FromString(Running()?Router->GetNDIProgramName():SenderName);})
@@ -670,7 +670,7 @@ namespace TSAVSwitch
 				auto Controls=SNew(SHorizontalBox);
 				Controls->AddSlot().FillWidth(1).Padding(2,0)[Button(TEXT("Load notes..."),[this,Target]{LoadStill(Target);})];
 				Controls->AddSlot().FillWidth(1).Padding(2,0)
-					[SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
+					[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
 						.ContentPadding(FMargin(10,5)).HAlign(HAlign_Center)
 						.ToolTipText(FText::FromString(TEXT("Pin a camera, image or media feed to this screen only.")))
 						.OnGetMenuContent_Lambda([this,Target]{return DirectInputs(Target);})

@@ -687,7 +687,7 @@ TSharedRef<SWidget> UTSAVLightPanel::Slider(const FString& Caption, FName Channe
 				.Visibility_Lambda([this,Channel]{return If(DragChannel==Channel && Drag.bMixed);})
 				.Text_Lambda([this]{return FText::FromString(FString::Printf(TEXT("%+.1f%%"),100.f*FTSAVFader::Offset(Drag.Position)));})]
 			+SOverlay::Slot()
-			[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(0.f).MaxValue(100.f).MaxFractionalDigits(1)
+			[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).AllowSpin(false).MinValue(0.f).MaxValue(100.f).MaxFractionalDigits(1)
 				.Visibility_Lambda([this,Channel]{return DragChannel==Channel && Drag.bMixed?EVisibility::Hidden:EVisibility::Visible;})
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.ToolTipText(FText::FromString(Caption+TEXT(" (%)")))
@@ -980,7 +980,7 @@ TSharedRef<SWidget> UTSAVLightPanel::EffectsPage()
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2,0)
 		[
 			SNew(SBox).WidthOverride(76)
-			[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM)
+			[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinValue(1.f).MaxValue(FTSAVTapTempo::MaxBPM)
 				.MinFractionalDigits(0).MaxFractionalDigits(2).AllowSpin(false)
 				.UndeterminedString(FText::FromString(TEXT("Mixed")))
 				.Value_Lambda([this]()->TOptional<float>{

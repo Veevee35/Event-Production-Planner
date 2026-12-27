@@ -101,7 +101,7 @@ namespace TSAVF34UI
 	{
 		return SNew(SVerticalBox)
 			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[Label(Name)]
-			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
+			+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
 				.MinValue(Low).MaxValue(High).MinFractionalDigits(0).MaxFractionalDigits(3)
 				.Value_Lambda([&Value]{return Value;})
 				.OnValueCommitted_Lambda([&Value,Low,High,Changed](T New,ETextCommit::Type)
@@ -143,7 +143,7 @@ namespace TSAVF34UI
 			Options->Add(Entry);
 			if (Choice.Id == Current) Initial = Entry;
 		}
-		return SNew(SComboBox<FItem>).OptionsSource(Options.Get()).InitiallySelectedItem(Initial).MaxListHeight(305)
+		return SNew(SComboBox<FItem>).ComboBoxStyle(TSAVDialog::ComboBoxStyle()).ItemStyle(TSAVDialog::ItemStyle()).ContentPadding(FMargin(8,6)).OptionsSource(Options.Get()).InitiallySelectedItem(Initial).MaxListHeight(305)
 			.ContentPadding(FMargin(10,6))
 			.OnGenerateWidget_Lambda([](FItem Item)
 			{
@@ -234,7 +234,7 @@ TSharedRef<SWidget> FTSAVF34Panel::Build(FTSAVF34Settings& S, TFunction<void()> 
 		[SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[SNew(STextBlock).ColorAndOpacity(Dim)
 			.Text_Lambda([Part]{return FText::FromString(FString::Printf(TEXT("Sections (max %d)"),Part() ? Part()->MaxCount() : 1));})]
-		+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(128)
+		+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(128)
 			.Value_Lambda([&S]{return S.Count;})
 			.OnValueCommitted_Lambda([Part,&S,Changed](int32 N,ETextCommit::Type)
 			{

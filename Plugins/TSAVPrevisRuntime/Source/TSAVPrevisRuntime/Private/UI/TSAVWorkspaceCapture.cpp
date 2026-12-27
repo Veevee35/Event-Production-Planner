@@ -4,6 +4,7 @@
 #if !UE_BUILD_SHIPPING
 #include "UI/TSAVPanelConnections.h"
 #include "UI/TSAVPixelMap.h"
+#include "UI/TSAVSeatingTool.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Cable/TSAVCabinetPatch.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
@@ -190,7 +191,17 @@ namespace TSAVWorkspaceCapture
 					if(Widgets.Num())
 					{
 						auto* Main=CastChecked<UTSAVMainWidget>(Widgets[0]);
-						if (FParse::Param(FCommandLine::Get(),TEXT("TSAVPortQA")) || FParse::Param(FCommandLine::Get(),TEXT("TSAVPixelsQA")))
+						if (FParse::Param(FCommandLine::Get(),TEXT("TSAVSeatingQA")))
+						{
+							if (!FTSAVSeatingTool::Review(World->GetFirstPlayerController()))
+							{
+								UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_FURNITURE_FAIL"));
+								FPlatformMisc::RequestExit(false);
+								return false;
+							}
+							UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_FURNITURE_PASS models=8 placement=1 resize=1 undo=1 contacts=1"));
+						}
+						else if (FParse::Param(FCommandLine::Get(),TEXT("TSAVPortQA")) || FParse::Param(FCommandLine::Get(),TEXT("TSAVPixelsQA")))
 						{
 							FTSAVSideMap Source;
 							Source.bMapped=true;

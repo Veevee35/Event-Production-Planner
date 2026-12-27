@@ -75,6 +75,9 @@ private:
 	void LookYaw(const FInputActionValue& Value);
 	void LookPitch(const FInputActionValue& Value);
 	void AdjustMoveSpeed(const FInputActionValue& Value);
+	void ZoomLens(float Steps);
+	void UpdateLens(float DeltaTime);
+	void ResetLens();
 	void BeginPan(const FInputActionValue& Value);
 	void FrameShortcut(const FInputActionValue& Value);
 	void HomeShortcut(const FInputActionValue& Value);
@@ -211,6 +214,8 @@ private:
 	ENavigationDrag NavigationDrag = ENavigationDrag::None;
 	FVector2D LastPointer = FVector2D::ZeroVector;
 	double FocusDistance = 1500.0;
+	float DefaultLensFov = 90.f;
+	float TargetLensFov = 90.f;
 
 	TWeakObjectPtr<AActor> DragActor;
 	FTransform DragStartTransform;

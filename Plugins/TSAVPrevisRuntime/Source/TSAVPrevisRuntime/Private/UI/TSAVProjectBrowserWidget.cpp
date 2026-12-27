@@ -128,7 +128,7 @@ namespace TSAVProjects
 								SNew(SHorizontalBox).Visibility_Lambda([this] { return ShowName() ? EVisibility::Visible : EVisibility::Collapsed; })
 								+SHorizontalBox::Slot().FillWidth(1)
 								[
-									SAssignNew(NameInput, SEditableTextBox).Text(FText::FromString(Name)).HintText(FText::FromString(TEXT("Event name")))
+									SAssignNew(NameInput, SEditableTextBox).Style(TSAVDialog::FieldStyle()).Text(FText::FromString(Name)).HintText(FText::FromString(TEXT("Event name")))
 										.Padding(FMargin(12, 8)).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 13))
 										.ForegroundColor(Ink).FocusedForegroundColor(Ink).BackgroundColor(Secondary)
 										.SelectAllTextWhenFocused(true).ClearKeyboardFocusOnCommit(false)

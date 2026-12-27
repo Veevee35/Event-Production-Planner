@@ -699,6 +699,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 		UnitCaptions[WallName]->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	PanelPresetCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	TSAVPanel::Combo(*PanelPresetCombo);
 	PanelPresetCombo->OnSelectionChanged.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::PanelPresetChanged);
 	AddVertical(*Left, *CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "LEDPreset", "Cabinet definition"), 9, MutedTextColor), FMargin(0.0f, 5.0f, 0.0f, 2.0f));
 	AddVertical(*Left, *PanelPresetCombo);
@@ -731,6 +732,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	PowerSummaryText = CreateText(*WidgetTree, FText::GetEmpty(), 10, PrimaryTextColor, true);
 	AddVertical(*Left, *PowerSummaryText, FMargin(0,5,0,4));
 	LinkPatternCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	TSAVPanel::Combo(*LinkPatternCombo);
 	LinkPatternCombo->AddOption(TEXT("Rows: Left to Right"));
 	LinkPatternCombo->AddOption(TEXT("Rows: Serpentine"));
 	LinkPatternCombo->SetSelectedIndex(1);
@@ -764,6 +766,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 		NSLOCTEXT("TSAVPreVis", "LEDLayoutHelp", "Click or drag to select. Shift extends from the last click. Ctrl toggles a rectangle. Blank creates an opening and skips the signal chain."));
 	UHorizontalBox* ShapeTools = WidgetTree->ConstructWidget<UHorizontalBox>();
 	PanelStyleCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	TSAVPanel::Combo(*PanelStyleCombo);
 	for (const TCHAR* Option : { TEXT("Square"), TEXT("Diagonal: Top Left"), TEXT("Diagonal: Top Right"), TEXT("Diagonal: Bottom Left"), TEXT("Diagonal: Bottom Right"), TEXT("Round: Top Left"), TEXT("Round: Top Right"), TEXT("Round: Bottom Left"), TEXT("Round: Bottom Right"), TEXT("Disabled / Empty") })
 	{
 		PanelStyleCombo->AddOption(Option);
@@ -865,6 +868,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	AddSection(*WidgetTree, *Center, FText::FromString(TEXT("3B")), FText::FromString(TEXT("WALL SUPPORT")),
 		FText::FromString(TEXT("Choose the wall support. Verify attachments, sling lengths and loads with your rigger.")));
 	SupportCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	TSAVPanel::Combo(*SupportCombo);
 	SupportCombo->OnSelectionChanged.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::LinkChanged);
 	AddVertical(*Center, *SupportCombo);
 	SupportSummaryText = CreateText(*WidgetTree, FText::GetEmpty(), 10, PrimaryTextColor, true);
@@ -947,6 +951,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	AddField(*Right, NSLOCTEXT("TSAVPreVis", "LEDCanvasY", "Screen Y"), FText::FromString(TEXT("0")));
 	AddField(*Right, NSLOCTEXT("TSAVPreVis", "LEDEmissive", "Emissive strength"), FText::FromString(TEXT("3")));
 	SubpixelCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	TSAVPanel::Combo(*SubpixelCombo);
 	SubpixelCombo->AddOption(TEXT("Off (Solid Video)"));
 	SubpixelCombo->AddOption(TEXT("Rectangle RGB"));
 	SubpixelCombo->AddOption(TEXT("Round RGB"));
@@ -962,13 +967,16 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 		AddSection(*WidgetTree, *Right, FText::FromString(TEXT("7")), NSLOCTEXT("TSAVPreVis", "LEDVideoSection", "VIDEO ROUTING"),
 			NSLOCTEXT("TSAVPreVis", "LEDVideoHelp", "Select a switcher and output, or choose Direct to use an available video source."));
 		SwitcherCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+		TSAVPanel::Combo(*SwitcherCombo);
 		VideoBusCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+		TSAVPanel::Combo(*VideoBusCombo);
 		for (const TCHAR* Bus : { TEXT("Program"), TEXT("Preview"), TEXT("Aux 1"), TEXT("Aux 2") })
 		{
 			VideoBusCombo->AddOption(Bus);
 		}
 		VideoBusCombo->SetSelectedIndex(0);
 		MediaSourceCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+		TSAVPanel::Combo(*MediaSourceCombo);
 		SwitcherCombo->OnSelectionChanged.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::RouteChanged);
 		AddVertical(*Right, *CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "LEDSwitcher", "Video switcher"), 9, MutedTextColor), FMargin(0.0f, 5.0f, 0.0f, 2.0f));
 		AddVertical(*Right, *SwitcherCombo);

@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVEventWidget.h"
+#include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVMathField.h"
 #include "UI/TSAVCalculation.h"
 #include "Video/TSAVConfidenceMonitor.h"
@@ -240,7 +241,7 @@ namespace TSAVWelcome
 								[SNew(SHorizontalBox).IsEnabled_Lambda([Big]{return Big->Rise()>0;})
 								+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,10,0)
 									[Label(FString::Printf(TEXT("Height (%s)"),TSAVUnits::DetailUnit()),11)]
-								+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinFractionalDigits(0).MaxFractionalDigits(2)
+								+SHorizontalBox::Slot().FillWidth(1)[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>()).MinFractionalDigits(0).MaxFractionalDigits(2)
 									.MinValue(float(TSAVUnits::Short(15.24))).MaxValue(float(TSAVUnits::Short(FTSAVEventVideo::MaxRise)))
 									.Value_Lambda([Big]{return float(TSAVUnits::Short(Big->Rise()>0 ? Big->Rise() : FTSAVEventVideo::DefaultRise));})
 									.OnValueCommitted_Lambda([Big](float Value,ETextCommit::Type){
@@ -1487,7 +1488,7 @@ namespace TSAVWelcome
 		{
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Label(Caption,10,Muted,true)]
-				+SVerticalBox::Slot().AutoHeight()[SNew(SComboButton).Method(EPopupMethod::UseCurrentWindow)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).Method(EPopupMethod::UseCurrentWindow)
 					.ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(9,7))
 					.ForegroundColor(FLinearColor::White).ButtonColorAndOpacity(FLinearColor(.058f,.092f,.141f))
 					.OnGetMenuContent_Lambda([this,Choices,OnPick]() -> TSharedRef<SWidget>
@@ -1560,7 +1561,7 @@ namespace TSAVWelcome
 					Row->AddSlot().FillWidth(1).Padding(0,0,9,0)[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)
 							[Label(FString::Printf(TEXT("Box %d to %d (deg)"),I+1,I+2),10)]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>())
+						+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<float>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<float>>())
 							.MinValue(0.f).MaxValue(15.f).MinFractionalDigits(0).MaxFractionalDigits(3)
 							.Value_Lambda([this,I]{return AngleValues.IsValidIndex(I) ? AngleValues[I] : 0.f;})
 							.OnValueCommitted_Lambda([this,I](float Deg,ETextCommit::Type)
@@ -2049,7 +2050,7 @@ namespace TSAVWelcome
 		}
 		TSharedRef<SWidget> FixtureField(const FString& Caption,int32* Index,bool bFloor=false)
 		{
-			auto Combo=SNew(SComboButton).Method(EPopupMethod::UseCurrentWindow)
+			auto Combo=SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).Method(EPopupMethod::UseCurrentWindow)
 				.ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(9,7))
 				.ForegroundColor(FLinearColor::White).ButtonColorAndOpacity(FLinearColor(.058f,.092f,.141f))
 				.ButtonContent()[SNew(STextBlock).Font(Font(11,true)).ColorAndOpacity(FLinearColor::White)
@@ -2185,7 +2186,13 @@ namespace TSAVWelcome
 		{
 			auto& Seats=Options.Seating;
 			return SNew(SVerticalBox)
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)
+					[Check(TEXT("Custom seating   /   Start with a clear floor"),&Seats.bManual)]
+				+SVerticalBox::Slot().AutoHeight()
+					[SNew(SBox).Visibility_Lambda([this]{return Options.Seating.bManual ? EVisibility::Visible : EVisibility::Collapsed;})
+					[Label(TEXT("Replaces generated rows. Pick surfaces or place furniture in the viewer after building. Existing custom sections stay in place."),10)]]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+					.Visibility_Lambda([this]{return Options.Seating.bManual ? EVisibility::Collapsed : EVisibility::Visible;})
 					+SHorizontalBox::Slot().AutoWidth()[Check(TEXT("Customize seating blocks"),&Seats.bCustom)]
 					+SHorizontalBox::Slot().FillWidth(1).Padding(12,0,9,0).VAlign(VAlign_Center).HAlign(HAlign_Right)
 						[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Turquoise).Text_Lambda([this]
@@ -2198,7 +2205,7 @@ namespace TSAVWelcome
 							return FText::FromString(FString::Printf(TEXT("%d %s across   /   %d row%s total"),L.Columns,Unit,L.Rows,L.Rows==1 ? TEXT("") : TEXT("s")));
 						})]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(SVerticalBox)
-					.Visibility_Lambda([this]{return Options.Seating.bCustom ? EVisibility::Visible : EVisibility::Collapsed;})
+					.Visibility_Lambda([this]{return Options.Seating.bCustom && !Options.Seating.bManual ? EVisibility::Visible : EVisibility::Collapsed;})
 					+SVerticalBox::Slot().AutoHeight()[Line({
 						Number(0,TEXT("Max per row in a block"),&Seats.MaxAcross),
 						Number(0,TEXT("Rows per block"),&Seats.RowsPerBlock),
@@ -2262,7 +2269,7 @@ namespace TSAVWelcome
 		{
 			for (const auto& Entry : Numbers)
 			{
-				if (Entry.Tab==0) { if (!Options.Seating.bCustom) continue; }
+				if (Entry.Tab==0) { if (!Options.Seating.bCustom || Options.Seating.bManual) continue; }
 				else if (Entry.Tab==2) { if (!ActiveVideoNumber(Entry.Target)) continue; }
 				else if (Entry.Tab==9) { if(!Options.Backdrop.bEnabled) continue; }
 				else if (Entry.Tab==5 ? !Options.StageImport.Empty() : !Options.bAdvanced && Entry.Tab!=4 && Entry.Target!=&Options.Rig.UplightCount) continue;
@@ -2402,6 +2409,7 @@ namespace TSAVWelcome
 					!Options.RoomImport.Empty() ? TEXT("Model") : Options.bOutdoor ? TEXT("Site") : TEXT("Room"),
 					Layout.RoomWidthCm/Factor(),Layout.RoomDepthCm/Factor(),Unit,Layout.StageWidthCm/Factor(),Layout.StageDepthCm/Factor(),Unit,
 					Options.Guests,Layout.Tables ? Layout.Tables : Layout.Rows,Layout.Tables ? TEXT("tables") : TEXT("rows"));
+				if (Options.Seating.bManual) Detail=Detail.Left(Detail.Find(TEXT("\n"),ESearchCase::CaseSensitive,ESearchDir::FromEnd))+TEXT("\nCustom seating   /   Place in viewer");
 				if(Options.bDrape) Detail+=FString::Printf(TEXT("\nDrape   %.1f x %.1f %s   /   %s"),Layout.DrapeWidth/Factor(),Options.Drape.Height/Factor(),
 					Unit,Options.Drape.bFlown ? TEXT("flown") : TEXT("floor"));
 				if(Options.bLighting) Detail+=FString::Printf(TEXT("\n%d patched lights"),Layout.Lights);
@@ -2566,12 +2574,14 @@ namespace TSAVWelcome
 			{
 				if (!Project || Project->PlanSession!=Session) { Feedback(TEXT("The active project changed. Cancel and reopen Edit Show."),true); return; }
 				if (!FTSAVEventBuilder::Update(Owner->GetWorld(),Options,Layout,Message)) { Feedback(Message,true); return; }
+				if (Options.Seating.bManual) FTSAVSeatingTool::Open(Owner->GetOwningPlayer());
 				Close();
 				return;
 			}
 			if(!FTSAVEventBuilder::Build(Owner->GetWorld(),Options,Layout,Message)) { Feedback(Message,true); return; }
 			Project->SetProjectName(Read(0).IsEmpty()?FString(Names[int(Options.Preset)]) : Read(0));
 			if(auto* Player=Cast<ATSAVPlayerController>(Owner->GetOwningPlayer())) Player->ViewFrom(Layout.ViewLocation,Layout.ViewTarget);
+			if (Options.Seating.bManual) FTSAVSeatingTool::Open(Owner->GetOwningPlayer());
 			Close();
 		}
 		bool bIndividualAngles=false;

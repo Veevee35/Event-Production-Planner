@@ -47,7 +47,7 @@ namespace TSAVBindingRows
 		TFunction<const TCHAR*(const FKey&)> Conflict,TFunction<void(const FKey&)> Pick)
 	{
 		const FLinearColor Teal(.013f,.16f,.19f);
-		auto Combo=SNew(SComboButton).Method(EPopupMethod::UseCurrentWindow)
+		auto Combo=SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).Method(EPopupMethod::UseCurrentWindow)
 			.MenuPlacement(MenuPlacement_ComboBoxRight)
 			.ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,6))
 			.ForegroundColor(TSAVDialog::Label).ButtonColorAndOpacity(Teal)

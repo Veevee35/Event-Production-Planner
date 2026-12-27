@@ -60,7 +60,7 @@
 .cb-stock{border-top:1px solid var(--line);padding-top:10px}
 .cb-stock .row{margin-top:10px}
 .cb-stock input{flex:1 1 260px}
-.cb-selected td{background:rgba(85,227,206,.055)}
+.cb-selected td{background:var(--selection)}
 .cb-selected td:first-child{box-shadow:inset 3px 0 var(--accent)}
 .cb-list td:first-child button{max-width:300px;text-align:left;overflow-wrap:anywhere}
 @container tsav-cable (max-width:1120px){
@@ -114,7 +114,7 @@
 .cb-overlay h3{font-size:14px;margin:18px 0 7px}
 .cb-panel .cb-overlay p{margin:12px 0}
 .cb-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,222px),1fr));gap:6px;margin:6px 0 18px}
-.cb-legend label,.cb-stack button{display:flex;gap:8px;align-items:center;background:#142b3d;padding:9px;border:1px solid #294256;border-radius:6px;font-size:13px;cursor:pointer}
+.cb-legend label,.cb-stack button{display:flex;gap:8px;align-items:center;background:var(--control);padding:9px;border:1px solid var(--line);border-radius:var(--radius);font-size:13px;cursor:pointer}
 .cb-legend label:hover,.cb-stack button:hover{border-color:var(--accent)}
 .cb-legend i,.cb-stack i{display:inline-block;width:18px;height:5px;border-radius:3px;flex:none}
 .cb-stack{display:grid;gap:5px;margin-top:10px;max-height:52vh;overflow:auto}

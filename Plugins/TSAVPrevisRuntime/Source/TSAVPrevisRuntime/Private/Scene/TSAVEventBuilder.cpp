@@ -10,6 +10,7 @@
 #include "TSAVScenerySurface.h"
 #include "TSAVCrowdGeometry.h"
 #include "TSAVFurniture.h"
+#include "Scene/TSAVFurnitureCatalog.h"
 #include "Audio/TSAVAudio.h"
 #include "Cable/TSAVCableSubsystem.h"
 
@@ -283,6 +284,8 @@ bool ATSAVEventScenery::RestoreTSAVState(const FString& State)
 	// Partial migration only. All preexisting scenery fields stay strict on old shows.
 	if (!Object->HasField(TEXT("bWashWalls"))) Object->SetBoolField(TEXT("bWashWalls"),false);
 	if (!Object->HasField(TEXT("bConcertRoom"))) Object->SetBoolField(TEXT("bConcertRoom"),false);
+	if (!Object->HasField(TEXT("contacts"))) Object->SetArrayField(TEXT("contacts"),TArray<TSharedPtr<FJsonValue>>{});
+	if (!Object->HasField(TEXT("furnitureType"))) Object->SetStringField(TEXT("furnitureType"),TEXT("Chair"));
 	if (!Object->HasField(TEXT("cameraParts"))) Object->SetArrayField(TEXT("cameraParts"),TArray<TSharedPtr<FJsonValue>>{});
 	if (!FJsonObjectConverter::JsonObjectToUStruct(Object.ToSharedRef(),&Settings,0,0,true)) return false;
 	if (bOldDesk && Settings.Kind==ETSAVEventPiece::ControlDesk)
@@ -319,10 +322,15 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	using namespace TSAVEvent;
 	// Version 1 retains the original detail for saved projects. Version 2 marks
 	// reduced-detail audience sections, so all banks use the same detail on reload.
-	if ((Settings.Version != 1 && Settings.Version != 2) || static_cast<uint8>(Settings.Kind) > static_cast<uint8>(ETSAVEventPiece::OperatorDeck)
+	if ((Settings.Version != 1 && Settings.Version != 2) || static_cast<uint8>(Settings.Kind) > static_cast<uint8>(ETSAVEventPiece::CustomFurniture)
 		|| Settings.Count < 1 || Settings.Count > 1500 || Settings.Columns < 1 || Settings.Columns > 1000
 		|| Settings.CameraParts.Num()>(Settings.Kind==ETSAVEventPiece::CameraRiser ? 4 : 0))
 		return false;
+	if (Settings.Kind==EPiece::CustomFurniture)
+	{
+		if (!TSAVFurnish::Valid(Settings)) return false;
+	}
+	else if (!Settings.Contacts.IsEmpty()) return false;
 	FTSAVStagePlan RiserPlan;
 	FString RiserError;
 	if ((NewFOH.bEnabled && Settings.Kind!=EPiece::ControlDesk) || !NewFOH.Plan(RiserPlan,RiserError)) return false;
@@ -579,6 +587,20 @@ bool ATSAVEventScenery::Configure(const FTSAVEventPieceSettings& Settings, const
 	const float W = Piece.Width, D = Piece.Depth, H = Piece.Height;
 	switch (Piece.Kind)
 	{
+	case EPiece::CustomFurniture:
+	{
+		const auto& Item=TSAVFurnish::Item(Piece.FurnitureType);
+		auto* Batch=FApp::CanEverRender() ? FurnitureBatch(Item.Model) : Black.Get();
+		if (!Batch) return false;
+		const auto Shape=Batch->GetStaticMesh()->GetBoundingBox();
+		const FVector Scale=FVector(D,W,H)/Shape.GetSize();
+		const FVector Correction(Shape.GetCenter().X,Shape.GetCenter().Y,Shape.Min.Z);
+		auto& Parts=Batches.FindOrAdd(Batch);
+		Parts.Reserve(Piece.Count);
+		for (const FVector& Contact:Piece.Contacts)
+			Parts.Emplace(FQuat::Identity,Contact-Correction*Scale,Scale);
+		break;
+	}
 	case EPiece::Outdoor:
 		// Open turf with mowing bands, painted site perimeter and distance ticks.
 		Part(Dark,FVector(0,0,-2),FVector(D,W,4));
@@ -1886,7 +1908,7 @@ namespace TSAVEvent
 		Layout.Tables = PerTable ? Units : 0;
 		const auto Spacing = Pitch(Format.Kind);
 		const auto& Rules = Options.Seating;
-		if (Rules.bCustom)
+		if (Rules.bCustom && !Rules.bManual)
 		{
 			if (Rules.MaxAcross<1 || Rules.MaxAcross>FTSAVEventBuilder::MaxGuests ||
 				Rules.RowsPerBlock<1 || Rules.RowsPerBlock>FTSAVEventBuilder::MaxGuests)
@@ -1921,6 +1943,15 @@ namespace TSAVEvent
 		}
 		const float Clearances = CameraSpace + Layout.UpstageCm + Layout.ApronCm + (Options.HasVideo() ? RearClearance : 305.f) + Options.FOH.ExtraDepth()
 			+ Options.ExtraRearCm + RearGap(Options);
+		if (Rules.bManual)
+		{
+			Layout.Columns=Layout.Rows=Layout.Tables=0;
+			Layout.RoomWidthCm=RoomWidth>0 ? RoomWidth : FMath::Max(StageSpan,2000.f);
+			Layout.RoomDepthCm=RoomDepth>0 ? RoomDepth : Clearances+Layout.StageDepthCm+1200.f;
+			if (Layout.RoomDepthCm<Clearances+Layout.StageDepthCm)
+				return Fail(Message,TEXT("Allow more depth for the stage and production areas."));
+			return true;
+		}
 		const auto WidthFor = [&](int32 Columns)
 		{
 			// Reserve both halves even with an odd guest count so the aisle stays on center.

@@ -40,7 +40,7 @@ TSharedRef<SWidget> UTSAVCableWidget::RebuildWidget()
     {
         return SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Label(Name,10,Muted)]
-        +SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Padding(FMargin(7,6)).HintText(FText::FromString(Placeholder))
+        +SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(7,6)).HintText(FText::FromString(Placeholder))
             .Text_Lambda([Value](){return FText::FromString(*Value);})
             .OnTextChanged_Lambda([Value](const FText& V){*Value=V.ToString().Left(80);})];
     };
@@ -58,7 +58,7 @@ TSharedRef<SWidget> UTSAVCableWidget::RebuildWidget()
             if(Kind==2)return FText::FromString(TSAVUnits::Feet()?TEXT("lb / ft"):TEXT("kg / m"));
             return FText::FromString(Name);
         })]
-        +SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Padding(FMargin(7,6))
+        +SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(7,6))
             .ToolTipText(TSAVCalc::Hint()).Text_Lambda([Value,Multiplier](){return FText::FromString(TSAVUnits::Number(*Value*Multiplier()));})
             .OnTextCommitted_Lambda([Value,Max,Multiplier](const FText& V,ETextCommit::Type)
             {
@@ -84,7 +84,7 @@ TSharedRef<SWidget> UTSAVCableWidget::RebuildWidget()
         const auto Item=MakeShared<FString>(P.Label);
         Options.Add(Item);if(&P==&Sys->Profile())Current=Item;
     }
-    auto Preset=SNew(SComboBox<TSharedPtr<FString>>).OptionsSource(&Options).InitiallySelectedItem(Current)
+    auto Preset=SNew(SComboBox<TSharedPtr<FString>>).ComboBoxStyle(TSAVDialog::ComboBoxStyle()).ItemStyle(TSAVDialog::ItemStyle()).ContentPadding(FMargin(8,6)).OptionsSource(&Options).InitiallySelectedItem(Current)
         .OnGenerateWidget_Lambda([Label](TSharedPtr<FString> V)->TSharedRef<SWidget>{return SNew(SBox).Padding(5)[Label(*V)];})
         .OnSelectionChanged_Lambda([this,Sys](TSharedPtr<FString> V,ESelectInfo::Type){Sys->Choose(Options.IndexOfByKey(V));})
         [SNew(STextBlock).Text_Lambda([Sys](){return FText::FromString(Sys->Profile().Label);})];
@@ -96,7 +96,7 @@ TSharedRef<SWidget> UTSAVCableWidget::RebuildWidget()
     Add(SNew(SBox).Visibility_Lambda([Sys](){return FString(Sys->Profile().Id)==TEXT("custom")?EVisibility::Visible:EVisibility::Collapsed;})
         [Row({Field(TEXT("Cable / connector type"),&Sys->WireName),Field(TEXT("Signal"),&Sys->Signal)})],3);
     Add(Row({Toggle(TEXT("Daisy chain"),&Sys->bDaisy),Toggle(TEXT("Drop to floor"),&Sys->bFloor)}));
-    auto SendMenu=SNew(SComboButton)
+    auto SendMenu=SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle())
         .ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(FLinearColor(.09f,.16f,.23f))
         .ContentPadding(FMargin(8,6))
         .OnGetMenuContent_Lambda([this,Sys,Action]()->TSharedRef<SWidget>{
@@ -170,11 +170,12 @@ TSharedRef<SWidget> UTSAVCableLegend::RebuildWidget()
             [Text(Caption,FLinearColor::FromSRGBColor(FColor::FromHex(Hex)))];
     };
     auto Box=SNew(SVerticalBox);
-    auto Key=SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(6,3))
+    auto Key=SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(6,3))
         .ButtonColorAndOpacity(FLinearColor(.035f,.14f,.18f))
         .OnGetMenuContent_Lambda([Wire,Text,Picker]()->TSharedRef<SWidget>{
             auto Menu=SNew(SScrollBox);
-            Menu->AddSlot().Padding(4)[SNew(SButton).OnClicked_Lambda([Wire](){Wire->Filter(TEXT(""),false);return FReply::Handled();})[Text(TEXT("Show all cables"))]];
+            Menu->AddSlot().Padding(4)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+                .OnClicked_Lambda([Wire](){Wire->Filter(TEXT(""),false);return FReply::Handled();})[Text(TEXT("Show all cables"))]];
             Menu->AddSlot().Padding(4)[Text(TEXT("DEPARTMENTS"))];
             for(const auto* Area:{TEXT("Audio"),TEXT("Video"),TEXT("Lighting"),TEXT("Rigging"),TEXT("General")})
                 Menu->AddSlot().Padding(4,3)[Picker(Area,Area,TEXT("#ddeafb"))];

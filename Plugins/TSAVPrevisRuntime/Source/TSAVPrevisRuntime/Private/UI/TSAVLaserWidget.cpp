@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVLaserWidget.h"
+#include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Laser/TSAVLaserPreview.h"
@@ -27,10 +28,10 @@
 
 namespace TSAVLaserUI
 {
-	TSharedRef<SWidget> Label(const FString& Text) { return SNew(STextBlock).Text(FText::FromString(Text)).AutoWrapText(true); }
+	TSharedRef<SWidget> Label(const FString& Text) { return SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",11)).ColorAndOpacity(TSAVDialog::Label).Text(FText::FromString(Text)).AutoWrapText(true); }
 	template<typename T> TSharedRef<SWidget> Number(const FString& Name,T* Value,T Min,T Max) {
 		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Label(Name)]
-			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(150)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
+			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(150)[SNew(SNumericEntryBox<T>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
 	}
 	class SPanel final : public SCompoundWidget
 	{
@@ -38,16 +39,24 @@ namespace TSAVLaserUI
 		SLATE_BEGIN_ARGS(SPanel) {} SLATE_ARGUMENT(UWorld*,World) SLATE_EVENT(FSimpleDelegate,OnClose) SLATE_END_ARGS()
 		void Construct(const FArguments& Args) {
 			World=Args._World; Path=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("TSAV Shows/Lasers.ild")));
-			ChildSlot[SNew(SBorder).Padding(20)[SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("LASER PREVIEW AND ILDA"))]
-					+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
+			ChildSlot[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(TSAVDialog::Panel).Padding(20)[SNew(SVerticalBox)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(TSAVDialog::Label).Text(FText::FromString(TEXT("Laser preview and ILDA")))]
+					+SHorizontalBox::Slot().AutoWidth().Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+						.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("Create an original pattern or import ILDA frames. Move and aim the projector with the scene transform tools. Project saves include the frames and preview settings."))]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,20,0)[SNew(SScrollBox)+SScrollBox::Slot()[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Circle pattern"))).OnClicked_Lambda([this] { Pattern(0); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Fan pattern"))).OnClicked_Lambda([this] { Pattern(1); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Lissajous pattern"))).OnClicked_Lambda([this] { Pattern(2); return FReply::Handled(); })]]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Circle pattern"))).OnClicked_Lambda([this] { Pattern(0); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Fan pattern"))).OnClicked_Lambda([this] { Pattern(1); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Lissajous pattern"))).OnClicked_Lambda([this] { Pattern(2); return FReply::Handled(); })]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Frames per second"),&Draft.FramesPerSecond,1.0f,120.0f)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("ILDA projector number"),&Draft.Projector,0,255)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[TSAVMeasure::Distance(TEXT("Projection width"),Draft.WidthCm,1.0f,100000.0f)]
@@ -58,24 +67,42 @@ namespace TSAVLaserUI
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Show beam rays"),&Draft.bShowRays)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Loop frames"),&Draft.bLoop)]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Follow lighting timeline"),&Draft.bFollowShowTimeline)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).Text(FText::FromString(TEXT("Apply preview settings"))).OnClicked_Lambda([this] { Apply(); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action).ContentPadding(FMargin(7,6))
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Apply preview settings"))).OnClicked_Lambda([this] { Apply(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Play"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Play(); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Pause"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Pause(); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Stop / rewind"))).OnClicked_Lambda([this] { if (Current.IsValid()) { Current->Pause(); Current->Seek(0); } return FReply::Handled(); })]]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action).ContentPadding(FMargin(7,6))
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Play"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Play(); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Pause"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Pause(); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Stop / rewind"))).OnClicked_Lambda([this] { if (Current.IsValid()) { Current->Pause(); Current->Seek(0); } return FReply::Handled(); })]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Number(TEXT("Seek time (seconds)"),&SeekTime,0.0f,86400.0f)]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Seek"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Seek(SeekTime); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Seek"))).OnClicked_Lambda([this] { if (Current.IsValid()) Current->Seek(SeekTime); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Current.IsValid()?FString::Printf(TEXT("%s — %.2f s — %d frame records"),Current->IsPlaying()?TEXT("Playing"):TEXT("Paused"),Current->GetTime(),Current->GetData().Frames.Num()):TEXT("No projector selected")); })]
 					]]
 					+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)
-						+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Refresh projectors"))).OnClicked_Lambda([this] { Refresh(); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Refresh projectors"))).OnClicked_Lambda([this] { Refresh(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Projectors,SVerticalBox)]]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("New projector"))).OnClicked_Lambda([this] { Current.Reset(); Draft={}; Pattern(0); return FReply::Handled(); })]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(Path); }).OnTextChanged_Lambda([this](const FText& Value) { Path=Value.ToString(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("New projector"))).OnClicked_Lambda([this] { Current.Reset(); Draft={}; Pattern(0); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Text_Lambda([this] { return FText::FromString(Path); }).OnTextChanged_Lambda([this](const FText& Value) { Path=Value.ToString(); })]
 						+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Export indexed color for older software"),&bIndexed)]
 						+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Import ILDA"))).OnClicked_Lambda([this] { Import(); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Export ILDA"))).OnClicked_Lambda([this] { if (Current.IsValid()) { FString Error; Message=Current->ExportILDA(Path,Error,bIndexed)?TEXT("ILDA frames exported."):Error; } return FReply::Handled(); })]]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Import ILDA"))).OnClicked_Lambda([this] { Import(); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Export ILDA"))).OnClicked_Lambda([this] { if (Current.IsValid()) { FString Error; Message=Current->ExportILDA(Path,Error,bIndexed)?TEXT("ILDA frames exported."):Error; } return FReply::Handled(); })]]
 					]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Message); }).AutoWrapText(true)]
 			]]; Refresh();
@@ -87,7 +114,9 @@ namespace TSAVLaserUI
 			Projectors->ClearChildren(); if (!World.IsValid()) return;
 			for (TActorIterator<ATSAVLaserPreview> It(World.Get()); It; ++It) {
 				const TWeakObjectPtr<ATSAVLaserPreview> Actor(*It);
-				Projectors->AddSlot().AutoHeight().Padding(0,4)[SNew(SButton).Text(FText::FromString(It->GetActorNameOrLabel())).OnClicked_Lambda([this,Actor] { if (Actor.IsValid()) { Current=Actor; Draft=Actor->GetData(); } return FReply::Handled(); })];
+				Projectors->AddSlot().AutoHeight().Padding(0,4)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+					.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Left).VAlign(VAlign_Center)
+					.Text(FText::FromString(It->GetActorNameOrLabel())).OnClicked_Lambda([this,Actor] { if (Actor.IsValid()) { Current=Actor; Draft=Actor->GetData(); } return FReply::Handled(); })];
 			}
 		}
 		void Pattern(int32 Index) { Draft.Frames=TSAVILDA::MakePattern(Index); Draft.Projector=0; Apply(); }

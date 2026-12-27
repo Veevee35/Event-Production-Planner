@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVRigWidget.h"
+#include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Lighting/TSAVRigExchange.h"
@@ -23,9 +24,9 @@
 #endif
 namespace TSAVRigUI
 {
-	TSharedRef<SWidget> Text(const FString& Value) { return SNew(STextBlock).Text(FText::FromString(Value)).AutoWrapText(true); }
+	TSharedRef<SWidget> Text(const FString& Value) { return SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",11)).ColorAndOpacity(TSAVDialog::Label).Text(FText::FromString(Value)).AutoWrapText(true); }
 	template<typename T> TSharedRef<SWidget> Number(const FString& Name,T* Value,T Min,T Max) {
-		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(140)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
+		return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(Name)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(140)[SNew(SNumericEntryBox<T>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min).MaxValue(Max).Value_Lambda([Value] { return *Value; }).OnValueCommitted_Lambda([Value,Min,Max](T V, ETextCommit::Type) { *Value=FMath::Clamp(V,Min,Max); })]];
 	}
 	class SPanel final : public SCompoundWidget
 	{
@@ -33,17 +34,23 @@ namespace TSAVRigUI
 		SLATE_BEGIN_ARGS(SPanel) {} SLATE_ARGUMENT(UWorld*,World) SLATE_EVENT(FSimpleDelegate,OnClose) SLATE_END_ARGS()
 		void Construct(const FArguments& Args) {
 			World=Args._World; MVRPath=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("TSAV Shows/Rig.mvr")));
-			ChildSlot[SNew(SBorder).Padding(20)[SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[Text(TEXT("FIXTURE ARRAYS AND RIG EXCHANGE"))]
-					+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
+			ChildSlot[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(TSAVDialog::Panel).Padding(20)[SNew(SVerticalBox)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(TSAVDialog::Label).Text(FText::FromString(TEXT("Fixture arrays and rig exchange")))]
+					+SHorizontalBox::Slot().AutoWidth().Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+						.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.Text(FText::FromString(TEXT("Close"))).Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed).OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Text(TEXT("Place independently patched fixture arrays from a scene fixture or GDTF profile. MVR transfers fixture identities, transforms, modes and patches; non-fixture scenery stays in the source file."))]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,20,0)[SNew(SScrollBox)+SScrollBox::Slot()[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight()[Text(TEXT("GDTF path"))]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(GDTFPath); }).OnTextChanged_Lambda([this](const FText& V) { GDTFPath=V.ToString(); })]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[SNew(SButton).Text(FText::FromString(TEXT("Read GDTF profile"))).OnClicked_Lambda([this] { LoadProfile(); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Text_Lambda([this] { return FText::FromString(GDTFPath); }).OnTextChanged_Lambda([this](const FText& V) { GDTFPath=V.ToString(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Read GDTF profile"))).OnClicked_Lambda([this] { LoadProfile(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight()[SAssignNew(ModeRows,SVerticalBox)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SButton).Text(FText::FromString(TEXT("Refresh scene fixtures"))).OnClicked_Lambda([this] { Refresh(); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Refresh scene fixtures"))).OnClicked_Lambda([this] { Refresh(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight()[SAssignNew(FixtureRows,SVerticalBox)]]]
 					+SHorizontalBox::Slot().FillWidth(1)[SNew(SScrollBox)+SScrollBox::Slot()[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this] { return FText::FromString(bUseProfile && Profile.Modes.IsValidIndex(ModeIndex)?Profile.Name+TEXT(" — ")+Profile.Modes[ModeIndex].DMX.ModeName:Source.IsValid()?Source->GetActorNameOrLabel():TEXT("Select a source fixture or GDTF mode")); }).AutoWrapText(true)]
@@ -57,23 +64,35 @@ namespace TSAVRigUI
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Yaw (degrees)"),&Yaw,-360.0f,360.0f)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Starting universe"),&Universe,1,63999)]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[Number(TEXT("Starting address"),&Address,1,512)]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SButton).Text(FText::FromString(TEXT("Place and patch fixture array"))).OnClicked_Lambda([this] { Place(); return FReply::Handled(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action).ContentPadding(FMargin(7,6))
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Place and patch fixture array"))).OnClicked_Lambda([this] { Place(); return FReply::Handled(); })]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,12)[Text(TEXT("MVR fixture rig path"))]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SEditableTextBox).Text_Lambda([this] { return FText::FromString(MVRPath); }).OnTextChanged_Lambda([this](const FText& V) { MVRPath=V.ToString(); })]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Text_Lambda([this] { return FText::FromString(MVRPath); }).OnTextChanged_Lambda([this](const FText& V) { MVRPath=V.ToString(); })]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SHorizontalBox)
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Inspect MVR"))).OnClicked_Lambda([this] { ReadRig(); return FReply::Handled(); })]
-							+SHorizontalBox::Slot().FillWidth(1)[SNew(SButton).Text(FText::FromString(TEXT("Import inspected rig"))).OnClicked_Lambda([this] { Import(); return FReply::Handled(); })]]
-						+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Export all scene fixtures to MVR"))).OnClicked_Lambda([this] { TArray<ATSAVDMXFixture*> Fixtures; if (World.IsValid()) for (TActorIterator<ATSAVDMXFixture> It(World.Get()); It; ++It) Fixtures.Add(*It); if (TSAVRigExchange::ExportMVR(MVRPath,Fixtures,Message)) Message=TEXT("Fixture rig exported with embedded GDTF profiles."); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Inspect MVR"))).OnClicked_Lambda([this] { ReadRig(); return FReply::Handled(); })]
+							+SHorizontalBox::Slot().FillWidth(1).Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action).ContentPadding(FMargin(7,6))
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Import inspected rig"))).OnClicked_Lambda([this] { Import(); return FReply::Handled(); })]]
+						+SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text(FText::FromString(TEXT("Export all scene fixtures to MVR"))).OnClicked_Lambda([this] { TArray<ATSAVDMXFixture*> Fixtures; if (World.IsValid()) for (TActorIterator<ATSAVDMXFixture> It(World.Get()); It; ++It) Fixtures.Add(*It); if (TSAVRigExchange::ExportMVR(MVRPath,Fixtures,Message)) Message=TEXT("Fixture rig exported with embedded GDTF profiles."); return FReply::Handled(); })]
 					]]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Message); }).AutoWrapText(true)]
 			]]; Refresh();
 		}
 	private:
 		void Refresh() { FixtureRows->ClearChildren(); if (!World.IsValid()) return; for (TActorIterator<ATSAVDMXFixture> It(World.Get()); It; ++It) {
-			const TWeakObjectPtr<ATSAVDMXFixture> Actor(*It); FixtureRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).Text(FText::FromString(It->GetActorNameOrLabel())).OnClicked_Lambda([this,Actor] { Source=Actor; bUseProfile=false; return FReply::Handled(); })];
+			const TWeakObjectPtr<ATSAVDMXFixture> Actor(*It); FixtureRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+				.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Left).VAlign(VAlign_Center)
+				.Text(FText::FromString(It->GetActorNameOrLabel())).OnClicked_Lambda([this,Actor] { Source=Actor; bUseProfile=false; return FReply::Handled(); })];
 		} }
 		void LoadProfile() { FTSAVGDTFProfile Candidate; if (!TSAVRigExchange::LoadGDTF(GDTFPath,Candidate,Message)) return; Profile=MoveTemp(Candidate); ModeIndex=0; bUseProfile=true; ModeRows->ClearChildren();
-			for (int32 I=0; I<Profile.Modes.Num(); ++I) ModeRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).Text(FText::FromString(FString::Printf(TEXT("%s — %d channels"),*Profile.Modes[I].DMX.ModeName,Profile.Modes[I].DMX.ChannelSpan))).OnClicked_Lambda([this,I] { ModeIndex=I; bUseProfile=true; return FReply::Handled(); })];
+			for (int32 I=0; I<Profile.Modes.Num(); ++I) ModeRows->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+				.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.Text(FText::FromString(FString::Printf(TEXT("%s — %d channels"),*Profile.Modes[I].DMX.ModeName,Profile.Modes[I].DMX.ChannelSpan))).OnClicked_Lambda([this,I] { ModeIndex=I; bUseProfile=true; return FReply::Handled(); })];
 			Message=Profile.Manufacturer+TEXT(" — ")+Profile.Name+TEXT(". The preview uses built-in fixture geometry. ")+FString::Join(Profile.Warnings,TEXT("\n"));
 		}
 		bool Remember(const TArray<ATSAVDMXFixture*>& Created)

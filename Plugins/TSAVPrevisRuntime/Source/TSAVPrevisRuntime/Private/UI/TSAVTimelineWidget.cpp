@@ -663,7 +663,7 @@ namespace TSAVTimelineUI
 		TSharedRef<SWidget> Combo(TFunction<FString()> Caption,TFunction<TSharedRef<SWidget>()> Factory,FLinearColor Tint=White)
 		{
 			auto Title=[this,Caption=MoveTemp(Caption)]{return Show.IsValid()?Txt(Caption()):FText::GetEmpty();};
-			return SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
+			return SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
 				.ContentPadding(FMargin(10,7)).HAlign(HAlign_Fill)
 				.OnGetMenuContent_Lambda([this,Factory=MoveTemp(Factory)]{return Show.IsValid()?Factory():Label(TEXT("Unavailable"));})
 				.ButtonContent()[SNew(STextBlock).Text_Lambda(Title).Font(Font(10)).ToolTipText_Lambda(Title)
@@ -700,7 +700,7 @@ namespace TSAVTimelineUI
 				+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[NextKey]
 				+SHorizontalBox::Slot().AutoWidth().Padding(10,0,5,0)
 					[SNew(SBox).WidthOverride(140).IsEnabled_Lambda(CanSeek)
-						[SNew(SEditableTextBox).Padding(FMargin(9,8)).HintText(Txt(TEXT("Go to time…")))
+						[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,8)).HintText(Txt(TEXT("Go to time…")))
 							.ToolTipText(Txt(TEXT("Type HH:MM:SS:FF or seconds and press Enter. Use +=5 to advance five seconds.")))
 							.SelectAllTextWhenFocused(true).ClearKeyboardFocusOnCommit(true)
 							.OnTextCommitted_Lambda([this](const FText& Text,ETextCommit::Type How){
@@ -935,7 +935,7 @@ namespace TSAVTimelineUI
 		}
 		TSharedRef<SWidget> Edit(const FString& Caption,const FString& Value,TFunction<void(FCue&,const FString&)> Apply)
 		{
-			return Field(Caption,SNew(SEditableTextBox).Padding(FMargin(9,6)).Text(Txt(Value))
+			return Field(Caption,SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,6)).Text(Txt(Value))
 				.ClearKeyboardFocusOnCommit(true).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
 				.OnTextCommitted_Lambda([this,Id=Selected,Apply=MoveTemp(Apply),Value](const FText& NewText,ETextCommit::Type How){
 					if(!Editable() || How==ETextCommit::OnCleared || Value==NewText.ToString())return;
@@ -994,7 +994,7 @@ namespace TSAVTimelineUI
 		}
 		TSharedRef<SWidget> TrackEdit(const FString& Caption,const FString& Value,TFunction<void(const FString&)> Commit)
 		{
-			return Field(Caption,SNew(SEditableTextBox).Padding(FMargin(9,6)).Text(Txt(Value))
+			return Field(Caption,SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(9,6)).Text(Txt(Value))
 				.ClearKeyboardFocusOnCommit(true).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
 				.OnTextCommitted_Lambda([this,Commit=MoveTemp(Commit),Value](const FText& Next,ETextCommit::Type How){
 					if(!Editable() || How==ETextCommit::OnCleared || Next.ToString()==Value)return;

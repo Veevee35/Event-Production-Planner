@@ -145,7 +145,7 @@
   font-weight: 600;
 }
 .truck-list .truck-link:hover { text-decoration: underline; }
-.truck-list tr.truck-selected { background: #55e3ce0f; }
+.truck-list tr.truck-selected { background: var(--selection); }
 .truck-list tr.truck-off { background: #fc89760b; }
 .truck-list tr[hidden] { display: none; }
 .truck-view dialog.truck-dialog {

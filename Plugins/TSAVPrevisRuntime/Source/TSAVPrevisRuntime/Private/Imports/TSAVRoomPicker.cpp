@@ -342,7 +342,7 @@ namespace TSAVRoomPicker
                         .ColorAndOpacity_Lambda([this,Side]{return FSlateColor(Room->Selected==Side?Ink:FLinearColor::White);})]]
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                 [SNew(SBox).WidthOverride(113)
-                    [SNew(SNumericEntryBox<double>).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>()).AllowSpin(false).MinValue(0.).MaxValue(TSAVUnits::Short(Room->Size[Side/2]))
+                    [SNew(SNumericEntryBox<double>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>()).AllowSpin(false).MinValue(0.).MaxValue(TSAVUnits::Short(Room->Size[Side/2]))
                         .MinFractionalDigits(0).MaxFractionalDigits(4)
                         .Value_Lambda([this,Side]{return TSAVUnits::Short(Room->Inset(Side,Room->At(Side)));})
                         .OnValueCommitted_Lambda([this,Side](double Number,ETextCommit::Type)
@@ -378,7 +378,7 @@ namespace TSAVRoomPicker
             Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,7,0)[Label(TEXT("Custom"),10,FLinearColor::White,true)];
             Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center)
                 [SNew(SBox).WidthOverride(90)
-                    [SNew(SNumericEntryBox<double>).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>()).AllowSpin(true).MinValue(-360.).MaxValue(360.)
+                    [SNew(SNumericEntryBox<double>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>()).AllowSpin(true).MinValue(-360.).MaxValue(360.)
                         .MinSliderValue(0.).MaxSliderValue(360.).Delta(1.).MaxFractionalDigits(2)
                         .Value_Lambda([this]{return Room->Bearing;})
                         .OnValueChanged_Lambda([this](double Value){Room->SetBearing(Value);})

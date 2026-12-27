@@ -2082,6 +2082,12 @@ namespace TSAVEventValidation
 			{
 				if (!Requested.Equals(Names[I], ESearchCase::IgnoreCase)) continue;
 				Options.Preset = static_cast<ETSAVEventPreset>(I);
+				if (FParse::Param(FCommandLine::Get(),TEXT("TSAVSeatingQA")))
+				{
+					Options.Seating.bManual=true;
+					Options.RoomWidthCm=2800;
+					Options.RoomDepthCm=3400;
+				}
 				if (!FTSAVEventBuilder::Build(World, Options, Layout, Message)) return Failure(Message);
 				World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>()->SetProjectName(Names[I]);
 				if(FParse::Param(FCommandLine::Get(),TEXT("TSAVHouseGrid")))

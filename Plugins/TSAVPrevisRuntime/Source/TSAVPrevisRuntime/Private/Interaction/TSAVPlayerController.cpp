@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "Interaction/TSAVPlayerController.h"
+#include "UI/TSAVSeatingTool.h"
 
 #include "TSAVPrevisRuntime.h"
 #include "TSAVViewerPreferences.h"
@@ -49,11 +50,25 @@ namespace TSAVNavigation
 	// In Slate units. Keep the focused object clear of the inspector, object list and toolbars.
 	const FMargin Chrome(250.0f, 90.0f, 300.0f, 40.0f);
 
+	// The design camera uses horizontal perspective for every view, including Top.
+	double HalfSpan(double Fov)
+	{
+		return FMath::Tan(FMath::DegreesToRadians(Fov * 0.5));
+	}
+
 	double FocalLengthPixels(const APawn* Pawn, const int32 ViewWidth)
 	{
 		const ATSAVEditPawn* Editor = Cast<ATSAVEditPawn>(Pawn);
-		const double HalfAngle = Editor ? Editor->GetCameraComponent()->FieldOfView * 0.5 : 45.0;
-		return FMath::Max(1, ViewWidth) * 0.5 / FMath::Tan(FMath::DegreesToRadians(HalfAngle));
+		return FMath::Max(1, ViewWidth) * 0.5 / HalfSpan(Editor ? Editor->GetCameraComponent()->FieldOfView : 90.f);
+	}
+
+	// Preserve fine aiming with a long lens without accelerating wide-angle navigation.
+	float LookScale(const APawn* Pawn)
+	{
+		const auto* Editor = Cast<ATSAVEditPawn>(Pawn);
+		const auto& Settings = FTSAVViewerPreferences::Get();
+		if (!Editor || Editor->GetCameraComponent()->FieldOfView >= Settings.Fov) return Settings.Mouse;
+		return Settings.Mouse * float(HalfSpan(Editor->GetCameraComponent()->FieldOfView) / HalfSpan(Settings.Fov));
 	}
 }
 
@@ -162,6 +177,7 @@ void ATSAVPlayerController::BeginPlay()
 
 void ATSAVPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	FTSAVSeatingTool::Close(this);
 	EndBlocking(false);
 	UpdateAimFeedback(nullptr);
 	EndLightBox(true);
@@ -209,6 +225,13 @@ void ATSAVPlayerController::PlayerTick(const float DeltaTime)
 	{
 		UpdateBlocking(DeltaTime);
 		return;
+	}
+	if (GetPawn() && GetViewTarget() == GetPawn())
+	{
+		if (IsControlDown() && (WasInputKeyJustPressed(EKeys::Zero) || WasInputKeyJustPressed(EKeys::NumPadZero))
+			&& !bDraggingGizmo && !bBoxPending && NavigationDrag == ENavigationDrag::None && CanUseShortcuts())
+			ResetLens();
+		UpdateLens(DeltaTime);
 	}
 	UpdateNavigationDrag();
 	const bool bRouting=IsRoutingCable();
@@ -356,7 +379,7 @@ void ATSAVPlayerController::ApplyViewerPreferences(bool bSetSpeed)
 		Viewport->GetEngineShowFlags()->SetTemporalAA(!Settings.bSharpVideo);
 	if (auto* Editor = Cast<ATSAVEditPawn>(GetPawn()))
 	{
-		Editor->GetCameraComponent()->SetFieldOfView(Settings.Fov);
+		if (Settings.Fov != DefaultLensFov) ResetLens();
 		if (bSetSpeed) Editor->SetMoveSpeed(Settings.Speed);
 	}
 
@@ -523,7 +546,7 @@ void ATSAVPlayerController::LookYaw(const FInputActionValue& Value)
 {
 	if (IsInputKeyDown(EKeys::RightMouseButton) && CanNavigate())
 	{
-		AddYawInput(Value.Get<float>() * FTSAVViewerPreferences::Get().Mouse);
+		AddYawInput(Value.Get<float>() * TSAVNavigation::LookScale(GetPawn()));
 	}
 }
 
@@ -532,7 +555,7 @@ void ATSAVPlayerController::LookPitch(const FInputActionValue& Value)
 	if (IsInputKeyDown(EKeys::RightMouseButton) && CanNavigate())
 	{
 		const auto& Settings = FTSAVViewerPreferences::Get();
-		AddPitchInput(Value.Get<float>() * (Settings.bInvert ? Settings.Mouse : -Settings.Mouse));
+		AddPitchInput(Value.Get<float>() * TSAVNavigation::LookScale(GetPawn()) * (Settings.bInvert ? 1.f : -1.f));
 	}
 }
 
@@ -549,16 +572,33 @@ void ATSAVPlayerController::AdjustMoveSpeed(const FInputActionValue& Value)
 		return;
 	}
 
-	// Dolly along the cursor ray so the detail under the pointer stays in place.
-	FVector Origin, Ray;
-	if (GetCursorRay(Origin, Ray))
-	{
-		const FRotator Direction = GetControlRotation();
-		const double Zoom = double(Value.Get<float>()) * FTSAVViewerPreferences::Get().Scroll;
-		const double Depth = FMath::Clamp(FocusDistance * FMath::Pow(0.84, Zoom), 40.0, 1000000.0);
-		const double Advance = (FocusDistance - Depth) / FMath::Max(0.1, FVector::DotProduct(Direction.Vector(), Ray));
-		PlaceView(EditPawn->GetActorLocation() + Ray * Advance, Direction, Depth);
-	}
+	ZoomLens(Value.Get<float>() * (IsShiftDown() ? 0.2f : 1.f));
+}
+
+void ATSAVPlayerController::ZoomLens(float Steps)
+{
+	// Accumulate wheel ticks on the target focal length, even during interpolation.
+	// Leave the eye, center ray and orbit pivot stationary regardless of pointer position.
+	const double Zoom = FMath::Clamp(double(Steps) * FTSAVViewerPreferences::Get().Scroll, -64., 64.);
+	const double Span = TSAVNavigation::HalfSpan(TargetLensFov) * FMath::Pow(0.87, Zoom);
+	TargetLensFov = FMath::Clamp(float(FMath::RadiansToDegrees(2. * FMath::Atan(Span))), 5.f, 120.f);
+}
+
+void ATSAVPlayerController::UpdateLens(float DeltaTime)
+{
+	auto* Editor = Cast<ATSAVEditPawn>(GetPawn());
+	if (!Editor) return;
+	UCameraComponent* Lens = Editor->GetCameraComponent();
+	if (Lens->FieldOfView == TargetLensFov) return;
+	const float Error = (Lens->FieldOfView - TargetLensFov) * FMath::Exp(-30.f * DeltaTime);
+	Lens->SetFieldOfView(FMath::Abs(Error) < 0.001f ? TargetLensFov : TargetLensFov + Error);
+}
+
+void ATSAVPlayerController::ResetLens()
+{
+	DefaultLensFov = TargetLensFov = FTSAVViewerPreferences::Get().Fov;
+	if (auto* Editor = Cast<ATSAVEditPawn>(GetPawn()))
+		Editor->GetCameraComponent()->SetFieldOfView(TargetLensFov);
 }
 
 void ATSAVPlayerController::BeginPan(const FInputActionValue& Value)
@@ -595,7 +635,7 @@ void ATSAVPlayerController::UpdateNavigationDrag()
 	{
 		const FVector Pivot = Eye + Direction.Vector() * FocusDistance;
 		const auto& Settings = FTSAVViewerPreferences::Get();
-		const double Rate = 0.3 * Settings.Mouse;
+		const double Rate = 0.3 * TSAVNavigation::LookScale(GetPawn());
 		const double Pitch = Direction.Pitch + Delta.Y * (Settings.bInvert ? Rate : -Rate);
 		const FRotator NewDirection(FMath::Clamp(Pitch, -89.9, 89.9), Direction.Yaw + Delta.X * Rate, 0);
 		PlaceView(Pivot - NewDirection.Vector() * FocusDistance, NewDirection, FocusDistance);
@@ -778,6 +818,7 @@ void ATSAVPlayerController::SelectAtCursor(const FInputActionValue& Value)
 			IsShiftDown() || FSlateApplication::Get().GetModifierKeys().IsShiftDown());
 		return;
 	}
+	if (FTSAVSeatingTool::Click(this)) return;
 	const bool bAdd=IsShiftDown(),bToggle=IsControlDown();
 	if(bToggle && !bAdd && GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>()->PickRoute(this))return;
 	const FVector2D Position(MouseX,MouseY);
@@ -830,6 +871,7 @@ void ATSAVPlayerController::EndPrimaryInteraction(const FInputActionValue& Value
 
 void ATSAVPlayerController::ReturnToEditMode(const FInputActionValue& Value)
 {
+	if (FTSAVSeatingTool::Close(this)) return;
 	if (bBoxPending) { EndLightBox(true);return; }
 	if (bDraggingGizmo)
 	{
@@ -999,6 +1041,7 @@ void ATSAVPlayerController::PlaceView(const FVector& Eye, const FRotator& Direct
 
 void ATSAVPlayerController::FrameBounds(const FBox& Bounds, const FRotator& Direction)
 {
+	ResetLens();
 	EndLightBox(true);
 	EndGizmoDrag(true);
 	NavigationDrag = ENavigationDrag::None;
@@ -1065,6 +1108,7 @@ void ATSAVPlayerController::ViewFrom(const FVector& Location, const FVector& Tar
 {
 	if (!Location.ContainsNaN() && !Target.ContainsNaN() && !Location.Equals(Target))
 	{
+		ResetLens();
 		EndGizmoDrag(true);
 		NavigationDrag = ENavigationDrag::None;
 		PlaceView(Location, (Target - Location).Rotation(), FVector::Dist(Location, Target));

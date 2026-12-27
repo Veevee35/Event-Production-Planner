@@ -4,6 +4,7 @@
 #include "Core/TSAVUnits.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVEventBuilder.h"
+#include "Scene/TSAVFurnitureCatalog.h"
 #include "Stage/TSAVStage.h"
 #include "Rigging/TSAVF34.h"
 #include "Imports/TSAVModel.h"
@@ -197,6 +198,14 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
                 continue;
             }
             if(S.Kind==ETSAVEventPiece::Audience){Device(TEXT("Audience"),TEXT("audience"),Title,0)->SetBoolField(TEXT("powered"),false);continue;}
+            if(S.Kind==ETSAVEventPiece::CustomFurniture)
+            {
+                const auto& Item=TSAVFurnish::Item(S.FurnitureType);
+                auto Entry=Device(TEXT("Furniture"),Item.Stock,Item.Name,S.Count);
+                Dims(Entry,S.Width*Scale.Y,S.Depth*Scale.X,S.Height*Scale.Z);
+                Entry->SetBoolField(TEXT("powered"),false);
+                continue;
+            }
             const int32 PerTable=FTSAVEventBuilder::SeatsPerTable(S.Kind);
             if(S.Kind==ETSAVEventPiece::Seats || S.Kind==ETSAVEventPiece::Chevron || PerTable>0)
             {

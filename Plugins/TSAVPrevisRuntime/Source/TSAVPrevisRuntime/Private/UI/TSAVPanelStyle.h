@@ -24,27 +24,33 @@ namespace TSAVPanel
 		}
 	}
 
+	// Menu labels stay quiet until focused or opened. All other commands
+	// keep their visible button surface so they read as actions.
+	inline void Menu(UButton& Control, bool bOpen)
+	{
+		const auto MakeStyle=[](const FLinearColor& Fill)
+		{
+			return FButtonStyle(*TSAVDialog::ButtonStyle())
+				.SetNormal(FSlateRoundedBoxBrush(Fill, TSAVDialog::ControlRadius))
+				.SetHovered(FSlateRoundedBoxBrush(TSAVDialog::Surface, TSAVDialog::ControlRadius, TSAVDialog::EdgeColor, 1.f))
+				.SetPressed(FSlateRoundedBoxBrush(TSAVDialog::Action, TSAVDialog::ControlRadius));
+		};
+		static const FButtonStyle Closed=MakeStyle(FLinearColor::Transparent);
+		static const FButtonStyle Opened=MakeStyle(TSAVDialog::Action);
+		Control.SetBackgroundColor(FLinearColor::White);
+		Control.SetStyle(bOpen ? Opened : Closed);
+	}
+
 	inline void Combo(UComboBoxString& Control)
 	{
-		FComboBoxStyle Style = Control.GetWidgetStyle();
-		auto& ButtonStyle = Style.ComboButtonStyle.ButtonStyle;
-		ButtonStyle.SetNormal(FSlateRoundedBoxBrush(TSAVDialog::Surface, 5.f))
-			.SetHovered(FSlateRoundedBoxBrush(FLinearColor(.075f,.113f,.18f), 5.f, TSAVDialog::Accent, 1.f))
-			.SetPressed(FSlateRoundedBoxBrush(TSAVDialog::Action, 5.f));
-		Control.SetWidgetStyle(Style);
-		Control.SetContentPadding(FMargin(8,5));
+		Control.SetWidgetStyle(*TSAVDialog::ComboBoxStyle());
+		Control.SetItemStyle(*TSAVDialog::ItemStyle());
+		Control.SetContentPadding(FMargin(8,6));
 	}
 
 	inline void Field(UEditableTextBox& Control, int32 FontSize = 11)
 	{
-		const FLinearColor Fill(.006f,.011f,.021f);
-		FEditableTextBoxStyle Style = Control.GetWidgetStyle();
-		Style.SetBackgroundColor(FLinearColor::White)
-			.SetBackgroundImageNormal(FSlateRoundedBoxBrush(Fill, 5.f, TSAVDialog::Surface, 1.f))
-			.SetBackgroundImageHovered(FSlateRoundedBoxBrush(Fill, 5.f, FLinearColor(.13f,.23f,.34f), 1.f))
-			.SetBackgroundImageFocused(FSlateRoundedBoxBrush(Fill, 5.f, TSAVDialog::Accent, 1.f))
-			.SetForegroundColor(TSAVDialog::Label).SetFocusedForegroundColor(FLinearColor::White)
-			.SetPadding(FMargin(8,6));
+		FEditableTextBoxStyle Style = *TSAVDialog::FieldStyle();
 		Style.TextStyle.Font.Size = FontSize;
 		Control.SetWidgetStyle(Style);
 	}

@@ -3,6 +3,7 @@
 #include "Imports/TSAVModel.h"
 #include "Imports/TSAVRoomBounds.h"
 #include "Imports/TSAVRoomPicker.h"
+#include "Imports/TSAVSeatingSurface.h"
 #include "Rigging/TSAVCeilingChains.h"
 #include "Interaction/TSAVPlacement.h"
 #include "Interaction/TSAVPlayerController.h"
@@ -91,6 +92,40 @@ namespace TSAVImportsReview
         if (!S.SetRoomBoundsCm(FBox(FVector::ZeroVector,S.SizeCm())) || !Actor->Configure(S) ||
             !Proc->GetComponentTransform().TransformVectorNoScale(FVector::RightVector).Equals(FVector::ForwardVector,.001) ||
             !Actor->GetSizeCm().Equals(FVector(400,300,100),.01)) return Fail(TEXT("Embedded right wall upstage"));
+        {
+            if (!FTSAVSeatingSurface::Review()) return Fail(TEXT("Seating geometry, limits or grid spacing"));
+            const FTransform Previous=Actor->GetActorTransform();
+            const auto Collision=Proc->GetCollisionEnabled();
+            Proc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Actor->SetActorTransform(FTransform(FRotator(0.,31.,0.),FVector(431.,-337.,124.),FVector(1.5,1.,.75)));
+            const FTransform Floor=Proc->GetComponentTransform();
+            const FVector Expected=Floor.TransformPosition(FVector(17.,-39.,0.));
+            const FVector Origin=Expected+FVector(0.,0.,300.);
+            const FVector Down(0.,0.,-1.);
+            FTSAVSeatingSurface Surface;
+            if (!FTSAVSeatingSurface::HasRoom(World) ||
+                !Surface.Trace(World,Origin,Down,Message) || Surface.Model.Get()!=Actor ||
+                !Surface.Hit.Equals(Expected,.001) || !Surface.Normal.Equals(FVector::UpVector,.001) ||
+                !Surface.Pick(World,Origin,Down,true,Message) || Surface.Triangles.Num()!=3 ||
+                !Surface.Pick(World,Origin,Down,false,Message) || Surface.Triangles.Num()!=6)
+                return Fail(TEXT("Imported room seating ray and face selection. ")+Message);
+            FTSAVSeatingGrid SeatingGrid;
+            SeatingGrid.Yaw=Floor.Rotator().Yaw;
+            SeatingGrid.RowPitch=Floor.TransformVector(FVector(100.,0.,0.)).Size();
+            SeatingGrid.ColumnPitch=Floor.TransformVector(FVector(0.,100.,0.)).Size();
+            TArray<FVector> Seats;
+            if (!Surface.Layout(SeatingGrid,Seats,Message) || Seats.Num()!=12)
+                return Fail(TEXT("Imported room seating count. ")+Message);
+            for (const FVector& Seat:Seats)
+            {
+                const FVector Local=Floor.InverseTransformPosition(Seat);
+                if (FMath::Abs(Local.Z)>.001 || FMath::Abs(Local.X)>100.001 || FMath::Abs(Local.Y)>150.001)
+                    return Fail(TEXT("Seat outside the transformed imported floor"));
+            }
+            Actor->SetActorTransform(Previous);
+            Proc->SetCollisionEnabled(Collision);
+            UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_ROOM_SEATING_PASS obj=1 collision=off faces=2 seats=%d holes=1 tiers=1 crop=1 ramp=1"),Seats.Num());
+        }
         TArray<FString> Meshes;
         FTSAVModelSpec::Meshes(Meshes);
         const FString Cube=TEXT("/Engine/BasicShapes/Cube.Cube");

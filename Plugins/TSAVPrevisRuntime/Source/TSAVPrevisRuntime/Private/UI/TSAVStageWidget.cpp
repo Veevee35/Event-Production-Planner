@@ -272,7 +272,7 @@ namespace TSAVStagePanel
 		{
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,3)[Label(Caption,10)]
-				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min/Scale).MaxValue(Max/Scale)
+				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<T>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>()).MinValue(Min/Scale).MaxValue(Max/Scale)
 					.MinFractionalDigits(0).MaxFractionalDigits(4).Value_Lambda([Value,Scale]{return *Value/Scale;})
 					.OnValueCommitted_Lambda([this,Value,Min,Max,Scale](T V,ETextCommit::Type)
 					{

@@ -3,6 +3,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Lighting/TSAVFixtureSharing.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
@@ -18,6 +19,7 @@
 #include "ImageUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Interaction/TSAVPlayerController.h"
+#include "Interaction/TSAVEditPawn.h"
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Interaction/TSAVSelectionSubsystem.h"
@@ -539,6 +541,52 @@ struct FTSAVBoxQA
 			if(!FTSAVEventBuilder::Build(World,Opt,Layout,Message))return Fail(TEXT("Build"));
 			Selection->ClearSelection();
 			PC->ViewFrom(FVector(-1740,0,375),FVector(0,0,337));
+		}
+		// Exercise lens changes in this real viewport before testing projected selection.
+		if (Step==4 || Step==9)
+		{
+			auto* Pawn=CastChecked<ATSAVEditPawn>(PC->GetPawn());
+			const auto* Lens=Pawn->GetCameraComponent();
+			const FVector Center(0,0,337);
+			FVector2D Axis, Edge;
+			if (!PC->ProjectWorldLocationToScreen(Center,Axis) ||
+				!PC->ProjectWorldLocationToScreen(Center+FVector(0,250,0),Edge)) return Fail(TEXT("Lens projection"));
+			static FVector2D InitialAxis;
+			static double InitialWidth;
+			if (Step==4)
+			{
+				InitialAxis=Axis;
+				InitialWidth=Edge.X-Axis.X;
+				const float Before=Lens->FieldOfView;
+				PC->ZoomLens(2.f);
+				PC->UpdateLens(1.f/60.f);
+				if (!(PC->TargetLensFov<Lens->FieldOfView && Lens->FieldOfView<Before))
+					return Fail(TEXT("Lens smoothing"));
+				PC->ZoomLens(2.f);
+				PC->UpdateLens(1.f);
+			}
+			else
+			{
+				const FVector Eye(-1740,0,375);
+				if (!Axis.Equals(InitialAxis,.1) || Edge.X-Axis.X<InitialWidth*1.1 ||
+					!Pawn->GetActorLocation().Equals(Eye,.01) ||
+					!FMath::IsNearlyEqual(PC->FocusDistance,FVector::Dist(Eye,Center),.01))
+					return Fail(TEXT("Zoom displaced the eye or pivot"));
+				PC->ZoomLens(-4.f);
+				PC->UpdateLens(1.f);
+				if (!FMath::IsNearlyEqual(Lens->FieldOfView,PC->DefaultLensFov,.001f))
+					return Fail(TEXT("Lens reversal"));
+				PC->ZoomLens(200.f);
+				PC->UpdateLens(1.f);
+				if (Lens->FieldOfView!=5.f) return Fail(TEXT("Telephoto limit"));
+				PC->ZoomLens(-200.f);
+				PC->UpdateLens(1.f);
+				if (Lens->FieldOfView!=120.f) return Fail(TEXT("Wide limit"));
+				PC->ResetLens();
+				if (Lens->FieldOfView!=PC->DefaultLensFov || !Pawn->GetActorLocation().Equals(Eye,.01))
+					return Fail(TEXT("Reset lens"));
+				UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_POV_ZOOM_PASS projected=1 eye=1 center=1 pivot=1 limits=1 reset=1"));
+			}
 		}
 		if(Step>=22 && Step<38)
 		{

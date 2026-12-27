@@ -1,6 +1,6 @@
 # Event Production Planner for Windows
 
-## Upgrade to 5.9.20
+## Upgrade to 5.9.21
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -228,6 +228,17 @@ Use **Units** on the room toolbar to switch at any time. The app remembers the c
 
 Planner CSV headings identify the exported units. Product names, part numbers and your own labels keep their original text. JSON backups keep their stored units. When importing a model, select the units used by the source file so the app can scale it correctly.
 
+### Place custom seating and furniture
+
+1. In **Advanced start > Room** or **Edit show**, enable **Custom seating** to replace the generated audience with a clear floor. The guest count remains your planning target. The viewer opens the seating tools after the build. To keep existing rows, open **Quick tools > Custom seating** directly in the viewer.
+2. In **Auto fill**, choose **Surface** to select one continuous floor or tier of your imported room, **Triangle** for a single mesh face, or **Two corners** to limit the section to a rectangle. For two corners, click opposite points on the same level. Pick from above. A separate balcony or landing gets its own selection. For a packaged mesh without readable vertices, use an OBJ or STL export of the venue.
+3. Choose the furniture and set its width, depth, height and facing. Set the horizontal and row spacing from center to center. Use the edge gap to move rows away from the perimeter. Enter the number across and rows per block, then the clear aisle width. Zero disables a block break.
+4. Inspect the blue footprints and orange backs. The optional obstacle filter uses the bounds of placed items. Verify entrances, steps, clearances and sightlines yourself. Choose **Apply** to create the section as a group. Repeat on the next surface.
+5. For individual items, choose **Place one**. Pick a couch, coffee table, cocktail round or another item, then click the floor at each desired position. **Edit** lets you select a custom item or section and change its size and facing. Choose **Apply**, then **Done**. Use the normal move and rotate tools to reposition the selected object.
+6. **Undo** reverses a placement or edit. Save your show to keep sections, individual pieces and dimensions. The inventory includes each placed piece.
+
+[See the custom seating preview](Guide/CustomSeating.png)
+
 ### Customize seats and cameras
 
 - In **Room**, enable **Customize seating blocks**. Choose the maximum seats across, the number of rows between cross aisles and the aisle width. Banquet formats count tables across. Check the seating map and guest count before building.
@@ -394,13 +405,15 @@ Use **Overview** to see the whole layout, **Audience** to review sightlines and 
 
 | Task | Control |
 | --- | --- |
-| Zoom, pan or orbit | Mouse wheel, middle drag or Alt + left drag |
+| Zoom from a fixed position | Turn the wheel to narrow or widen the field of view around the center of the shot. Hold Shift for fine steps. |
+| Reset the lens in place | Ctrl+0 restores the field of view set in **Settings > 3D viewer**. |
+| Pan or orbit | Middle drag to pan or Alt + left drag to orbit |
 | Focus on one item | Select it in the list, then **Focus** or F |
 | Move across the floor | Select an item, press W, then drag it from an angled or overhead view |
 | Raise or lower it | Drag the blue handle in Move mode |
 | Ignore snapping | Hold Shift after grabbing the object |
 | Rotate or resize | Choose **Rotate** or **Scale**, then drag a handle |
-| Fly through the room | Hold right mouse and use W, A, S, D. Q and E change height |
+| Fly through the room | Hold right mouse and use W, A, S, D. Q and E change height. Scroll while holding right mouse to change flight speed. |
 | Undo or redo | Ctrl+Z or Ctrl+Y |
 | Save, save a copy, open | Ctrl+S, Ctrl+Shift+S, Ctrl+O |
 

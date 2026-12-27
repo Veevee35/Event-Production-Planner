@@ -512,7 +512,7 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::FixtureColumn()
 	return SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Label(TEXT("Fixtures"),White,15,true)]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)
-		[SNew(SEditableTextBox).Padding(FMargin(8,7)).Font(Font()).HintText(FText::FromString(TEXT("Search fixture or patch")))
+		[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,7)).Font(Font()).HintText(FText::FromString(TEXT("Search fixture or patch")))
 			.Text(FText::FromString(Search))
 			.OnTextChanged_Lambda([this](const FText& Value)
 			{Search=Value.ToString().TrimStartAndEnd();if(LightRows)RebuildLights();})]
@@ -554,7 +554,7 @@ TSharedRef<SWidget> UTSAVLightConsoleWidget::GroupColumn()
 	return SNew(SVerticalBox)
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Label(TEXT("Groups"),White,15,true)]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)
-		[SAssignNew(GroupName,SEditableTextBox).Padding(FMargin(8,7)).Font(Font()).HintText(FText::FromString(TEXT("Group name")))]
+		[SAssignNew(GroupName,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(8,7)).Font(Font()).HintText(FText::FromString(TEXT("Group name")))]
 		+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)
 		[SNew(SHorizontalBox).IsEnabled_Lambda([this]{return !Picked.IsEmpty();})
 			+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,2,0)[Action(TEXT("Save new"),[this]{Store(false);},true)]

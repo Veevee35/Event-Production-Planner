@@ -299,7 +299,7 @@ namespace TSAVPixelMap
 		{
 			return SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Text(Caption,10,Muted)]
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).AllowSpin(false)
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).AllowSpin(false)
 				.TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(Index<2?1:0).MaxValue(1048576)
 				.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),11))
 				.IsEnabled_Lambda([this,Index]{return Index<2 || Model->Anchor!=INDEX_NONE;})

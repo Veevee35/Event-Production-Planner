@@ -62,7 +62,7 @@ namespace TSAVPatchUI
 TSharedRef<SWidget> TSAVLightingMenu::Button(TWeakObjectPtr<UTSAVMainWidget> Owner)
 {
 	using namespace TSAVPatchUI;
-	return SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,8))
+	return SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(10,8))
 		.ButtonColorAndOpacity(TSAVPatchUI::Button)
 		.OnGetMenuContent_Lambda([Owner]()->TSharedRef<SWidget>
 		{
@@ -516,7 +516,7 @@ namespace TSAVPatchUI
 			auto Numeric=[this](bool bUniverse)
 			{
 				return SNew(SBox).WidthOverride(bUniverse?75.f:60.f)
-					[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(bUniverse?63999:512).Font(Font(11))
+					[SNew(SNumericEntryBox<int32>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(1).MaxValue(bUniverse?63999:512).Font(Font(11))
 						.Value_Lambda([this,bUniverse]{return bUniverse?Universe:Address;})
 						.OnValueCommitted_Lambda([this,bUniverse](int32 V,ETextCommit::Type)
 						{Position(bUniverse?V:Universe,bUniverse?Address:V);})];
@@ -542,7 +542,7 @@ namespace TSAVPatchUI
 							+SHorizontalBox::Slot().FillWidth(1)[Action(TEXT("In room"),[this]{Browse(false);},[this]{return !bNew;})]
 							+SHorizontalBox::Slot().FillWidth(1.1f).Padding(4,0,0,0)[Action(TEXT("+ New light"),[this]{Browse(true);},[this]{return bNew;})]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,7)
-							[SAssignNew(Search,SEditableTextBox).Padding(FMargin(7,8)).Font(Font(10,false)).HintText(Txt(TEXT("Search fixtures or modes")))
+							[SAssignNew(Search,SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(FMargin(7,8)).Font(Font(10,false)).HintText(Txt(TEXT("Search fixtures or modes")))
 								.OnTextChanged_Lambda([this](const FText& S){Query=S.ToString();if(Rows)RebuildList();})]
 						+SVerticalBox::Slot().FillHeight(1)[SAssignNew(Scroll,SScrollBox)+SScrollBox::Slot()[SAssignNew(Rows,SVerticalBox)]]
 						+SVerticalBox::Slot().AutoHeight().Padding(0,7,0,0)

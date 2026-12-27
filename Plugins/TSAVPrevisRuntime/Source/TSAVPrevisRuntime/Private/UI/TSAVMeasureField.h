@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Core/TSAVUnits.h"
+#include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVCalculation.h"
 #include "Widgets/Input/SNumericEntryBox.h"
 #include "Widgets/Layout/SBox.h"
@@ -46,7 +47,7 @@ namespace TSAVMeasure
 	template<class T>
 	TSharedRef<SWidget> Input(EKind Kind,T& Raw,double Min,double Max,TFunction<void()> Changed={})
 	{
-		return SNew(SNumericEntryBox<double>).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>())
+		return SNew(SNumericEntryBox<double>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<double>>())
 			.MinValue_Lambda([Kind,Min]{return Min*Factor(Kind);})
 			.MaxValue_Lambda([Kind,Max]{return Max*Factor(Kind);})
 			.MinFractionalDigits(0).MaxFractionalDigits(4)

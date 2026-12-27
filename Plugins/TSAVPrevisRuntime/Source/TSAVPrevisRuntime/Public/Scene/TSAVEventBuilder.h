@@ -222,6 +222,8 @@ struct FTSAVSeatingRules
 	UPROPERTY() int32 MaxAcross = 12;
 	UPROPERTY() int32 RowsPerBlock = 12;
 	UPROPERTY() float AisleWidthCm = 121.92f;
+	/** Leave the floor clear. User-drawn sections are separate from the event recipe. */
+	UPROPERTY() bool bManual = false;
 };
 
 /** Zero dimensions request automatic sizing. Guests are exact, including partial rows and tables. */
@@ -269,7 +271,13 @@ UENUM()
 enum class ETSAVEventPiece : uint8
 {
 	Room, Seats, Rounds, SoundStack, Lectern, StageTrim, Backdrop, CameraStand, ScreenStand, ControlDesk, Band, Audience,
-	Outdoor, Classroom, Chevron, Cabaret, Communal, CameraRiser, CameraPole, OperatorDeck
+	Outdoor, Classroom, Chevron, Cabaret, Communal, CameraRiser, CameraPole, OperatorDeck, CustomFurniture
+};
+
+UENUM()
+enum class ETSAVFurnitureType : uint8
+{
+	Chair, Cocktail, Sofa, Coffee, Lounge, Stool, Round, Banquet
 };
 
 struct FTSAVUplightPoint
@@ -402,6 +410,9 @@ struct FTSAVEventPieceSettings
 	UPROPERTY() FColor Accent = FColor(23, 136, 164);
 	/** Stable scene IDs of this camera riser's support, heads and optional operator deck. */
 	UPROPERTY() TArray<FGuid> CameraParts;
+	/** Floor contacts in the section's local frame, shared by the rendered instances and undo. */
+	UPROPERTY() ETSAVFurnitureType FurnitureType = ETSAVFurnitureType::Chair;
+	UPROPERTY() TArray<FVector> Contacts;
 };
 
 /** One editable object per coherent section, with GPU instances for repeated geometry. */

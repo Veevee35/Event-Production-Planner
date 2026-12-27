@@ -145,6 +145,7 @@ private:
 	void ToggleMenu(ETSAVTopMenu Menu, float LeftPosition);
 	TArray<TWeakObjectPtr<UWidget>> MenuAnchors;
 	void HideMenu();
+	void LayoutMenu(float Left);
 	void AddMenuEntry(const FText& Label, ETSAVMenuAction Action, bool bEnabled = true);
 	void ExecuteMenuAction(ETSAVMenuAction Action);
 	void OpenFixtureBrowser();

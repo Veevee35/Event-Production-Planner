@@ -323,7 +323,7 @@ void STSAVSettings::DrawProject()
 {
 	using namespace TSAVSettings;
 	Heading(TEXT("CURRENT SHOW"));
-	Row(TEXT("Event name"),SNew(SEditableTextBox).Text(Txt(Event.Name)).Padding(8)
+	Row(TEXT("Event name"),SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Text(Txt(Event.Name)).Padding(8)
 		.Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
 		.OnTextChanged_Lambda([this](const FText& Value){Event.Name=Value.ToString();Error.Reset();}),407);
 	if(!Project->GetCurrentProjectPath().IsEmpty())
@@ -369,7 +369,7 @@ void STSAVSettings::Port(bool bInput)
 	using namespace TSAVSettings;
 	FString& Selected=bInput?Event.Input:Event.Output;
 	const auto Name=bInput?TEXT("MIDI input"):TEXT("MIDI output");
-	auto Combo=SNew(SComboButton).Method(EPopupMethod::UseCurrentWindow)
+	auto Combo=SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).Method(EPopupMethod::UseCurrentWindow)
 		.ButtonStyle(ButtonStyle()).ContentPadding(FMargin(11,7)).ButtonColorAndOpacity(Surface).ForegroundColor(Label)
 		.ButtonContent()[SNew(STextBlock).ColorAndOpacity(Label).Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
 			.Text_Lambda([&Selected]{return Txt(Selected.IsEmpty()?TEXT("Disconnected"):Selected);})];
@@ -431,7 +431,7 @@ void STSAVSettings::Open(Page Next)
 		Slider(TEXT("Mouse sensitivity"),Viewer.Mouse);
 		Slider(TEXT("Wheel zoom"),Viewer.Scroll);
 		Switch(TEXT("Invert vertical look"),Viewer.bInvert);
-		Note(TEXT("Hold the right mouse button to fly. Scroll while flying to adjust speed for the current session."));
+		Note(TEXT("Wheel zooms in place. Hold Shift for fine zoom. Ctrl+0 resets the lens. Hold the right mouse button to fly and scroll to adjust speed."));
 		Heading(TEXT("OVERLAYS"));
 		Switch(TEXT("Cable paths in this session"),Event.bCable,TEXT("Hidden"),TEXT("Visible"));
 		Note(TEXT("Hiding cables leaves their routes, assignments and lengths intact."));

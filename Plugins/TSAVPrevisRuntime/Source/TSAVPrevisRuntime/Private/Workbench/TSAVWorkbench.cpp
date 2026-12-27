@@ -7,6 +7,7 @@
 #include "Components/SizeBox.h"
 #include "Containers/Ticker.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -402,6 +403,12 @@ struct FTSAVWorkbenchImpl final : TSharedFromThis<FTSAVWorkbenchImpl>
         TGuardValue<FWeakDesk> Origin(Routing,Source ? FWeakDesk(Source) : Routing);
         if(Source)LastDesk=Source;
         if(Player.IsValid() && Execute)Execute(A);
+        // Surface picking lives in the room even when invoked from a detached desk.
+        if(Source && A==Action::CustomSeating && Player.IsValid())
+        {
+            if(auto* Viewport=Player->GetWorld()->GetGameViewport())
+                if(auto Window=Viewport->GetWindow())Window->BringToFront(true);
+        }
     }
     void StopPicking(const FTab& T)
     {
@@ -504,7 +511,7 @@ FTSAVWorkbenchImpl::FDesk FTSAVWorkbenchImpl::Create(TOptional<FVector2D> Point)
             +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
             [SAssignNew(D->Strip,SScrollBox).Orientation(Orient_Horizontal).ScrollBarThickness(FVector2f(6,6))]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5,0,0,0)
-            [SNew(SComboButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Edge)
+            [SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Edge)
                 .ContentPadding(FMargin(10,7)).Method(EPopupMethod::UseCurrentWindow)
                 .OnGetMenuContent_Lambda([Weak,Desk]()->TSharedRef<SWidget>{
                     if(auto Self=Weak.Pin())if(auto Owner=Desk.Pin())return Self->TabMenu(Owner);
@@ -795,7 +802,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::TabMenu(FDesk D,FTab Context)
             FSlateApplication::Get().DismissAllMenus();
             Apply(Name);
         };
-        auto Field=SNew(SEditableTextBox).Font(Font(10)).HintText(FText::FromString(TEXT("New group name")))
+        auto Field=SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Font(Font(10)).HintText(FText::FromString(TEXT("New group name")))
             .Text(FText::FromString(CurrentName)).SelectAllTextWhenFocused(true)
             .OnTextCommitted_Lambda([Submit](const FText& Name,ETextCommit::Type How){
                 if(How==ETextCommit::OnEnter)Submit(Name);
@@ -1165,7 +1172,8 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
     };
     Row(Group(TEXT("Stage & venue"),{
             {TEXT("Stage decks and stairs"),Action::AddStageDeck},{TEXT("Pipe and drape"),Action::AddDrape},
-            {TEXT("Import a room"),Action::ImportRoom},{TEXT("Import a stage asset"),Action::ImportStage}}),
+            {TEXT("Import a room"),Action::ImportRoom},{TEXT("Import a stage asset"),Action::ImportStage},
+            {TEXT("Custom seating and furniture"),Action::CustomSeating}}),
         Group(TEXT("Truss & lighting"),{
             {TEXT("F34 truss and motors"),Action::AddTrussSegment},{TEXT("Choose a light"),Action::AddDMXFixture},
             {TEXT("Light console"),Action::OpenLightConsole},{TEXT("Light show and scenes"),Action::OpenLightingShow},
@@ -1175,7 +1183,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Home(FDesk D)
             {TEXT("Camera control"),Action::CameraControl},{TEXT("Camera"),Action::AddCamera},
             {TEXT("LED wall"),Action::AddLEDWall},{TEXT("Screen and projector"),Action::ProjectionTool}}));
     Row(Group(TEXT("Audio & control"),{
-            {TEXT("Timeline  /  Blocking, audio, video, lights & MIDI"),Action::OpenTimeline},
+            {TEXT("Timeline  /  Blocking and MIDI"),Action::OpenTimeline},
             {TEXT("Speakers and amplifiers"),Action::AudioTool},{TEXT("PA coverage and splay"),Action::CoveragePlan},{TEXT("PA load estimates"),Action::LoadPlan},{TEXT("FOH stage"),Action::AddFOH},
             {TEXT("DMX connections"),Action::OpenDMXConnections}}),
         Group(TEXT("Connect equipment"),{
@@ -1241,7 +1249,7 @@ TSharedRef<SWidget> FTSAVWorkbenchImpl::Entry(FTarget Target,int32 Group,int32 A
     return SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[Label(TitleText,10,Muted)]
         +SVerticalBox::Slot().AutoHeight()
-        [SNew(SEditableTextBox).Font(Font(11)).Padding(FMargin(9,7))
+        [SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Font(Font(11)).Padding(FMargin(9,7))
             .ToolTipText(Group>=0?TSAVCalc::Hint():FText::GetEmpty())
             .IsEnabled_Lambda([Target]{auto* M=Meta(Target.Get());return M&&!M->bLocked;})
             .Text_Lambda([Target,Group,Axis]{return FText::FromString(Group<0?NameOf(Target.Get()):Number(Target.Get(),Group,Axis));})

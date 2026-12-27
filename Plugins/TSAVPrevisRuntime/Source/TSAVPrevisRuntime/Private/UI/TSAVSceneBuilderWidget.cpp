@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVSceneBuilderWidget.h"
+#include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVCalculation.h"
 #include "TSAVMeasureField.h"
 #include "Stage/TSAVStage.h"
@@ -36,8 +37,8 @@
 namespace TSAVSceneBuilder
 {
 	using EKind = ETSAVScenicKind;
-	const FLinearColor Accent(0.12f, 0.76f, 0.94f);
-	const FLinearColor TextColor(0.85f, 0.91f, 0.99f);
+	const FLinearColor Accent=TSAVDialog::Accent;
+	const FLinearColor TextColor=TSAVDialog::Label;
 
 	TSharedRef<SWidget> Label(const FString& Text, bool bTitle = false)
 	{
@@ -64,7 +65,7 @@ namespace TSAVSceneBuilder
 	{
 		return SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(Name)]
-			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(135)[SNew(SNumericEntryBox<T>).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
+			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(135)[SNew(SNumericEntryBox<T>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<T>>())
 				.MinValue(Min).MaxValue(Max).MinFractionalDigits(0).MaxFractionalDigits(3)
 				.Value_Lambda([Value] { return *Value; })
 				.OnValueCommitted_Lambda([Value, Min, Max](T NewValue, ETextCommit::Type)
@@ -90,49 +91,63 @@ namespace TSAVSceneBuilder
 				Kinds.Add(MakeShared<EKind>(static_cast<EKind>(I)));
 			}
 			ChildSlot[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-				.BorderBackgroundColor(FLinearColor(0.023f, 0.033f, 0.05f, 0.99f)).Padding(24)[SNew(SVerticalBox)
+				.BorderBackgroundColor(TSAVDialog::Panel).Padding(24)[SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("Stage & scenery"), true)]
-					+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Back to event")))
+					+SHorizontalBox::Slot().AutoWidth().Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+						.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.Text(FText::FromString(TEXT("Back to event")))
 						.Visibility(Args._OnClose.IsBound()?EVisibility::Visible:EVisibility::Collapsed)
 						.OnClicked_Lambda([Close=Args._OnClose] { Close.ExecuteIfBound(); return FReply::Handled(); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
 					[SNew(SHorizontalBox).Visibility(World.IsValid() && World->IsGameWorld() ? EVisibility::Visible : EVisibility::Collapsed)
-						+SHorizontalBox::Slot().Padding(0,0,6,0)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(10,7))
+						+SHorizontalBox::Slot().Padding(0,0,6,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Surface)
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(10,7))
 							.Text(FText::FromString(TEXT("Stage and stairs")))
 							.OnClicked_Lambda([this] { return OpenAssembly<UTSAVStageWidget>(static_cast<ATSAVStage*>(nullptr)); })]
-						+SHorizontalBox::Slot().Padding(6,0,0,0)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(10,7))
+						+SHorizontalBox::Slot().Padding(6,0,0,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Surface)
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(10,7))
 							.Text(FText::FromString(TEXT("F34 and motors")))
 							.OnClicked_Lambda([this] { return OpenAssembly<UTSAVF34Widget>(static_cast<ATSAVF34Rig*>(nullptr)); })]
-						+SHorizontalBox::Slot().Padding(12,0,0,0)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(10,7))
+						+SHorizontalBox::Slot().Padding(12,0,0,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Surface)
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(10,7))
 							.Text(FText::FromString(TEXT("Pipe and drape")))
 							.OnClicked_Lambda([this] { return OpenAssembly<UTSAVDrapeWidget>(static_cast<ATSAVDrape*>(nullptr)); })]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("Choose a simple scenic shape below, or select an existing item on the right to edit it."))]
 				+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
 					+SHorizontalBox::Slot().FillWidth(1.35f).Padding(0,0,24,0)[SNew(SVerticalBox)
-						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[SNew(SComboBox<TSharedPtr<EKind>>).OptionsSource(&Kinds)
+						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[SNew(SComboBox<TSharedPtr<EKind>>).ComboBoxStyle(TSAVDialog::ComboBoxStyle()).ItemStyle(TSAVDialog::ItemStyle()).ContentPadding(FMargin(8,6)).OptionsSource(&Kinds)
 							.OnGenerateWidget_Lambda([](TSharedPtr<EKind> Kind) { return SNew(STextBlock).Text(KindName(*Kind)); })
 							.OnSelectionChanged_Lambda([this](TSharedPtr<EKind> Kind,ESelectInfo::Type){ if (Kind) Reset(*Kind); })
 							[SNew(STextBlock).Text_Lambda([this] { return KindName(Settings.Kind); })]]
 						+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)
 							+SScrollBox::Slot()[SAssignNew(Fields,SVerticalBox)]
 							+SScrollBox::Slot().Padding(0,10)[Label(TEXT("New item placement"),true)]
-							+SScrollBox::Slot()[SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Name for new item (optional)")))
+							+SScrollBox::Slot()[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).HintText(FText::FromString(TEXT("Name for new item (optional)")))
 								.Text_Lambda([this]{ return FText::FromString(NewName); })
 								.OnTextChanged_Lambda([this](const FText& Value){ NewName=Value.ToString(); })]
 							+SScrollBox::Slot()[SAssignNew(Placement,SVerticalBox)]]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(12,8))
+						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action)
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(12,8))
 							.Text_Lambda([this]{ return FText::FromString(TEXT("Add new ") + KindName(Settings.Kind).ToString().ToLower()); })
 							.OnClicked_Lambda([this] { Create(); return FReply::Handled(); })]]
 					+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)
 						+SVerticalBox::Slot().AutoHeight().Padding(0,6)[SNew(SHorizontalBox)
 							+SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("In this event"),true)]
-							+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(FText::FromString(TEXT("Refresh")))
+							+SHorizontalBox::Slot().AutoWidth().Padding(2,0)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+								.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+								.Text(FText::FromString(TEXT("Refresh")))
 								.OnClicked_Lambda([this] { Refresh(); return FReply::Handled(); })]]
 						+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Objects,SVerticalBox)]]
 						+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).ColorAndOpacity(Accent).AutoWrapText(true)
 							.Text_Lambda([this] { return FText::FromString(Current.IsValid() ? TEXT("Editing  /  ")+DisplayName(Current.Get()) : TEXT("No item selected for editing")); })]
-						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(12,8))
+						+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action)
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.ContentPadding(FMargin(12,8))
 							.Text(FText::FromString(TEXT("Update selected item in place"))).IsEnabled_Lambda([this]{ return Current.IsValid(); })
 							.OnClicked_Lambda([this] { Apply(); return FReply::Handled(); })]]]
 				+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).ColorAndOpacity(TextColor).Text_Lambda([this] { return FText::FromString(Message); }).AutoWrapText(true)]
@@ -191,7 +206,9 @@ namespace TSAVSceneBuilder
 				const FString Caption=Identity->DisplayName.ToString()+TEXT("    /    ")+Kind+
 					(Identity->bLocked ? TEXT("  (locked)") : TEXT(""));
 				Objects->AddSlot().AutoHeight().Padding(0,3)
-					[SNew(SButton).Text(FText::FromString(Caption)).IsEnabled(!Identity->bLocked)
+					[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+						.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Left).VAlign(VAlign_Center)
+						.Text(FText::FromString(Caption)).IsEnabled(!Identity->bLocked)
 						.OnClicked_Lambda([this,Actor]
 						{
 							if (Actor.IsValid()) return OpenAssembly<TWidget>(Actor.Get());
@@ -224,7 +241,9 @@ namespace TSAVSceneBuilder
 				for (int32 Width : {16, 24, 32})
 				{
 					Sizes->AddSlot().FillWidth(1).Padding(2,0)
-						[SNew(SButton).HAlign(HAlign_Center).Text_Lambda([Width]
+						[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+							.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.Text_Lambda([Width]
 						{
 							return FText::FromString(TSAVUnits::Feet() ? FString::Printf(TEXT("%d x %d ft"),Width,Width/2) :
 								FString::Printf(TEXT("%.2f x %.2f m"),Width*.3048,Width*.1524));
@@ -265,7 +284,9 @@ namespace TSAVSceneBuilder
 				else Add(Field(TEXT("Position (0 = start, 1 = end)"), &Settings.Position, 0.f, 1.f));
 			}
 			auto At = [this](TSharedRef<SWidget> Widget){ Placement->AddSlot().AutoHeight().Padding(0,4)[Widget]; };
-			At(SNew(SButton).Text(FText::FromString(TEXT("Suggest placement for this size"))).OnClicked_Lambda([this]{ Place(); return FReply::Handled(); }));
+			At(SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+				.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.Text(FText::FromString(TEXT("Suggest placement for this size"))).OnClicked_Lambda([this]{ Place(); return FReply::Handled(); }));
 			At(TSAVMeasure::Distance(TEXT("Front / back  X"),X,-1000000.f,1000000.f));
 			At(TSAVMeasure::Distance(TEXT("Left / right  Y"),Y,-1000000.f,1000000.f));
 			At(TSAVMeasure::Distance(TEXT("Elevation  Z"),Z,-1000000.f,1000000.f));
@@ -325,7 +346,9 @@ namespace TSAVSceneBuilder
 				const auto* Identity = It->FindComponentByClass<UTSAVSceneObjectComponent>();
 				const bool bLocked = Identity && Identity->bLocked;
 				const FString Caption = FString::Printf(TEXT("%s    /    %s%s"), *DisplayName(*It), *KindName(It->Settings.Kind).ToString(), bLocked ? TEXT("  (locked)") : TEXT(""));
-				Objects->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).Text(FText::FromString(Caption)).IsEnabled(!bLocked)
+				Objects->AddSlot().AutoHeight().Padding(0,3)[SNew(SButton).ButtonStyle(TSAVDialog::CommandStyle())
+					.TextStyle(TSAVDialog::CaptionStyle()).HAlign(HAlign_Left).VAlign(VAlign_Center)
+					.Text(FText::FromString(Caption)).IsEnabled(!bLocked)
 					.OnClicked_Lambda([this,Actor]
 					{
 						if (Actor.IsValid())

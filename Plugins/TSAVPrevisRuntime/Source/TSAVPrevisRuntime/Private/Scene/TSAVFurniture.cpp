@@ -127,7 +127,7 @@ namespace TSAVFurniture
 			Loft(Group,Rings,LOD==0);
 		}
 
-		void Turn(FPolygonGroupID Group, FVector Base, int32 Steps, const TArray<FVector2D>& Profile)
+		void Turn(FPolygonGroupID Group, FVector Base, int32 Steps, const TArray<FVector2D>& Profile, bool bCaps=true)
 		{
 			TArray<FLoop> Rings;
 			for (const FVector2D& P:Profile)
@@ -139,7 +139,114 @@ namespace TSAVFurniture
 					R.Add(Base+FVector(P.X*FMath::Cos(A),P.X*FMath::Sin(A),P.Y));
 				}
 			}
-			Loft(Group,Rings);
+			Loft(Group,Rings,bCaps);
+		}
+
+		// A 30-inch cocktail round on a weighted trumpet base. Keep diameters
+		// on the cardinal axes so the editable dimensions agree at every LOD.
+		void Cocktail(FPolygonGroupID Top,FPolygonGroupID Column,FPolygonGroupID Edge)
+		{
+			const int32 N=LOD==0 ? 64 : LOD==1 ? 32 : 16;
+			const FVector O=FVector::ZeroVector;
+			if (LOD==0)
+			{
+				Turn(Column,O,N,{{25,0},{27,.5},{27,1.1},{26,1.9},{16,3.1},{9,4.8},{5.7,7.5},
+					{4.2,11},{3.7,16},{3.7,95},{4.2,98},{6.2,100},{14,101.5},{14,103}});
+				Turn(Edge,O,N/2,{{3.8,12.6},{4.2,12.8},{4.2,13.7},{3.8,14}});
+				Turn(Edge,O,N/2,{{3.7,92.4},{4,92.6},{4,93.4},{3.7,93.6}});
+			}
+			else Turn(Column,O,N,{{27,0},{27,1.6},{5,5},{3.7,13},{3.7,100},{14,103}});
+			Turn(Edge,O,N,{{34,102.9},{38.1,104},{38.1,105.4}});
+			Turn(Top,O,N,{{38.1,105.4},{38.1,106.1},{37.5,106.68}});
+		}
+
+		// Upholstered blocks have rolled edges and an optional rearward rake
+		// for the upper cushions. Sizes here are the finished outside dimensions.
+		void Cushion(FPolygonGroupID Material,FVector Bottom,double Depth,double Width,
+			double Height,double Radius,double Rake=0.)
+		{
+			TArray<FLoop> Layers;
+			auto Add=[&](double Z,double Inset)
+			{
+				auto& Rim=Layers.Add_GetRef(Rounded(Depth*.5-Inset,Width*.5-Inset,Z,Radius-Inset));
+				for (auto& Point:Rim) Point+=Bottom-FVector(Rake*Z/Height,0,0);
+			};
+			const double Roll=Radius*.6;
+			if (LOD<2)
+			{
+				Add(0,Roll);
+				if (LOD==0) Add(.25*Roll,.3*Roll);
+				Add(Roll,0);
+				Add(Height-Roll,0);
+				if (LOD==0) Add(Height-.25*Roll,.3*Roll);
+				Add(Height,Roll);
+			}
+			else { Add(0,0); Add(Height,0); }
+			Loft(Material,Layers);
+		}
+
+		void Sofa(bool bSingle,FPolygonGroupID Fabric,FPolygonGroupID Timber,FPolygonGroupID Shell)
+		{
+			const double D=bSingle ? 86. : 90., W=bSingle ? 90. : 210.;
+			const int32 Count=bSingle ? 1 : 3;
+			const double Pitch=(W-27.)/Count;
+			for (double Side:{-1.,1.})
+			{
+				for (double End:{-1.,1.})
+					Turn(Timber,{End*(D*.5-10),Side*(W*.5-9),0},LOD==0 ? 12 : 8,{{2.5,0},{3.8,12}});
+				// Low arms leave the back pillows visible in a rear view.
+				Cushion(Shell,{-1,Side*(W*.5-6.5),14},D-4,13,48,5.);
+			}
+			Cushion(Timber,{0,0,11},D-9,W-10,5,3.);
+			Cushion(Shell,{0,0,14},D,W,18,5.);
+			Cushion(Shell,{-D*.5+6,0,29},12,W-1,41,4.);
+			for (int32 I=0; I<Count; ++I)
+			{
+				const double Y=(I+.5-Count*.5)*Pitch;
+				Cushion(Fabric,{9.84,Y,31},D-20,Pitch-.65,15,6.);
+				Cushion(Fabric,{-D*.5+18,Y,43},20,Pitch-.65,41,7.,7.);
+				if (LOD==0)
+				{
+					// Narrow piping follows the rounded edge of each seat pad.
+					auto A=Rounded(D*.5-9.84,Pitch*.5-.16,40.7,6.15);
+					for (auto& P:A) P+=FVector(9.84,Y,0);
+					auto B=A;
+					for (auto& P:B) P.Z+=.38;
+					Loft(Shell,{A,B},false);
+				}
+			}
+		}
+
+		void Coffee(FPolygonGroupID Top,FPolygonGroupID Steel,FPolygonGroupID Timber)
+		{
+			// Stone top, hardwood apron and two inset rectangular sleds.
+			Loft(Timber,{Rounded(27,57,36,5),Rounded(30,60,38.4,8),Rounded(30,60,39.5,8)});
+			Loft(Top,{Rounded(30,60,39.5,8),Rounded(30,60,41.2,8),Rounded(29.2,59.2,42,7.2)});
+			for (double Sign:{-1.,1.})
+			{
+				const double Y=Sign*48;
+				Rail(Steel,{{-22,Y,1.5},{22,Y,1.5}},1.5);
+				for (double X:{-21.,21.}) Rail(Steel,{{X,Y,1.5},{X,Y,37}},1.5);
+				if (LOD<2) Rail(Steel,{{-22,Y,35.3},{22,Y,35.3}},1.5);
+			}
+			if (LOD<2) Loft(Timber,{Rounded(19.8,52,11,3),Rounded(19.8,52,12.8,3)});
+		}
+
+		void Stool(FPolygonGroupID Pad,FPolygonGroupID Steel,FPolygonGroupID Edge)
+		{
+			const int32 N=LOD==0 ? 48 : LOD==1 ? 24 : 12;
+			const FVector O=FVector::ZeroVector;
+			Turn(Edge,O,N,{{15,66.8},{20.5,68},{20.5,69.8}});
+			Turn(Pad,O,N,{{19,69.8},{21,70.7},{20.8,74.2},{20,75.7},{17,76.2}});
+			if (LOD==0) Turn(Edge,O,N,{{21,73.6},{21,74}},false);
+			for (double X:{-1.,1.}) for (double Y:{-1.,1.})
+			{
+				const FVector Foot(13.2*X,13.2*Y,0);
+				Turn(Edge,Foot,8,{{1.5,0},{1.5,1.8}});
+				Rail(Steel,{Foot+FVector(0,0,1),{9*X,9*Y,68}},1.2);
+			}
+			// Annular footrest, with a clear center rather than a solid shelf.
+			Turn(Steel,O,N,{{17.9,26},{19,27.1},{17.9,28.2},{16.8,27.1},{17.9,26}},false);
 		}
 
 		void Chair(FPolygonGroupID Pad, FPolygonGroupID Steel, FPolygonGroupID Trim)
@@ -351,10 +458,27 @@ namespace TSAVFurniture
 			Slot=Mesh;
 			return Mesh;
 		}
-		Finish(TEXT("Surface"),bChair ? FColor(64,86,108) : bSetting ? FColor(248,245,233) :
-			bRound ? FColor(206,202,192) : FColor(172,148,117),bSetting ? .24f : .78f,bChair ? .42f : .2f);
-		Finish(TEXT("Frame"),bSetting ? FColor(171,185,188) : FColor(126,135,146),.32f,.26f);
-		Finish(TEXT("Detail"),bRound ? FColor(150,155,161) : bSetting ? FColor(50,85,99) : FColor(35,43,54),.65f,.24f);
+		if (Kind==EModel::Sofa || Kind==EModel::Lounge)
+		{
+			const bool bSingle=Kind==EModel::Lounge;
+			Finish(TEXT("Surface"),bSingle ? FColor(187,129,84) : FColor(102,131,146),.87f,.34f);
+			Finish(TEXT("Frame"),FColor(103,68,45),.52f,.25f);
+			Finish(TEXT("Detail"),bSingle ? FColor(148,92,58) : FColor(67,94,112),.84f,.34f);
+		}
+		else if (Kind==EModel::Cocktail || Kind==EModel::Coffee || Kind==EModel::Stool)
+		{
+			const bool bStool=Kind==EModel::Stool;
+			Finish(TEXT("Surface"),bStool ? FColor(142,83,53) : FColor(227,222,208),bStool ? .64f : .37f,.26f);
+			Finish(TEXT("Frame"),Kind==EModel::Cocktail ? FColor(161,168,173) : FColor(54,61,69),.3f,.3f);
+			Finish(TEXT("Detail"),bStool ? FColor(53,46,42) : FColor(130,88,56),.5f,.27f);
+		}
+		else
+		{
+			Finish(TEXT("Surface"),bChair ? FColor(64,86,108) : bSetting ? FColor(248,245,233) :
+				bRound ? FColor(206,202,192) : FColor(172,148,117),bSetting ? .24f : .78f,bChair ? .42f : .2f);
+			Finish(TEXT("Frame"),bSetting ? FColor(171,185,188) : FColor(126,135,146),.32f,.26f);
+			Finish(TEXT("Detail"),bRound ? FColor(150,155,161) : bSetting ? FColor(50,85,99) : FColor(35,43,54),.65f,.24f);
+		}
 		for (FBuilder* Builder:{&NearView,&Medium,&Distant})
 		{
 			const auto Main=Builder->Surface(TEXT("Surface"));
@@ -363,6 +487,10 @@ namespace TSAVFurniture
 			if (bChair) Builder->Chair(Main,Frame,Detail);
 			else if (bRound) Builder->Round(Main,Frame,Detail);
 			else if (bSetting) Builder->Setting(Main,Frame,Detail);
+			else if (Kind==EModel::Cocktail) Builder->Cocktail(Main,Frame,Detail);
+			else if (Kind==EModel::Sofa || Kind==EModel::Lounge) Builder->Sofa(Kind==EModel::Lounge,Main,Frame,Detail);
+			else if (Kind==EModel::Coffee) Builder->Coffee(Main,Frame,Detail);
+			else if (Kind==EModel::Stool) Builder->Stool(Main,Frame,Detail);
 			else Builder->Desk(Kind==EModel::Communal,Main,Frame,Detail);
 		}
 		UStaticMesh::FBuildMeshDescriptionsParams Params;

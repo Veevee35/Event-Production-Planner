@@ -65,7 +65,7 @@ namespace TSAVArtNet
 		{
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,5)[Label(Title,10,Muted,true)]
-				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(Min).MaxValue(Max).Font(Font(12))
+				+SVerticalBox::Slot().AutoHeight()[SNew(SNumericEntryBox<int32>).EditableTextBoxStyle(TSAVDialog::NumericStyle()).TypeInterface(MakeShared<TSAVCalc::TInterface<int32>>()).MinValue(Min).MaxValue(Max).Font(Font(12))
 					.Value_Lambda([Value]{return *Value;})
 					.OnValueCommitted_Lambda([this,Value,Min,Max](int32 New, ETextCommit::Type){New=FMath::Clamp(New,Min,Max);if(*Value!=New){*Value=New;Change();}})];
 		}
@@ -171,12 +171,12 @@ namespace TSAVArtNet
 
 			Left->AddSlot().AutoHeight()[Label(TEXT("1    Connect a lighting node"),14,Bright,true)];
 			Left->AddSlot().AutoHeight().Padding(0,13,0,5)[Label(TEXT("Node IPv4 address"),10,Muted,true)];
-			Left->AddSlot().AutoHeight()[SNew(SEditableTextBox).Font(Font(12)).Padding(FMargin(8,6))
+			Left->AddSlot().AutoHeight()[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Font(Font(12)).Padding(FMargin(8,6))
 				.HintText(FText::FromString(TEXT("e.g.  10.0.0.20"))).Text(FText::FromString(Route.Nodes))
 				.OnTextChanged_Lambda([this](const FText& Text){Route.Nodes=Text.ToString();Change();})];
 			Left->AddSlot().AutoHeight().Padding(0,5,0,10)[Label(TEXT("Use a comma between nodes. Each receives the same universes."),10,Muted)];
 			Left->AddSlot().AutoHeight().Padding(0,0,0,4)[Label(TEXT("Computer network adapter"),10,Muted,true)];
-			Left->AddSlot().AutoHeight()[SAssignNew(AdapterButton,SComboButton).ContentPadding(FMargin(8,6))
+			Left->AddSlot().AutoHeight()[SAssignNew(AdapterButton,SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ContentPadding(FMargin(8,6))
 				.OnGetMenuContent(this,&SOutput::ShowAdapters).ButtonContent()
 				[SNew(STextBlock).Font(Font(11,true)).Text_Lambda([this]{return FText::FromString(PC(Route.Adapter));})]];
 			Left->AddSlot().AutoHeight().Padding(0,5,0,0)[Label(TEXT("On a PC with multiple adapters, select the address connected to the lighting network."),10,Muted)];

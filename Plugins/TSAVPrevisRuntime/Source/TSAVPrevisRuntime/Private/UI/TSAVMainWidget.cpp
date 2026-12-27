@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "UI/TSAVMainWidget.h"
+#include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVCalculation.h"
 #include "UI/TSAVMathField.h"
 #include "Lighting/TSAVFixtureSharing.h"
@@ -127,7 +128,7 @@ namespace TSAVMainWidget::Private
 	const FLinearColor AccentColor = TSAVDialog::Accent;
 	const FLinearColor PrimaryTextColor = TSAVDialog::Label;
 	const FLinearColor MutedTextColor = TSAVDialog::Muted;
-	const FLinearColor ListColor(.026f, .042f, .069f);
+	const FLinearColor ListColor = TSAVDialog::RowFill;
 
 	enum ELEDWallFieldIndex : int32
 	{
@@ -436,12 +437,13 @@ void UTSAVMainWidget::BuildLayout()
 	{ \
 		UButton* Button = WidgetTree->ConstructWidget<UButton>(); \
 		Button->SetContent(CreateText(*WidgetTree, FText::FromString(TEXT(Label)), 11, PrimaryTextColor)); \
-		TSAVPanel::Button(*Button, ListColor, FMargin(9,5)); \
+		TSAVPanel::Button(*Button, ListColor, FMargin(8,6)); \
+		TSAVPanel::Menu(*Button,false); \
 		Button->OnClicked.AddDynamic(this, &UTSAVMainWidget::Handler); \
 		MenuAnchors.Add(Button); \
 		if (UHorizontalBoxSlot* ButtonSlot = TopBarContent->AddChildToHorizontalBox(Button)) \
 		{ \
-			ButtonSlot->SetPadding(FMargin(2.0f, 0.0f)); \
+			ButtonSlot->SetPadding(FMargin(1.0f, 0.0f)); \
 			ButtonSlot->SetVerticalAlignment(VAlign_Center); \
 		} \
 	} while (false)
@@ -461,7 +463,27 @@ void UTSAVMainWidget::BuildLayout()
 	{
 		auto* Button=ActionButton(Text,Action,bPrimary);
 		// These rows already scale to fit. Wrapping a label would shrink the entire row.
-		CastChecked<UTextBlock>(Button->GetContent())->SetAutoWrapText(false);
+		auto* TextLabel=CastChecked<UTextBlock>(Button->GetContent());
+		TextLabel->SetAutoWrapText(false);
+		if(Action==ETSAVMenuAction::Presentation)
+		{
+			Button->SetBackgroundColor(TSAVDialog::WarmAccent);
+			TextLabel->SetColorAndOpacity(TSAVDialog::Chrome);
+		}
+		// Separate file history, workspace tools and view modes without
+		// adding more labels or shrinking the native window controls.
+		if(Action==ETSAVMenuAction::Undo || Action==ETSAVMenuAction::Settings ||
+			Action==ETSAVMenuAction::FitAll || Action==ETSAVMenuAction::HouseBright ||
+			Action==ETSAVMenuAction::OpenTimeline)
+		{
+			auto* Rule=WidgetTree->ConstructWidget<USizeBox>();
+			Rule->SetWidthOverride(1);
+			auto* Line=WidgetTree->ConstructWidget<UBorder>();
+			Line->SetPadding(FMargin(0));
+			Line->SetBrushColor(TSAVDialog::EdgeColor);
+			Rule->SetContent(Line);
+			Bar->AddChildToHorizontalBox(Rule)->SetPadding(FMargin(6,4));
+		}
 		UHorizontalBoxSlot* SlotForTool=Bar->AddChildToHorizontalBox(Button);
 		SlotForTool->SetPadding(FMargin(2,0));
 	};
@@ -501,10 +523,13 @@ void UTSAVMainWidget::BuildLayout()
 	MenuDismiss->SetVisibility(ESlateVisibility::Collapsed);
 
 	MenuPopup = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TopMenuPopup"));
-	MenuPopup->SetBrushColor(FLinearColor(0.025f, 0.032f, 0.045f, 0.99f));
+	MenuPopup->SetBrush(FSlateRoundedBoxBrush(TSAVDialog::Panel,7.f,TSAVDialog::EdgeColor,1.f));
 	MenuPopup->SetPadding(FMargin(6.0f));
 	MenuPopupEntries = WidgetTree->ConstructWidget<UVerticalBox>();
-	MenuPopup->SetContent(MenuPopupEntries);
+	auto* MenuScroll=WidgetTree->ConstructWidget<UScrollBox>();
+	TSAVPanel::Scroll(*MenuScroll);
+	MenuScroll->AddChild(MenuPopupEntries);
+	MenuPopup->SetContent(MenuScroll);
 	MenuPopupSlot = RootCanvas->AddChildToCanvas(MenuPopup);
 	MenuPopupSlot->SetAnchors(FAnchors(0.0f, 0.0f));
 	MenuPopupSlot->SetOffsets(FMargin(160.0f, 42.0f, 235.0f, 300.0f));
@@ -701,7 +726,7 @@ void UTSAVMainWidget::BuildLayout()
 
 	ViewportHint = CreateText(
 		*WidgetTree,
-		NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"),
+		NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel zoom   |   Ctrl+0 reset lens   |   Middle drag pan   |   Alt+drag orbit   |   F focus"),
 		11,
 		MutedTextColor);
 	ViewportHint->SetJustification(ETextJustify::Center);
@@ -790,7 +815,11 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		return;
 	}
 
+	HideMenu();
 	OpenMenu = Menu;
+	const int32 ActiveIndex=static_cast<int32>(Menu)-1;
+	if (MenuAnchors.IsValidIndex(ActiveIndex))
+		if(auto* Active=Cast<UButton>(MenuAnchors[ActiveIndex].Get())) TSAVPanel::Menu(*Active,true);
 	MenuPopupEntries->ClearChildren();
 	auto Bound=[](const TCHAR* Text,ETSAVViewerKey Id){
 		return FText::FromString(FString(Text)+FTSAVViewerPreferences::Get().Label(Id));
@@ -801,12 +830,12 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 	switch (Menu)
 	{
 	case ETSAVTopMenu::File:
-		AddMenuEntry(FText::FromString(TEXT("Settings")),ETSAVMenuAction::Settings);
 		AddMenuEntry(FText::FromString(TEXT("Build a new event")),ETSAVMenuAction::GuidedEvent);
-		AddMenuEntry(Bound(TEXT("Save as    Ctrl+Shift+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveAs);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuNew", "Empty project"), ETSAVMenuAction::NewProject);
-		AddMenuEntry(Bound(TEXT("Save project    Ctrl+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveProject);
 		AddMenuEntry(Bound(TEXT("Open project    Ctrl+"),ETSAVViewerKey::Open), ETSAVMenuAction::LoadProject);
+		AddMenuEntry(Bound(TEXT("Save project    Ctrl+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveProject);
+		AddMenuEntry(Bound(TEXT("Save as    Ctrl+Shift+"),ETSAVViewerKey::Save), ETSAVMenuAction::SaveAs);
+		AddMenuEntry(FText::FromString(TEXT("Settings")),ETSAVMenuAction::Settings);
 		AddMenuEntry(FText::FromString(TEXT("Quit")), ETSAVMenuAction::Quit);
 		break;
 	case ETSAVTopMenu::Edit:
@@ -826,17 +855,18 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Speakers, arrays and amps")),ETSAVMenuAction::AudioTool);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
 		AddMenuEntry(FText::FromString(TEXT("Import room model")),ETSAVMenuAction::ImportRoom);
+		AddMenuEntry(FText::FromString(TEXT("Custom seating and furniture")),ETSAVMenuAction::CustomSeating);
 		AddMenuEntry(FText::FromString(TEXT("Room surface bounds")),ETSAVMenuAction::RoomSurfaces,TSAVRoomBounds::Find(GetWorld(),true)!=nullptr);
 		AddMenuEntry(FText::FromString(TEXT("Import stage asset")),ETSAVMenuAction::ImportStage);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSceneBuilder", "Scenery and props"), ETSAVMenuAction::OpenSceneBuilder);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVenueFloor", "Add Venue Floor"), ETSAVMenuAction::AddVenueFloor);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVenueFloor", "Add venue floor"), ETSAVMenuAction::AddVenueFloor);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuStageDeck", "Configure stage decks"), ETSAVMenuAction::AddStageDeck);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuScenicCube", "Add Scenic Cube"), ETSAVMenuAction::AddScenicCube);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuScenicCube", "Add scenic cube"), ETSAVMenuAction::AddScenicCube);
 		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuTruss", "Global Truss F34 and motors"), ETSAVMenuAction::AddTrussSegment);
 		break;
 	case ETSAVTopMenu::LED:
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDWall", "Open LED Wall Configurator"), ETSAVMenuAction::AddLEDWall);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDPanel", "Add LED Panel"), ETSAVMenuAction::AddLEDPanel);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDWall", "Open LED wall configurator"), ETSAVMenuAction::AddLEDWall);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuLEDPanel", "Add LED panel"), ETSAVMenuAction::AddLEDPanel);
 		break;
 	case ETSAVTopMenu::Lighting:
 		TSAVLightingMenu::Entries([this](const FText& Label,ETSAVMenuAction Item){ AddMenuEntry(Label,Item); });
@@ -847,18 +877,18 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("Camera control  /  Record moves")),ETSAVMenuAction::CameraControl);
 		AddMenuEntry(FText::FromString(TEXT("Show timeline")),ETSAVMenuAction::OpenTimeline);
 		AddMenuEntry(FText::FromString(TEXT("Screen and projector")),ETSAVMenuAction::ProjectionTool);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSwitcher", "Add Video Switcher"), ETSAVMenuAction::AddVideoSwitcher);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSurface", "Add Video Surface"), ETSAVMenuAction::AddVideoSurface);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSwitcher", "Add video switcher"), ETSAVMenuAction::AddVideoSwitcher);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuVideoSurface", "Add video surface"), ETSAVMenuAction::AddVideoSurface);
 		break;
 	case ETSAVTopMenu::Camera:
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuCamera", "Add Camera From Current View"), ETSAVMenuAction::AddCamera);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuCamera", "Add camera from current view"), ETSAVMenuAction::AddCamera);
 		break;
 	case ETSAVTopMenu::View:
 		AddMenuEntry(FText::GetEmpty(),ETSAVMenuAction::CableOverlay);
 		AddMenuEntry(FText::FromString(TEXT("Save view as PNG")),ETSAVMenuAction::ExportImage);
 		AddMenuEntry(FText::FromString(TEXT("Open image folder")),ETSAVMenuAction::ImageFolder);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSelectView", "Edit View"), ETSAVMenuAction::SelectView);
-		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuWalkthrough", "Walkthrough View"), ETSAVMenuAction::WalkthroughView);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuSelectView", "Edit view"), ETSAVMenuAction::SelectView);
+		AddMenuEntry(NSLOCTEXT("TSAVPreVis", "MenuWalkthrough", "Walkthrough view"), ETSAVMenuAction::WalkthroughView);
 		AddMenuEntry(Bound(TEXT("Frame selection    "),ETSAVViewerKey::Frame), ETSAVMenuAction::FrameSelection, Selection != nullptr);
 		AddMenuEntry(Bound(TEXT("Move tool    "),ETSAVViewerKey::Translate), ETSAVMenuAction::TranslateTool);
 		AddMenuEntry(Bound(TEXT("Rotate tool    "),ETSAVViewerKey::Rotate), ETSAVMenuAction::RotateTool);
@@ -869,23 +899,38 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		break;
 	}
 
-	const float PopupHeight = 12.0f + MenuPopupEntries->GetChildrenCount() * 32.0f;
-	// Anchor directly to the displayed menu, regardless of branding or DPI.
-	const int32 Index=static_cast<int32>(Menu)-1;
-	float Left=LeftPosition;
+	MenuDismiss->SetVisibility(ESlateVisibility::Visible);
+	MenuPopup->SetVisibility(ESlateVisibility::Visible);
+	if(auto* Scroll=Cast<UScrollBox>(MenuPopup->GetContent())) Scroll->ScrollToStart();
+	MenuPopup->ForceLayoutPrepass();
+	LayoutMenu(LeftPosition);
+}
+
+void UTSAVMainWidget::LayoutMenu(float Left)
+{
+	// Measure the real row heights, including hotkeys and section breaks.
+	// Keep the list scrollable on short windows and track the scaled toolbar.
+	const FVector2D ViewSize=GetCachedGeometry().GetLocalSize();
+	const FVector2D ContentSize=MenuPopupEntries->GetDesiredSize();
+	const float Width=FMath::Min(FMath::Clamp(float(ContentSize.X)+28.f,248.f,414.f),FMath::Max(1.f,float(ViewSize.X)-8.f));
+	const float Height=FMath::Min(float(ContentSize.Y)+14.f,FMath::Max(1.f,float(ViewSize.Y)-50.f));
+	const int32 Index=static_cast<int32>(OpenMenu)-1;
 	if(MenuAnchors.IsValidIndex(Index) && MenuAnchors[Index].IsValid())
 	{
 		const auto& Anchor=MenuAnchors[Index]->GetCachedGeometry();
 		if(Anchor.GetLocalSize().X>0)
 			Left=GetCachedGeometry().AbsoluteToLocal(Anchor.LocalToAbsolute(FVector2D::ZeroVector)).X;
 	}
-	MenuPopupSlot->SetOffsets(FMargin(Left, 42.0f, 300.0f, PopupHeight));
-	MenuDismiss->SetVisibility(ESlateVisibility::Visible);
-	MenuPopup->SetVisibility(ESlateVisibility::Visible);
+	Left=FMath::Clamp(Left,4.f,FMath::Max(4.f,float(ViewSize.X)-Width-4.f));
+	const FMargin Bounds(Left,42.f,Width,Height);
+	if(MenuPopupSlot->GetOffsets()!=Bounds) MenuPopupSlot->SetOffsets(Bounds);
 }
 
 void UTSAVMainWidget::HideMenu()
 {
+	const int32 Index=static_cast<int32>(OpenMenu)-1;
+	if(MenuAnchors.IsValidIndex(Index))
+		if(auto* Active=Cast<UButton>(MenuAnchors[Index].Get())) TSAVPanel::Menu(*Active,false);
 	OpenMenu = ETSAVTopMenu::None;
 	if(MenuDismiss) MenuDismiss->SetVisibility(ESlateVisibility::Collapsed);
 	if (MenuPopup)
@@ -901,17 +946,44 @@ void UTSAVMainWidget::AddMenuEntry(const FText& Label, const ETSAVMenuAction Act
 		return;
 	}
 	UTSAVMenuButton* Button = WidgetTree->ConstructWidget<UTSAVMenuButton>();
-	auto* Caption=TSAVMainWidget::Private::CreateText(*WidgetTree, Label, 11,
-		bEnabled ? TSAVMainWidget::Private::PrimaryTextColor : TSAVMainWidget::Private::MutedTextColor);
-	Button->SetContent(Caption);
-	TSAVPanel::Button(*Button,TSAVMainWidget::Private::ListColor,FMargin(10,5),HAlign_Fill);
+	using namespace TSAVMainWidget::Private;
+	// Preserve shortcut bindings while aligning the hints in one column.
+	const FString Full=Label.ToString();
+	FString Name,Hint;
+	const bool bShortcut=Full.Split(TEXT("    "),&Name,&Hint);
+	const bool bDescription=!bShortcut && Full.Split(TEXT("  /  "),&Name,&Hint);
+	const FText Command=(bDescription||bShortcut)?FText::FromString(Name.TrimStartAndEnd()):Label;
+	auto* Caption=CreateText(*WidgetTree,Command,11,bEnabled ? PrimaryTextColor : MutedTextColor);
+	Caption->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	Caption->SetClipping(EWidgetClipping::ClipToBounds);
+	if(bShortcut)
+	{
+		auto* Row=WidgetTree->ConstructWidget<UHorizontalBox>();
+		auto* Title=Row->AddChildToHorizontalBox(Caption);
+		Title->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Title->SetVerticalAlignment(VAlign_Center);
+		auto* Key=CreateText(*WidgetTree,FText::FromString(Hint.TrimStartAndEnd()),10,MutedTextColor,false);
+		auto* KeySlot=Row->AddChildToHorizontalBox(Key);
+		KeySlot->SetPadding(FMargin(18,0,0,0));
+		KeySlot->SetVerticalAlignment(VAlign_Center);
+		Button->SetContent(Row);
+	}
+	else Button->SetContent(Caption);
+	Button->SetToolTipText(Label);
+	TSAVPanel::Button(*Button,ListColor,FMargin(10,7),HAlign_Fill);
 	if(Action==ETSAVMenuAction::CableOverlay) UpdateCableToggle(*Button,*Caption,true);
+	else TSAVPanel::Menu(*Button,false);
 	Button->SetIsEnabled(bEnabled);
 	Button->InitializeForAction(Action);
 	Button->OnActionClicked.AddUniqueDynamic(this, &UTSAVMainWidget::HandleMenuActionClicked);
 	if (UVerticalBoxSlot* MenuEntrySlot = MenuPopupEntries->AddChildToVerticalBox(Button))
 	{
-		MenuEntrySlot->SetPadding(FMargin(0.0f, 1.0f));
+		const bool bGroup=Action==ETSAVMenuAction::Settings || Action==ETSAVMenuAction::DuplicateSelection ||
+			Action==ETSAVMenuAction::ImportRoom || Action==ETSAVMenuAction::OpenSceneBuilder ||
+			Action==ETSAVMenuAction::AddVideoSwitcher || Action==ETSAVMenuAction::OpenLightingShow ||
+			Action==ETSAVMenuAction::AddDMXFixture || Action==ETSAVMenuAction::SelectView ||
+			Action==ETSAVMenuAction::FrameSelection || Action==ETSAVMenuAction::ShowPlanner;
+		MenuEntrySlot->SetPadding(FMargin(0,bGroup?6.f:1.f,0,1));
 		MenuEntrySlot->SetHorizontalAlignment(HAlign_Fill);
 	}
 }
@@ -1232,6 +1304,11 @@ void UTSAVMainWidget::HandleMenuActionClicked(const ETSAVMenuAction Action)
 void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 {
 	if (SettingsOverlay) return;
+	// Never leave placement armed under a different editor or presentation.
+	if (Action!=ETSAVMenuAction::CustomSeating && Action!=ETSAVMenuAction::Undo && Action!=ETSAVMenuAction::Redo &&
+		Action!=ETSAVMenuAction::ToggleUnits && Action!=ETSAVMenuAction::Top && Action!=ETSAVMenuAction::Front &&
+		Action!=ETSAVMenuAction::Angle && Action!=ETSAVMenuAction::FitAll && Action!=ETSAVMenuAction::Audience)
+		FTSAVSeatingTool::Close(GetOwningPlayer());
 	switch (Action)
 	{
 	case ETSAVMenuAction::Settings:
@@ -1319,6 +1396,7 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		}
 		break;
 	case ETSAVMenuAction::NewProject: NewProjectClicked(); break;
+	case ETSAVMenuAction::CustomSeating: FTSAVSeatingTool::Open(GetOwningPlayer()); break;
 	case ETSAVMenuAction::EditShow: ShowEventSetup(); break;
 	case ETSAVMenuAction::GuidedEvent:
 	{
@@ -2556,6 +2634,8 @@ void UTSAVMainWidget::RefreshOutliner()
 	using K=ETSAVViewerKey;
 	Shortcut(*Keys.Label(K::Home),TEXT("Fit the whole room"));
 	Shortcut(*Keys.Label(K::Frame),TEXT("Focus on selection"));
+	Shortcut(TEXT("Wheel"),TEXT("Zoom in place. Hold Shift for finer steps."));
+	Shortcut(TEXT("Ctrl + 0"),TEXT("Reset the lens"));
 	Shortcut(TEXT("Shift + drag"),TEXT("Add lights to the selection"));
 	Shortcut(TEXT("Right mouse"),*FString::Printf(TEXT("Fly with %s %s %s %s. Use %s and %s for height."),
 		*Keys.Label(K::Forward),*Keys.Label(K::Left),*Keys.Label(K::Back),*Keys.Label(K::Right),*Keys.Label(K::Lower),*Keys.Label(K::Raise)));
@@ -2795,7 +2875,7 @@ void UTSAVMainWidget::RefreshShortcutLabels()
 	const auto& Keys=FTSAVViewerPreferences::Get();
 	using K=ETSAVViewerKey;
 	if(ViewportHint) ViewportHint->SetText(FText::FromString(FString::Printf(
-		TEXT("Wheel to zoom    |    Middle drag to pan    |    Alt + drag to orbit    |    %s to focus"),*Keys.Label(K::Frame))));
+		TEXT("Wheel zoom   |   Ctrl+0 reset lens   |   Middle drag pan   |   Alt+drag orbit   |   %s focus"),*Keys.Label(K::Frame))));
 	auto Tip=[&](ETSAVMenuAction Action,K Id){
 		if(auto* B=TransformButtons.FindRef(Action).Get())
 			B->SetToolTipText(FText::FromString(FString::Printf(TEXT("%s (%s%s)"),Keys.Title(Id),
@@ -2831,6 +2911,7 @@ void UTSAVMainWidget::NativeTick(const FGeometry& Geometry,float DeltaSeconds)
     if(HintDelay>0||!ViewportHint||!GetGameInstance())return;
     HintDelay=.1f;
 	RefreshTransformButtons();
+	if(OpenMenu!=ETSAVTopMenu::None && MenuPopupSlot) LayoutMenu(MenuPopupSlot->GetOffsets().Left);
 	// Keep object selection accessible even when a floating window is short.
 	if(QuickToolsBox)
 	{
@@ -2863,7 +2944,7 @@ void UTSAVMainWidget::NativeTick(const FGeometry& Geometry,float DeltaSeconds)
     else if(bWireHint)
     {
         bWireHint=false;
-        ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"));
+        ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel zoom   |   Ctrl+0 reset lens   |   Middle drag pan   |   Alt+drag orbit   |   F focus"));
     }
 }
 
@@ -2873,7 +2954,7 @@ void UTSAVMainWidget::ReportExport(const FString& Message)
 	ViewportHint->SetText(FText::FromString(Message));
 	GetWorld()->GetTimerManager().SetTimer(ExportNotice,FTimerDelegate::CreateWeakLambda(this,[this]
 	{
-		ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel to zoom     |     Middle drag to pan     |     Alt + drag to orbit     |     F to focus"));
+		ViewportHint->SetText(NSLOCTEXT("TSAVPreVis", "ViewportHint", "Wheel zoom   |   Ctrl+0 reset lens   |   Middle drag pan   |   Alt+drag orbit   |   F focus"));
 	}),5.f,false);
 }
 
@@ -2914,9 +2995,10 @@ UTSAVMenuButton* UTSAVMainWidget::ActionButton(const FString& Text, ETSAVMenuAct
 	auto* Button=WidgetTree->ConstructWidget<UTSAVMenuButton>();
 	Button->InitializeForAction(Action);
 	Button->OnActionClicked.AddUniqueDynamic(this,&UTSAVMainWidget::HandleMenuActionClicked);
-	auto* Caption=CreateText(*WidgetTree,FText::FromString(Text),11,PrimaryTextColor);
+	auto* Caption=CreateText(*WidgetTree,FText::FromString(Text),Action==ETSAVMenuAction::CameraControl ? 10 : 11,PrimaryTextColor);
 	Button->SetContent(Caption);
-	TSAVPanel::Button(*Button,bPrimary?TSAVDialog::Action:TSAVDialog::Surface,FMargin(7,6),HAlign_Fill);
+	TSAVPanel::Button(*Button,bPrimary?TSAVDialog::Action:TSAVDialog::Surface,
+		FMargin(Action==ETSAVMenuAction::CameraControl ? 3 : 7,6),HAlign_Fill);
 	if(Action==ETSAVMenuAction::EditShow)
 		Button->SetToolTipText(FText::FromString(TEXT("Reopen the show builder to update this event.")));
 	if(Action==ETSAVMenuAction::ArtNetOutput) ArtNetText=Caption;
@@ -2967,13 +3049,21 @@ void UTSAVMainWidget::AddQuickTools(UVerticalBox* Parent)
 	auto Console=[&](const TCHAR* TitleText,ETSAVMenuAction Action)
 	{
 		auto* Button=ActionButton(TitleText,Action);
-		Button->SetBackgroundColor(FLinearColor(.024f,.106f,.169f));
-		CastChecked<UTextBlock>(Button->GetContent())->SetColorAndOpacity(FLinearColor(.40f,.85f,1.f));
+		auto* RowContent=WidgetTree->ConstructWidget<UHorizontalBox>();
+		auto* Caption=CreateText(*WidgetTree,FText::FromString(TitleText),11,PrimaryTextColor);
+		auto* TextSlot=RowContent->AddChildToHorizontalBox(Caption);
+		TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TextSlot->SetVerticalAlignment(VAlign_Center);
+		RowContent->AddChildToHorizontalBox(CreateText(*WidgetTree,FText::FromString(TEXT("\u203A")),13,AccentColor))
+			->SetVerticalAlignment(VAlign_Center);
+		Button->SetContent(RowContent);
+		TSAVPanel::Button(*Button,FLinearColor(.017f,.073f,.148f),FMargin(10,5),HAlign_Fill);
 		List->AddChildToVerticalBox(Button)->SetPadding(FMargin(0,4,0,5));
 	};
 	Row(TEXT("Import room"),ETSAVMenuAction::ImportRoom,TEXT("Stage asset"),ETSAVMenuAction::ImportStage);
 	Row(TEXT("Stage"),ETSAVMenuAction::AddStageDeck,TEXT("F34 truss"),ETSAVMenuAction::AddTrussSegment);
 	Row(TEXT("Drape"),ETSAVMenuAction::AddDrape,TEXT("FOH"),ETSAVMenuAction::AddFOH);
+	Console(TEXT("Custom seating"),ETSAVMenuAction::CustomSeating);
 	Console(TEXT("Light console"),ETSAVMenuAction::OpenLightConsole);
 	Row(TEXT("Add light"),ETSAVMenuAction::AddDMXFixture,TEXT("Light show"),ETSAVMenuAction::OpenLightingShow);
 	Console(TEXT("Video switcher"),ETSAVMenuAction::SelectSwitcher);

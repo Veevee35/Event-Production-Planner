@@ -6,9 +6,13 @@ Plan and preview live events in 3D on Windows.
 
 Build a 120-seat conference in 29 lessons, from seating and stage decks through lighting, video, PA, cable schedules, power, truck packing, show playback and blocking. Try a video cut, change house light levels and calculate an LED canvas directly in your browser.
 
+## Set up custom seating
+
+In **Advanced start > Room** or **Edit show**, choose **Custom seating** to start without the generated rows. In the viewer, open **Quick tools > Custom seating** to pick a room surface or mark two corners, preview a section and place individual furniture. [Follow the illustrated seating guide](https://veevee35.github.io/Event-Production-Planner/seating.html).
+
 ## Install or upgrade on Windows
 
-Get the [Windows 5.9.20 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.20** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
+Get the [Windows 5.9.21 installer and checksum](https://veevee35.github.io/Event-Production-Planner/#downloads) once both files are public. If the guide shows **Windows releases**, look for the **v5.9.20** tag and both assets. Save your show and close the app. Setup blocks the upgrade while the app is in use. Run the MSI again under the same account, choose **Upgrade** and reopen the planner from Start.
 
 See [release notes](Releases), [house lighting and zones](Docs/Standalone.md#set-house-lights-by-zone) and [the Windows release checklist](Docs/WindowsRelease.md). Source checkouts require Git LFS and a local build.
 
@@ -112,7 +116,7 @@ The supplied archive contains editor binaries without C++ build rules or standal
 
 ## Event Production Planner shortcuts
 
-Use the view buttons to navigate without 3D experience. Drag selected objects on the floor and use the blue arrow to change height. Mouse wheel zooms, middle drag pans and Alt + left drag orbits. Home frames the room, F focuses a selection and Escape returns from presentation.
+Drag selected objects on the floor and use the blue arrow to change height. Turn the wheel to zoom from a fixed viewpoint. Middle-drag to pan and Alt + left-drag to orbit. Home frames the room, F focuses a selection and Escape returns from presentation.
 
 | Action | Shortcut |
 | --- | --- |
@@ -125,7 +129,8 @@ Use the view buttons to navigate without 3D experience. Drag selected objects on
 | Undo or redo | Ctrl+Z or Ctrl+Y |
 | Duplicate, delete or insert a cube | Ctrl+D, Delete or Insert |
 | Save, save a copy or open | Ctrl+S, Ctrl+Shift+S or Ctrl+O |
-| Fly the design camera | Hold right mouse and use WASD, Q and E |
+| Fine zoom or reset the lens in place | Shift + wheel or Ctrl+0 |
+| Fly the design camera | Hold right mouse and use WASD, Q and E. Scroll with right mouse held to adjust speed. |
 
 Use `Build/Package-TSAVPreVis.ps1 -Configuration Development` for the standalone review build. The packaging script cooks the application map and excludes editor authoring plugins.
 

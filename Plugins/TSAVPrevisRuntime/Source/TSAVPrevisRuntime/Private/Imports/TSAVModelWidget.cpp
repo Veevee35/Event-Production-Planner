@@ -252,7 +252,7 @@ namespace TSAVModelUI
             })];
             const FString Info=Value->CookedPath.IsEmpty()?FString::Printf(TEXT("%d triangles embedded"),Value->Triangles):TEXT("Packaged Unreal mesh");
             Col->AddSlot().AutoHeight().Padding(0,7,0,4)[SNew(SHorizontalBox)
-                +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[SNew(SEditableTextBox).Padding(6)
+                +SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(6)
                     .Text(FText::FromString(Value->Name)).HintText(FText::FromString(TEXT("Model name")))
                     .OnTextChanged_Lambda([this](const FText& T){Value->Name=T.ToString().TrimStartAndEnd().Left(96);Updated();})]
                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Info)]];
@@ -309,7 +309,7 @@ namespace TSAVModelUI
             if (Value->bInventory)
             {
                 Inventory->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("ID"))];
-                Inventory->AddSlot().FillWidth(1).Padding(6,0,10,0)[SNew(SEditableTextBox).Padding(5)
+                Inventory->AddSlot().FillWidth(1).Padding(6,0,10,0)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(5)
                     .Text(FText::FromString(Value->Key)).HintText(FText::FromString(TEXT("Stock ID")))
                     .OnTextChanged_Lambda([this](const FText& T){Value->Key=T.ToString().TrimStartAndEnd().Left(96);Updated();})];
                 Inventory->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).ColorAndOpacity(Dim)
@@ -373,7 +373,7 @@ namespace TSAVModelUI
                 Col->AddSlot().AutoHeight()[Label(TEXT("Choosing and preparing geometry..."),11,Teal)];
             else if (bMeshes || bLibrary)
             {
-                Col->AddSlot().AutoHeight().Padding(0,4)[SNew(SEditableTextBox).Padding(6)
+                Col->AddSlot().AutoHeight().Padding(0,4)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).Padding(6)
                     .HintText(FText::FromString(bLibrary?TEXT("Search your saved models"):TEXT("Search the static meshes shipped with this app")))
                     .OnTextChanged_Lambda([this](const FText& T){if (Results) Filter(T.ToString());})];
                 Col->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(152)[SAssignNew(Results,SScrollBox)]];

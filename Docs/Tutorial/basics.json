@@ -80,7 +80,7 @@
       },
       {
         "title": "Find an object",
-        "body": "Click the stage in 3D or search **Event objects** by name or type. Press `F` to frame the selection. Turn the wheel to zoom, middle-drag to pan and `Alt` + left-drag to orbit."
+        "body": "Click the stage in 3D or search **Event objects** by name or type. Press `F` to frame the selection. Turn the wheel to zoom into the center of the shot. Your viewing position stays fixed. Hold `Shift` for finer zoom or press `Ctrl+0` to restore the lens. Middle-drag to pan and `Alt` + left-drag to orbit."
       },
       {
         "title": "Make a precise edit",
@@ -151,12 +151,32 @@
         "body": "Enable **Customize seating blocks** in **Room**. For the exercise, try 10 seats across, six rows per section and a 4 ft aisle. Banquet layouts count tables across. Check the resulting guest count and increase the footprint if needed."
       },
       {
+        "title": "Start a custom layout",
+        "body": "Save the show first. In **Advanced start > Room** or **Edit show**, enable **Custom seating** to clear generated audience rows when you build. The guest count remains a target. To add to your layout without clearing it, open **Quick tools > Custom seating** in the viewer instead."
+      },
+      {
+        "title": "Choose a floor or a balcony",
+        "body": "In **Auto fill**, select **Surface** and click a floor on the imported room from above. Choose **Triangle** for one mesh face. To fill part of a large floor, choose **Two corners** and click opposite corners on the same level. Pick each tier separately."
+      },
+      {
+        "title": "Preview a section",
+        "body": "Choose **Chair**, set its dimensions and facing, then adjust the seat and row spacing from center to center. Set the edge gap, seats per block, rows per block and aisle width. A block count of zero keeps rows continuous in that direction. Inspect blue footprints and orange backs, then choose **Apply**. Check access paths and clearance around obstacles in the room."
+      },
+      {
+        "title": "Build a lounge",
+        "body": "Choose **Place one** and pick a couch. Adjust width, depth, height and facing. Click its position on the floor. Add a coffee table and two lounge chairs. In **Edit**, select a piece, change its size and click **Apply**. Choose **Done**, use the normal move tools for final positioning and save the show."
+      },
+      {
         "title": "Test the paths",
         "body": "Examine center and cross aisles in the preview. After the build, use **Top** and follow the route from the back row to the front. Select seating sections to move them as blocks. Check entrances, stair landings, camera platforms and cable crossings."
       }
     ],
     "check": "Walk the room at audience height. Check visibility from outside seats. Verify capacity, access, aisle widths and egress with the venue.",
     "gallery": [
+      {
+        "image": "CustomSeating.png",
+        "caption": "Preview another seating section beside individually placed lounge furniture. Orange lines mark the backs of seats."
+      },
       {
         "image": "BanquetPlan.png",
         "caption": "A banquet plan makes table spacing and cross aisles easier to see."

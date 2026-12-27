@@ -246,7 +246,7 @@ TSharedRef<SWidget> UTSAVEquipmentWidget::RebuildWidget()
     }
     else
     {
-        Left->AddSlot().AutoHeight().Padding(0,0,0,10)[SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Search brand, model or type"))).Padding(7)
+        Left->AddSlot().AutoHeight().Padding(0,0,0,10)[SNew(SEditableTextBox).Style(TSAVDialog::FieldStyle()).HintText(FText::FromString(TEXT("Search brand, model or type"))).Padding(7)
             .OnTextChanged_Lambda([this](const FText& S){RefreshList(S.ToString());})];
         Left->AddSlot().FillHeight(1)[SAssignNew(Library,SScrollBox)];
         RefreshList(TEXT(""));

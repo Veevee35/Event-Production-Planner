@@ -103,6 +103,7 @@ enum class ETSAVMenuAction : uint8
 	Settings,
 	Multiview,
 	CameraControl,
+	CustomSeating,
 
 };
 

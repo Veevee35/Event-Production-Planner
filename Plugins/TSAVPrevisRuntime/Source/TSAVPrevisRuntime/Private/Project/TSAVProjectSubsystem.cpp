@@ -237,6 +237,7 @@ void UTSAVProjectSubsystem::NewProject(const FString& InProjectName)
 	bDirty = false;
 	if (UTSAVCommandSubsystem* Commands = GetGameInstance() ? GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>() : nullptr)
 	{
+		Commands->LockedBooking.Reset();
 		Commands->ClearHistory();
 	}
 	OnProjectChanged.Broadcast();
@@ -659,6 +660,7 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	if (bDirty) GuardWindowClose();
 	if (UTSAVCommandSubsystem* Commands = GetGameInstance() ? GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>() : nullptr)
 	{
+		Commands->LockedBooking.Reset();
 		Commands->ClearHistory();
 	}
 	OnProjectChanged.Broadcast();

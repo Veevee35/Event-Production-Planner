@@ -23,6 +23,9 @@ class TSAVPREVISRUNTIME_API UTSAVCommandSubsystem final : public UGameInstanceSu
 
 public:
 	class ITSAVCommand;
+    // The attached planning desk mirrors the booking's administrative lock.
+    FString LockedBooking;
+    bool ShowLocked() const { return !LockedBooking.IsEmpty(); }
 
 	virtual void Deinitialize() override;
 

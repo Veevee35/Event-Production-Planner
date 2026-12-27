@@ -525,7 +525,12 @@ function render(ctx,work){
   work.onclick=respond;
   load().catch(error=>{status.textContent=error.message});
 }
-const apiObject={signIn,sessionUser,live,cache,recover,job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
+function studio(id,request){
+  const s=sessions.get(id);
+  requireThat(s,'Sign in to the production server first.');
+  return api(s,{...request,action:'studio'});
+}
+const apiObject={studio,signIn,sessionUser,live,cache,recover,job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
 root.TSAVServer=apiObject;
 if(typeof module!=='undefined')module.exports=apiObject;
 })(globalThis);

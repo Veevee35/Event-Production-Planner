@@ -1,0 +1,28 @@
+[
+  {
+    "id": "purchasing",
+    "title": "Compare buying, renting and keeping equipment",
+    "intro": "Model twelve more LED cabinets using real booking dates, rental history and potential work.",
+    "image": "Purchasing62.png",
+    "caption": "The fleet table compares proposed investment, annual benefit and payback with the reasons for each recommendation.",
+    "steps": [
+      {
+        "title": "Check the fleet",
+        "body": "Open **Show Operations > Financials > Purchasing**. Review the last and next 365 days in warehouse time. Select **Review** on a product. Compare the owned count, overlapping demand, rental spend and parts costs."
+      },
+      {
+        "title": "Price additional stock",
+        "body": "In **Model inputs** enter 12 units at $435 each, per-show cost, annual overhead and a payback target. Set a realistic repeat percentage. Leave the external rate blank for quote-based estimates. Saving also updates product cost inputs."
+      },
+      {
+        "title": "Model work you could win",
+        "body": "Select **Add opportunity**. Record the date, missing units, additional net margin per unit and probability. Use Lost for prior missed work or Pipeline for an upcoming possibility. Mark it Closed once booked or obsolete."
+      },
+      {
+        "title": "Review the numbers",
+        "body": "Compare the larger of repeat savings and future rental savings, plus weighted opportunities and less upkeep, against $5,220 invested. Test a lower repeat percentage. Export **Decisions CSV** for review."
+      }
+    ],
+    "check": "Saving a model leaves physical inventory unchanged. Resolve missing rates and protect necessary spares before acting on a recommendation."
+  }
+]

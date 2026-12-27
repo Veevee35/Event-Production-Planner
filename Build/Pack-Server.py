@@ -6,9 +6,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 kit = Path(sys.argv[1])
 files = [root / 'ShowServer' / f for f in
-         ('server.py','live.py','resilience.py','cluster.py', 'channels.py', 'deltas.py', 'portal.html', 'portal.js', 'portal.css', 'sw.js', 'README.md')]
-files.extend(root / 'ShowPlanner' / f for f in ('jsQR.js','live-ui.css','live-ui.js','beltpack.html','beltpack.js','channels.js','channel-audio.js','channels.css'))
-files.extend(root.parent / 'Docs' / f for f in ('Resilience.md','Intercom.md'))
+         ('server.py','rehearse.py','switchwatch.py','studio.py','live.py','resilience.py','cluster.py', 'channels.py', 'deltas.py', 'portal.html', 'portal.js', 'portal.css', 'sw.js', 'README.md')]
+files.extend(root / 'ShowPlanner' / f for f in ('jsQR.js','sheets62.js','live-ui.css','live-ui.js','beltpack.html','beltpack.js','channels.js','channel-audio.js','channels.css'))
+files.extend(root.parent / 'Docs' / f for f in ('Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Resilience.md','Intercom.md'))
 with zipfile.ZipFile(kit, 'w') as archive:
     for path in files:
         archive.writestr(zipfile.ZipInfo(path.name), path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)

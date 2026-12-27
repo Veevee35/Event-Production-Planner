@@ -2,6 +2,16 @@
 
 Run this optional service on a trusted host or two workers with an independent witness. See Resilience.md in the kit for the dashboard, offline recovery, failover and load tests. It stores operations, users, published field packets, client estimates, reports and review history in SQLite. Local Operations and Windows file shares continue to work independently. Use the same Planner release on each desk.
 
+## Upgrade to 6.2.0
+
+Stop the service and back up the workspace, including any active journal. Extract the complete kit into a new directory. Use **serve** with the existing database and HTTPS settings. Avoid initializing a replacement database. Upgrade the gateway and both workers together when failover is configured. Update each desk and reload each phone page.
+
+- **Design62.md** covers shared design history, Show Lock, published media and drawing review. Media chunks, drawing revisions and notes increase database and backup sizes. Retain adequate disk space on every replica.
+- **Intercom62.md** explains the new headset checks, control keys, presets, call lights and audio bridge.
+- **Caller62.md** explains the presenter display, private messages, rehearsal timeline and isolated stress simulator. Run **python -B rehearse.py --gui** on a test computer with Tk installed. Keep the simulator away from an active show.
+- **AV62.md** explains the optional monitoring adapter and its local prerequisites. Only use interfaces and switches provided by the network owner.
+- **Purchasing62.md** describes the Financials workflow.
+
 ## Prepare a host
 
 1. Extract **PlannerServer.zip** to a dedicated folder on a machine with Python 3.10 or later. No extra Python packages are needed. Run under a dedicated account. Restrict access to the service, database, backups and certificates.

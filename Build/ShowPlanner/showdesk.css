@@ -1,0 +1,27 @@
+#sd-room{background:#101f31;color:#e6f2fd;width:min(940px,94vw);max-width:96vw;max-height:92vh;padding:0;border:1px solid #43617d;border-radius:13px;box-shadow:0 16px 70px #020913bb}
+#sd-room::backdrop{background:#030d1bbf}
+#sd-room .sd-head,#sd-room .sd-tabs,.sd-bar,#sd-room .sd-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#sd-room .sd-head{padding:12px 20px;background:#1e354d;justify-content:space-between;font-size:17px}
+#sd-room .sd-tabs{padding:12px 20px;border-bottom:1px solid #385069}
+#sd-room .sd-on,#sd-room button[data-sd="publish"],#sd-room button[data-sd="issue"]{background:#125d89;border-color:#5cc9f2}
+#sd-room main{display:block;overflow:visible;padding:16px 20px;max-width:100%;margin:0;height:auto}
+#sd-room article{padding:13px 0;border-bottom:1px solid #324c64}
+#sd-room .sd-actions{margin:12px 0}
+#sd-room label,#sd-room small,#sd-room p{color:#bcd0e5;line-height:1.5}
+#sd-room label:not(.sd-row){display:block;margin:5px 0}
+#sd-room label>input:not([type=checkbox]),#sd-room label>select{display:block;width:100%}
+#sd-room input[type=checkbox]{width:auto;accent-color:#56c6ff}
+#sd-room .sd-row{padding:9px 2px;display:grid;gap:10px;grid-template-columns:24px 1.5fr 1fr 90px;border-top:1px solid #284158}
+#sd-room .sd-row:hover{background:#193852}
+#sd-room .sd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:center}
+#sd-room output,#sd-room small,.sd-bar output{display:block;overflow-wrap:anywhere}
+#sd-room output{position:sticky;bottom:0;padding:16px 20px;background:#203852;color:#ffcf8c}
+#sd-room output:empty{display:none}
+.sd-bar{padding:10px 0}.sd-bar output{color:#76d7e7}.sd-bar .warning{color:#ffc073}
+#sd-room [data-sd=preview]{margin-top:15px}
+#sd-room[aria-busy=true] main button{opacity:.65}
+body.sd-locked #sync{color:#ffbc66;font-weight:bold}
+body.sd-locked #page{opacity:.78}
+@media(max-width:600px){#sd-room .sd-row{grid-template-columns:22px 1fr 1fr}#sd-room .sd-row small{display:none}}
+#sd-room .sd-drawing{display:block;background:#f5f9fd;border-radius:5px;max-height:54vh}
+#sd-room [data-sd^=detail-] .sd-drawing{max-height:none}

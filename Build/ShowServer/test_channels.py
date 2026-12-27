@@ -144,10 +144,10 @@ class Channels(unittest.TestCase):
     def grant(self, role='planner'):
         return self.api('grant', name='Other', role=role, show='set', days=1)
 
-    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False, opus=False):
+    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False, opus=False, console=False):
         c = Client(self, 'http://127.0.0.1:9921')
         self.assertEqual(c.status, 101)
-        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct, opus=opus)
+        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct, opus=opus, console=console)
         if denied:
             c.closed(4003)
         else:
@@ -157,6 +157,52 @@ class Channels(unittest.TestCase):
             c.stream = c.members[-1]['stream']
             c.identity = c.members[-1]['id']
         return c
+
+    def test_private_lamp_and_line_check(self):
+        a = self.connect(console=True)
+        tech, lights = self.grant('technician'), self.grant('technician')
+        self.api('publish', show='set', audience='field', tag='1', details={
+            'version':1,'id':'set','show':'Test','venue':'Hall','warehouse':'Shop',
+            'events':[],'tasks':[],'units':[],'cables':[],'trips':[]})
+        b, c = self.connect(tech['key'], console=True), self.connect(lights['key'], console=True)
+        a.expect('roster'); a.expect('roster'); b.expect('roster')
+        a.send('beacon',peer=b.identity,name='Spoofed')
+        ack=a.expect('signalSent')
+        self.assertEqual(ack['people'],[b.identity])
+        signal=b.expect('signal')
+        self.assertEqual(signal['name'],'Lead')
+        c.send('confirmSignal',code=signal['code'])
+        c.expect('error')
+        b.send('confirmSignal',code=signal['code'])
+        self.assertEqual(a.expect('signalReply')['peer'],b.identity)
+        b.send('confirmSignal',code=signal['code'])
+        b.expect('error')
+        c.send('roll');c.expect('error')
+        a.send('roll')
+        line=a.expect('signalSent')
+        self.assertEqual(set(line['people']),{b.identity,c.identity})
+        for p in (b,c):
+            self.assertEqual(p.expect('signal')['code'],line['code'])
+            p.send('confirmSignal',code=line['code'],heard=p is b)
+            self.assertEqual(a.expect('signalReply')['heard'],p is b)
+        a.send('roll');a.expect('error')
+        b.route((a,b,c),listen=['Production'])
+        a.route((a,b,c),talk=['Production'])
+        a.speak(bytes(640));b.hear(a,bytes(640))
+        b.send('probe',seq=42)
+        self.assertEqual(b.expect('probe'),dict(type='probe',seq=42,dropped=0,sent=1))
+
+    def test_signals_reject_disjoint_assignments(self):
+        operator=self.grant()
+        who=self.api('login')['user']['id']
+        self.api('intercom',show='set',op='assign',id=who,channels=['Production'],version=0)
+        self.api('intercom',show='set',op='assign',id=operator['id'],channels=['Stage'],version=1)
+        a=self.connect(console=True)
+        b=self.connect(operator['key'],channel='Stage',console=True)
+        a.expect('roster')
+        a.send('beacon',peer=b.identity);a.expect('error')
+        a.send('roll');a.expect('error')
+        b.barrier()
 
     def crew(self, size=3):
         peers = []

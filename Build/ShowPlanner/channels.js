@@ -28,6 +28,7 @@ function create({origin=location.origin,key,user},show,name){
         <details hidden><summary>Monitor channels</summary><div class="rc-monitor-list"></div></details>
       </div>
     </div>
+    <div class="rc-lamp" role="alert" hidden></div>
     <div class="rc-dock">
       <button type="button" class="rc-launch" aria-controls="rc-panel" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -61,8 +62,10 @@ function create({origin=location.origin,key,user},show,name){
           </button>
         </div>
         <div class="rc-row rc-recipient"><small class="rc-presence"></small>
+          <button type="button" class="rc-beacon">Call light</button>
           <button class="rc-invite" type="button">Whisper mode</button>
         </div>
+        <small class="rc-signal-note" role="status"></small>
         <small class="rc-audio-note"></small>
         <div class="rc-dm-log" role="log" tabindex="0" aria-label="Direct messages" aria-relevant="additions"></div>
         <form class="rc-row rc-compose" autocomplete="off">
@@ -92,6 +95,51 @@ function create({origin=location.origin,key,user},show,name){
             </div>
             <small class="rc-format"></small>
           </details>
+          <div class="rc-tools">
+            <details class="rc-health">
+              <summary>Line check &amp; diagnostics</summary>
+              <div class="rc-pad">
+                <div class="rc-stats">
+                  <div>Round trip<strong class="rc-rtt">—</strong></div>
+                  <div>Jitter<strong class="rc-jitter">—</strong></div>
+                  <div>Relay loss<strong class="rc-loss">—</strong></div>
+                </div>
+                <small class="rc-counts">Waiting for audio.</small>
+                <div class="rc-row"><strong>Mic</strong><meter class="rc-meter" min="0" low="5" high="55" optimum="36" max="60" value="0" aria-label="Input level"></meter><output class="rc-db">Off</output></div>
+                <button type="button" class="rc-loop">Test headset for 10 s</button>
+                <small class="rc-loop-note">Join voice and enable a muted mic. Headphones only. Your test stays local.</small>
+                <button type="button" class="rc-roll" hidden>Request crew check</button>
+                <div class="rc-replies" role="status"></div>
+              </div>
+            </details>
+            <details class="rc-mypreset">
+              <summary>My mix presets</summary>
+              <div class="rc-pad">
+                <small>Save talk, listen, pan, volume, solo and mutes on this device. Recalls close the mic.</small>
+              </div>
+            </details>
+            <details class="rc-hardware">
+              <summary>Stream Deck &amp; shortcuts</summary>
+              <div class="rc-pad">
+                <div class="rc-row"><button type="button" class="rc-pair">Connect USB</button>
+                  <label><input type="checkbox" class="rc-keys">Shortcuts</label></div>
+                <small class="rc-hint">15-key Stream Deck 2019 or Mk.2. Close other controllers before connecting.</small>
+                <div class="rc-padkeys" role="group" aria-label="Physical key positions"></div>
+                <div class="rc-row"><strong class="rc-keylabel">Key 1</strong><select class="rc-command" aria-label="Key command"></select></div>
+                <small class="rc-keytip"></small>
+              </div>
+            </details>
+            <details class="rc-bridge">
+              <summary>External intercom bridge</summary>
+              <div class="rc-pad">
+                <small>Use a dedicated account. Select an interface input from external comms and a separate return output in Audio setup. Exclude the return from the input at the external mixer.</small>
+                <button type="button" class="rc-discover">Request device access</button>
+                <label><input class="rc-linked" type="checkbox">External interface mode</label>
+                <label>Send trim<select class="rc-inlevel" aria-label="Bridge send trim"><option value="0">0 dB</option><option value="-6" selected>−6 dB</option><option value="-12">−12 dB</option><option value="-18">−18 dB</option></select></label>
+                <small class="rc-bridge-note">Disables Whisper and local loopback. Join voice, select buses, then open your mic to send audio.</small>
+              </div>
+            </details>
+          </div>
           <div class="rc-controls" hidden>
             <div class="rc-buses">
               <div class="rc-guide"><strong>Voice routing</strong><small>Choose each side independently.</small></div>
@@ -127,6 +175,9 @@ function create({origin=location.origin,key,user},show,name){
       ${manager?`
         <div class="rc-admin" hidden>
           <div class="rc-row"><strong>Booking channels</strong><button class="rc-refresh">Refresh</button></div>
+          <details class="rc-planpreset rc-tools"><summary>Crew assignment presets</summary>
+            <div class="rc-pad"><small>Save all assignments and priority rights from the last refresh on this device. Review changes before applying to the booking.</small></div>
+          </details>
           <form class="rc-row rc-create" autocomplete="off">
             <input class="rc-new" placeholder="New channel name" aria-label="New channel name" maxlength="40" required>
             <button class="rc-add">Add</button>
@@ -173,7 +224,7 @@ function create({origin=location.origin,key,user},show,name){
   let direct=false,privatePage=false,contacts=[],recipient=null,threadReady=false,call=null,onlineKey='';
   let directoryTimer,loadingThread=null;
   let priority=false,canPriority=false,opus=false,monitorAvailable=false,monitor=false;
-  let pack=null;
+  let pack=null,consoleMode=false,localTest=null,board=null,txDrops=0;
   const strips=new Map(),monitors=new Set(),nativeInputs=new Map();
   const priorityKey=find('.rc-priority'),monitorOn=find('.rc-monitor-on'),
     inputDevice=find('.rc-in'),outputDevice=find('.rc-out'),buffer=find('.rc-buffer');
@@ -245,6 +296,7 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-format').textContent=(usingOpus()?'Opus · 24 kb/s target':'PCM · 256 kb/s')+
       (voice?.mic?.native?' · Windows microphone':'')+' · '+(Number(buffer.value)*20)+' ms buffer';
     statusPack();
+    consoleStatus();
   }
   const connected=()=>channels.length?'Connected':'Connected. No channels assigned.';
   const update=()=>status(state.textContent);
@@ -253,13 +305,13 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-dock').hidden=open;panel.hidden=!open;
     launch.setAttribute('aria-expanded',String(open));
     if(open){
-      find('.rc-top').after(whisper);
+      find('.rc-top').after(whisper,lamp);
       if(!privatePage&&!managing)unread=0;
       log.scrollTop=log.scrollHeight;
       (managing?manage:!ready||!channels.length?join:privatePage?contact:channel).focus({preventScroll:true});
       panel.scrollTop=0;
       if(privatePage){dmLog.scrollTop=dmLog.scrollHeight;markRead()}
-    }else{root.prepend(whisper);launch.focus()}
+    }else{root.prepend(whisper,lamp);launch.focus()}
     update();
   }
   launch.onclick=()=>toggle(true);
@@ -331,12 +383,15 @@ function create({origin=location.origin,key,user},show,name){
       badge.hidden=!count;badge.textContent=count;
     }
     const other=online(recipient);
-    invite.disabled=!ready||!person||!other?.direct||!!call;
+    invite.disabled=!ready||!person||!other?.direct||!!call||bridge.checked;
+    find('.rc-beacon').disabled=!consoleMode||!ready||!person||!other;
+    find('.rc-accept').disabled=bridge.checked;
     invite.hidden=!!call;
     find('.rc-contacts-refresh').hidden=!!call;
     find('.rc-presence').textContent=!person?'No crew contacts share a channel.':
       !other?'Offline · Leave a message':!other.direct?'Online · Voice update required':'Online · One-to-one';
     find('.rc-audio-note').textContent=privateVoice()?(monitor?'Crew monitor on. Mic goes only to the caller.':'Crew audio is off. Direct texts go to the selected recipient.'):
+      bridge.checked?'Disable external interface mode before starting or accepting Whisper.':
       activeMic()?'Crew mic live. Starting a whisper leaves crew audio.':
       'Whisper mode starts a private voice call. Your mic starts off.';
     dmInput.disabled=!ready||!threadReady||!person||dmPending.has(recipient);
@@ -461,6 +516,7 @@ function create({origin=location.origin,key,user},show,name){
   // Never reuse a group capture stream in a whisper, or a whisper stream
   // on crew talk buses. The new output opens from the invite/accept gesture.
   function prepareCall(next){
+    if(bridge.checked)return false;
     closeVoice();
     monitor=monitorOn.checked=false;
     monitors.clear();
@@ -513,6 +569,11 @@ function create({origin=location.origin,key,user},show,name){
       return;
     }
     if(next.state==='incoming'){
+      if(bridge.checked){
+        send({type:'whisper',op:'decline',call:next.call});
+        return;
+      }
+      stopTest();
       if(privateVoice())closeVoice();
       call=next;
       alert.textContent='';
@@ -584,6 +645,7 @@ function create({origin=location.origin,key,user},show,name){
       }
     }
     members=list;
+    board?.choices();
     const key=members.map(m=>m.id).sort().join(',');
     if(key!==onlineKey){
       onlineKey=key;
@@ -657,12 +719,15 @@ function create({origin=location.origin,key,user},show,name){
     version=msg.version;
     const opening=msg.type==='ready';
     if(opening){
+      consoleMode=!!msg.console;
       direct=!!msg.direct;opus=!!msg.opus;monitorAvailable=!!msg.monitor;
     }
     canPriority=!!msg.canPriority;
     if(priority&&!canPriority)release();
     if(!direct)privatePage=false;
     channels=msg.channels;
+    if(!opening)clearSignals();
+    board?.choices();
     if(!opening){
       for(const m of members){delete m.tail}
       clearAudio();
@@ -705,6 +770,7 @@ function create({origin=location.origin,key,user},show,name){
     if(data instanceof ArrayBuffer){
       if(!voice||starting||voice.ctx.state!=='running'||data.byteLength<5)return;
       const id=new DataView(data).getUint32(0,true);
+      trackArrival(id);
       if(!voice.listening?.has(id))return;
       if(data.byteLength===644)voice.push(data);
       else if(opus&&data.byteLength<=504){
@@ -721,6 +787,7 @@ function create({origin=location.origin,key,user},show,name){
       case 'history':
         if(msg.channel===channel.value&&channels.includes(msg.channel))chat(msg.channel,msg.messages);
         break;
+      case 'probe':case 'signal':case 'signalSent':case 'signalReply':consoleEvent(msg);break;
       case 'pulse':watch(30000);break;
       case 'roster':roster(msg.members);break;
       case 'contactsChanged':invalidateContacts();refreshDirectory(150);break;
@@ -740,6 +807,8 @@ function create({origin=location.origin,key,user},show,name){
         break;
       case 'message':if(msg.channel===focused)add(msg.message);break;
       case 'error':
+        if(msg.request==='beacon')find('.rc-signal-note').textContent=msg.message;
+        if(msg.request==='roll')find('.rc-replies').textContent=msg.message;
         if(msg.request==='whisper'){
           // Crossed invites can result in a valid incoming ring followed
           // by rejection of our own invite. Preserve the incoming call.
@@ -817,6 +886,7 @@ function create({origin=location.origin,key,user},show,name){
           return;
         }
         config=body;
+        planPreset.reset();
         const labels=config.accounts.map(a=>a.name+' · '+a.role),unique=new Set(),duplicates=new Set();
         for(const label of labels){
           if(unique.has(label))duplicates.add(label);
@@ -831,7 +901,7 @@ function create({origin=location.origin,key,user},show,name){
         find('.rc-add').disabled=config.channels.length>=32;
         if(change.op==='add')fresh.value='';
         note.textContent=change.op==='assign'?'Assignment saved.':change.op==='add'?'Channel added.':
-          change.op==='remove'?'Channel removed.':config.channels.length+' of 32 channels';
+          change.op==='preset'?'Crew preset applied.':change.op==='remove'?'Channel removed.':config.channels.length+' of 32 channels';
       }catch{
         if(loading===controller)note.textContent='Connection interrupted. Refresh to check current settings.';
       }finally{
@@ -839,6 +909,30 @@ function create({origin=location.origin,key,user},show,name){
         if(loading===controller){loading=null;admin.removeAttribute('inert')}
       }
     }
+    const planPreset=presetEditor('planpreset',()=>{
+      if(!consoleMode||!config||config.version!==version)throw Error('Refresh before saving.');
+      return {names:config.channels,plan:config.accounts.map(a=>({
+        id:a.id,priority:a.priority,channels:a.automatic?null:a.channels
+      }))};
+    },(snapshot,name,commit)=>{
+      if(!consoleMode||!config||config.version!==version)throw Error('Refresh before recalling.');
+      const accounts=new Map(config.accounts.map(a=>[a.id,a]));
+      const {names,plan}=snapshot;
+      if(JSON.stringify(names)!==JSON.stringify(config.channels)||plan.length!==accounts.size||
+        plan.some(a=>!accounts.has(a.id)))throw Error('Channels or crew changed. Save a new preset.');
+      if(commit){settings({op:'preset',name,names,plan});return}
+      const changes=[];
+      for(const item of plan){
+        const before=accounts.get(item.id);
+        if(before.priority!==item.priority||JSON.stringify(before.automatic?null:before.channels)!==JSON.stringify(item.channels)){
+          const title=before.name+' · '+before.role+' · '+before.id.slice(-6);
+          const targets=item.channels===null?'all current and future channels':item.channels.join(', ')||'no channels';
+          changes.push(title+' → '+targets+(item.priority?' • priority':' • standard'));
+        }
+      }
+      if(!changes.length)throw Error('Assignments and priority rights already match.');
+      return 'Apply to this booking for every operator?\n'+changes.join('\n');
+    });
     find('.rc-create').onsubmit=e=>{e.preventDefault();if(config&&fresh.value.trim())settings({op:'add',name:fresh.value.trim()})};
     find('.rc-confirm').onclick=()=>{if(config)settings({op:'remove',name:removeName.value})};
     find('.rc-save').onclick=()=>{
@@ -867,7 +961,7 @@ function create({origin=location.origin,key,user},show,name){
     watch(12000);
     ws.onopen=async()=>{
       const codec=await window.TSAVRadioCodec?.supported();
-      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,opus:!!codec}));
+      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,console:true,opus:!!codec}));
     };
     ws.onmessage=e=>{if(current===ws)receive(e.data)};
     ws.onclose=e=>{
@@ -889,7 +983,8 @@ function create({origin=location.origin,key,user},show,name){
   }
   function disconnect(){
     clearTimeout(retry);clearTimeout(deadline);clearTimeout(directoryTimer);
-    ready=false;pending=false;switching=false;closeVoice();
+    ready=false;pending=false;switching=false;consoleMode=false;closeVoice();
+    board?.reset();resetHealth();clearSignals();
     call=null;direct=false;contacts=[];monitor=monitorOn.checked=false;opus=false;canPriority=false;onlineKey='';loadingThread=null;dmPending.clear();
     threadReady=false;dmLog.replaceChildren();dmSeen.clear();dmInput.value='';options();
     managing=false;loading?.abort();loading=null;config=null;
@@ -1048,7 +1143,10 @@ function create({origin=location.origin,key,user},show,name){
     update();
   }
   function write(pcm,id){
-    if(!tx||tx!==id||!voice||pcm.byteLength!==640)return;
+    if(!voice||pcm.byteLength!==640)return;
+    if(localTest&&localTest.id===id){testPlayback(pcm);return}
+    if(!tx||tx!==id)return;
+    readMeter(pcm,bridge.checked?10**(Number(trim.value)/20):1);
     if(usingOpus()){
       try{
         voice.codec.encode(pcm,id,privateVoice()?call.call:0);
@@ -1059,7 +1157,8 @@ function create({origin=location.origin,key,user},show,name){
     writePCM(pcm,id);
   }
   function writePCM(pcm,id){
-    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>=3200)return;
+    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
+    if(ws.bufferedAmount>=3200){txDrops++;return}
     if(privateVoice()){
       if(call.state!=='active'||pcm.byteLength!==640)return;
       const packet=new Uint8Array(644);
@@ -1069,11 +1168,13 @@ function create({origin=location.origin,key,user},show,name){
     }else if(activeMic())ws.send(pcm);
   }
   function sendOpus(data,id){
-    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>=3200)return;
+    if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
+    if(ws.bufferedAmount>=3200){txDrops++;return}
     const target=new DataView(data.buffer).getUint32(0,true);
     if(privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
   }
   async function startVoice(){
+    if(bridge.checked&&!bridgeReady()){bridgeReport();return}
     alert.textContent='';starting=true;muted=false;update();
     let current;
     try{
@@ -1109,7 +1210,7 @@ function create({origin=location.origin,key,user},show,name){
         const out=ctx.createMediaStreamDestination();
         await player.setSinkId(sink);
         if(current!==voice)return;
-        current.node.connect(out);
+        current.node.connect(out);current.sink=out;
         player.srcObject=out.stream;
         await player.play();
         if(current!==voice)return;
@@ -1125,7 +1226,7 @@ function create({origin=location.origin,key,user},show,name){
     }
   }
   function closeMic(){
-    release();
+    stopTest();release();
     voice?.mic?.stop();
     if(voice)voice.mic=null;
     openingMic=false;update();
@@ -1182,7 +1283,8 @@ function create({origin=location.origin,key,user},show,name){
         if(current!==voice||!window.TSAVNativeMic||(device&&!native))throw error;
         current.push({nativeOptions:{echo,noise,agc}});
         source=await window.TSAVNativeMic.open(pcm=>{
-          if(voice===current&&tx)current.push({nativePCM:pcm,token:tx});
+          const id=tx||localTest?.id;
+          if(voice===current&&id)current.push({nativePCM:pcm,token:id});
         },failed,native);
       }
       if(current!==voice||!openingMic){source.stop();return}
@@ -1191,7 +1293,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   mic.onclick=()=>voice.mic?closeMic():enableMic();
   function press(open=false,urgent=false){
-    if((urgent&&!canPriority)||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
+    if(localTest||(urgent&&!canPriority)||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
     if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
     alert.textContent='';
     latched=open;held=!open;priority=urgent;
@@ -1217,7 +1319,7 @@ function create({origin=location.origin,key,user},show,name){
     press();
   };
   ptt.oncontextmenu=e=>e.preventDefault();
-  ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=ptt.onblur=releaseHold;
+  ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=ptt.onblur=()=>{if(!priority)releaseHold()};
   ptt.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)press()}};
   ptt.onkeyup=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();releaseHold()}};
   priorityKey.onpointerdown=e=>{
@@ -1226,7 +1328,7 @@ function create({origin=location.origin,key,user},show,name){
     press(false,true);
   };
   priorityKey.oncontextmenu=e=>e.preventDefault();
-  priorityKey.onpointerup=priorityKey.onpointercancel=priorityKey.onlostpointercapture=priorityKey.onblur=releaseHold;
+  priorityKey.onpointerup=priorityKey.onpointercancel=priorityKey.onlostpointercapture=priorityKey.onblur=()=>{if(priority)releaseHold()};
   priorityKey.onkeydown=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)press(false,true)}};
   priorityKey.onkeyup=ptt.onkeyup;
   function statusPack(){
@@ -1240,7 +1342,7 @@ function create({origin=location.origin,key,user},show,name){
         speaking:members.filter(m=>m.talk.includes(c)).map(m=>m.id===user.id?'You':m.name),
         muted:strips.get(c)?.mute||strips.get(c)?.gain===0})),
       muted,enabled:!!voice?.mic,selected:targets.size,held,latched,priority,canPriority,tx:!!tx,
-      status:floor.textContent
+      signal:signalLabel(),status:floor.textContent
     }});
   }
   function closePack(silenceMic=false){
@@ -1311,7 +1413,523 @@ function create({origin=location.origin,key,user},show,name){
     }catch{fail()}
     update();
   };
-  const visibility=()=>{if(document.hidden)release();else markRead()};
+  // A preset contains route names or account IDs only. Access keys, message text,
+  // microphone state and call history are never written to the browser store.
+  function storeName(kind){return 'tsav.intercom.'+JSON.stringify([origin,show,user.id,kind])}
+  function presetEditor(kind,capture,recall){
+    const pad=find('.rc-'+kind+' .rc-pad');
+    pad.insertAdjacentHTML('beforeend',`
+      <div class="rc-row"><input placeholder="Rehearsal, Doors, Show, Strike…" maxlength="40" aria-label="Preset name">
+        <button type="button" class="rc-store">Save new</button></div>
+      <div class="rc-row"><select aria-label="Saved preset"></select>
+        <button type="button" class="rc-recall">Review</button><button type="button" class="rc-forget">Delete</button></div>
+      <small role="status"></small>
+      <div class="rc-row" hidden><button type="button" class="rc-apply">Apply preset</button><button type="button" class="rc-abort">Cancel</button></div>`);
+    const field=pad.querySelector('input'),list=pad.querySelector('select'),report=pad.querySelector('[role=status]');
+    const apply=pad.querySelector('.rc-apply'),cancel=pad.querySelector('.rc-abort');
+    const read=()=>{
+      try{
+        const values=JSON.parse(localStorage.getItem(storeName(kind))||'[]');
+        return new Map(values);
+      }catch{return new Map()}
+    };
+    let pending=null;
+    function reset(message=''){
+      report.textContent=message;
+      apply.parentElement.hidden=true;
+      pending=null;
+    }
+    function refresh(selected){
+      const values=read();
+      list.replaceChildren(...Array.from(values.keys(),name=>new Option(name,name)));
+      if(values.has(selected))list.value=selected;
+      for(const el of [list,pad.querySelector('.rc-forget'),pad.querySelector('.rc-recall')])el.disabled=!list.length;
+    }
+    function save(values,selected,message){
+      try{
+        localStorage.setItem(storeName(kind),JSON.stringify([...values]));
+        reset(message);refresh(selected);
+      }catch{reset('Storage unavailable. Check browser settings.')}
+    }
+    pad.querySelector('.rc-store').onclick=()=>{
+      const name=field.value.trim(),values=read();
+      if(!name||values.has(name)||values.size>=24)return reset('Enter a new name. Keep up to 24 presets.');
+      try{values.set(name,capture());save(values,name,'Saved on this device.');field.value=''}
+      catch(e){reset(e.message)}
+    };
+    function review(remove){
+      const name=list.value,value=read().get(name);
+      if(!value){refresh();return reset('Preset unavailable.')}
+      try{
+        report.textContent=remove?'Remove '+name+' from this device?':recall(value,name,false);
+        pending={value,name,remove};
+        apply.textContent=remove?'Confirm delete':'Apply preset';
+        apply.parentElement.hidden=false;
+      }catch(e){reset(e.message)}
+    }
+    pad.querySelector('.rc-forget').onclick=()=>review(true);
+    pad.querySelector('.rc-recall').onclick=()=>review(false);
+    list.onchange=cancel.onclick=()=>reset();
+    apply.onclick=()=>{
+      if(!pending)return;
+      const {name,remove,value}=pending,values=read();
+      if(JSON.stringify(values.get(name))!==JSON.stringify(value))return reset('Preset changed. Review it again.');
+      if(remove){values.delete(name);save(values,null,'Preset deleted.');return}
+      try{
+        reset(kind==='planpreset'?'Check the result under Save assignment.':'Applied. Mic off.');
+        recall(value,name,true);
+      }catch(e){reset(e.message)}
+    };
+    refresh();
+    return {reset};
+  }
+  presetEditor('mypreset',()=>({talk:routeNames(targets),listen:routeNames(rx),strips:[...strips],muted}),
+    (value,name,commit)=>{
+      const {listen,talk}=value,settings=new Map(value.strips);
+      const applicable=c=>channels.includes(c);
+      if(!talk.every(applicable)||!listen.every(applicable))throw Error('This preset needs channels you no longer have.');
+      if(!commit)return 'Listen · '+(listen.join(', ')||'None')+(value.muted?' (muted)':'')+
+        '\nTalk · '+(talk.join(', ')||'None')+'\nApply saved mixer settings and close mic?';
+      if(call||!ready||starting)throw Error('Wait for crew voice to be available.');
+      stopTest();release();clearAudio();
+      rx.clear();targets.clear();
+      for(const c of listen)rx.add(c);
+      for(const c of talk)targets.add(c);
+      muted=!!value.muted;
+      for(const c of channels){
+        const s=settings.get(c);
+        if(s)strips.set(c,{gain:Math.max(0,Math.min(150,Number(s.gain)||0)),
+          pan:Math.max(-100,Math.min(100,Number(s.pan)||0)),mute:!!s.mute,solo:!!s.solo});
+      }
+      drawRoutes();routes();update();
+    });
+
+  // A call light is a visual notification with a one-time acknowledgment.
+  // The server chooses the recipients of a line check from the current roster.
+  const lamp=find('.rc-lamp'),roll=find('.rc-roll'),signalNote=find('.rc-signal-note');
+  const signals=new Map(),rounds=new Map();
+  function clearSignals(){
+    signals.clear();rounds.clear();
+    signalNote.textContent=find('.rc-replies').textContent='';
+    lamp.hidden=true;lamp.replaceChildren();
+    statusPack();
+  }
+  function signalLabel(){
+    const msg=signals.values().next().value;
+    return msg?(msg.mode==='roll'?'Line check · ':'Call light · ')+msg.name:'';
+  }
+  function respond(signal,heard=true){
+    if(!signal||!signals.has(signal.code))return;
+    send({type:'confirmSignal',code:signal.code,heard});
+    signals.delete(signal.code);drawSignals();
+  }
+  function drawSignals(){
+    const msg=signals.values().next().value;
+    lamp.replaceChildren();lamp.hidden=!msg;
+    if(msg){
+      const heading=document.createElement('strong');
+      heading.textContent=signalLabel()+(signals.size>1?' (+'+(signals.size-1)+')':'');
+      lamp.append(heading);
+      const replies=msg.mode==='roll'?['I hear you','No audio']:['Acknowledge'];
+      const row=document.createElement('div');row.className='rc-row';
+      replies.forEach((reply,i)=>{
+        const button=document.createElement('button');
+        button.type='button';button.textContent=reply;button.onclick=()=>respond(msg,!i);
+        row.append(button);
+      });
+      lamp.append(row);
+    }
+    statusPack();board?.lights();
+  }
+  function ring(id){if(id&&consoleMode)send({type:'beacon',peer:id})}
+  find('.rc-beacon').onclick=()=>ring(recipient);
+  roll.onclick=()=>{if(manager&&consoleMode)send({type:'roll'})};
+  function drawRound(round){
+    const rows=[...round.people].map(([id,p])=>p.name+' · '+(p.answer||
+      (round.until<=performance.now()?'No reply':!online(id)?'Offline':'Waiting')));
+    if(round.mode==='beacon')signalNote.textContent='Call light · '+rows[0];
+    else find('.rc-replies').textContent=rows.join('\n');
+  }
+  function consoleEvent(msg){
+    if(msg.type==='probe'){
+      if(msg.seq!==probe.seq)return;
+      find('.rc-rtt').textContent=(performance.now()-probe.at).toFixed(1)+' ms';
+      const total=msg.dropped+msg.sent;
+      find('.rc-loss').textContent=total?(100*msg.dropped/total).toFixed(2)+'%':'—';
+      find('.rc-counts').textContent=msg.sent.toLocaleString()+' sent by relay • '+msg.dropped+
+        ' relay drops • '+txDrops+' uplink drops';
+      return;
+    }
+    if(msg.type==='signal'){
+      for(const [code,item] of signals)if(item.mode===msg.mode&&item.peer===msg.peer)signals.delete(code);
+      signals.set(msg.code,{...msg,until:performance.now()+60000});drawSignals();
+    }else if(msg.type==='signalSent'){
+      const people=new Map(msg.people.map(id=>{
+        const name=online(id)?.name||'Crew';
+        return [id,{name:members.filter(a=>a.name===name).length>1?name+' '+id.slice(-6):name}];
+      }));
+      for(const [code,r] of rounds)if(r.mode===msg.mode&&(r.mode==='roll'||r.people.has(msg.people[0])))rounds.delete(code);
+      const round={mode:msg.mode,people,until:performance.now()+60000};
+      rounds.set(msg.code,round);drawRound(round);
+    }else{
+      const round=rounds.get(msg.code),p=round?.people.get(msg.peer);
+      if(p){p.answer=round.mode==='beacon'?'Acknowledged':msg.heard?'Hearing':'No audio';drawRound(round)}
+    }
+  }
+
+  // Use 20 ms interarrival variation for jitter. WS is reliable, so relay
+  // drops and local backpressure are distinct from radio/IP packet loss.
+  const probe={seq:0},arrivals=new Map(),health=find('.rc-health'),loop=find('.rc-loop');
+  const meter=find('.rc-meter'),db=find('.rc-db'),loopNote=find('.rc-loop-note');
+  let nextProbe=0,jitter=null,peak=0,lastReading=0;
+  function trackArrival(id){
+    if(!health.open)return;
+    const now=performance.now(),interval=now-(arrivals.get(id)??-1000);
+    if(interval<180)jitter=((jitter??0)*15+Math.abs(interval-20))/16;
+    if(arrivals.size>128)arrivals.clear();
+    arrivals.set(id,now);
+  }
+  function readMeter(pcm,factor=1){
+    const samples=new Int16Array(pcm);
+    for(let i=0;i<samples.length;i++){
+      if(factor!==1)samples[i]=Math.round(samples[i]*factor);
+      peak=Math.max(peak,Math.abs(samples[i]));
+    }
+    lastReading=performance.now();
+  }
+  function resetHealth(){
+    nextProbe=txDrops=peak=lastReading=0;jitter=null;arrivals.clear();
+    for(const cls of ['.rc-rtt','.rc-jitter','.rc-loss'])find(cls).textContent='—';
+    find('.rc-counts').textContent='Waiting for audio.';
+    meter.value=0;db.textContent='Off';
+  }
+  function healthTick(){
+    if(!ready)return;
+    const now=performance.now();
+    for(const [code,msg] of signals)if(msg.until<=now){signals.delete(code);drawSignals()}
+    for(const [code,r] of rounds)if(r.until<=now){drawRound(r);rounds.delete(code)}
+    if(!health.open||panel.hidden||room.hidden)return;
+    if(consoleMode&&now>=nextProbe){
+      probe.at=now;send({type:'probe',seq:++probe.seq});nextProbe=now+2000;
+    }
+    const level=Math.max(-60,Math.round(20*Math.log10(peak/32768)));
+    db.textContent=lastReading&&now-lastReading<400?level+' dBFS':'Off';
+    meter.value=level+60;peak=0;
+    find('.rc-jitter').textContent=jitter===null?'—':jitter.toFixed(1)+' ms';
+  }
+  const healthTimer=setInterval(healthTick,200);
+  health.ontoggle=()=>{arrivals.clear();jitter=null;if(!health.open)stopTest();else healthTick()};
+  function stopTest(){
+    if(!localTest)return;
+    const prev=localTest;localTest=null;
+    clearTimeout(prev.deadline);
+    prev.gain.disconnect();
+    silence();
+    loopNote.textContent='Test stopped. Use headphones for the next test.';
+    update();
+  }
+  function testPlayback(pcm){
+    const ctx=voice.ctx,run=localTest;
+    readMeter(pcm);
+    const data=ctx.createBuffer(1,320,16000),samples=data.getChannelData(0);
+    const raw=new Int16Array(pcm);
+    for(let i=0;i<raw.length;i++)samples[i]=raw[i]/32768;
+    const player=ctx.createBufferSource();
+    player.buffer=data;player.connect(run.gain);
+    run.start=Math.max(ctx.currentTime+.012,run.start);
+    if(run.start>ctx.currentTime+.25)return;
+    player.start(run.start);run.start+=.02;
+  }
+  loop.onclick=()=>{
+    if(localTest){stopTest();return}
+    if(!voice?.mic||call||activeMic()||bridge.checked||document.hidden)return;
+    const gain=voice.ctx.createGain();
+    gain.gain.value=.25;
+    gain.connect(voice.sink||voice.ctx.destination);
+    localTest={id:-(++token),gain,start:0,deadline:setTimeout(stopTest,10000)};
+    loopNote.textContent='Local test at 25% • no transmission. Speak into your headset.';
+    voice.mic.enabled=true;
+    if(!voice.mic.native)voice.push({token:localTest.id});
+    update();
+  };
+
+  // Explicit input and output endpoints for a dedicated two-way bridge.
+  // Nothing can auto-open a mic or reroute a private call onto the return.
+  const bridge=find('.rc-linked'),trim=find('.rc-inlevel'),discover=find('.rc-discover');
+  function bridgeReady(){
+    return inputDevice.value&&outputDevice.value&&inputDevice.value!==outputDevice.value;
+  }
+  function bridgeReport(){
+    const note=find('.rc-bridge-note');
+    note.textContent=!bridge.checked?'Disables Whisper and local loopback. Join voice, select buses, then open your mic to send audio.':
+      !bridgeReady()?'Select a specific input and separate return in Audio setup. System defaults are blocked.':
+      'Send from '+inputDevice.selectedOptions[0].text+' • return to '+outputDevice.selectedOptions[0].text+
+      ' • no Whisper or local test. Check the external mix-minus before opening your mic.';
+  }
+  discover.onclick=async()=>{
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      try{await find('.rc-scan').onclick()}finally{stream.getTracks().forEach(t=>t.stop())}
+    }catch{alert.textContent='Check browser permissions or use Refresh devices in Audio setup.'}
+    bridgeReport();
+  };
+  bridge.onchange=()=>{
+    if(bridge.checked){
+      for(const c of ['.rc-noise','.rc-echo','.rc-agc'])find(c).checked=false;
+      find('.rc-setup').open=true;
+    }else{
+      for(const c of ['.rc-noise','.rc-echo','.rc-agc'])find(c).checked=true;
+    }
+    bridgeReport();update();
+  };
+  inputDevice.onchange=outputDevice.onchange=()=>{bridgeReport();update()};
+  function deviceChange(){
+    if(!voice)return;
+    if(bridge.checked){
+      closeVoice();
+      alert.textContent='Audio devices changed. Bridge disconnected. Review both endpoints before rejoining.';
+    }else{
+      loopNote.textContent='Audio devices changed. Check your mic and headset before continuing.';
+    }
+  }
+  navigator.mediaDevices?.addEventListener?.('devicechange',deviceChange);
+  function consoleStatus(){
+    roll.hidden=!consoleMode||!manager;
+    bridge.disabled=discover.disabled=!!voice||!!call||starting;
+    trim.disabled=!bridge.checked;
+    if(bridge.checked){
+      listen.disabled=starting||(!voice&&!bridgeReady());
+      bridgeReport();
+    }
+    if(localTest){
+      live.disabled=ptt.disabled=priorityKey.disabled=true;
+      floor.textContent='Local headset test • no transmission';
+    }else{
+      loopNote.textContent=bridge.checked?'Loopback is unavailable in external interface mode.':
+        activeMic()?'Mic live. Mute before testing.':'Join voice and enable a muted mic. Headphones only. Your test stays local.';
+    }
+    loop.disabled=!voice?.mic||!!call||activeMic()||bridge.checked;
+    loop.textContent=localTest?'Stop headset test':'Test headset for 10 s';
+    board?.lights();
+  }
+  // Elgato 15-key Classic main protocol. WebHID separates the report ID
+  // from the payload. The same key map is available to keyboard controllers.
+  function createBoard(){
+    const grid=find('.rc-padkeys'),command=find('.rc-command'),pair=find('.rc-pair');
+    const hint=find('.rc-hint'),keys=find('.rc-keys'),tip=find('.rc-keytip');
+    const codes=[...'1234567890QWERT'].map(k=>(/[0-9]/.test(k)?'Digit':'Key')+k);
+    const base=new Map([['off','Unused'],['ptt','Hold to talk'],['priority','Hold priority'],
+      ['mute','Mute mic'],['latch','Open / close mic'],['phones','Mute headset'],['end','End Whisper'],
+      ['ack','Ack call light'],['call','Whisper invitation'],['light','Call light']]);
+    const mapname=storeName('keys');
+    const defaults=['ptt','priority','mute','phones','ack','call','end','light','latch'];
+    let bindings=Array.from({length:15},(_,i)=>defaults[i]||'off');
+    try{
+      const saved=JSON.parse(localStorage.getItem(mapname));
+      if(Array.isArray(saved)&&saved.length===15&&saved.every(v=>typeof v==='string'))bindings=saved;
+    }catch{}
+    let selection=0,connection=null,pairId=0,holding=null,previous='',items=new Map();
+    const buttons=bindings.map((_,i)=>{
+      const b=document.createElement('button');
+      b.type='button';
+      b.onclick=()=>{selection=i;choose()};
+      grid.append(b);
+      return b;
+    });
+    function choose(){
+      find('.rc-keylabel').textContent='Key '+(selection+1);
+      for(const [i,b] of buttons.entries())b.setAttribute('aria-pressed',String(selection===i));
+      command.value=bindings[selection];
+      tip.textContent='Ctrl + Alt + Shift + '+codes[selection].slice(-1)+
+        ' while focused. Whisper and Call light target the selected Direct contact.';
+    }
+    function choices(){
+      const value=JSON.stringify(channels);
+      if(previous===value)return;
+      previous=value;
+      items=new Map(base);
+      for(const c of channels){
+        items.set('listen:'+c,'Listen · '+c);
+        items.set('talk:'+c,'Talk · '+c);
+      }
+      for(const value of bindings)if(!items.has(value))items.set(value,'Unavailable · '+value);
+      command.replaceChildren(...Array.from(items,([value,label])=>new Option(label,value)));
+      choose();lights();
+    }
+    command.onchange=()=>{
+      if(holding)releaseHold();
+      holding=null;bindings[selection]=command.value;
+      try{localStorage.setItem(mapname,JSON.stringify(bindings))}
+      catch{hint.textContent='Mappings apply until this page closes.'}
+      lights();
+    };
+    function describe(code){
+      const labels={off:'—',ptt:'Talk',priority:'Priority',mute:'Mute',latch:'Live',phones:'Phones',
+        end:'Hang up',ack:'Ack',call:'Whisper',light:'Light'};
+      const name=code.slice(code.indexOf(':')+1);
+      const listen=code.startsWith('listen:'),talk=code.startsWith('talk:');
+      const signal=signals.values().next().value;
+      let title=labels[code]||(!channels.includes(name)?'—':listen?'Listen':talk?'Talk to':'—');
+      const sub=listen||talk?name:code==='call'||code==='light'?selected()?.name||'Select':
+        code==='ack'?signal?.name||'Light':code==='latch'?tx?'On air':'Muted':code==='mute'?tx?'Live':'Off':'';
+      const lit=(listen&&rx.has(name)&&!muted)||(talk&&targets.has(name))||(code==='phones'&&muted)||
+        (code==='mute'&&!tx)||(code==='end'&&!!call)||(code==='ack'&&!!signal)||(code==='call'&&!!call);
+      const hot=(code==='latch'&&tx)||(code==='ptt'&&held&&!priority)||(code==='priority'&&priority)||
+        (talk&&tx&&!privateVoice()&&targets.has(name))||(code==='ack'&&!!signal)||(code==='mute'&&tx);
+      return [title,sub,hot?'hot':lit?'on':'off'];
+    }
+    function lights(){
+      for(const [i,code] of bindings.entries()){
+        const [title,sub,style]=describe(code),b=buttons[i],state=JSON.stringify([title,sub,style]);
+        if(b.dataset.state!==state){
+          b.dataset.state=state;b.dataset.light=style;
+          b.textContent=title;
+          if(sub){const small=document.createElement('small');small.textContent=sub;b.append(small)}
+          b.setAttribute('aria-label','Key '+(i+1)+' · '+(items.get(code)||'Unused'));
+        }
+        if(connection&&connection.values[i]!==state){
+          connection.values[i]=state;
+          connection.pending.set(i,[title,sub,style]);
+        }
+      }
+      if(connection&&!connection.writing)void paint(connection);
+    }
+    function act(i,down,source){
+      const id=source+i;
+      if(!down){
+        if(holding===id){holding=null;releaseHold()}
+        return;
+      }
+      if(!ready||document.hidden||i<0||i>=bindings.length)return;
+      const code=bindings[i];
+      if(code==='mute'){stopTest();release();update();return}
+      if(code==='ack'){
+        const signal=signals.values().next().value;
+        if(signal?.mode==='beacon')respond(signal);
+        return;
+      }
+      if(code==='light'){ring(recipient);return}
+      if(code==='end'){if(call)hangUp();return}
+      if(code==='call'){
+        if(!call&&selected()&&!bridge.checked&&!invite.disabled){
+          if(panel.hidden)toggle(true);
+          if(!privatePage)tab(true);
+          invite.click();
+        }
+        return;
+      }
+      if(!voice||starting||privateVoice()||localTest)return;
+      if(code==='ptt'||code==='priority'){
+        if(activeMic())return;
+        press(false,code==='priority');
+        if(held)holding=id;
+      }else if(code==='phones')mute.click();
+      else if(code==='latch')live.click();
+      else if(code.startsWith('listen:')||code.startsWith('talk:')){
+        const kind=code.split(':')[0],name=code.slice(kind.length+1);
+        const box=Array.from(matrix.querySelectorAll('[data-'+kind+']')).find(el=>el.dataset[kind]===name);
+        if(box){if(activeMic()&&kind==='talk')release();box.click()}
+      }
+    }
+    function keyboard(event){
+      const i=codes.indexOf(event.code);
+      if(i<0||!keys.checked)return;
+      if(event.type==='keyup'){act(i,false,'key');return}
+      if(!event.ctrlKey||!event.shiftKey||!event.altKey||event.metaKey||event.repeat||
+         event.target?.closest?.('input,textarea,select,[contenteditable]'))return;
+      event.preventDefault();event.stopImmediatePropagation();
+      act(i,true,'key');
+    }
+    keys.onchange=()=>{if(!keys.checked&&holding?.startsWith('key')){holding=null;releaseHold()}};
+    document.addEventListener('keydown',keyboard,true);
+    document.addEventListener('keyup',keyboard,true);
+    function jpeg([title,sub,style]){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=72;
+      const ctx=canvas.getContext('2d');
+      ctx.translate(72,72);ctx.rotate(Math.PI);
+      ctx.fillStyle=style==='hot'?'#ed7028':style==='on'?'#10806f':'#152941';
+      ctx.fillRect(0,0,72,72);
+      ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 15px sans-serif';
+      ctx.fillText(title,36,sub?32:41,66);
+      ctx.font='13px sans-serif';ctx.fillText(sub.slice(0,12),36,53,66);
+      const payload=canvas.toDataURL('image/jpeg',.86).split(',')[1];
+      return Uint8Array.from(atob(payload),c=>c.charCodeAt(0));
+    }
+    async function paint(current){
+      current.writing=true;
+      try{
+        while(connection===current&&current.pending.size){
+          const [index,info]=current.pending.entries().next().value;
+          current.pending.delete(index);
+          const image=jpeg(info);
+          for(let pos=0,page=0;pos<image.length&&connection===current;pos+=1016,page++){
+            const part=image.subarray(pos,pos+1016);
+            const packet=new Uint8Array(1023);
+            packet.set([7,index,Number(pos+1016>=image.length),part.length&255,part.length>>8,page&255,page>>8]);
+            packet.set(part,7);
+            await current.device.sendReport(2,packet);
+          }
+        }
+      }catch{if(current===connection)disconnectBoard('USB feedback failed. Check the controller and reconnect.')}
+      finally{current.writing=false}
+    }
+    async function shutdown(device){
+      try{const logo=new Uint8Array(31);logo[0]=2;await device.sendFeatureReport(3,logo)}catch{}
+      try{await device.close()}catch{}
+    }
+    function disconnectBoard(message){
+      pairId++;
+      if(connection){
+        const old=connection;connection=null;
+        old.device.removeEventListener('inputreport',old.input);
+        holding=null;release();
+        void shutdown(old.device);
+      }
+      pair.textContent='Connect USB';
+      pair.disabled=!navigator.hid?.requestDevice;
+      hint.textContent=pair.disabled?'Use shortcuts here. USB access requires WebHID in a secure browser.':
+        message||'15-key Stream Deck 2019 or Mk.2. Close other controllers before connecting.';
+    }
+    function removed(event){if(event.device===connection?.device)disconnectBoard('USB disconnected. Mic muted.')}
+    navigator.hid?.addEventListener('disconnect',removed);
+    pair.onclick=async()=>{
+      if(connection){disconnectBoard();return}
+      const request=++pairId;
+      pair.disabled=true;
+      let device;
+      try{
+        [device]=await navigator.hid.requestDevice({filters:[0x006d,0x0080,0x00a5,0x00b9].map(productId=>({vendorId:0x0fd9,productId}))});
+        if(request!==pairId)return;
+        if(!device||device.opened)throw Error();
+        await device.open();
+        if(request!==pairId||!ready){await device.close();return}
+        const current=connection={device,pending:new Map(),values:[],pressed:Array(15).fill(false)};
+        current.input=({reportId,data})=>{
+          if(current!==connection||reportId!==1||data.byteLength<18||data.getUint8(0)!==0||data.getUint16(1,true)!==15)return;
+          for(let i=0;i<15;i++){
+            const active=data.getUint8(3+i)===1;
+            if(active!==current.pressed[i]){current.pressed[i]=active;act(i,active,'usb')}
+          }
+        };
+        device.addEventListener('inputreport',current.input);
+        pair.disabled=false;pair.textContent='Disconnect USB';
+        hint.textContent='USB connected. Select a position below to edit it. Physical keys operate the radio.';
+        lights();
+      }catch{if(request===pairId)disconnectBoard('Device unavailable. Close other controllers or use shortcuts.')}
+    };
+    function reset(){keys.checked=false;disconnectBoard()}
+    function destroy(){
+      navigator.hid?.removeEventListener('disconnect',removed);
+      document.removeEventListener('keydown',keyboard,true);
+      document.removeEventListener('keyup',keyboard,true);
+    }
+    choices();
+    return {lights,choices,reset,destroy};
+  }
+  board=createBoard();
+
+  const visibility=()=>{if(document.hidden){stopTest();release()}else markRead()};
   const stopAudio=()=>{if(privateVoice())hangUp();else closeVoice()};
   const hide=()=>leave('Rejoin to chat with the crew.');
   window.addEventListener('blur',releaseHold);
@@ -1324,7 +1942,7 @@ function create({origin=location.origin,key,user},show,name){
     matches:(s,b)=>show===b.id&&s.key===key&&(s.origin||location.origin)===origin,
     rename,
     destroy(){
-      leave();drafts.clear();dmDrafts.clear();root.remove();
+      leave();board.destroy();clearInterval(healthTimer);navigator.mediaDevices?.removeEventListener?.("devicechange",deviceChange);drafts.clear();dmDrafts.clear();root.remove();
       window.removeEventListener('blur',releaseHold);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('offline',reconnect);

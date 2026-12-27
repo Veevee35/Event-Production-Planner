@@ -45,3 +45,8 @@ summary{cursor:pointer}
 small{display:block}
 footer{text-align:center}
 @media(max-width:480px){nav button{font-size:.92rem;min-width:28%}.entry .row{align-items:flex-start}button{font-size:.96rem}}
+#drawings [data-picture]{position:relative}
+#drawings [data-picture] svg,#drawings [data-picture] img{width:100%;display:block;background:#f5f9fd;touch-action:manipulation}
+#drawings [data-picture] span{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#f97a1b;border:2px solid #fff;border-radius:100%;width:12px;height:12px}
+#drawings output{display:block;color:#ffd397}
+#drawings summary{cursor:pointer;color:#92d4fc}

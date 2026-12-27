@@ -357,6 +357,7 @@ AActor* UTSAVCommandSubsystem::SpawnActorClass(
 	const FText& DisplayName,
 	const ETSAVObjectType ObjectType)
 {
+	if(ShowLocked()){return nullptr;}
 	if (!World || !ActorClass)
 	{
 		return nullptr;
@@ -475,6 +476,7 @@ static bool TSAVAllowsGroupEdit(AActor* Actor)
 
 bool UTSAVCommandSubsystem::DuplicateActors(const TArray<AActor*>& Sources,TArray<AActor*>& OutCopies,const FVector& WorldOffset)
 {
+	if(ShowLocked()){return false;}
 	OutCopies.Reset();
 	auto Batch=MakeShared<TSAVCommands::Private::FBatchCommand>();
 	Batch->Description=FText::FromString(TEXT("Duplicate selection"));
@@ -508,6 +510,7 @@ bool UTSAVCommandSubsystem::DuplicateActors(const TArray<AActor*>& Sources,TArra
 
 bool UTSAVCommandSubsystem::DeleteActors(const TArray<AActor*>& Actors)
 {
+	if(ShowLocked()){return false;}
 	auto Batch=MakeShared<TSAVCommands::Private::FBatchCommand>();
 	Batch->Description=FText::FromString(TEXT("Delete selection"));
 	// Snapshot all dependent actors before the first deletion can alter a switcher.
@@ -520,6 +523,7 @@ bool UTSAVCommandSubsystem::DeleteActors(const TArray<AActor*>& Actors)
 
 bool UTSAVCommandSubsystem::SetSelectionTransform(AActor* Primary,const FTransform& NewTransform,const FText& Description)
 {
+	if(ShowLocked()){return false;}
 	if(!TSAVAllowsGroupEdit(Primary) || !NewTransform.IsValid() || Primary->GetActorTransform().Equals(NewTransform)) return false;
 	BeginTransformTransaction(Primary);
 	UpdateTransformTransaction(Primary,NewTransform);
@@ -530,6 +534,7 @@ bool UTSAVCommandSubsystem::SetSelectionTransform(AActor* Primary,const FTransfo
 
 bool UTSAVCommandSubsystem::DeleteActor(AActor* Actor)
 {
+	if(ShowLocked()){return false;}
 	if (!IsValid(Actor) || !Actor->FindComponentByClass<UTSAVSceneObjectComponent>())
 	{
 		return false;
@@ -540,6 +545,7 @@ bool UTSAVCommandSubsystem::DeleteActor(AActor* Actor)
 
 bool UTSAVCommandSubsystem::SetActorTransform(AActor* Actor, const FTransform& NewTransform, const FText& Description)
 {
+	if(ShowLocked()){return false;}
 	if (!IsValid(Actor) || Actor->GetActorTransform().Equals(NewTransform))
 	{
 		return false;
@@ -554,6 +560,7 @@ bool UTSAVCommandSubsystem::SetActorTransform(AActor* Actor, const FTransform& N
 
 bool UTSAVCommandSubsystem::SetDisplayName(AActor* Actor, const FText& NewDisplayName)
 {
+	if(ShowLocked()){return false;}
 	UTSAVSceneObjectComponent* SceneObject = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
 	if (!SceneObject || NewDisplayName.IsEmpty() || SceneObject->DisplayName.EqualTo(NewDisplayName))
 	{
@@ -566,6 +573,7 @@ bool UTSAVCommandSubsystem::SetDisplayName(AActor* Actor, const FText& NewDispla
 
 bool UTSAVCommandSubsystem::SetLocked(AActor* Actor, const bool bLocked)
 {
+	if(ShowLocked()){return false;}
 	UTSAVSceneObjectComponent* SceneObject = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
 	if (!SceneObject || SceneObject->bLocked == bLocked)
 	{
@@ -578,6 +586,7 @@ bool UTSAVCommandSubsystem::SetLocked(AActor* Actor, const bool bLocked)
 
 bool UTSAVCommandSubsystem::SetVisible(AActor* Actor, const bool bVisible)
 {
+	if(ShowLocked()){return false;}
 	UTSAVSceneObjectComponent* SceneObject = IsValid(Actor) ? Actor->FindComponentByClass<UTSAVSceneObjectComponent>() : nullptr;
 	if (!SceneObject || SceneObject->bVisible == bVisible)
 	{
@@ -590,6 +599,7 @@ bool UTSAVCommandSubsystem::SetVisible(AActor* Actor, const bool bVisible)
 
 bool UTSAVCommandSubsystem::CommitAppliedActorState(AActor* Actor, const FString& BeforeState, const FText& Description,FString* PlacementError)
 {
+	if(ShowLocked()){if(IsValid(Actor))if(auto* Saved=Cast<ITSAVStateSerializable>(Actor))Saved->RestoreTSAVState(BeforeState);return false;}
 	if (PlacementError) PlacementError->Reset();
 	ITSAVStateSerializable* Serializable = IsValid(Actor) ? Cast<ITSAVStateSerializable>(Actor) : nullptr;
 	if (!Serializable)
@@ -645,6 +655,15 @@ bool UTSAVCommandSubsystem::CommitAppliedActorState(AActor* Actor, const FString
 bool UTSAVCommandSubsystem::CommitAppliedActorStates(const TArray<AActor*>& Actors, const TArray<FString>& BeforeStates,
 	const FText& Description, const TArray<FTransform>& BeforeTransforms,AActor* AddedPart,AActor* RemovedPart)
 {
+	if(ShowLocked()){
+        for(int32 I=0;I<Actors.Num();++I)if(IsValid(Actors[I]))
+        {
+            if(BeforeStates.IsValidIndex(I)&&!BeforeStates[I].IsEmpty())
+                if(auto* Saved=Cast<ITSAVStateSerializable>(Actors[I]))Saved->RestoreTSAVState(BeforeStates[I]);
+            if(BeforeTransforms.IsValidIndex(I))Actors[I]->SetActorTransform(BeforeTransforms[I]);
+        }
+        if(IsValid(AddedPart))AddedPart->Destroy();
+        return false;}
 	const bool bIncludeTransforms=!BeforeTransforms.IsEmpty();
 	if (Actors.Num()!=BeforeStates.Num() || (bIncludeTransforms && Actors.Num()!=BeforeTransforms.Num())) return false;
 	// The PA planner and fixed-mount aiming tools apply their pose before committing.
@@ -700,6 +719,7 @@ bool UTSAVCommandSubsystem::CommitAppliedActorStates(const TArray<AActor*>& Acto
 
 bool UTSAVCommandSubsystem::CommitSpawnedActor(AActor* Actor,const FText& Description)
 {
+	if(ShowLocked()){return false;}
 	if (!IsValid(Actor)) return false;
 	if (!TSAVCommands::Private::FitPlacement({Actor})) return false;
 	StoreApplied(MakeShared<TSAVCommands::Private::FSpawnCommand>(TSAVCommands::Private::FActorSnapshot::Capture(Actor),Description)); return true;
@@ -708,6 +728,7 @@ bool UTSAVCommandSubsystem::CommitSpawnedActor(AActor* Actor,const FText& Descri
 bool UTSAVCommandSubsystem::CommitRoomPlacement(AActor* Room,const TArray<AActor*>& Moved,
 	const TArray<FTransform>& Before,const FText& Description)
 {
+	if(ShowLocked()){return false;}
 	if (!TSAVCommands::Private::IsVenue(Room) || Moved.Num()!=Before.Num()) return false;
 	auto Batch=MakeShared<TSAVCommands::Private::FBatchCommand>();
 	Batch->Description=Description;
@@ -726,6 +747,7 @@ bool UTSAVCommandSubsystem::CommitRoomPlacement(AActor* Room,const TArray<AActor
 
 bool UTSAVCommandSubsystem::CommitSpawnedActors(const TArray<AActor*>& Actors,const FText& Description,TFunction<void(bool)> ToggleExtras)
 {
+	if(ShowLocked()){return false;}
 	if (Actors.IsEmpty()) return false;
 	for (auto* Actor : Actors) if (!IsValid(Actor)) return false;
 	if (!TSAVCommands::Private::FitPlacement(Actors)) return false;
@@ -742,6 +764,7 @@ void UTSAVCommandSubsystem::BeginTransformTransaction(AActor* Actor)
 
 void UTSAVCommandSubsystem::BeginTransform(AActor* Actor,bool bIncludeSelection)
 {
+	if(ShowLocked()){return;}
 	CancelTransformTransaction();
 	if(!IsValid(Actor))return;
 	TransactionActor=Actor;
@@ -905,6 +928,7 @@ void UTSAVCommandSubsystem::CancelTransformTransaction()
 
 bool UTSAVCommandSubsystem::Undo()
 {
+	if(ShowLocked()){return false;}
 	CancelTransformTransaction();
 	if (UndoStack.IsEmpty())
 	{
@@ -919,6 +943,7 @@ bool UTSAVCommandSubsystem::Undo()
 
 bool UTSAVCommandSubsystem::Redo()
 {
+	if(ShowLocked()){return false;}
 	CancelTransformTransaction();
 	if (RedoStack.IsEmpty())
 	{
@@ -957,6 +982,7 @@ void UTSAVCommandSubsystem::ExecuteAndStore(const TSharedRef<ITSAVCommand>& Comm
 
 void UTSAVCommandSubsystem::CommitEventEdit(const TArray<AActor*>& Old, const TArray<AActor*>& Staged, TFunction<void(bool)> Toggle)
 {
+	if(ShowLocked()){for(auto* NewActor:Staged)if(IsValid(NewActor))NewActor->Destroy();return;}
 	using namespace TSAVCommands::Private;
 	struct FExchange
 	{
@@ -1020,6 +1046,7 @@ void UTSAVCommandSubsystem::CommitEventEdit(const TArray<AActor*>& Old, const TA
 
 void UTSAVCommandSubsystem::CommitSetting(const FText& Description,TFunction<void(bool)> Apply)
 {
+	if(ShowLocked()){if(Apply)Apply(false);return;}
 	auto Command=MakeShared<TSAVCommands::Private::FBatchCommand>();
 	Command->Description=Description;
 	Command->ToggleExtras=MoveTemp(Apply);

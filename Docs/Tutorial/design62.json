@@ -1,0 +1,184 @@
+[
+  {
+    "id": "designsync",
+    "title": "Exchange equipment and lock the show",
+    "intro": "Coordinate a design revision without overwriting another department’s work.",
+    "image": "Revisions62.png",
+    "caption": "The current room has 22 local records ready for the first publication.",
+    "steps": [
+      {
+        "title": "Join matching rooms",
+        "body": "Open matching copies of a saved project. In **Show Planner > Share layout**, sign into the same server and booking from both computers. Use a separate account for each designer."
+      },
+      {
+        "title": "Publish the baseline",
+        "body": "Open **Design revisions** and select the intended records. Enter a reason and choose **Publish selected → server**. A shared lighting program is one record and the cable plan is another."
+      },
+      {
+        "title": "Review a change",
+        "body": "Edit a fixture, add a speaker or revise cable routes. Compare again and publish only the intended changes. On the second desk stop playback, disarm Art-Net, save a backup and apply the selected shared records. Check the direction of every removal."
+      },
+      {
+        "title": "Protect the show",
+        "body": "After a full comparison, have an administrator enter a reason and select **Lock show**. Check for the lock on every attached computer. Use **Unlock show** for approved changes. A separate offline project cannot receive the lock."
+      }
+    ],
+    "check": "Try a move during lock on a rehearsal copy. Confirm it is blocked, then unlock and save the agreed version."
+  },
+  {
+    "id": "designhistory",
+    "title": "Undo one shared revision",
+    "intro": "Use a published design history to trace a change and restore only the affected record.",
+    "image": "History62.png",
+    "caption": "The history records locks and individual equipment changes with an author, date and reason.",
+    "steps": [
+      {
+        "title": "Find the change",
+        "body": "Join the original room and booking. Open **Design revisions > History**. Search by object name, operator, reason or ID."
+      },
+      {
+        "title": "Identify the revision",
+        "body": "Review the most recent matching entries. Check for later work on that same item before choosing a reversal."
+      },
+      {
+        "title": "Restore a record",
+        "body": "Unlock the rehearsal booking, describe the reason, and choose **Revert this change** on the latest change for the item. An older version will be rejected if the item has changed."
+      },
+      {
+        "title": "Update each desk",
+        "body": "Compare the restored record in **Design revisions** and apply it to the local room. Review missing cable endpoints, lighting targets and equipment counts before saving."
+      }
+    ],
+    "check": "Verify that other objects retain their current settings and the history shows a new entry for the reversal."
+  },
+  {
+    "id": "designmedia",
+    "title": "Verify media across workstations",
+    "intro": "Prepare videos, graphics, audio, fixture data and imported models before show time.",
+    "image": "Media62.png",
+    "caption": "The Media panel confirms verification and shows the file’s unique manifest ID.",
+    "steps": [
+      {
+        "title": "Publish the media",
+        "body": "Join **Share layout**, then select **Media > Choose and publish file** from the Windows app. Select a supported file up to 2 GiB that can be shared with this booking."
+      },
+      {
+        "title": "Receive the files",
+        "body": "Join the same project and booking on another computer. Leave **Auto receive** on and wait for all blocks to arrive. Complete transfers before locking the show."
+      },
+      {
+        "title": "Check integrity",
+        "body": "Choose **Verify and repair**. A failed verification requires a complete verified copy before use. Check the cache and server disk space if a download stops."
+      },
+      {
+        "title": "Connect the content",
+        "body": "Use **Open media folder**, find the matching ID and re-link the local media. Confirm playback and save each project. Files outside this publication stay private."
+      }
+    ],
+    "check": "Compare the manifest ID on both desks, then play the same cue on each."
+  },
+  {
+    "id": "drawings",
+    "title": "Create plan, elevation and section sheets",
+    "intro": "Turn the open 3D room into a numbered set of planning drawings.",
+    "image": "Drawing62.png",
+    "caption": "A plan view shows the equipment envelope and overall dimensions in metres.",
+    "steps": [
+      {
+        "title": "Prepare the title block",
+        "body": "Open **Drawing set** from the main Show Planner. Enter a sheet title, revision and drafter."
+      },
+      {
+        "title": "Check orientation",
+        "body": "View **Top**, **Front**, **Side** and **3D**. Identify the objects using their printed numbers."
+      },
+      {
+        "title": "Locate the section",
+        "body": "Choose **Section** and move **Section X** through the required equipment. Only intersecting envelopes appear. Check the object reference Z against actual trim."
+      },
+      {
+        "title": "Print a set",
+        "body": "Choose **Export drawing set**. Open the HTML and print in A3 landscape or save to PDF. Review the assembly schedule for missing dimensions and symbolic markers."
+      }
+    ],
+    "check": "Match one item to the room by ID. Verify the dimensions on site before building. Do not scale the print."
+  },
+  {
+    "id": "designreview",
+    "title": "Collect client approval on a drawing",
+    "intro": "Request a decision about an individual object, a camera view or a location in the room.",
+    "image": "Review62.png",
+    "caption": "A reviewed drawing retains its original geometry and the exact location of the pin.",
+    "steps": [
+      {
+        "title": "Choose the audience",
+        "body": "Publish the client proposal from Show Operations. In **Share layout > Review**, change the recipient from assigned field staff to the appropriate client."
+      },
+      {
+        "title": "Issue a revision",
+        "body": "Enter the drawing name. Optionally attach a saved JPEG camera view of up to 1 MiB. Verify the recipient and choose **Issue current geometry**."
+      },
+      {
+        "title": "Ask for a pin",
+        "body": "In the browser, refresh and expand the drawing. Choose a view or rotate **3D**. Tap a position and select an object. Submit a comment, revision request or approval."
+      },
+      {
+        "title": "Respond on the desk",
+        "body": "Open **Refresh reports > Show pin**. Review the issued geometry, enter the disposition and response, and choose **Record review**. Withdraw a superseded sheet if needed."
+      }
+    ],
+    "check": "The client sees the response on refresh. Drawing approval leaves the commercial proposal decision separate."
+  },
+  {
+    "id": "asbuilt",
+    "title": "Reconcile the installed room",
+    "intro": "Record a field substitution, rerouted cable or measured position and return the result to the design lead.",
+    "image": "Field62.png",
+    "caption": "A field operator selects an object and records an installation note from the phone.",
+    "steps": [
+      {
+        "title": "Issue the crew view",
+        "body": "Publish a field guide, then use **Share layout > Review > Assigned field crew** to issue the current room drawing."
+      },
+      {
+        "title": "Describe the installation",
+        "body": "Open the field page, refresh and expand the drawing. Tap the item or select it by number. Choose the change category and enter notes. Attach a photo if useful."
+      },
+      {
+        "title": "Measure a move",
+        "body": "Select **Position** and enter measured room X, Y and Z in metres. Use the same datum as the drawing. Submit online and wait for confirmation."
+      },
+      {
+        "title": "Reconcile at the desk",
+        "body": "Review the report against its planned coordinates. Apply the measured position to a matching unchanged object or reconcile manually. Update routes and substitutions individually. Record a response, save the project and export **As-built CSV**."
+      }
+    ],
+    "check": "Reopen the saved project and check the changed item, its connected cables and the response on the field page."
+  },
+  {
+    "id": "strike",
+    "title": "Sequence teardown and return loads",
+    "intro": "Plan the order of work around crew availability, shared cases and the next booking.",
+    "image": "Strike62.png",
+    "caption": "The three departments start independent tasks before the stage crew can dismantle the decks.",
+    "steps": [
+      {
+        "title": "Set the strike call",
+        "body": "Open **Trucks & field > Strike & reload > Crew & timing**. Enter the actual strike start in warehouse time, crew count, minutes per case, destination and transfer time."
+      },
+      {
+        "title": "Reverse the dependencies",
+        "body": "Use **Reverse load-in** to replace the tasks with a starting sequence. Check every dependency with the leads. Edit durations, assigned leads, availability and work areas."
+      },
+      {
+        "title": "Match return cases",
+        "body": "Assign tasks to the same case where equipment is shared. Open **Truck runs** and pack the return vehicles. Review the order and each case’s destination."
+      },
+      {
+        "title": "Resolve conflicts",
+        "body": "Reopen the sequence. Look for late departure, rejected cases and later bookings that need the same case before return. Adjust staffing or trucking before exporting **Sequence CSV**."
+      }
+    ],
+    "check": "Check that the stage stays in place until dependent work is complete and a shared case waits for its last task."
+  }
+]

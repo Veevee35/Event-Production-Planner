@@ -6,6 +6,11 @@ import time
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS live_board(booking TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS live_display(booking TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS live_event(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, booking TEXT NOT NULL, at INTEGER NOT NULL,
+ actor TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS live_events ON live_event(booking,id);
 CREATE TABLE IF NOT EXISTS live_object(
  booking TEXT NOT NULL, project TEXT NOT NULL, object_id TEXT NOT NULL,
  version INTEGER NOT NULL, data TEXT NOT NULL, holder TEXT, owner TEXT, name TEXT,
@@ -19,11 +24,11 @@ LEASE = 16000
 
 
 def reading(req):
-    return req.get('op') in ('list','poll','layout')
+    return req.get('op') in ('list','poll','layout','timeline')
 
 
 def delete(db, show):
-    for table in ('live_board','live_object','live_station'):
+    for table in ('live_board','live_object','live_station','live_display','live_event'):
         db.execute('DELETE FROM '+table+' WHERE booking=?',(show,))
 
 
@@ -31,6 +36,113 @@ def txt(value, need, limit=100, optional=False):
     need(isinstance(value, str) and (optional or value.strip()) and len(value)<=limit
          and not any(ord(c)<32 and c not in '\n\t' for c in value),'Check the text, length and selection.')
     return value.strip()
+
+
+def event(db, show, now, user, kind, detail):
+    # Separate from the rolling cue history. No audio, messages, scripts or access keys.
+    seq=db.execute('INSERT INTO live_event(booking,at,actor,kind,detail) VALUES(?,?,?,?,?)',
+                   (show,now,user['name'],kind,detail[:1000])).lastrowid
+    if seq%128==0:
+        db.execute('DELETE FROM live_event WHERE booking=? AND id<=(SELECT id FROM live_event '
+                   'WHERE booking=? ORDER BY id DESC LIMIT 1 OFFSET 50000)',(show,show))
+
+
+def schedule(db, before, data, user):
+    """Record edits to actual calendar rows in the workspace save transaction."""
+    old={s['id']:s for s in before['shows']}
+    now=int(time.time()*1000)
+    def times(row):
+        return ' '.join(str(row.get(k,'') or '')[:140] for k in ('title','start','end')).strip()
+    for show in data['shows']:
+        prior=old.get(show['id'])
+        if not prior or prior.get('events')==show.get('events'):
+            continue
+        a={e['id']:times(e) for e in prior['events']}
+        b={e['id']:times(e) for e in show['events']}
+        for key in sorted(a.keys()|b.keys()):
+            if a.get(key)!=b.get(key):
+                event(db,show['id'],now,user,'Schedule',a.get(key,'Added')+' → '+b.get(key,'Removed'))
+
+
+def journal(db, user, show, now, board, request):
+    op=request['op']
+    current=board.get('current') or {}
+    if op=='call':
+        event(db,show,now,user,'Cue',current['phase']+' · '+current['title'])
+    elif op=='ack':
+        event(db,show,now,user,'Reply',current['answers'][user['id']]['answer']+' · '+current['title'])
+    elif op in ('issue','updateIssue'):
+        item=board['issues'][0] if op=='issue' else next(i for i in board['issues'] if i['id']==request['id'])
+        event(db,show,now,user,'Incident',' · '.join(x for x in
+              (item['status'],item['item'],item['title'],item.get('owner','')) if x))
+    elif op=='clock':
+        event(db,show,now,user,'Timer',request['mode']+(' · %d s'%request['seconds'] if request['mode']=='start' else ''))
+    elif op=='route':
+        event(db,show,now,user,'Rundown','Selected path · '+board['route'])
+    elif op=='add':
+        event(db,show,now,user,'Rundown','Added %d cue(s) · '%len(request['cues'])+request['cues'][0]['title'])
+    elif op in ('remove','up','plan'):
+        event(db,show,now,user,'Rundown',{'remove':'Removed','up':'Moved up','plan':'Revised'}[op]+
+              ' · '+request['_previousTitle'])
+
+
+def display(db,show,req,user,desk,now,stations,need,result):
+    row=db.execute('SELECT version FROM live_display WHERE booking=?',(show,)).fetchone()
+    version=row[0] if row else 0
+    result['displayVersion']=version
+    changing=req['op']=='display'
+    if not changing and req.get('displayVersion')==version:
+        return
+    d=json.loads(db.execute('SELECT data FROM live_display WHERE booking=?',(show,)).fetchone()[0]) if row else dict(
+        recipients=[],message='',script='',rate=120,word=0,start=0)
+    if changing:
+        need(desk,'Only planners can operate presenter screens.',403)
+        need(version==req.get('displayVersion'),'Presenter settings changed. Refresh before trying again.',409)
+        mode=req.get('mode')
+        total=len(d['script'].split())
+        pos=min(total,d['word']+(max(0,now-d['start'])*d['rate']/60000 if d['start'] else 0))
+        if mode=='send':
+            ids=req.get('recipients')
+            need(isinstance(ids,list) and 1<=len(ids)<=50 and
+                 all(i in [s['id'] for s in stations] for i in ids),'Choose online screens.')
+            script=txt(req.get('script'),need,48000,True)
+            if script!=d['script']:
+                d.update(word=0,start=0)
+            d.update(message=txt(req.get('message'),need,300,True),script=script,recipients=list(dict.fromkeys(ids)))
+        elif mode=='clear':
+            d.update(recipients=[],message='',script='',word=0,start=0)
+        elif mode in ('start','pause','seek','rate'):
+            need(total and d['recipients'],'Send a script to a screen first.')
+            rate=req.get('rate',d['rate'])
+            need(type(rate) is int and 10<=rate<=350,'Choose 10 to 350 words per minute.')
+            if mode=='seek':
+                pos=req.get('word')
+                need(type(pos) is int and 0<=pos<=total,'Select a word in the script.')
+            if mode=='start' and pos>=total:
+                pos=0
+            run=mode=='start' or (mode!='pause' and d['start'] and pos<total)
+            d.update(rate=rate,word=pos,start=now if run else 0)
+        else:
+            need(False,'Unknown display action.')
+        version+=1
+        result['displayVersion']=version
+        db.execute('INSERT OR REPLACE INTO live_display VALUES(?,?,?)',(show,version,json.dumps(d)))
+        event(db,show,now,user,'Presenter',mode+' · %d screen(s)'%len(d['recipients']))
+    if desk:
+        result['display']=d
+    elif user['id'] in d['recipients']:
+        result['display']={k:v for k,v in d.items() if k!='recipients'}
+    else:
+        result['display']=None
+
+
+def properties(value,need):
+    seconds=value.get('seconds',0)
+    fixed=value.get('fixed',0)
+    need(type(seconds) is int and 0<=seconds<=86400,'Set a duration up to 24 hours.')
+    need(type(fixed) is int and 0<=fixed<=4102444800000,'Check the protected start date.')
+    return dict(seconds=seconds,fixed=fixed,speaker=txt(value.get('speaker',''),need,100,True),
+                path=txt(value.get('path',''),need,48,True))
 
 
 def pose(value, need):
@@ -61,7 +173,7 @@ def layout(db, user, r, need, show, now):
                 locks[data['id']]=[data['owner'],data['ownerId'],data['mine']]
             if known.get(data['id'])!=data['version']:
                 edits.append(data)
-        return dict(edits=edits,locks=locks,now=now)
+        return dict(edits=edits,locks=locks,now=now,removed=list(set(known)-{r[0] for r in db.execute('SELECT object_id FROM live_object WHERE booking=? AND project=?',(show,project))}))
     if op=='leave':
         db.execute('UPDATE live_object SET until_ms=0 WHERE booking=? AND project=? AND owner=? AND holder=?',
                    (show,project,user['id'],window))
@@ -114,6 +226,21 @@ def request(db,user,req,need):
     if op in ('layout','claim','move','release','leave'):
         need(desk,'A planner key is required for design changes.',403)
         return layout(db,user,req,need,show,now)
+    if op=='timeline':
+        need(desk,'Only planners can review recorded events.',403)
+        after=req.get('after',0)
+        need(type(after) is int and 0<=after<2**63,'Check timeline cursor.')
+        rows=db.execute('SELECT id,at,actor,kind,detail FROM live_event WHERE booking=? AND id>? '
+                        'ORDER BY id LIMIT 501',(show,after)).fetchall()
+        return dict(events=[dict(e) for e in rows[:500]],more=len(rows)>500)
+    if op=='telemetry':
+        need(desk,'Only planners can log snapshots.',403)
+        entries=req.get('entries')
+        need(isinstance(entries,list) and 0<len(entries)<=2,'Check the recording.')
+        for entry in entries:
+            need(isinstance(entry,dict) and entry.get('kind') in ('Switcher','Lighting'),'Unknown state.')
+            event(db,show,now,user,entry['kind'],txt(entry.get('detail'),need,1000))
+        return dict(now=now)
     uid=user['id']
     if op=='station':
         role=req.get('department')
@@ -129,13 +256,15 @@ def request(db,user,req,need):
     record=db.execute('SELECT version,data FROM live_board WHERE booking=?',(show,)).fetchone()
     version=record[0] if record else 0
     result=dict(now=now,version=version,stations=stations)
-    if op in ('poll','station') and req.get('version')==version:
+    display(db,show,req,user,desk,now,stations,need,result)
+    if op in ('poll','station','display') and req.get('version')==version:
         return result
     b=json.loads(record[1]) if record else dict(cues=[],current=None,clock=None,history=[],issues=[],recent=[])
-    if op not in ('poll','station'):
+    if op not in ('poll','station','display'):
         nonce=txt(req.get('nonce'),need)
         if [uid,nonce] not in b['recent']:
             operate(b,req,need,desk,now,user,stations,version)
+            journal(db,user,show,now,b,req)
             b['recent']=(b['recent']+[[uid,nonce]])[-128:]
             version+=1
             db.execute('INSERT INTO live_board VALUES(?,?,?) ON CONFLICT(booking) DO UPDATE SET '
@@ -181,6 +310,11 @@ def operate(b,r,need,desk,now,user,stations,version):
         return
     need(desk,'Only planners can call cues or set the clock.',403)
     need(version==r.get('version'),'The show changed. Check the latest state and retry.',409)
+    if op=='route':
+        route=txt(r.get('route'),need,48)
+        need(route=='Main' or any(x.get('path')==route for x in b['cues']),'Choose an existing path.')
+        b['route']=route
+        return
     if op=='clock':
         mode=r.get('mode')
         t=b['clock']
@@ -205,11 +339,15 @@ def operate(b,r,need,desk,now,user,stations,version):
             depts=v.get('departments')
             need(isinstance(depts,list) and depts and all(d in DEPTS for d in depts),'Choose one or more departments.')
             b['cues'].append(dict(id=secrets.token_hex(10),title=txt(v.get('title'),need,140),
-                                   departments=list(dict.fromkeys(depts))))
+                                   departments=list(dict.fromkeys(depts)),**properties(v,need)))
         return
-    if op in ('remove','up'):
+    if op in ('remove','up','plan'):
         cue=next((x for x in b['cues'] if x['id']==r.get('id')),None)
         need(cue,'Choose an upcoming cue.')
+        r['_previousTitle']=cue['title']
+        if op=='plan':
+            cue.update(properties(r,need))
+            return
         idx=b['cues'].index(cue)
         b['cues'].remove(cue)
         if op=='up':
@@ -220,14 +358,43 @@ def operate(b,r,need,desk,now,user,stations,version):
     prior=current
     if phase=='Standby':
         need(b['cues'] and (not current or current['phase'] in ('Go','Cancel')),'Finish the active call first.')
+        route=b.get('route','Main')
+        # Commit the chosen variant when entering a contiguous block of
+        # path-specific cues. Keep later blocks after the common rejoin.
+        if b['cues'][0].get('path'):
+            end=next((i for i,x in enumerate(b['cues']) if not x.get('path')),len(b['cues']))
+            active=[x for x in b['cues'][:end] if x.get('path')==route]
+            for entry in active:
+                entry['selectedPath']=entry.pop('path')
+            b['cues']=active+b['cues'][end:]
+        need(b['cues'],'No upcoming cues on this path. Choose another path.')
         cue=b['cues'].pop(0)
         current=b['current']=dict(**cue)
     else:
         allowed={'Standby':('Go','Hold','Cancel'),'Hold':('Go','Cancel'),'Go':('Hold',)}
         need(current and phase in allowed.get(current['phase'],()),'That cue transition is unavailable.')
+        if phase=='Go' and current.get('fixed',0)>now and (b.get('air') or {}).get('id')!=current['id']:
+            need(r.get('confirmEarly') is True,'Confirm the protected start before calling early.',409)
     if prior:
         b['history'].insert(0,dict(prior))
         b['history']=b['history'][:100]
     # Retain the previous GO and its acknowledgements when advancing the rundown.
     current.update(phase=phase,sequence=secrets.token_hex(10),answers={},**stamp,
                    targets={s['id']:s['name'] for s in stations if s['department'] in current['departments']})
+    if phase=='Go':
+        running=b.get('air') or {}
+        if running.get('id')!=current['id']:
+            b['air']=dict(id=current['id'],title=current['title'],speaker=current.get('speaker',''),
+                          start=now,seconds=current.get('seconds',0))
+            if current.get('seconds'):
+                b['clock']=dict(start=now,elapsed=0,duration=current['seconds']*1000,cue=current['id'])
+            elif (b.get('clock') or {}).get('cue'):
+                b['clock']=None
+        elif (b['clock'] or {}).get('cue')==current['id'] and not b['clock']['start']:
+            b['clock']['start']=now
+    elif phase in ('Hold','Cancel') and (b['clock'] or {}).get('cue')==current['id']:
+        timer=b['clock']
+        if timer['start']:
+            timer.update(elapsed=timer['elapsed']+now-timer['start'],start=None)
+        if phase=='Cancel':
+            b['air']=b['clock']=None

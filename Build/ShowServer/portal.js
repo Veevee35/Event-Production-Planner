@@ -91,6 +91,7 @@ async function refresh(){
   if(current!==auth||$('action').open)return;
   packet=result.packet;
   const d=packet?.data;
+  window.TSAVSheets62?.field($('drawings'),d&&auth.user,request=>api({...request,action:'studio',show:current.user.assignment}),bitmap);
   window.TSAVLive?.field($('show-live'),auth.user,d,request=>api({...request,action:'live',show:current.user.assignment}));
   window.TSAVChannels?.set(auth,d&&{id:auth.user.assignment,name:d.show});
   $('show').textContent=d?.show||'Waiting for your production lead';
@@ -106,6 +107,7 @@ function signout(){
   clearTimeout(retryTimer);
   window.TSAVLive?.close($('show-live'));
   window.TSAVChannels?.set(null);
+  window.TSAVSheets62?.field($('drawings'),null);
   auth=null;packet=null;tab='tasks';query='';limit=70;
   $('booking').hidden=$('exit').hidden=true;$('login').hidden=false;$('key').value='';
   for(const id of ['who','show','edition','panel','queue','recent','action'])$(id).replaceChildren();

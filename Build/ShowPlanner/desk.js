@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVServer])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -178,6 +178,7 @@ async function retryOffline(){
 }
 const departments=[...document.querySelectorAll('[data-tabs]')];
 const pages={...(root.TSAVLive?{caller:root.TSAVLive}:{}),
+  ...(root.TSAVDelivery?{strike:root.TSAVDelivery}:{}),...(root.TSAVPurchasing?{purchasing:root.TSAVPurchasing}:{}),
   ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
   sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,

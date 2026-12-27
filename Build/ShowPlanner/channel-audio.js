@@ -3,7 +3,7 @@
 // happens outside the render thread. A four-byte prefix identifies the sender.
 (() => {
 'use strict';
-const RATE=16000,SAMPLES=320,FRAME_BYTES=2*SAMPLES,STREAMS=96;
+const RATE=16000,SAMPLES=320,FRAME_BYTES=2*SAMPLES,STREAMS=128;
 // WinMM hands us unprocessed PCM instead of a browser's WebRTC track.
 // Keep a quarter second of local playback for a single-reflection echo
 // estimate. Accept only correlated reference energy, so nearby voices can

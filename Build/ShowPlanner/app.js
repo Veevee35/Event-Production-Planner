@@ -58,23 +58,38 @@ const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   planWall:options=>call("wall",{...options,session}),
   venueTrace:options=>call("sightlines",{...options,session}),
   applyCoverage,
+  studioCall:(path,options)=>call(path,{...options,session}),
+  setLock:locked=>{
+    ctx.locked=locked;document.body.classList.toggle('sd-locked',locked);page.inert=locked;
+    status();
+  },
+  setStudioCable:async value=>{
+    const before=ctx.state.cable;
+    try{
+      if(value)ctx.state.cable=value;else delete ctx.state.cable;
+      TSAVCable.paths(ctx);
+    }catch(err){ctx.state.cable=before;throw err}
+    save();await flush();
+    if(halt||pending)throw Error('Cable changes have not synced. Save a backup before reloading.');
+    go(active);
+  },
   variant:async options=>{
     await flush();
     if(halt||sending||pending||checking||readingWires||applying)throw Error('Wait for room sync and retry.');
     const result=await call('variant',{...options,session,revision});
     if(!result.ok)throw Error(result.error||'Refresh room first.');
-    if(options.op==='apply')await refresh(true);
+    if(options.op==='apply'||options.op==='studioApply')await refresh(true);
     return result;
   },
   baseItems:()=>TSAVInventory.collect(ctx,false),
   items:()=>TSAVInventory.collect(ctx,true)};
 const banner=(msg='')=>{$('notice').hidden=!msg;$('notice').textContent=msg};
-function status(msg){$('sync').textContent=msg||((sending||pending)?'Syncing changes…':dirty?'Synced • Save in Event Production Planner':'Synced with saved event')}
+function status(msg){if(ctx.locked){$('sync').textContent='Show locked';return}$('sync').textContent=msg||((sending||pending)?'Syncing changes…':dirty?'Synced • Save in Event Production Planner':'Synced with saved event')}
 async function call(path,payload){
  const opts={headers:{'X-TSAV':token}};
  if(payload){opts.method='POST';opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(payload)}
  const res=await fetch('/api/'+path,opts);
- if(!res.ok)throw Object.assign(Error(res.status===409?'The open project or its plan changed. Export this tab as a backup, then reload to read the active project.':'Cannot connect to Event Production Planner. Keep the app open and launch Show planner from the event.'),{status:res.status});
+ if(!res.ok)throw Object.assign(Error(res.status===423?'Show locked. Rejoin the same booking and ask an administrator to unlock it.':res.status===409?'The open project or its plan changed. Export this tab as a backup, then reload to read the active project.':'Cannot connect to Event Production Planner. Keep the app open and launch Show planner from the event.'),{status:res.status});
  return res.json();
 }
 // An array change is a native, undoable event edit. Keep it separate
@@ -97,7 +112,7 @@ async function applyCoverage(change){
  }finally{applying=false}
 }
 function stop(e){halt=true;status('Changes not synced');banner(e.message||'Connection lost. Export a plan backup.')}
-function save(){pending=true;if(!halt)status();clearTimeout(scheduled);scheduled=setTimeout(flush,140)}
+function save(){if(ctx.locked){toast('Show locked.');return}pending=true;if(!halt)status();clearTimeout(scheduled);scheduled=setTimeout(flush,140)}
 // A concurrent edit in another window can advance the revision while a field
 // is focused. Rebase only independent departments. Never guess between two
 // changes to the same data or copy edits into a newly opened event.
@@ -203,6 +218,7 @@ async function refresh(explicit){
  checking=true;
  try{
  const fresh=await call('scene');
+ if(fresh.session===session&&fresh.showLocked!=null)ctx.setLock(fresh.showLocked);
  if(sending||pending)return;
  if(fresh.session===session&&fresh.revision<revision)return;
  if(fresh.session===session&&fresh.revision>revision){await readWires();return}
@@ -406,6 +422,7 @@ function overview(el){
  });
  window.addEventListener('blur',()=>flush());
  loaded=true;
+ ctx.setLock(!!reply.showLocked);
  if(!windowKey)window.TSAVCollab?.mount(ctx,options=>{
    if(halt)throw Error('The room has changed. Reopen Show planner.');
    return call('collab',{...options,session});

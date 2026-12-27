@@ -2,6 +2,8 @@
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Misc/Base64.h"
 #include "TSAVVariants.h"
+#include "TSAVLiveSnapshot.h"
+#include "TSAVAssetCache.h"
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
 #include "Core/TSAVUnits.h"
@@ -26,6 +28,7 @@
 #include "TSAVLEDPanel.h"
 #include "TSAVVideoSwitcher.h"
 #include "TSAVDMXFixture.h"
+#include "Library/DMXEntityFixturePatch.h"
 #include "TSAVDMXFixtureCatalog.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
@@ -538,6 +541,13 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             auto D=Device(Spot->IsShowAccessory()?TEXT("Accessories"):TEXT("Lighting"),TEXT("light:")+K,Data?Data->DisplayName.ToString():K);
             if(Spot->IsShowAccessory() && Data && Data->bReviewPatch && Data->SourceWatts==0)D->SetBoolField(TEXT("powered"),false);
             if(Data)D->SetStringField(TEXT("brand"),Data->Manufacturer.ToString());
+            if(const auto* Patch=Spot->GetFixturePatch())
+            {
+                D->SetNumberField(TEXT("universe"),Patch->GetUniverseID());
+                D->SetNumberField(TEXT("address"),Patch->GetStartingChannel());
+                D->SetNumberField(TEXT("span"),Patch->GetChannelSpan());
+                if(const auto* Mode=Patch->GetActiveMode())D->SetStringField(TEXT("mode"),Mode->ModeName);
+            }
             if(Data && Data->SourceWatts>0)
             {
                 D->SetNumberField(TEXT("watts"),Data->SourceWatts);
@@ -658,7 +668,32 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     auto Out=MakeShared<FJsonObject>();
     const FString Session=Doc->PlanSession.ToString();
     if(PlannerSession!=Doc->PlanSession){PlannerSession=Doc->PlanSession;LastPlannerEdit=0;}
-    if(Path==TEXT("/api/collab"))
+    auto* Authority=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
+    if(Authority && Authority->ShowLocked() && (Path==TEXT("/api/save")||Path==TEXT("/api/coverage")||Path==TEXT("/api/wall")))
+    {Code=423;return false;}
+    if(Path==TEXT("/api/live-snapshot"))
+    {
+        TSAVLiveSnapshot::Read(GetWorld(),Out);
+    }
+    else if(Path==TEXT("/api/asset") || Path==TEXT("/api/showlock"))
+    {
+        auto Req=Parse(Body);FString Expected;
+        if(!Req||!Req->TryGetStringField(TEXT("session"),Expected)||Expected!=Session||!Authority){Code=409;return false;}
+        if(Path==TEXT("/api/asset"))
+        {
+            if(!TSAVAssetCache::Handle(Req,Doc->GetProjectId().ToString(),Out)){Code=422;return false;}
+        }
+        else
+        {
+            bool Locked=false;FString Booking;
+            if(!Req->TryGetStringField(TEXT("scope"),Booking)||Booking.IsEmpty()||Booking.Len()>600||
+               !Req->TryGetBoolField(TEXT("locked"),Locked)||
+               (Authority->ShowLocked()&&Authority->LockedBooking!=Booking)){Code=423;return false;}
+            if(Locked && Authority->EditingTransform())Authority->CancelTransformTransaction();
+            Authority->LockedBooking=Locked ? Booking : FString();
+        }
+    }
+    else if(Path==TEXT("/api/collab"))
     {
         auto Req=Parse(Body); FString Expected;
         if(!Req||!Req->TryGetStringField(TEXT("session"),Expected)||Expected!=Session){Code=409;return false;}
@@ -796,6 +831,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         }
     }
     else return false;
+    Out->SetBoolField(TEXT("showLocked"),Authority && Authority->ShowLocked());
     Out->SetStringField(TEXT("session"),Session);
     Out->SetNumberField(TEXT("revision"),Doc->PlanRevision);
     Out->SetBoolField(TEXT("dirty"),Doc->IsDirty());
@@ -847,7 +883,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -865,7 +901,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
-                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
+                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
@@ -883,7 +919,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         }
         FTCHARToUTF8 D(*Data);
         FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'%s\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length(),
-            Path==TEXT("/desk.html")?TEXT("; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"):TEXT(""));
+            (Path==TEXT("/desk.html") || Path==TEXT("/") || Path==TEXT("/index.html"))?TEXT("; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"):TEXT(""));
         FTCHARToUTF8 Enc(*Meta);
         C.Response.Append(reinterpret_cast<const uint8*>(Enc.Get()),Enc.Length());
         C.Response.Append(reinterpret_cast<const uint8*>(D.Get()),D.Length());

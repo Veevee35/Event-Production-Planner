@@ -107,6 +107,100 @@ class LiveTests(unittest.TestCase):
         with self.assertRaises(server.Problem):
             self.send('layout',self.camera['key'],**a)
 
+    def test_segment_clock_and_one_branch_only(self):
+        template=dict(departments=['Camera'],speaker='Jess',seconds=90)
+        cues=[dict(template,title=title,path=route) for title,route in [
+            ('Film','Main'),('Interview','No film'),('Q&A','No film'),('Closing',''),('Next film','Main')]]
+        for invalid in [dict(seconds=-1),dict(fixed='tomorrow'),dict(seconds=86401),dict(path='x'*49)]:
+            with self.assertRaises(server.Problem):
+                self.send('add',version=0,cues=[dict(cues[0],**invalid)])
+        draft=self.send('add',version=0,cues=cues)['board']
+        self.send('plan',version=1,id=draft['cues'][1]['id'],seconds=75,path='No film',speaker='Heidi',fixed=2000000000000)
+        with self.assertRaises(server.Problem):
+            self.send('route',version=2,route='Unknown')
+        self.send('route',version=2,route='No film')
+        board=self.send('call',version=3,phase='Standby')['board']
+        self.assertEqual(board['current']['title'],'Interview')
+        self.assertEqual([x['title'] for x in board['cues']],['Q&A','Closing','Next film'])
+        with self.assertRaises(server.Problem):
+            self.send('call',version=4,phase='Go')
+        board=self.send('call',version=4,phase='Go',confirmEarly=True)['board']
+        self.assertEqual(board['air']['speaker'],'Heidi')
+        self.assertEqual(board['clock']['duration'],75000)
+        with patch('live.time.time',return_value=board['clock']['start']/1000+7):
+            paused=self.send('call',version=5,phase='Hold')['board']['clock']
+        self.assertAlmostEqual(paused['elapsed'],7000,delta=1)
+        self.assertIsNone(paused['start'])
+        resumed=self.send('call',version=6,phase='Go')['board']
+        self.assertEqual(resumed['clock']['elapsed'],paused['elapsed'])
+        self.send('route',version=7,route='Main')
+        ready=self.send('call',version=8,phase='Standby')['board']
+        self.assertEqual(ready['current']['title'],'Q&A')
+        self.assertEqual(ready['air']['title'],'Interview')
+        cancelled=self.send('call',version=9,phase='Cancel')['board']
+        self.assertEqual(cancelled['air']['title'],'Interview')
+
+    def test_script_scope_and_transport(self):
+        seed_field(self)
+        key=self.camera['key']
+        extra=self.run_as('grant',name='Other station',role='technician',days=1,show='set')
+        self.send('station',key,department='Camera')
+        self.send('station',extra['key'],department='Video')
+        args=dict(mode='send',displayVersion=0,message='Wrap early',script='One two three four five six seven',
+                  recipients=[self.camera['id']])
+        with self.assertRaises(server.Problem):
+            self.send('display',key,**args)
+        with self.assertRaises(server.Problem):
+            self.send('display',**dict(args,recipients=['missing']))
+        self.send('display',**args)
+        self.assertIsNone(self.send('poll',extra['key'])['display'])
+        d=self.send('poll',key,version=0)
+        self.assertEqual(d['display']['message'],'Wrap early')
+        self.assertNotIn('recipients',d['display'])
+        self.assertNotIn('display',self.send('poll',key,displayVersion=1))
+        with self.assertRaises(server.Problem):
+            self.send('display',**args)
+        with self.assertRaises(server.Problem):
+            self.send('display',mode='start',displayVersion=1,rate=420)
+        sent=self.send('display',mode='start',displayVersion=1,rate=90)
+        with patch('live.time.time',return_value=sent['display']['start']/1000+2):
+            paused=self.send('display',mode='pause',displayVersion=2)
+        self.assertAlmostEqual(paused['display']['word'],3,delta=.01)
+        self.assertEqual(paused['display']['start'],0)
+        self.send('display',mode='seek',displayVersion=3,word=2)
+        self.assertEqual(self.send('poll',key)['display']['word'],2)
+        self.send('display',mode='clear',displayVersion=4)
+        self.assertIsNone(self.send('poll',key)['display'])
+        self.assertNotIn('Wrap early',str(self.send('timeline')))
+        self.assertNotIn('One two three',str(self.send('timeline')))
+
+    def test_recording_permissions_and_cleanup(self):
+        seed_field(self)
+        key=self.camera['key']
+        self.send('station',key,department='Camera')
+        entries=[dict(kind='Switcher',detail='Program = Camera 2'),dict(kind='Lighting',detail='Main = 12')]
+        with self.assertRaises(server.Problem):
+            self.send('telemetry',key,entries=entries)
+        with self.assertRaises(server.Problem):
+            self.send('timeline',key)
+        self.send('telemetry',entries=entries)
+        self.send('add',version=0,cues=[dict(title='Walk on',departments=['Camera'])])
+        standby=self.send('call',version=1,phase='Standby')['board']['current']
+        self.send('ack',key,sequence=standby['sequence'],nonce='press1')
+        self.send('ack',key,sequence=standby['sequence'],nonce='press1')
+        self.send('issue',key,item='Low battery',title='Battery change')
+        doc=self.run_as('load')
+        doc['db']['shows'][0]['events']=[dict(id='load',title='Check loom',start='2026-12-27T16:15')]
+        after=self.run_as('save',tag=doc['tag'],db=doc['db'])
+        rows=self.send('timeline')['events']
+        self.assertEqual([r['kind'] for r in rows],['Switcher','Lighting','Rundown','Cue','Reply','Incident','Schedule'])
+        self.assertEqual(self.send('timeline',after=rows[3]['id'])['events'],rows[4:])
+        self.assertEqual(self.send('timeline',show='other')['events'],[])
+        doc['db']['shows'].pop(0)
+        again=self.run_as('save',tag=after['tag'],db=doc['db'])
+        self.run_as('save',tag=again['tag'],db=studio())
+        self.assertEqual(self.send('timeline')['events'],[])
+
 
 if __name__ == '__main__':
     unittest.main()

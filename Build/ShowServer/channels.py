@@ -34,11 +34,12 @@ CHANNELS = ('Production', 'Audio', 'Lighting', 'Video', 'Stage', 'Warehouse')
 DIRECT = ('directory', 'thread', 'direct', 'read')
 RING_SECONDS = 30
 MAX_MESSAGE = 16384
-_slots = threading.BoundedSemaphore(96)
+_slots = threading.BoundedSemaphore(128)
 _lock = threading.Lock()
 _rooms = {}
 _streams = itertools.count(1)
 _calls = itertools.count(1)
+_checks = itertools.count(1)
 _dropped = {}
 
 
@@ -248,6 +249,41 @@ class Room:
                     peer.focus(req, version)
 
 
+def restore_plan(db, req, show, names, crew, assigned, priority_ids, need):
+    """Replace only this booking's active accounts, under server.intercom's write lock."""
+    people = {a['id']: a['role'] for a in crew}
+    plan = req.get('plan')
+    stale = 'Crew or channels changed. Save a new preset after reviewing access.'
+    need(req.get('names') == names and isinstance(plan, list) and len(plan) == len(people), stale)
+    seen = set()
+    for row in plan:
+        need(isinstance(row, dict), stale)
+        identity = row.get('id')
+        need(isinstance(identity, str) and identity in people and identity not in seen, stale)
+        seen.add(identity)
+        routes = row.get('channels')
+        need('channels' in row and (routes is None or isinstance(routes, list)
+             and len(routes) <= len(names) and all(isinstance(v, str) and v in names for v in routes)
+             and len(routes) == len(set(routes))), 'Check preset routes.')
+        need(type(row.get('priority')) is bool, 'Check preset priority.')
+    for row in plan:
+        identity, routes = row['id'], row['channels']
+        if routes is None:
+            assigned.pop(identity, None)
+            db.execute('DELETE FROM channel_assignment WHERE booking=? AND account=?', (show,identity))
+        else:
+            ordered = assigned[identity] = [c for c in names if c in routes]
+            db.execute('INSERT OR REPLACE INTO channel_assignment VALUES (?,?,?)',
+                       (show, identity, json.dumps(ordered)))
+        if people[identity] not in ('planner', 'admin'):
+            if row['priority']:
+                priority_ids.add(identity)
+                db.execute('INSERT OR IGNORE INTO channel_priority VALUES (?,?)', (show,identity))
+            else:
+                priority_ids.discard(identity)
+                db.execute('DELETE FROM channel_priority WHERE booking=? AND account=?', (show,identity))
+
+
 def configure(path, show, version, channels, assignments, priority_ids=()):
     """Apply a committed catalog immediately. Grants never open the mic."""
     scope = path.resolve(), show
@@ -332,6 +368,10 @@ class Peer:
         self.priority = self.can_priority = self.opus = False
         self.channel = None
         self.checking = False
+        self.console = False
+        self.indicators = {}
+        self.last_beacon = self.last_roll = -100
+        self.audio_drops = self.audio_sent = 0
         self.tokens = 100
         self.started = self.last_request = self.last_ping = self.pong = time.monotonic()
 
@@ -354,6 +394,7 @@ class Peer:
                 self.queue.clear()
                 self.notify()
             else:
+                self.audio_drops += 1
                 drop(self.path)
             return
         self.queue.append((packet, timestamp, source))
@@ -431,6 +472,7 @@ class Peer:
             raise ProtocolError(4003)
         self.scope = self.path, show
         self.direct = req.get('direct') is True
+        self.console = req.get('console') is True
         self.opus = req.get('opus') is True
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
@@ -443,6 +485,7 @@ class Peer:
             # Serializing a full history must not stall audio in other rooms.
             self.can_priority = result['user']['role'] in ('admin','planner') or result.get('priority') is True
             history = event('ready', direct=True, opus=self.opus, canPriority=self.can_priority,
+                            **({'console': True} if self.console else {}),
                             monitor=True, messages=result['messages'], channel=result['channel'],
                             channels=result['channels'], version=result['version'])
             with _lock:
@@ -573,6 +616,55 @@ class Peer:
         else:
             self.error('whisper', 'This action is unavailable for the current call.', **context)
 
+    def control(self, req):
+        """Ephemeral signals only. Never ring outside a shared booking and assignment."""
+        kind, now, wall = req['type'], time.monotonic(), time.time()
+        if not self.console or self.user['expires'] <= wall:
+            return self.error(kind, 'Reconnect to use crew signals.')
+        if kind == 'probe':
+            if type(req.get('seq')) is int and 0 <= req['seq'] <= 0x7fffffff:
+                self.enqueue(event('probe', seq=req['seq'], dropped=self.audio_drops, sent=self.audio_sent))
+            return
+        def visible(other):
+            return (other is not self and other.console and not other.final and
+                    other.user['expires'] > wall and not self.allowed.isdisjoint(other.allowed))
+        if kind == 'confirmSignal':
+            code = req.get('code')
+            entry = self.indicators.pop(code, None) if type(code) is int else None
+            if entry:
+                identity, stream, expires, mode = entry
+                sender = self.room.users.get(identity)
+                if (expires > now and sender and sender.stream == stream and visible(sender)
+                        and (mode == 'beacon' or type(req.get('heard')) is bool)):
+                    sender.enqueue(event('signalReply', code=code, peer=self.user['id'],
+                                         heard=mode == 'beacon' or req['heard']), source=self.room.generation)
+                    return
+            return self.error(kind, 'That signal expired. Request another check.')
+        if kind == 'roll':
+            if self.user['role'] not in ('admin', 'planner'):
+                return self.error(kind, 'Only a planner can request a crew check.')
+            if now - self.last_roll < 5:
+                return self.error(kind, 'Wait five seconds before starting a new check.')
+            destinations = [peer for peer in self.room.users.values() if visible(peer)]
+            self.last_roll = now
+        else:
+            if now - self.last_beacon < 2:
+                return self.error(kind, 'Wait two seconds before sending another call light.')
+            peer = self.room.users.get(req.get('peer')) if isinstance(req.get('peer'), str) else None
+            destinations = [peer] if peer and visible(peer) else []
+            self.last_beacon = now
+        if not destinations:
+            return self.error(kind, 'No eligible crew online. Check assignments and client versions.')
+        code = next(_checks)
+        self.enqueue(event('signalSent', mode=kind, code=code,
+                           people=[p.user['id'] for p in destinations]), source=self.room.generation)
+        signal = event('signal', mode=kind, code=code, peer=self.user['id'], name=self.user['name'])
+        for peer in destinations:
+            peer.indicators = {k: v for k, v in peer.indicators.items()
+                               if v[2] > now and (v[1], v[3]) != (self.stream, kind)}
+            peer.indicators[code] = (self.user['id'], self.stream, now + 60, kind)
+            peer.enqueue(signal, source=self.room.generation)
+
     def text(self, req):
         kind = req.get('type')
         if not self.room:
@@ -580,6 +672,8 @@ class Peer:
         with _lock:
             if self.final:
                 return
+            if kind in ('beacon', 'roll', 'confirmSignal', 'probe'):
+                return self.control(req)
             if kind in DIRECT or kind == 'whisper':
                 if not self.direct:
                     self.error(kind, 'Update the crew panel to use direct communications.')
@@ -741,10 +835,14 @@ class Peer:
                 cutoff = time.monotonic() - .25
                 if any(stamp is not None and stamp < cutoff for _, stamp, _ in queued):
                     with _lock:
-                        drop(self.path, sum(stamp is not None and stamp < cutoff for _, stamp, _ in queued))
+                        count = sum(stamp is not None and stamp < cutoff for _, stamp, _ in queued)
+                        self.audio_drops += count
+                        drop(self.path, count)
                 batch = b''.join(packet for packet, stamp, _ in queued if stamp is None or stamp >= cutoff)
                 if batch and not self.final:
                     conn.sendall(batch)
+                    if self.console:
+                        self.audio_sent += sum(stamp is not None and stamp >= cutoff for _, stamp, _ in queued)
                     self.meter(0, len(batch))
             if pending or conn in readable:
                 data = conn.recv(MAX_MESSAGE)

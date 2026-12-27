@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Cable/TSAVCableSubsystem.h"
+#include "Interaction/TSAVCommandSubsystem.h"
 #include "Core/TSAVUnits.h"
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Project/TSAVProjectSubsystem.h"
@@ -91,6 +92,8 @@ bool UTSAVCableSubsystem::Sync()
 bool UTSAVCableSubsystem::Write()
 {
     auto* Doc=GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+    if(auto* Cmd=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();Cmd && Cmd->ShowLocked())
+    {Version=-1;Note=TEXT("Show locked. Ask the administrator to unlock design edits.");return false;}
     if(!Doc || Doc->PlanSession!=Session || Doc->PlanRevision!=Version || !Plan)return false;
     FString Body;
     if(!FJsonSerializer::Serialize(Plan.ToSharedRef(),TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Body))||FTCHARToUTF8(*Body).Length()>95*1024*1024)

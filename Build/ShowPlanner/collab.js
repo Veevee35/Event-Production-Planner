@@ -31,6 +31,8 @@ function mount(ctx,native){
  '<div data-co="room" hidden><small data-co="who"></small><input data-co="filter" placeholder="Filter objects" aria-label="Filter shared objects">'+
  '<div data-co="items"></div><div data-co="links"></div></div><output role="status" data-co="status"></output><button hidden data-co="leave">Disconnect</button>';
  let session,show,version=0,working=false,manual=false,local=[],locks={},conflicts=new Set(),lastRenewal=0,rendered='';
+ const studio=root.TSAVStudio?.mount(ctx,panel,native);
+ let endpoint='';
  const shared=new Map(),seen=new Map(),stuck=new Set(),windowId=crypto.randomUUID();
  const status=t=>$('status').textContent=t;
  const display=visible=>{b.setAttribute('aria-expanded',String(visible));panel.hidden=!visible};
@@ -82,6 +84,7 @@ function mount(ctx,native){
    const data=await api({op:'layout',known});
    if(epoch!==version)return;
    locks=data.locks;
+   for(const id of data.removed||[]){shared.delete(id);stuck.delete(id);seen.delete(id)}
    for(const y of data.edits){shared.set(y.id,y);stuck.delete(y.id)}
    const result=await native({edits:[],markers:markers()});
    if(epoch!==version||!applySnapshot(result))return;
@@ -137,6 +140,7 @@ function mount(ctx,native){
   e.preventDefault();const form=e.target,data=new FormData(form);
   form.querySelector('button').disabled=true;
   try{
+   endpoint=new URL(data.get('origin')).origin;
    session=await root.TSAVServer.signIn(data.get('origin'),data.get('key'));
    form.elements.key.value='';$('leave').hidden=false;
    const {shows}=await api({op:'list'});
@@ -149,6 +153,7 @@ function mount(ctx,native){
  $('booking').onsubmit=e=>{
   e.preventDefault();show=e.target.elements.show.value;
   if(!show)return;
+  studio?.connect(session,show,endpoint);
   $('who').textContent=session.user.name+' · '+e.target.elements.show.selectedOptions[0].textContent+' · '+ctx.scene.name;
   e.target.hidden=true;$('room').hidden=false;status('Connecting');poll();
  };
@@ -156,7 +161,7 @@ function mount(ctx,native){
   const s=session;
   ++version;
   const release=show?api({op:'leave'}).catch(()=>{}):Promise.resolve();
-  session=show=null;locks={};shared.clear();seen.clear();stuck.clear();conflicts.clear();local=[];rendered='';
+  studio?.leave();session=show=null;locks={};shared.clear();seen.clear();stuck.clear();conflicts.clear();local=[];rendered='';
   $('items').replaceChildren();$('leave').hidden=$('room').hidden=$('booking').hidden=true;$('login').hidden=false;
   b.textContent='Share layout';if(clear)status('Disconnected. Save the room to retain accepted moves.');
   await release;if(s)await root.TSAVServer.job({action:'close',id:s.id});

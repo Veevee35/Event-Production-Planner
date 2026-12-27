@@ -11,6 +11,7 @@
 #include "Video/TSAVProjection.h"
 #include "Video/TSAVConfidenceMonitor.h"
 #include "Lighting/TSAVArtNetOutput.h"
+#include "Lighting/TSAVLightingShow.h"
 #include "Timeline/TSAVTimeline.h"
 #include "TSAVLEDWall.h"
 #include "TSAVDMXFixture.h"
@@ -30,8 +31,9 @@ namespace TSAVVariants
     using FValues=TArray<TSharedPtr<FJsonValue>>;
 
     // Never resolve caller-supplied class names or packages.
-    static UClass* Family(const FString& Name)
+    static UClass* Family(const FString& Name,bool Studio)
     {
+        if(Studio && Name==ATSAVLightingShow::StaticClass()->GetName())return ATSAVLightingShow::StaticClass();
         for (UClass* Type : {ATSAVStage::StaticClass(),ATSAVAudioActor::StaticClass(),
              ATSAVDrape::StaticClass(),ATSAVF34Rig::StaticClass(),ATSAVProjection::StaticClass(),
              ATSAVConfidenceMonitor::StaticClass(),ATSAVLEDWall::StaticClass(),ATSAVDMXFixture::StaticClass()})
@@ -80,6 +82,9 @@ namespace TSAVVariants
         auto* Game=World->GetGameInstance();
         auto* Commands=Game->GetSubsystem<UTSAVCommandSubsystem>();
         if (!Commands)return TEXT("This room cannot accept edits.");
+        const bool Studio=Op==TEXT("studioCapture") || Op==TEXT("studioApply");
+        if(Commands->EditingTransform())return TEXT("Finish moving the object first.");
+        if(Commands->ShowLocked() && Op!=TEXT("capture") && Op!=TEXT("studioCapture"))return TEXT("Show locked.");
         TArray<AActor*> Current;
         TSet<FGuid> Reserved;
         TSet<FGuid> Members;
@@ -90,7 +95,7 @@ namespace TSAVVariants
             auto* Tag=It->FindComponentByClass<UTSAVSceneObjectComponent>();
             if(!Tag)continue;
             auto* State=Cast<ITSAVStateSerializable>(*It);
-            if(!State || !Family(It->GetClass()->GetName()) || Tag->bLocked)
+            if(!State || !Family(It->GetClass()->GetName(),Studio) || Tag->bLocked)
             {
                 Reserved.Add(Tag->ObjectId);
                 continue;
@@ -117,7 +122,7 @@ namespace TSAVVariants
             Members.Add(Tag->ObjectId);
             Objects.Add(MakeShared<FJsonValueObject>(Row));
         }
-        if(Op==TEXT("capture"))
+        if(Op==TEXT("capture")||Op==TEXT("studioCapture"))
         {
             Out->SetStringField(TEXT("basis"),Sequence(Objects));
             Out->SetArrayField(TEXT("objects"),Objects);
@@ -139,15 +144,15 @@ namespace TSAVVariants
             return {};
         }
         FString Id,Basis;
-        if(Op!=TEXT("apply") || !Request->TryGetStringField(TEXT("id"),Id) ||
+        if((!Studio && (Op!=TEXT("apply") || !Request->TryGetStringField(TEXT("id"),Id))) ||
             !Request->TryGetStringField(TEXT("basis"),Basis) || Basis!=Sequence(Objects))
             return TEXT("Equipment changed since preview. Compare the alternative again.");
-        const auto Saved=Lookup(Doc,Id);
+        const auto Saved=Studio?Request:Lookup(Doc,Id);
         const FValues* Rows=nullptr;
         // Sequence is used only as an optimistic token for the *live* room.
         // JSON round-trips through JS normalize signed zeros and decimal precision.
         // The saved actors are instead validated structurally and by RestoreTSAVState.
-        if(!Saved || !Saved->TryGetArrayField(TEXT("objects"),Rows) || Rows->IsEmpty() || Rows->Num()>2000)
+        if(!Saved || !Saved->TryGetArrayField(TEXT("objects"),Rows) || (!Studio && Rows->IsEmpty()) || Rows->Num()>2000)
             return TEXT("This alternative is incomplete or belongs to another project.");
         if(auto* Output=World->GetSubsystem<UTSAVArtNetOutput>();Output && Output->Sending())
             return TEXT("Disarm Art-Net before switching a design.");
@@ -166,6 +171,7 @@ namespace TSAVVariants
                 for(TActorIterator<ATSAVMediaSurfaceActor> It(World);It;++It)It->RefreshMedia();
             }
         };
+        int32 Programs=0;
         for(const auto& V:*Rows)
         {
             FString FamilyName,Title,Key,Payload;
@@ -175,13 +181,15 @@ namespace TSAVVariants
             const FValues* Pose=nullptr;
             auto Row=V && V->Type==EJson::Object ? V->AsObject() : nullptr;
             if(!Row || !Row->TryGetStringField(TEXT("id"),Key) || !FGuid::Parse(Key,Object) || !Object.IsValid() ||
-               !Row->TryGetStringField(TEXT("family"),FamilyName) || !Family(FamilyName) ||
+               !Row->TryGetStringField(TEXT("family"),FamilyName) || !Family(FamilyName,Studio) ||
                !Row->TryGetStringField(TEXT("name"),Title) || !Row->TryGetBoolField(TEXT("visible"),Visible) ||
                !Row->TryGetNumberField(TEXT("kind"),Kind) || !StaticEnum<ETSAVObjectType>()->IsValidEnumValue(Kind) ||
                !Row->TryGetStringField(TEXT("state"),Payload) || Payload.IsEmpty() ||
                !Row->TryGetArrayField(TEXT("pose"),Pose) || Pose->Num()!=10)
                 return TEXT("An alternative object is invalid.");
             if(Reserved.Contains(Object))return TEXT("This design conflicts with a locked object or another shared item. Review its lock.");
+            if(Studio && FamilyName==ATSAVLightingShow::StaticClass()->GetName() && ++Programs>1)
+                return TEXT("Resolve duplicate lighting programs before applying.");
             Reserved.Add(Object);
             double A[10];
             for(int32 N=0;N<10;++N)
@@ -192,7 +200,7 @@ namespace TSAVVariants
             if(!T.IsValid())return TEXT("Invalid alternative pose.");
             FActorSpawnParameters Params;
             Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-            auto* Actor=World->SpawnActor<AActor>(Family(FamilyName),T,Params);
+            auto* Actor=World->SpawnActor<AActor>(Family(FamilyName,Studio),T,Params);
             if(!Actor)return TEXT("Could not stage an alternative object.");
             Staged.Add(Actor);
             auto* Tag=UTSAVSceneObjectComponent::EnsureForActor(Actor);

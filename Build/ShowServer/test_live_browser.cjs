@@ -18,8 +18,13 @@ with tempfile.TemporaryDirectory() as directory:
         finally: host.shutdown(); t.join()
 `;
 const host=spawn('python',['-B','-u','-c',script],{cwd:process.env.PLANNER_TEST_KIT||__dirname,windowsHide:true,stdio:['pipe','pipe','inherit']});
+let camera=1;
 const bridge=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1');
+ if(u.pathname==='/api/live-snapshot')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+  project:'hall-one',video:['Switcher 1 Program = Camera '+camera],lighting:['Main = cue 8']}));
+ if(u.pathname==='/api/pick')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+  text:'Good morning and welcome to our annual leadership summit.\n\nToday we will explore three ways to bring our teams together across the region.'}));
  if(u.pathname.startsWith('/api/')){
   let body='';for await(const c of req)body+=c;
   const json=JSON.parse(body||'{}');
@@ -42,7 +47,7 @@ async function test(){
  };
  const spec={family:'Panel',io:'SDI',power:200,weight:5,height:500,width:500,depth:100,output:1000,cost:20,capital:500,hire:45};
  const stock=['panel:A','panel:B'].map((k,i)=>({name:i?'500 mm touring cabinet':'500 mm studio cabinet',key:k,spec,category:'Video',owned:i?10:5}));
- const show={id:'hall',name:'Northstar Leadership Summit',start:'2027-01-14T08:00',end:'2027-01-14T21:00',venue:'Grand Ballroom',events:[],
+ const show={id:'hall',identity:'hall-one',name:'Northstar Leadership Summit',start:'2027-01-14T08:00',end:'2027-01-14T21:00',venue:'Grand Ballroom',events:[],
   budget:{revenue:4500,lines:[{id:'res',category:'Transportation',name:'Truck',rate:400,qty:1}]},
   items:[{key:'panel:A',qty:6,ordered:0}],production:{walls:[{name:'Main LED',id:'led',columns:3,rows:2,key:'panel:A'}],tasks:[{id:'deck',name:'Set stage',department:'Stage',who:'',due:'',done:false,requires:[]}],cables:[],routes:[],power:[],checks:{},cases:[]}};
  const asset={id:'u',key:'panel:A',barcode:'LED-101',serial:'S101',home:'Bin A',location:'Bin A',condition:'ready',showId:'',history:[]};
@@ -98,11 +103,75 @@ async function test(){
  const loaded=await api('load',{}),updated=loaded.db.shows[0];
  assert.equal(updated.tileMap[0].asset,'u');assert.equal(updated.substitutions[0].qty,1);
  assert.equal(updated.events[0].title,'Set stage');assert.equal(updated.forecast.reserve,5);
+ await tab('calendar','caller');
+ await desk.selectOption('[data-lv=role]','Director');
+ await wait(desk,'[data-lv=crew]','Jules Morgan');
+ const cue=desk.locator('[data-lv=upcoming] .lv-line');
+ async function plan(n,path,who,minutes){
+  await cue.nth(n).locator('[data-live^="plan:"]').click();
+  const form=desk.locator('[data-lv=plan]');
+  await form.locator('[name=path]').fill(path);await form.locator('[name=speaker]').fill(who);
+  await form.locator('[name=minutes]').fill(String(minutes));
+  await form.locator('button:not([type])').click();await form.waitFor({state:'hidden'});
+ }
+ await plan(0,'Main','Opening film',3);
+ await plan(1,'Interview','Casey Morgan',12);
+ await desk.fill('[data-lv=add] [name=title]','Audience questions');
+ await desk.click('[data-lv=add] button:not([type])');
+ await wait(desk,'[data-lv=upcoming]','Audience questions');
+ await plan(2,'','Jamie Lee',8);
+ await desk.selectOption('[data-lv=branch] [name=route]','Interview');await desk.click('[data-lv=branch] button');
+ await wait(desk,'.lv-next','Camera 2');
+ await shot('Rundown62');
+ desk.once('dialog',dialog=>dialog.accept());
+ await desk.click('[data-live=Standby]');await desk.click('[data-live=Go]');
+ await wait(phone,'[data-lv=clock]','00:11:');
+ await desk.click('[data-lv=presenter] summary');
+ await desk.locator('[data-lv=screens] label',{hasText:'Jules Morgan'}).check();
+ await desk.fill('[data-lv=send] [name=message]','Please leave time for audience questions.');
+ await desk.click('[data-live=importScript]');
+ await desk.waitForFunction(()=>document.querySelector('[data-lv=send] textarea').value.includes('leadership summit'));
+ await desk.click('[data-lv=send] button:not([type])');
+ await wait(phone,'[data-lv=screenMessage]','Please leave time');
+ await phone.setViewportSize({width:1440,height:860});
+ await phone.click('[data-live=screen]');
+ await phone.click('[data-live=fullscreen]');
+ await phone.waitForFunction(()=>document.fullscreenElement?.dataset.lv==='surface');
+ assert.ok(await phone.evaluate(()=>document.elementFromPoint(60,40)?.closest('[data-lv=surface]')!==null),'display covered by operator controls');
+ await wait(phone,'[data-lv=screenNow]','Casey Morgan');await wait(phone,'[data-lv=screenNext]','Jamie Lee');
+ await desk.click('[data-live=playScript]');await phone.waitForFunction(()=>document.querySelector('.lv-reading')?.textContent!=='Good');
+ await desk.click('[data-live=pauseScript]');
+ await phone.waitForSelector('[data-lv=copy] .lv-reading');
+ if(process.env.PLANNER_SCREENSHOT)await phone.screenshot({path:path.join(path.dirname(process.env.PLANNER_SCREENSHOT),'Presenter62.png')});
+ await phone.click('[data-lv=copy]');await phone.click('[data-live=mirror]');assert.ok(await phone.isVisible('.lv-mirror'));
+ await phone.click('[data-live=exit]');await phone.waitForFunction(()=>!document.fullscreenElement);
+ await desk.click('[data-live=rewindScript]');await wait(desk,'[data-lv=word]','0 of');
+ await desk.click('[data-lv=presenter] summary');
+ await desk.click('[data-lv=recorder] summary');await wait(desk,'[data-lv=eventCount]','recorded');
+ await desk.click('[data-live=record]');await wait(desk,'[data-lv=captureState]','Capturing');
+ camera=3;
+ for(let i=0;i<50;i++){
+  const entries=(await api('live',{op:'timeline',show:'hall'})).events;
+  if(entries.some(e=>e.kind==='Switcher'&&e.detail.includes('Camera 3')))break;
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ await desk.click('[data-live=refreshLog]');
+ await wait(desk,'[data-lv=events]','Switcher 1 Program = Camera 3');
+ await wait(desk,'[data-lv=events]','Main = cue 8');
+ await desk.click('[data-live=record]');await desk.click('[data-live=refreshLog]');
+ await wait(desk,'[data-lv=eventCount]','recorded');
+ await shot('Replay62');
+ await desk.click('[data-live=replay]');await wait(desk,'[data-live=replay]','Pause replay');
+ await desk.click('[data-live=replay]');await wait(desk,'[data-live=replay]','Replay');
+ const timeline=await api('live',{op:'timeline',show:'hall'});
+ assert.ok(timeline.events.some(x=>x.kind==='Schedule'&&x.detail.includes('Set stage')));
+ assert.ok(timeline.events.some(x=>x.kind==='Switcher'&&x.detail.includes('Camera 3')));
+ assert.ok(timeline.events.every(x=>!x.detail.includes('audience questions.')));
  assert.deepEqual(errors,[]);
- console.log('Passed live cue, synchronized timer, acknowledgement, incident from field object, assignment, resolution, role change and all five production tools on the server.');
+ console.log('Passed live crew, equipment, all five production tools, conditional cue, presenter screen, script, recording and replay.');
 }
 test().catch(async e=>{
- console.error(e.message,errors);
+ console.error(e.stack,errors);
  for(const p of [desk,phone])if(p)console.error((await p.locator('body').innerText()).slice(-760));
  process.exitCode=1;
 }).finally(async()=>{await browser?.close();bridge.close();host.stdin.end('\n')});

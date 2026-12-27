@@ -1,0 +1,106 @@
+[
+  {
+    "id": "rundown62",
+    "title": "Recover time and choose an alternate sequence",
+    "intro": "Rehearse a late segment, a missing video and a protected start without changing the booking calendar.",
+    "image": "Rundown62.png",
+    "caption": "The director has selected Interview. Only its matching cues and the common audience questions contribute to the finish time.",
+    "steps": [
+      {
+        "title": "Plan the running order",
+        "body": "Open **Show Operations > Show & crew > Show caller** on a server booking. Use **Duration, speaker, alternate path & protected start** to give a film cue three minutes and the path Main."
+      },
+      {
+        "title": "Add the fallback",
+        "body": "Immediately below the film add a twelve-minute interview with path Interview. Add audience questions with a blank path. Blank paths are common to all routes and end a group of alternatives."
+      },
+      {
+        "title": "Protect a start",
+        "body": "Use **Timing** on the questions row to set a fixed start in your desk’s local time. Choose **Interview** under **Active path**, select **Use path** and inspect the wait or required cut. Revise the duration or remove an optional segment."
+      },
+      {
+        "title": "Call the chosen path",
+        "body": "Choose **Standby next**. Review the proposed name before confirming. Other alternatives in that group are discarded. Check replies and call **GO**. Hold the running segment and watch the projections change. Resume with **GO**."
+      }
+    ],
+    "check": "The interview timer starts on GO and the fixed start remains visible. Repeat the rehearsal with a longer segment and verify the cut warning."
+  },
+  {
+    "id": "presenter62",
+    "title": "Run confidence displays and a teleprompter",
+    "intro": "Use the caller desk to send a script and a private reminder to selected field monitors.",
+    "image": "Presenter62.png",
+    "caption": "A field monitor shows the current presenter, countdown, reminder and highlighted script word with controls hidden.",
+    "steps": [
+      {
+        "title": "Connect each screen",
+        "body": "Publish a field guide. Give each crew-operated monitor its own technician key. Sign in to the assigned booking on each monitor, choose **Join live show** and open **Presenter display**."
+      },
+      {
+        "title": "Send copy to the intended recipients",
+        "body": "Under **Presenter messages & teleprompter**, choose online screens by name. Enter a short reminder. Paste the script or use **Import TXT** with up to 48,000 characters. Select **Send to screens**. Planner desks can also read this copy."
+      },
+      {
+        "title": "Set the pace",
+        "body": "Set the words per minute and choose **Roll**. The highlighted word follows server time. Try **Pause script**, the position slider and **Rewind**. A changed script returns to the beginning when sent."
+      },
+      {
+        "title": "Check the monitor",
+        "body": "Choose **Mirror glass** for a reflection rig. Select **Full screen** in the browser or **Hide controls**. Tap the text to restore controls. Verify the timer and upcoming presenter. Withdraw the copy using **Clear all screens** and sign out after use."
+      }
+    ],
+    "check": "Confirm the same highlighted words on selected screens and verify another field account cannot read the script or reminder."
+  },
+  {
+    "id": "replay62",
+    "title": "Replay cue calls and system changes",
+    "intro": "Reconstruct a rehearsal from timestamped calls, crew responses, equipment incidents and simulator changes.",
+    "image": "Replay62.png",
+    "caption": "Replay lists time-stamped events with the latest recorded lighting state, switcher assignment and cue.",
+    "steps": [
+      {
+        "title": "Start a room capture",
+        "body": "Open the room linked to the shared booking. On the caller desk expand **Production timeline & replay** and choose **Capture linked room**. Leave the caller open. The server records live calls, replies and schedule edits automatically."
+      },
+      {
+        "title": "Rehearse a change",
+        "body": "Call standby and GO, take a different switcher input, change a lighting cue and report a simulated fault from a field monitor. Leave each state active for at least a second. The desk samples the simulator approximately twice per second."
+      },
+      {
+        "title": "Review the sequence",
+        "body": "Choose **Stop capture** and **Refresh timeline**. Drag the slider back to the fault or select **Replay**. Choose a faster replay speed to review long stretches quickly. Playback cannot fire cues or operate equipment."
+      },
+      {
+        "title": "Save the record",
+        "body": "Export the loaded events using **Timeline CSV**. Match UTC timestamps to operator notes. Keep the report before removing the booking. The event log excludes scripts, private presenter messages and intercom media."
+      }
+    ],
+    "check": "Find the original call, reply, changed route and incident in chronological order without changing the on-air program."
+  },
+  {
+    "id": "rehearsal62",
+    "title": "Simulate a busy crew and a lost connection",
+    "intro": "Run a disposable copy of the production server with 15 to 100 virtual users on the same computer.",
+    "image": "Rehearsal62.png",
+    "caption": "A short 15-microphone rehearsal reports intentional loss separately from expected deliveries and verifies two desk reconnections.",
+    "steps": [
+      {
+        "title": "Open the simulator",
+        "body": "Extract the complete server kit on a test computer. In the extracted folder run **python -B rehearse.py --gui**. If the Tkinter window is unavailable, run **python -B rehearse.py --help** for terminal options."
+      },
+      {
+        "title": "Measure a baseline",
+        "body": "Choose 15 users, 15 microphones and 60 seconds. Set loss and interruptions to zero. Choose a report folder and select **Run rehearsal**. The simulator uses a temporary local database and synthetic accounts."
+      },
+      {
+        "title": "Interrupt a desk",
+        "body": "Repeat with 3 percent upstream loss and two interruptions. The tool omits selected frames before sending them. It also disconnects a desk, commits a workspace edit and checks that the desk catches up after rejoining."
+      },
+      {
+        "title": "Compare the results",
+        "body": "Review the HTML and JSON output. Compare expected and received voice deliveries, missed send intervals, slowest reconnect and 95th-percentile times. Increase user count gradually and try longer runs when the computer is idle."
+      }
+    ],
+    "check": "A successful run verifies deliveries and database integrity. Confirm real headset latency and wireless coverage in a separate venue rehearsal."
+  }
+]

@@ -19,6 +19,7 @@ import channels
 import deltas
 import cluster
 import live
+import studio
 import resilience
 
 ROOT = Path(__file__).resolve().parent
@@ -74,7 +75,7 @@ CREATE INDEX IF NOT EXISTS direct_history ON direct_message(booking,first_id,sec
 CREATE INDEX IF NOT EXISTS direct_inbox ON direct_message(booking,second_id,first_id,seq);
 CREATE TABLE IF NOT EXISTS channel_priority(
     booking TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(booking,account));
-""" + deltas.SCHEMA + live.SCHEMA
+""" + deltas.SCHEMA + live.SCHEMA + studio.SCHEMA
 
 
 class Problem(Exception):
@@ -358,7 +359,7 @@ def transaction(path, writing):
 def intercom(path, key, req):
     show = text(req.get('show'), 2000)
     op = req.get('op')
-    need(op in (None, 'add', 'remove', 'assign'), 'Unknown crew channel operation.')
+    need(op in (None, 'add', 'remove', 'assign', 'preset'), 'Unknown crew channel operation.')
     # An absent assignment follows the whole channel list. An explicit empty
     # assignment grants no chat or voice access. Bind assignments to key IDs,
     # never to display names (two operators can have the same name).
@@ -398,6 +399,11 @@ def intercom(path, key, req):
                             selected.remove(ref)
                             db.execute('UPDATE channel_assignment SET names=? WHERE booking=? AND account=?',
                                        (encode(selected),show,identity))
+                elif op == 'preset':
+                    # Validate every membership before writing. Replacing settings in one
+                    # transaction and one catalog event avoids exposing intermediate grants.
+                    ref = text(req.get('name'),40)
+                    channels.restore_plan(db, req, show, names, crew, assigned, priority_ids, need)
                 else:
                     ref = text(req.get('id'),80)
                     need(any(a['id']==ref for a in crew), 'Choose a current crew account for this booking.')
@@ -570,14 +576,18 @@ def request(path, key, req):
         return intercom(path, key, req)
     deleted = set()
     reading = action in ('load','poll','status','packet','image','login','health') or (
-        action == 'live' and live.reading(req))
+        action == 'live' and live.reading(req)) or (action=='studio' and req.get('op') in studio.READ)
     with transaction(path, not reading) as db:
         user = authenticated(db,key)
         role = user['role']
         host = resilience.host(path)
         if host:
             host.person(user,req)
+        if action=='studio':
+            return studio.request(db,user,req,(need,text,encode,now))
         if action=='live':
+            if req.get('op') in ('move','claim'):
+                need(not studio.locked(db,req.get('show')),'Show locked by an administrator.',423)
             return live.request(db,user,req,need)
         if action=='health':
             need(role=='admin','Administrator access required.',403)
@@ -643,16 +653,20 @@ def request(path, key, req):
                         # A normal save cannot forge a client decision.
                         need(s.get('portal',{}).get('quote') == old.get(s['id'],{}).get('portal',{}).get('quote'),
                              'Refresh the workspace before editing a proposal.',409)
+                    studio.protect(db,old,data,need)
                     deleted = old.keys()-{x['id'] for x in data['shows']}
                     for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
                         live.delete(db,k)
+                        studio.remove(db,k)
                         db.execute('DELETE FROM channel_priority WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
                         db.execute('DELETE FROM direct_message WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_assignment WHERE booking=?',(k,))
                         db.execute('DELETE FROM channel_plan WHERE booking=?',(k,))
                 result = save(db,user,data,changes)
+                if action=='save':
+                    live.schedule(db,before,data,user)
             elif action=='grant':
                 if req['role'] not in DESK:
                     booking(latest(db),req['show'])
@@ -721,6 +735,7 @@ def request(path, key, req):
 STATIC = {
     '/': ('portal.html', 'text/html'),
     '/portal.css': ('portal.css', 'text/css'),
+    '/sheets62.js': ('sheets62.js', 'text/javascript'),
     '/portal.js': ('portal.js', 'text/javascript'),
     '/channels.js': ('channels.js', 'text/javascript'),
     '/channel-audio.js': ('channel-audio.js', 'text/javascript'),

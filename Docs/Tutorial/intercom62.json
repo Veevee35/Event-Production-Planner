@@ -1,0 +1,106 @@
+[
+  {
+    "id": "intercomcheck",
+    "title": "Run a crew line check",
+    "intro": "Verify your own headset, then get a reply from every operator.",
+    "image": "ConsoleCheck62.png",
+    "caption": "Line check shows microphone level, transport timing and the latest crew responses.",
+    "steps": [
+      {
+        "title": "Choose the endpoints",
+        "body": "Open **Crew channels > Audio setup** on the shared booking. Select the mic and headset. Join voice and enable the mic, leaving it muted. Wear headphones for this check."
+      },
+      {
+        "title": "Test the local path",
+        "body": "Open **Line check & diagnostics**. Choose **Test headset for 10 s** and talk at normal level. Listen for distortion and check the meter. The test stays on this station."
+      },
+      {
+        "title": "Check with the team",
+        "body": "A manager selects **Request crew check**. Open the mic on the selected channels and ask for replies. Each connected operator chooses **I hear you** or **No audio**. Compare responses with the roster."
+      },
+      {
+        "title": "Reach one operator",
+        "body": "Select **Direct**, verify the person and send a **Call light**. Wait for **Acknowledge**. Use Whisper or a direct text to troubleshoot. Compare jitter, round trip and queue drops while the crew talks."
+      }
+    ],
+    "check": "A local loopback can pass with a missing return path. Confirm two-way speech with every department."
+  },
+  {
+    "id": "intercompresets",
+    "title": "Recall a director mix and crew assignments",
+    "intro": "Set up rehearsal, doors and show configurations without rebuilding every route.",
+    "image": "ConsolePresets62.png",
+    "caption": "The recall preview lists Listen and Talk separately before the operator commits.",
+    "steps": [
+      {
+        "title": "Build a director mix",
+        "body": "Under **Voice routing**, listen to Production and Lighting. Select Production and Video under Talk. Set pan, level, mute and solo as needed."
+      },
+      {
+        "title": "Save on this desk",
+        "body": "Open **My mix presets**, type Rehearsal and choose **Save new**. Change the routes for doors and save a second preset. Each list holds up to 24 names on this device."
+      },
+      {
+        "title": "Review the change",
+        "body": "Choose Rehearsal, then **Review** and **Apply preset**. Recall closes the mic. Check the two route lists before reopening it. If a required channel is no longer assigned, build a fresh preset."
+      },
+      {
+        "title": "Change the whole team",
+        "body": "A manager can use **Manage > Crew assignment presets** to save channel and priority assignments. Review the affected accounts before applying. If the roster or channels changed, save a new setup."
+      }
+    ],
+    "check": "Personal mixes affect your station. Applying a crew preset updates server permissions for that booking."
+  },
+  {
+    "id": "intercomkeys",
+    "title": "Map an intercom control panel",
+    "intro": "Assign tactile controls to talk, priority and individual calls.",
+    "image": "ConsoleKeys62.png",
+    "caption": "The panel shows 15 physical positions, the selected command and the matching keyboard combination.",
+    "steps": [
+      {
+        "title": "Set up a key",
+        "body": "Open **Stream Deck & shortcuts**, select a key position, then choose a command. Map a momentary Talk key and a separate mute key."
+      },
+      {
+        "title": "Try keyboard control",
+        "body": "Enable **Shortcuts**. With the page focused, hold Ctrl + Alt + Shift and use the displayed key. Positions correspond to 1 through 0 followed by Q, W, E, R and T."
+      },
+      {
+        "title": "Pair a panel",
+        "body": "In a compatible WebHID browser over HTTPS, close competing controllers, choose **Connect USB** and select a supported 15-key Stream Deck 2019 or Mk.2."
+      },
+      {
+        "title": "Test feedback",
+        "body": "Verify press and release, mic indication and a call-light acknowledgment. Check the selected Direct contact before using Whisper or a call light. Confirm the transmit state again after disconnecting."
+      }
+    ],
+    "check": "The correct channels light during a test transmission and release ends momentary talk. Keep the on-screen buttons available."
+  },
+  {
+    "id": "intercombridge",
+    "title": "Bridge an external intercom",
+    "intro": "Use a dedicated station and a separate return to connect an existing audio system.",
+    "image": "ConsoleBridge62.png",
+    "caption": "The bridge station has explicit input and output devices and reduced send trim.",
+    "steps": [
+      {
+        "title": "Prepare a mix-minus",
+        "body": "Feed the external comms output to an interface input. Route the return from a separate output. Exclude that return from the incoming mix at the external mixer to avoid a feedback loop."
+      },
+      {
+        "title": "Select named devices",
+        "body": "Use a dedicated account. Leave voice, open **External intercom bridge** and choose **Request device access**. In **Audio setup** choose the intended input and output, avoiding system defaults."
+      },
+      {
+        "title": "Connect one path",
+        "body": "Enable **External interface mode**. Reduce **Send trim**, join voice, select only the required channels and check the return. Open the mic to send the external feed."
+      },
+      {
+        "title": "Test full duplex",
+        "body": "Have both sides speak. Check for echo, clipping and unwanted destinations. Recheck both endpoints after any device change. Mute and leave voice before repatching."
+      }
+    ],
+    "check": "Whisper and local loopback are disabled on a bridge. Use a separate station for private conversations."
+  }
+]

@@ -1,12 +1,23 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.1.0
+## Upgrade to 6.2.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
 
-## Run a connected show in 6.1.0
+## Start with the new production tools
+
+| Where to start | What to do |
+| --- | --- |
+| [Design desks](Design62.md) | Use Share layout to publish selected equipment, programming, cables and media, restore an item or lock the booking. |
+| [Intercom controls](Intercom62.md) | Check headsets and call lights, recall channel presets and configure local control keys or an audio bridge. |
+| [Show caller and rehearsal](Caller62.md) | Project the finish time, choose a branch, run a presenter display and review recorded events. Run a disposable load rehearsal before doors. |
+| [A/V engineering](AV62.md) | Size a processor, export wall tests, check camera geometry, compare fixture patching and review switch counters. |
+| [Installation and return](Design62.md) | Issue a drawing, reconcile field changes and build the strike sequence around shared cases and trucks. |
+| [Purchasing](Purchasing62.md) | Review demand and costs with the warehouse lead before deciding what to buy or retire. |
+
+## Run a connected show in 6.2.0
 
 Update every desk, the host and each field page. See **Resilience.md** and **Intercom.md** in the extracted server kit. The optional failover setup uses two independent workers behind one gateway. The gateway maintains the authoritative log and must stay online. Keep a tested backup and a separate crew communications path.
 
@@ -20,7 +31,7 @@ Update every desk, the host and each field page. See **Resilience.md** and **Int
 
 Distribute a copy of the same saved room to both planners. Open **Show Planner > Share layout**, sign in separately on each desk and choose the same booking. The room ID and object IDs must match. Claim an unlocked object, move or rotate it in the Unreal view, and finish the drag. Each desk checks for shared edits while the planner window remains open. The list uses colors and names to identify holders. Release each claim when finished.
 
-A claim controls publication. It cannot prevent someone from moving a local copy. For divergent positions choose **Use shared** or claim the object and explicitly choose **Send local**. Local undo is available. Check related cables, rigging, seats and focus, and save each local project. Coordinate new room copies for additions, deletions, assets, fixture programming or other design changes. Rehearse on a disposable copy before using a live design.
+A claim controls publication. It cannot prevent someone from moving a local copy. For divergent positions choose **Use shared** or claim the object and explicitly choose **Send local**. Local undo is available. Check related cables, rigging, seats and focus, and save each local project. Use **Design revisions** to exchange supported equipment changes, fixture programming and the cable plan. Publish media separately. Exchange a new room file for venue, seating, camera or imported geometry changes. Rehearse on a disposable copy before using a live design.
 
 ## Engineering and warehouse tools
 

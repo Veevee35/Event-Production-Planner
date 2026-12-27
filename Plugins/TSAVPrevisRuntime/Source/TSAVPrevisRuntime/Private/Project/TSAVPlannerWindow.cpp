@@ -20,6 +20,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "ImageUtils.h"
 #include "ImageCore.h"
+#include "TSAVStudyIO.h"
+#include "TSAVAssetCache.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -306,7 +308,8 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     if(Path==TEXT("/api/pick"))
     {
         const bool bSurvey=Name==TEXT("xyz") || Name==TEXT("ply") || Name==TEXT("pts");
-        if((Name!=TEXT("json") && Name!=TEXT("csv") && !bSurvey) || FApp::IsUnattended())return false;
+        const bool bRig=Name==TEXT("mvr") || Name==TEXT("gdtf");
+        if((Name!=TEXT("json") && Name!=TEXT("csv") && Name!=TEXT("txt") && !bSurvey && !bRig && Name!=TEXT("media")) || FApp::IsUnattended())return false;
         FString Selected;
 #if PLATFORM_WINDOWS
         FString Department;
@@ -320,7 +323,8 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         Pick.lStructSize=sizeof(Pick);
         Pick.hwndOwner=static_cast<HWND>(W->GetNativeWindow()->GetOSWindowHandle());
         Pick.lpstrFile=Filename;Pick.nMaxFile=UE_ARRAY_COUNT(Filename);
-        Pick.lpstrFilter=Name==TEXT("xyz")?L"Point cloud XYZ\0*.xyz\0":
+        Pick.lpstrFilter=Name==TEXT("txt")?L"Script text\0*.txt\0":Name==TEXT("media")?L"Show media and profiles\0*.mp4;*.mov;*.webm;*.wav;*.mp3;*.flac;*.jpg;*.jpeg;*.png;*.gdtf;*.ies;*.mvr;*.obj;*.glb;*.stl;*.tsavmodel;*.tsavshow;*.csv;*.json\0":Name==TEXT("mvr")?L"MVR fixture rig\0*.mvr\0":Name==TEXT("gdtf")?L"GDTF profile\0*.gdtf\0":
+            Name==TEXT("xyz")?L"Point cloud XYZ\0*.xyz\0":
             Name==TEXT("ply")?L"ASCII PLY\0*.ply\0":Name==TEXT("pts")?L"Point cloud PTS\0*.pts\0":
             Name==TEXT("csv")?L"CSV\0*.csv\0":L"Show plan\0*.json\0";
         Pick.lpstrInitialDir=*Directory;
@@ -337,6 +341,12 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
 #else
         return false;
 #endif
+        if(Name==TEXT("media"))return TSAVAssetCache::Select(Selected,Out);
+        if(bRig)
+        {
+            if(!FPaths::GetExtension(Selected).Equals(Name,ESearchCase::IgnoreCase))return false;
+            return TSAVStudyIO::ReadRig(Selected,Name,Out);
+        }
         // Room orders and their issued crew packets travel together in JSON.
         // Keep the narrower inventory upload limit independent of plan size.
         const int64 PickLimit=bSurvey?32000000:Name==TEXT("json")?40000000:8000000;
@@ -352,7 +362,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     }
     if(!Input->TryGetStringField(TEXT("text"),Content))return false;
     FString Ext=FPaths::GetExtension(Name);
-    if(Ext!=TEXT("json") && Ext!=TEXT("csv") && Ext!=TEXT("html") && Ext!=TEXT("ics"))return false;
+    if(Ext!=TEXT("json") && Ext!=TEXT("csv") && Ext!=TEXT("html") && Ext!=TEXT("ics") && Ext!=TEXT("png"))return false;
     FString Stem=FPaths::GetBaseFilename(Name);
     for(TCHAR C : Stem)if(!FChar::IsAlnum(C) && C!='-' && C!='_' && C!=' ')return false;
     if(Stem.IsEmpty() || Name!=Stem+TEXT(".")+Ext || !FPaths::ValidatePath(Name))return false;
@@ -379,7 +389,11 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
     FString Target=File;
     int32 N=1;
     while(Files.FileExists(*Target) && N<10000)Target=Directory/FString::Printf(TEXT("%s (%d).%s"),*Stem,++N,*Ext);
-    if(!FFileHelper::SaveStringToFile(Content,*Target,Ext==TEXT("csv")?FFileHelper::EEncodingOptions::ForceUTF8:FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&Files,FILEWRITE_NoReplaceExisting))
+    if(Ext==TEXT("png"))
+    {
+        if(!TSAVStudyIO::SavePattern(Content,Target,Files)){Code=422;return false;}
+    }
+    else if(!FFileHelper::SaveStringToFile(Content,*Target,Ext==TEXT("csv")?FFileHelper::EEncodingOptions::ForceUTF8:FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&Files,FILEWRITE_NoReplaceExisting))
     {Code=500;return false;}
     Out->SetStringField(TEXT("file"),FPaths::GetCleanFilename(Target));
     return true;

@@ -29,6 +29,31 @@ class Plans(unittest.TestCase):
     def voice(self, key, mode='join', **data):
         return server.channel_api(self.path,key,dict(data,mode=mode,show='set'))
 
+    def test_atomic_crew_preset(self):
+        tech = self.grant('technician')
+        config = self.plan()
+        plan=[dict(id=a['id'],channels=['Audio'] if a['id']==tech['id'] else None,
+                   priority=True) for a in config['accounts']]
+        change=dict(op='preset',name='Show',names=config['channels'],version=0,plan=plan)
+        with self.assertRaises(server.Problem):
+            self.plan(tech['key'],**change)
+        for bad in [plan[:-1],plan[:-1]+plan[:1],plan[:-1]+[dict(plan[-1],channels=['Unknown'])],
+                    plan[:-1]+[dict(plan[-1],priority='true')]]:
+            with self.assertRaises(server.Problem):
+                self.plan(**dict(change,plan=bad))
+            self.assertEqual(self.plan(),config)
+        self.plan(**change)
+        after=self.plan()
+        self.assertEqual(after['version'],1)
+        row=next(a for a in after['accounts'] if a['id']==tech['id'])
+        self.assertEqual(row['channels'],['Audio'])
+        self.assertTrue(row['priority'])
+        with self.assertRaises(server.Problem):
+            self.plan(**change)
+        self.grant('technician')
+        with self.assertRaises(server.Problem):
+            self.plan(**dict(change,version=1))
+
     def test_scope_and_individual_assignment(self):
         desk = self.planner['key']
         tech = self.grant('technician')

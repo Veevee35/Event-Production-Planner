@@ -1,0 +1,106 @@
+[
+  {
+    "id": "ledprocessor62",
+    "title": "Plan LED outputs and export a test frame",
+    "intro": "Check cabinet order, return paths and pixel loads before the wall is installed.",
+    "image": "AVWall62.png",
+    "caption": "The port color preview divides a 72-cabinet wall into six proposed chains.",
+    "steps": [
+      {
+        "title": "Start with the wall",
+        "body": "Save the room, choose **Refresh room** and open **Engineering > LED processor**. Select a wall and a reference profile. Enter the fitted cards or trunks, available ports, group and chassis limits."
+      },
+      {
+        "title": "Set the operating mode",
+        "body": "Enter video rate, network bit depth and redundancy. Use **Use entered limits at target rate and depth** only for limits already adjusted for that mode. Confirm the return path with the video lead."
+      },
+      {
+        "title": "Review the output map",
+        "body": "Check canvas size and offsets. Each optional region names a rectangle of cabinets and a pixel origin. Choose **Preview** and trace the start, end, peak load and backup for every chain. Reconcile the proposed order with **Cable paths**."
+      },
+      {
+        "title": "Hand off the study",
+        "body": "Choose **Save study** and **Patch CSV**. Select a test frame and choose **Save PNG**. Open the image at 1:1 and check its corners, seams and port order."
+      }
+    ],
+    "check": "A 12 by 6 wall of 192-pixel-square cabinets should produce a 2304 × 1152 raster. Check the physical processor configuration separately."
+  },
+  {
+    "id": "ledcamera62",
+    "title": "Check a camera shot against an LED wall",
+    "intro": "Compare sampling, viewing angle and exposure timing for a planned shot.",
+    "image": "AVCamera62.png",
+    "caption": "The preview compares straight-on and compressed spacing. Warnings identify checks for camera rehearsal.",
+    "steps": [
+      {
+        "title": "Pick a shot",
+        "body": "Under **Engineering > Camera & LED**, select the wall and a room camera. A linked camera uses the wall origin. Select Manual and enter distance and angle for a curved surface or off-center shot."
+      },
+      {
+        "title": "Match the lens",
+        "body": "Enter panel pitch, focal length, sensor width, horizontal samples and viewing limit. Use the actual crop for the proposed output."
+      },
+      {
+        "title": "Compare timing",
+        "body": "Set camera frame rate, shutter angle, panel refresh and processor rate. Choose **Check shot**. Compare projected samples per LED, refreshes per exposure and rate drift."
+      },
+      {
+        "title": "Test a second position",
+        "body": "Change the angle or focal length and compare the projected sampling strip and warnings. Choose **Save study** and **Camera checks CSV** for the leads."
+      }
+    ],
+    "check": "Inspect fine edges and gray fields on the real camera at delivery resolution. A calculated zero drift does not verify genlock."
+  },
+  {
+    "id": "consolepatch62",
+    "title": "Compare a lighting console patch",
+    "intro": "Find changes in DMX addresses, fixture footprints and mode offsets before merging show files.",
+    "image": "AVPatch62.png",
+    "caption": "The review flags two fixtures to inspect in an eight-head test rig.",
+    "steps": [
+      {
+        "title": "Keep a baseline",
+        "body": "Choose **Refresh room > Engineering > Console exchange** and export **Room CSV**. Check unpatched heads. A comparison file needs ID or unique Name, Universe, Address, Mode and Span."
+      },
+      {
+        "title": "Inspect an incoming patch",
+        "body": "Choose **Compare CSV** or **Inspect MVR** in the Windows planner. Examine repatches, missing items and overlaps first. Export **Patch review CSV** for the programmer."
+      },
+      {
+        "title": "Compare modes",
+        "body": "Choose **Inspect GDTF**. For supported modes select the pair and **Compare offsets**. Check changed byte order, resolution and channel positions. Export **Map CSV**."
+      },
+      {
+        "title": "Prepare a head list",
+        "body": "Map every listed model and mode to the exact MagicQ head type with the format Model | Mode = Exact_Headtype. Set the first head number, **Save mapping**, then export **MagicQ CSV**."
+      }
+    ],
+    "check": "Try the head list in a duplicate console file and verify the patch. Planner leaves the live lighting desk untouched."
+  },
+  {
+    "id": "switchmonitor62",
+    "title": "Compare managed ports with the network plan",
+    "intro": "Use a local read-only adapter to check planned links against switch counters.",
+    "image": "AVNetwork62.png",
+    "caption": "The example highlights a busy port, increasing errors and a planned link that is down.",
+    "steps": [
+      {
+        "title": "Name the ports",
+        "body": "In **Show Operations > Signal & cabling > Network > Monitor** export **Port map JSON**. Set each index in Switch-ports.json to the documented numeric ifIndex for that port. Keep only authorized private IPv4 switches."
+      },
+      {
+        "title": "Validate locally",
+        "body": "Extract the server kit on this desk. Configure a read-only Net-SNMP v3 authPriv profile outside the project and put snmpget on PATH. In the kit folder run **python switchwatch.py Switch-ports.json --check**. This validates the file offline."
+      },
+      {
+        "title": "Read the selected ports",
+        "body": "Run **python switchwatch.py Switch-ports.json**. Copy the local session code into Monitor and choose **Connect**. Wait for two samples and check their age before comparing rates."
+      },
+      {
+        "title": "Save results and stop",
+        "body": "Review negotiated speed, utilization and new errors. Export **Status CSV** for the crew. Choose **Disconnect** and press Ctrl+C in the adapter terminal to stop polling."
+      }
+    ],
+    "check": "Only mapped interfaces are polled. Stale or missing samples need investigation before the crew relies on the readings."
+  }
+]

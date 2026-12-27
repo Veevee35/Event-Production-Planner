@@ -24,7 +24,12 @@ const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageB
   ["Engineering","Engineering6.png","engineering"],
   ["Sales & finance","Budget6.png","finance"],
   ["Connected teams","Server6.png","connected"],
-  ["Live production","Caller.png","productionlive"]];
+  ["Live production","Caller.png","productionlive"],
+  ["Design, review & strike","Drawing62.png","design62"],
+  ["Intercom controls","ConsoleKeys62.png","intercom62"],
+  ["Show calling & rehearsal","Presenter62.png","caller62"],
+  ["Video, lighting & network","AVWall62.png","av62"],
+  ["Purchasing decisions","Purchasing62.png","purchasing62"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -32,7 +37,7 @@ const pad=n=>String(n).padStart(2,"0");
 const groups=courses.map(([name,cover,key],i)=>{
   const section={name,cover,key,n:pad(i+1),items:data[key]};
   for(const l of section.items){
-    assert(/^[a-z]+$/.test(l.id)&&!lessons.some(m=>m.id===l.id));
+    assert(/^[a-z][a-z0-9]*$/.test(l.id)&&!lessons.some(m=>m.id===l.id));
     assert(l.steps.length>=4&&l.caption&&l.check&&l.image&&l.title&&l.intro,l.id);
     l.group=section;l.index=lessons.length;l.num=pad(l.index+1);l.url=l.id+".html";lessons.push(l);
   }
@@ -195,9 +200,12 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
+for(const g of groups.filter(g=>g.key.endsWith("62")))section(g.name,g.items.map(l=>[l.title,l.id]));
 section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
 section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
+ ["Approve and install a room",["designsync","designhistory","drawings","designreview","asbuilt","strike"]],
+ ["Prepare for doors",["designmedia","intercomcheck","rundown62","presenter62","replay62","rehearsal62"]],
  ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],
  ["Revise an approved design",["impact","engineering","budget","changes","sheets","clientreview"]],
  ["Prepare a truck",["assets","kits","picking","access","fleet","docks","ready"]],

@@ -197,3 +197,36 @@ body:has(#crew-radio){padding-bottom:72px}
   #beltpack .bp-actions button{min-height:38px}
   #bp-state{padding:6px 10px}
 }
+/* Setup, device controls and the persistent desk / detached indicator */
+#crew-radio .rc-tools{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--rc-border);
+  background:#0b1b2b;border-radius:10px;min-width:0}
+#crew-radio .rc-tools details+details{border-top:1px solid #29425b}
+#crew-radio .rc-tools summary{padding:9px 12px;font-weight:600}
+#crew-radio .rc-tools [open]>summary,#crew-radio details.rc-tools[open]>summary,#crew-radio .rc-tools summary:hover{color:var(--rc-mint)}
+#crew-radio .rc-pad{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:2px 11px 11px;min-width:0}
+#crew-radio .rc-pad .rc-row,#crew-radio .rc-recipient{flex-wrap:wrap}
+#crew-radio .rc-pad .rc-row :is(input,select){flex-basis:110px}
+#crew-radio .rc-pad :is(button,label){font-size:14px;white-space:normal}
+#crew-radio .rc-pad [role=status]{white-space:pre-line;color:#ffce98;max-height:155px;font-size:13px;overflow:auto}
+#crew-radio .rc-pad [role=status]:empty{display:none}
+#crew-radio .rc-pad .rc-apply,#crew-radio .rc-roll{border-color:#238771;background:#146259}
+#crew-radio .rc-padkeys{display:grid;gap:4px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#crew-radio .rc-padkeys button{font-size:12px;font-weight:600;overflow:hidden;word-break:break-word;line-height:1.12;padding:5px 2px;min-height:53px}
+#crew-radio .rc-padkeys button[aria-pressed=true]{outline:2px solid #dbe8ff;outline-offset:-2px}
+#crew-radio .rc-padkeys small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;font-weight:400;color:inherit}
+#crew-radio .rc-padkeys button[data-light=on]{background:#10685f;color:#edfff3}
+#crew-radio .rc-padkeys button[data-light=hot]{background:#ffb269;color:#36200a}
+#crew-radio .rc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#crew-radio .rc-stats>div{border-radius:8px;background:#142e44;padding:7px;color:#b7cee3;font-size:12px}
+#crew-radio .rc-stats strong{display:block;color:#86edd9;font-variant-numeric:tabular-nums;font-size:17px}
+#crew-radio .rc-meter{flex:1;height:18px;min-width:35px;width:15%;accent-color:#6ce8cc}
+#crew-radio .rc-db{font-variant-numeric:tabular-nums;color:#b7cee3;font-size:13px}
+#crew-radio .rc-lamp,#bp-lamp{display:grid;gap:8px;padding:10px;border:2px solid #ffc290;background:#48251c;
+  color:#ffe1b0;border-radius:10px;overflow-wrap:anywhere;font-size:15px;margin-block:7px;font-weight:600}
+#crew-radio>.rc-lamp{width:min(395px,calc(100vw - 36px))}
+#crew-radio .rc-lamp button{font-size:14px;flex:1}
+#bp-lamp[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){
+  #crew-radio .rc-lamp,#bp-lamp{animation:rc-signal 1.2s ease-in-out 3}
+  @keyframes rc-signal{50%{background:#75381c;box-shadow:0 0 14px #ffa75975}}
+}

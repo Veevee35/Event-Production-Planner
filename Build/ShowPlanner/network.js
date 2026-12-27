@@ -1,4 +1,4 @@
-// Offline show-network planning. Model full duplex point-to-point links, not live switch state.
+// Show-network planning with optional read-only switch observations.
 (function(root){
 'use strict';
 const thermal=root.TSAVThermal||(typeof require==='function'?require('./thermal.js'):null);
@@ -382,6 +382,100 @@ function traffic(g,canTrace){
     ])):'<div class="op-empty">Add a flow to test a route and calculate bandwidth.</div>');
 }
 
+// Read-only sidecar. A network plan can never direct the adapter to a switch.
+function monitorMap(g){
+  const nodes=g.nodes.filter(n=>n.kind==='switch'&&n.ip);
+  check(nodes.length&&nodes.length<=16,'Enter private management IP addresses on 1 to 16 switches.');
+  check(nodes.every(n=>/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(n.ip)),'Use private IPv4 addresses for the monitor.');
+  check(new Set(nodes.map(n=>n.ip)).size===nodes.length,'Assign distinct switch management addresses.');
+  return {switches:nodes.map(n=>({address:n.ip,ports:n.ports.map(r=>({label:r.name,index:null}))}))};
+}
+function observed(g,data,now=Date.now()/1000){
+  check(Array.isArray(data)&&data.length<=16,'The adapter returned an invalid response.');
+  const states=['Unknown','Up','Down','Testing','Unknown','Dormant','Absent','Lower layer down'];
+  const results=[],map=new Map(data.map(s=>[s.address,s]));
+  for(const n of g.nodes.filter(x=>x.kind==='switch')){
+    const match=map.get(n.ip),age=match?Math.round(now-match.timestamp):null;
+    const stale=match&&(!Number.isFinite(age)||age<0||age+Number(match.seconds||0)>20);
+    const missing=!n.ip?'Missing switch IP':!match?'Awaiting sample':stale?'Stale sample':match.error?'Poll failed':'';
+    for(const r of n.ports){
+      const found=!missing&&Array.isArray(match.ports)&&match.ports.find(v=>v.label===r.name);
+      const l=g.links.find(t=>t.from===n.id&&t.fromPort===r.id||t.to===n.id&&t.toPort===r.id);
+      const health=missing||(!found?'No mapped port':states[found.link]||'Unknown');
+      const warnings=[];
+      const speed=found&&Number.isFinite(found.speed)?found.speed:0;
+      const expected=l?.enabled?Math.max(l.forward,l.reverse):0;
+      const known=found&&Number.isFinite(found.rx)&&Number.isFinite(found.tx);
+      const level=known&&speed?100*Math.max(found.rx,found.tx)/speed:null;
+      if(!found)warnings.push(health);
+      else{
+        if(l?.enabled&&found.link!==1)warnings.push('Planned link offline');
+        if(!l?.enabled&&found.link===1)warnings.push('Unplanned link');
+        if(found.link===1&&speed<(l?.speed||r.speed))warnings.push('Lower link rate');
+        if(found.errors>0)warnings.push('New errors');
+        if(level>=80)warnings.push('High utilization');
+        if(!known)warnings.push('Collecting baseline');
+      }
+      results.push([n.name,r.name,health,age==null?'-':age+' s',l?.speed||r.speed,speed||'-',rounded(expected),
+        known?found.rx:'-',known?found.tx:'-',level==null?'-':rounded(level)+'%',found?found.errors??'-':'-',warnings.join(' - ')||'OK']);
+    }
+  }
+  return results;
+}
+const monitorColumns=['Switch','Port','Status','Age','Plan Mbps','Link Mbps','Plan peak','In Mbps','Out Mbps','Busy','Delta Errors','Check'];
+function monitorPanel(){
+  return '<section class="op-card"><h3>Managed switch monitor</h3>'+
+    '<p>Export the plan, fill in each ifIndex and run switchwatch.py from the server kit on this desk. The adapter reads only those ports. Its session code is discarded when you leave this view.</p>'+
+    '<div class="row">'+button('mapping','Port map JSON')+
+    '<label>Local session code<input type="password" spellcheck="false" autocomplete="off" data-session-code maxlength="32"></label>'+
+    button('watch','Connect','','primary')+button('stop','Disconnect')+button('telemetry','Status CSV')+'</div>'+
+    '<p data-poll role="status">Disconnected. Monitoring requires a local adapter with a read-only Net-SNMP profile.</p><div data-telemetry></div></section>';
+}
+function monitor(ctx,work,g){
+  let generation=0,job=null,timer=null,rows=null;
+  const poll=work.querySelector('[data-poll]'),field=work.querySelector('[data-session-code]'),output=work.querySelector('[data-telemetry]');
+  const stop=()=>{
+    generation++;clearTimeout(timer);job?.abort();job=null;rows=null;
+    field.value='';poll.textContent='Disconnected from the local adapter.';output.replaceChildren();
+  };
+  function start(){
+    monitorMap(g);
+    const token=field.value.trim();
+    check(/^[\w-]{32}$/.test(token),'Enter the 32-character session code printed by switchwatch.py.');
+    stop();
+    const serial=generation;
+    const current=()=>serial===generation&&poll.isConnected&&work.contains(poll);
+    poll.textContent='Reading the local switch adapter...';
+    async function update(){
+      if(!current())return;
+      job=new AbortController();
+      const pending=job,abort=setTimeout(()=>pending.abort(),4000);
+      try{
+        const res=await fetch('http://127.0.0.1:38272/v1/switches',{headers:{Authorization:'Bearer '+token},
+          cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:job.signal});
+        if(!current())return;
+        if(res.status===403){stop();poll.textContent='Session rejected. Enter the current adapter code.';return}
+        if(!res.ok)throw Error('Unavailable');
+        const sample=await res.json();
+        if(!current())return;
+        rows=observed(g,sample);
+        const warnings=rows.filter(r=>r.at(-1)!=='OK').length;
+        poll.textContent='Local adapter connected - '+rows.length+' planned ports - '+warnings+' to review - '+new Date().toLocaleTimeString()+' - Refreshes every five seconds';
+        output.innerHTML=grid(monitorColumns,rows.map(r=>[...r.slice(0,-1).map(esc),chip(r.at(-1),r.at(-1)!=='OK')]));
+      }catch{
+        if(!current())return;
+        rows=null;output.replaceChildren();
+        poll.textContent='No live data. Check the local adapter and session code. Retrying in five seconds.';
+      }finally{
+        clearTimeout(abort);
+        if(current())timer=setTimeout(update,5000);
+      }
+    }
+    update();
+  }
+  return {start,stop,export:()=>{check(rows,'Connect to the adapter first.');ctx.csv('Switch-status.csv',[monitorColumns,...rows])}};
+}
+
 function render(ctx,work,page){
   const s=ctx.show;
   if(!s){
@@ -404,7 +498,7 @@ function render(ctx,work,page){
   const working=g.links.filter(x=>x.enabled).length;
   const deviceList=g.nodes.map(x=>[x.id,x.name]);
   const vlanList=g.vlans.map(x=>[x.id,x.id+' · '+x.name]);
-  const tabs=['Map','Links','Traffic','VLANs','Checks'];
+  const tabs=['Map','Links','Traffic','VLANs','Checks','Monitor'];
   let body='';
   if(ui.tab==='Map'){
     body=n?'<section class="op-card"><div class="op-line"><div class="net-legend"><span>Copper</span><span>Fiber</span><span>High load</span><span>Down</span></div>'+
@@ -419,7 +513,8 @@ function render(ctx,work,page){
     body=(ui.cable?'<div class="op-card"><div class="op-line"><strong>Physical cable · '+esc(ui.cable)+'</strong><div class="row">'+
       (line?button('import','Import line',line.id):'')+button('all','All links')+'</div></div></div>':'')+
       (list.length?linkTable(g,list,!!ctx.trace,ui):'<div class="op-empty">'+(ui.cable&&!line?'No matching network cable in this booking.':'No links patched. Connect two ports or choose a cable to import.')+'</div>');
-  }else if(ui.tab==='Traffic')body=traffic(g,!!ctx.trace);
+  }else if(ui.tab==='Monitor')body=monitorPanel();
+  else if(ui.tab==='Traffic')body=traffic(g,!!ctx.trace);
   else if(ui.tab==='VLANs'){
     body='<div class="op-card"><div class="op-line"><h3>Virtual networks</h3>'+button('addVlan','+ VLAN')+'</div>'+
       '<p>Use one untagged VLAN on access ports. Assign the same tagged VLANs at both ends of a trunk. New devices start on VLAN '+esc(p.vlans[0].id)+'.</p></div>'+
@@ -432,7 +527,7 @@ function render(ctx,work,page){
   }
   const tools=button('addNode','+ Device','','primary')+button('addLink','+ Link')+button('addFlow','+ Flow')+
     button('import','Import cables ('+freeLines.length+')')+button('ports','Ports CSV')+button('report','Export print plan');
-  work.innerHTML='<div class="net-page"><div class="op-title"><div><h2>Network topology</h2><p>'+esc(s.name)+' · Offline port and bandwidth planning</p></div>'+
+  work.innerHTML='<div class="net-page"><div class="op-title"><div><h2>Network topology</h2><p>'+esc(s.name)+' · Port planning and switch monitoring</p></div>'+
     '<div class="row">'+tools+'</div></div><div class="op-tiles">'+
     tile('Devices',g.nodes.length,g.nodes.filter(x=>x.kind==='switch').length+' managed switches')+
     tile('Working links',working+' / '+g.links.length,g.links.filter(x=>x.medium==='Fiber').length+' fiber links',working!==g.links.length)+
@@ -447,6 +542,7 @@ function render(ctx,work,page){
     viewport.scrollTop=selected.offsetTop-(viewport.clientHeight-selected.offsetHeight)/2;
     viewport.scrollLeft=selected.offsetLeft-(viewport.clientWidth-selected.offsetWidth)/2;
   }
+  const watch=ui.tab==='Monitor'?monitor(ctx,work,g):null;
   const redraw=()=>render(ctx,work,page);
   const draft=()=>JSON.parse(JSON.stringify(p));
   function save(plan,msg,view={}){
@@ -636,7 +732,11 @@ function render(ctx,work,page){
     const {net:action,id}=target.dataset;
     try{
       switch(action){
-        case 'tab':ui.tab=id;ui.cable='';redraw();break;
+        case 'mapping':ctx.download('Switch-ports.json',new Blob([JSON.stringify(monitorMap(g),null,2)],{type:'application/json'}));break;
+        case 'watch':watch.start();break;
+        case 'stop':watch.stop();break;
+        case 'telemetry':watch.export();break;
+        case 'tab':watch?.stop();ui.tab=id;ui.cable='';redraw();break;
         case 'all':ui.cable='';ui.link='';redraw();break;
         case 'focus':focus(id);break;
         case 'addSwitch':nodeDialog(null,'switch');break;
@@ -684,7 +784,7 @@ function review(ctx,work){
     work.replaceChildren();work.onclick=work.onchange=null;
   }
 }
-const api={empty,validate,graph,issues,runs,importRuns,portRows,flowRows,report,render,review};
+const api={empty,validate,graph,monitorMap,observed,issues,runs,importRuns,portRows,flowRows,report,render,review};
 root.TSAVNetwork=api;
 if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1726">
-<title>Event Production Planner • Review & field</title>
+<title>Event Production Planner • Production companion</title>
 <link rel="stylesheet" href="/portal.css">
 <link rel="stylesheet" href="/channels.css">
 <script defer src="/channel-audio.js"></script>
@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/live-ui.css">
 <script defer src="/live-ui.js"></script>
 <script defer src="/sheets62.js"></script>
-<script defer src="/portal.js"></script>
+<script defer src="/stations63.js"></script><script defer src="/companion63.js"></script><script defer src="/portal.js"></script>
 </head>
 <body>
 <header>
@@ -23,12 +23,13 @@
 <main>
   <form id="login" class="card">
     <div class="eyebrow">Production server</div><h1>Open your booking</h1>
-    <p>Use the private access key from your production lead. Technicians, warehouse staff and clients see their assigned booking here.</p>
+    <p>Use the private access key from your production lead. Planners can run a show here. Crew members and clients see their assigned booking.</p>
     <label>Access key<input type="password" required name="key" id="key" autocomplete="off" spellcheck="false"></label>
     <button class="go" type="submit">Sign in</button>
     <p>Use a trusted device. Pending field reports stay on this device until sent or discarded. Sign out on shared devices.</p>
   </form>
   <div id="status" role="status" aria-live="polite"></div>
+  <div id="companion" hidden></div>
   <div id="booking" hidden>
     <section class="row topline"><div><h1 id="show"></h1><span id="edition"></span></div><button id="refresh">Refresh</button></section>
     <section id="show-live" hidden></section>

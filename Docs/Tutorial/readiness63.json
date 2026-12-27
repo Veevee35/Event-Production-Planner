@@ -1,0 +1,106 @@
+[
+  {
+    "id": "station63",
+    "title": "Check every connected workstation",
+    "intro": "Identify slow, stale or incomplete stations before admitting the audience.",
+    "image": "Stations63.png",
+    "caption": "One computer can have multiple reporting views. A dash indicates that the measurement is unavailable.",
+    "steps": [
+      {
+        "title": "Sign in as an administrator",
+        "body": "Open **Show Operations > Project & sync > Production server > Live server dashboard**. On a phone, open **Workstations** from the planner companion."
+      },
+      {
+        "title": "Count views and people",
+        "body": "Match the station names and short IDs to the expected crew. Each view reports about every six seconds. Reports become stale after 20 seconds and expire after 90 seconds."
+      },
+      {
+        "title": "Investigate a warning",
+        "body": "Review build, sync state and round trip. A joined design can report unverified published files. Ask that operator to finish the transfer and protect any pending edits."
+      },
+      {
+        "title": "Check the Windows desk",
+        "body": "Inspect CPU, free memory, GPU frame time and frame rate where reported. Compare with the other stations, repeat the cue and confirm sync at both ends."
+      }
+    ],
+    "check": "Close a practice view. Its report should become stale, then disappear."
+  },
+  {
+    "id": "companion63",
+    "title": "Use the planner from a phone",
+    "intro": "Check a room schedule, find equipment and open the drawing on the same device.",
+    "image": "Companion63.png",
+    "caption": "Planner and administrator keys open the mobile companion at the existing server address.",
+    "steps": [
+      {
+        "title": "Join the venue network",
+        "body": "Open the Production Server HTTPS address in a browser. Sign in with your own planner or administrator key and select the booking. Field and client accounts keep their usual pages."
+      },
+      {
+        "title": "Check the call and gear",
+        "body": "Use **Schedule** to confirm the room and next event. Switch to **Inventory** and filter for a product to inspect its quantities and location."
+      },
+      {
+        "title": "Check the issued drawing",
+        "body": "Open **Drawing** and change views. Confirm the title and issue with the installer. If it is missing, ask the design desk to issue a current field drawing."
+      },
+      {
+        "title": "Coordinate live control",
+        "body": "Open **Show caller** and review the active cue. Agree on one caller before using shared controls. Test Crew channels, leave voice and sign out when finished."
+      }
+    ],
+    "check": "Confirm the same active booking and cue on the phone and the Windows desk."
+  },
+  {
+    "id": "soak63",
+    "title": "Schedule a server rehearsal",
+    "intro": "Test a disposable server with up to 100 simulated stations and compare its results with an earlier run.",
+    "image": "Soak63.png",
+    "caption": "This three-minute local run used 15 stations and 15 simulated microphones. Compare delivery counts as well as times.",
+    "steps": [
+      {
+        "title": "Prepare the test host",
+        "body": "Extract the matching PlannerServer.zip into its own folder. Open a terminal in that folder. The simulator uses temporary local data and does not join your production server."
+      },
+      {
+        "title": "Run a short test",
+        "body": "Run **python soak63.py --users 15 --mics 15 --seconds 60**. For a scaling check try **python soak63.py --users 15 25 50 100 --mics 3 --seconds 60**."
+      },
+      {
+        "title": "Schedule an overnight run",
+        "body": "Use **--seconds 43200** for twelve hours. Add **--at 2027-02-15T21:30 --cycles 2 --repeat-hours 24** with a future local start. Leave the process running and the computer awake."
+      },
+      {
+        "title": "Compare matching runs",
+        "body": "Open the Rehearsals folder. Check the HTML report and Series JSON for missed intervals, restart recovery and revision checks. Use **--baseline** with a matching earlier Series JSON path to flag increases beyond the default 25% threshold."
+      }
+    ],
+    "check": "Confirm that the run passed, that the database was verified and that the test included the intended microphone count."
+  },
+  {
+    "id": "gateway63",
+    "title": "Rehearse an alternate gateway",
+    "intro": "Prepare a second listener and an offline recovery plan for a two-worker server.",
+    "image": "Server6.png",
+    "caption": "Connect the rehearsal desks to the agreed server address and verify the same booking from both desks.",
+    "steps": [
+      {
+        "title": "Set up the rehearsal cluster",
+        "body": "Follow Resilience.md in the extracted server kit. Use two workers, a separate witness and a disposable booking. Confirm that the standby has caught up."
+      },
+      {
+        "title": "Configure the alternate path",
+        "body": "Follow Readiness63.md to generate a separate gateway key, enable **--gateway-token** at the witness and run **python gateway63.py serve** with the documented addresses and certificates."
+      },
+      {
+        "title": "Test a listener outage",
+        "body": "Arrange an endpoint switch through your network or change endpoints manually. Take the primary test listener out of service while keeping the witness online. Read and save through the alternate path and verify the revision at a second desk."
+      },
+      {
+        "title": "Prepare for witness loss",
+        "body": "If the authority fails, restore it first. To practice offline recovery, isolate the old site, stop every writer and preserve complete copies. Use **gateway63.py compare** and the recovery checklist in Readiness63.md. An absent newer copy can mean lost edits."
+      }
+    ],
+    "check": "Verify that the team knows who changes endpoints and who confirms that the former authority cannot restart."
+  }
+]

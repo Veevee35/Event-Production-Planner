@@ -236,8 +236,10 @@ async function run(host,browser){
   await waitText(lead,'.rc-state','Offline');
   await waitText(lead,'.rc-state','Connected');
   assert.equal(await lead.inputValue('.rc-text'),'A draft');
-  assert.equal(await lead.innerText('.rc-listen'),'Join voice');
-  assert.equal(await lead.isVisible('.rc-mic'),false);
+  await waitText(lead,'.rc-listen','Leave voice');
+  await waitRoute(lead,all,[]);
+  assert.equal(await lead.innerText('.rc-mic'),'Enable mic');
+  assert.equal(await lead.isDisabled('.rc-live'),true);
   const other=await join(a,660);
   await waitText(lead,'.rc-state','another device');
   await lead.waitForTimeout(1700);
@@ -549,6 +551,7 @@ async function desktop(browser,origin,key,crew,errors,account,api){
   const bridge=http.createServer(async(request,response)=>{
     const url=new URL(request.url,'http://127.0.0.1');
     response.setHeader('Content-Type','application/json');
+    if(url.pathname==='/api/station')return response.end(JSON.stringify({build:'6.3.0'}));
     if(url.pathname==='/api/microphone'){
       let raw='';
       for await(const chunk of request)raw+=chunk;

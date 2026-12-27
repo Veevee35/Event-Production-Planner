@@ -129,7 +129,7 @@ class Whisper:
     """One pending or active pair. All transitions run under the relay lock."""
     def __init__(self, caller, callee):
         self.caller, self.callee = caller, callee
-        self.id = next(_calls) % 0xffffffff or 0xffffffff
+        self.id = next(_calls) % 0x7fffffff or 0x7fffffff
         self.deadline = time.monotonic() + RING_SECONDS
         self.active = False
         caller.call = callee.call = self
@@ -175,6 +175,34 @@ class Whisper:
             self.caller.room.roster()
 
 
+class Foldback:
+    """A momentary one-way interrupt. No return capture or normal voice bus."""
+    def __init__(self, sender, target, request):
+        self.sender, self.target = sender, target
+        self.id = 0x80000000 | (next(_calls) & 0x7fffffff)
+        self.stream = next(_streams) % 0xffffffff or 0xffffffff
+        self.deadline = time.monotonic() + 30
+        sender.ifb = target.ifb = self
+        target.enqueue(event('ifb', mode='listen', call=self.id, stream=self.stream,
+                             name=sender.user['name']))
+        sender.enqueue(event('ifb', mode='talk', call=self.id, stream=self.stream,
+                             requestId=request, name=target.user['name'], opus=target.opus))
+
+    def valid(self):
+        a, b = self.sender, self.target
+        return (a.can_priority and b.accept_ifb and not a.allowed.isdisjoint(b.allowed)
+                and not (a.final or b.final or a.call or b.call or a.talk or a.feed or b.feed
+                         or a.bridge or b.bridge)
+                and min(a.user['expires'], b.user['expires']) > time.time()
+                and time.monotonic() < self.deadline)
+
+    def end(self):
+        for peer in (self.target, self.sender):
+            peer.ifb = None
+            peer.purge()
+            peer.enqueue(event('ifb', mode='end', call=self.id))
+
+
 class Room:
     """All people in one booking, each with an independent set of routes."""
     def __init__(self):
@@ -185,6 +213,8 @@ class Room:
         self.connections = 0
         self.generation = 0
         self.version = -1
+        self.tally_owner = None
+        self.tally_until = 0
 
     def roster(self):
         # Peers with the same permissions can share the serialized packet.
@@ -192,7 +222,7 @@ class Room:
         for peer in self.users.values():
             visible = peer.allowed
             # Two people with no assignments must each see only themselves.
-            group = visible or peer
+            group = (visible or peer, peer.studio)
             if group not in packets:
                 members = [dict(id=i, name=p.user['name'], stream=p.stream, direct=p.direct,
                                 opus=p.opus, priority=p.priority and not visible.isdisjoint(p.talk),
@@ -200,6 +230,13 @@ class Room:
                                 talk=[c for c in p.talk if c in visible])
                            for i, p in self.users.items()
                            if p is peer or not visible.isdisjoint(p.allowed)]
+                if peer.studio:
+                    for member in members:
+                        station = self.users[member['id']]
+                        member.update(bridge=station.bridge, ifb=station.accept_ifb)
+                        if station.feed and station.feed['channel'] in visible:
+                            member['feed'] = dict(station.feed, live=bool(station.talk))
+                            member['talk'] = []  # Separate from conversation buses.
                 packets[group] = event('roster', members=members)
             peer.enqueue(packets[group])
 
@@ -307,6 +344,12 @@ def configure(path, show, version, channels, assignments, priority_ids=()):
         # Keep queued frames for unchanged routes. Old frames must not bleed
         # across a revocation of either the sender's or listener's assignment.
         for peer in list(room.users.values()):
+            peer.programs = frozenset(p for p in peer.programs if p[1] in peer.allowed)
+            if peer.feed and (peer.feed['channel'] not in peer.allowed or not peer.can_priority):
+                peer.feed = None
+                peer.talk = []
+            if peer.ifb and not peer.ifb.valid():
+                peer.ifb.end()
             if peer.call and peer.allowed.isdisjoint(peer.call.other(peer).allowed):
                 peer.call.end('Channel access changed')
             peer.purge()
@@ -368,7 +411,10 @@ class Peer:
         self.priority = self.can_priority = self.opus = False
         self.channel = None
         self.checking = False
-        self.console = False
+        self.console = self.studio = self.bridge = self.accept_ifb = False
+        self.ifb = self.feed = None
+        self.programs = frozenset()
+        self.last_tally = -100
         self.indicators = {}
         self.last_beacon = self.last_roll = -100
         self.audio_drops = self.audio_sent = 0
@@ -408,6 +454,10 @@ class Peer:
                 return True
             if isinstance(source, Whisper):
                 return self.call is source and source.active
+            if isinstance(source, Foldback):
+                return self.ifb is source
+            if isinstance(source, Peer):
+                return self.hears_program(source)
             if isinstance(source, int):
                 return source == self.room.generation
             sender, routes = source
@@ -426,6 +476,10 @@ class Peer:
     def leave(self):
         if self.user and self.room.users.get(self.user['id']) is self:
             del self.room.users[self.user['id']]
+            if self.ifb:
+                self.ifb.end()
+            if self.room.tally_owner is self:
+                self.room.tally_owner = None
             if self.call:
                 self.call.end('Disconnected')
             self.room.roster()
@@ -473,6 +527,7 @@ class Peer:
         self.scope = self.path, show
         self.direct = req.get('direct') is True
         self.console = req.get('console') is True
+        self.studio = self.console and req.get('studio') is True
         self.opus = req.get('opus') is True
         with _lock:
             self.room = room = _rooms.setdefault(self.scope, Room())
@@ -486,6 +541,7 @@ class Peer:
             self.can_priority = result['user']['role'] in ('admin','planner') or result.get('priority') is True
             history = event('ready', direct=True, opus=self.opus, canPriority=self.can_priority,
                             **({'console': True} if self.console else {}),
+                            **({'studio': True} if self.studio else {}),
                             monitor=True, messages=result['messages'], channel=result['channel'],
                             channels=result['channels'], version=result['version'])
             with _lock:
@@ -571,7 +627,9 @@ class Peer:
 
     def leave_buses(self):
         self.priority = False
-        if self.talk or self.listen:
+        if self.talk or self.listen or self.programs or self.accept_ifb:
+            self.programs = frozenset()
+            self.accept_ifb = False
             self.talk = []
             self.listen = []
             self.purge()
@@ -585,12 +643,13 @@ class Peer:
         if call and call.expired():
             return
         if op == 'invite':
-            if call:
-                self.error('whisper', 'You already have a call.', **context)
+            if call or self.ifb or self.feed or self.bridge:
+                self.error('whisper', 'Leave the existing call or audio feed first.', **context)
                 return
             identity = req.get('peer')
             target = self.room.users.get(identity) if isinstance(identity, str) else None
             if (not target or target is self or target.final or not target.direct
+                    or target.feed or target.bridge or target.ifb
                     or self.allowed.isdisjoint(target.allowed)
                     or min(self.user['expires'], target.user['expires']) <= time.time()):
                 self.error('whisper', 'This crew member is unavailable.', **context)
@@ -665,6 +724,84 @@ class Peer:
             peer.indicators[code] = (self.user['id'], self.stream, now + 60, kind)
             peer.enqueue(signal, source=self.room.generation)
 
+    def studio_control(self, req):
+        kind, now = req['type'], time.monotonic()
+        if not self.studio or self.user['expires'] <= time.time():
+            return self.error(kind, 'Update the crew panel and reconnect.')
+        if kind == 'tally':
+            if self.user['role'] not in ('admin', 'planner') or not self.allowed:
+                return self.error(kind, 'Only an assigned planner can publish tally.')
+            if now - self.last_tally < .06:
+                return
+            self.last_tally = now
+            program, preview = req.get('program'), req.get('preview')
+            if not all(isinstance(v, str) and len(v) <= 80 and v.isprintable() for v in (program, preview)):
+                return self.error(kind, 'Check both source labels.')
+            room = self.room
+            if room.tally_owner not in (None, self) and room.tally_until > now:
+                return self.error(kind, 'Another director is publishing tally.')
+            room.tally_owner = self if program or preview else None
+            room.tally_until = now + 5
+            packet = event('tally', program=program, preview=preview, name=self.user['name'])
+            for peer in room.users.values():
+                if (peer.studio and not self.allowed.isdisjoint(peer.allowed)
+                        and peer.user['expires'] > time.time()):
+                    peer.enqueue(packet, source=room.generation)
+            return
+        if req.get('op') == 'end':
+            if self.ifb and type(req.get('call')) is int and req['call'] == self.ifb.id:
+                self.ifb.end()
+            return
+        key = req.get('peer')
+        target = self.room.users.get(key) if isinstance(key, str) else None
+        if (req.get('op') != 'start' or type(req.get('requestId')) is not int
+                or not self.can_priority or self.ifb or self.talk or self.call or self.bridge or self.feed
+                or not target or target is self or target.ifb or target.call or target.final
+                or target.bridge or target.feed or not target.accept_ifb
+                or self.allowed.isdisjoint(target.allowed) or target.user['expires'] <= time.time()):
+            return self.error(kind, 'IFB unavailable. Check priority rights and the receiving station.')
+        Foldback(self, target, req['requestId'])
+
+    def hears_program(self, sender):
+        return (sender.feed and sender.feed['channel'] in sender.allowed
+                and sender.feed['channel'] in self.allowed
+                and (sender.user['id'], sender.feed['channel'], sender.feed['label']) in self.programs)
+
+    def studio_route(self, req, talk, priority):
+        feed, programs = req.get('feed'), req.get('programs', [])
+        bridge, accept = req.get('bridge') is True, req.get('acceptIfb') is True
+        if 'monitor' in req and (feed or programs or accept or bridge):
+            return False
+        if self.call and (feed or bridge or ((self.call.active or self.call.caller is self) and (programs or accept))):
+            return False
+        if feed is not None:
+            if not (isinstance(feed, dict) and self.can_priority and not priority and not accept
+                    and isinstance(feed.get('label'), str) and feed['label'].strip()
+                    and len(feed['label']) <= 40 and feed['label'].isprintable()
+                    and isinstance(feed.get('channel'), str) and feed['channel'] in self.allowed
+                    and (not talk or talk == [feed['channel']])):
+                return False
+            feed = dict(label=feed['label'].strip(), channel=feed['channel'])
+        if not isinstance(programs, list) or len(programs) > 32 or (bridge and accept):
+            return False
+        for item in programs:
+            if not (isinstance(item, list) and len(item) == 3
+                    and all(isinstance(v, str) and 0 < len(v) <= 80 for v in item)
+                    and item[1] in self.allowed and item[0] != self.user['id']):
+                return False
+        if self.ifb and self.ifb.sender is self and talk:
+            return False
+        changed = self.feed != feed
+        self.feed, self.bridge, self.accept_ifb = feed, bridge, accept
+        self.programs = frozenset(map(tuple, programs))
+        if changed:
+            for peer in self.room.users.values():
+                peer.purge()
+        if self.ifb and not self.ifb.valid():
+            self.ifb.end()
+        self.purge()
+        return True
+
     def text(self, req):
         kind = req.get('type')
         if not self.room:
@@ -672,6 +809,8 @@ class Peer:
         with _lock:
             if self.final:
                 return
+            if kind in ('tally', 'ifb'):
+                return self.studio_control(req)
             if kind in ('beacon', 'roll', 'confirmSignal', 'probe'):
                 return self.control(req)
             if kind in DIRECT or kind == 'whisper':
@@ -727,6 +866,10 @@ class Peer:
                     self.priority = False
                     self.room.roster()
                 return
+            if self.studio and not self.studio_route(req, talk, priority):
+                self.error('route', 'Check program selection, IFB permissions and feed routing.', **ack)
+                self.leave_buses()
+                return
             previous = self.listen
             self.listen, self.talk = listen, talk
             self.priority = priority
@@ -767,6 +910,12 @@ class Peer:
                 if len(data) == 644 or compressed and any(data[:4]):
                     # A tagged packet is private or discarded, even if it
                     # arrives after hangup, channel rejoin or a new call.
+                    if self.ifb:
+                        link = self.ifb
+                        if link.sender is self and link.id == int.from_bytes(data[:4], 'little'):
+                            if link.valid() and (not compressed or link.target.opus):
+                                link.target.enqueue(frame(2, struct.pack('<I', link.stream) + data[4:]), now, link)
+                        return
                     call = self.call
                     if (call and call.active and call.id == int.from_bytes(data[:4], 'little')
                             and not self.final):
@@ -780,6 +929,13 @@ class Peer:
                     return
                 if self.talk and not self.final:
                     packet = frame(2, self.header + (data[4:] if compressed else data))
+                    if self.feed:
+                        for peer in self.room.users.values():
+                            if (peer is not self and (not compressed or peer.opus)
+                                    and peer.hears_program(self)
+                                    and min(self.user['expires'], peer.user['expires']) > time.time()):
+                                peer.enqueue(packet, now, self)
+                        return
                     destinations = frozenset(self.talk)
                     source = self, destinations
                     for peer in self.room.users.values():
@@ -811,6 +967,8 @@ class Peer:
             with _lock:
                 if self.call:
                     self.call.expired()
+                if self.ifb and not self.ifb.valid():
+                    self.ifb.end()
                 if self.user and self.user['expires'] <= time.time():
                     self.close(4003, 'Access expired.')
                     break

@@ -1,0 +1,9 @@
+.sp-view{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#0b1826;border:1px solid var(--line);border-radius:8px;touch-action:none}
+.sp-view.sp-map{aspect-ratio:780/325}
+.sp-view:is(.sp-map,[aria-label^="Simulated"],[aria-label^="Registered"]){cursor:crosshair}
+.sp-trace{display:grid;gap:12px}
+.sp-feedback{max-width:280px;white-space:normal}
+.sp-selected td{background:#24415c;color:#eef9ff}
+.sp-selected button{border-color:var(--accent)}
+.eng .eng-result .eng-split>div{display:grid;gap:10px;justify-items:stretch}
+.eng .eng-result .eng-split>div>.eng-table{max-height:330px}

@@ -113,13 +113,20 @@ function mount(ctx,panel,native){
   state=next;status();
   if(auto&&!busy&&!locked)sync();
  }
+ let stopBeat;
  function connect(user,key,host){
+  stopBeat?.();
   ++epoch;session=user;show=key;scope=host+'|'+show;
   state={};checked=false;verified.clear();autoHint='';auto=true;
   if(dialog.open)dialog.close();
+  if(ctx.readStation)stopBeat=root.TSAVServer.station?.(user.id,'Design',()=>({
+   sync:checked?(locked?'Show locked':'Revision '+(state.rev||0)):'Pending',
+   files:state.files?.length,missing:state.files?.filter(f=>!verified.has(f.name+f.id)).length
+  }),ctx.readStation);
   update().catch(err=>health.textContent=err.message);
  }
  function leave(){
+  stopBeat?.();
   ++epoch;session=null;checked=false;verified.clear();if(dialog.open)dialog.close();
  }
  setInterval(()=>{if(session&&!syncTick){syncTick=1;update().catch(err=>health.textContent=err.message).finally(()=>syncTick=0)}},2800);

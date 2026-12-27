@@ -30,6 +30,12 @@ async function test(){
   const r=await fetch(origin+'/api',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
   const answer=await r.json();assert.equal(r.status,200,answer.error);return answer;
  };
+ const station=await native('station');
+ assert.equal(station.build,'6.3.0');
+ for(const key of ['cpu','ram','free'])assert(Number.isFinite(station[key])&&station[key]>=0,key);
+ assert(station.ram>0&&station.processor&&typeof station.gpu==='string');
+ for(const key of ['fps','gpuMs'])if(key in station)assert(Number.isFinite(station[key])&&station[key]>=0,key);
+ console.log('Packaged station telemetry passed.');
  const load=await native('load'),{session,revision}=load;
  assert.equal(load.scene.name,'Production check');
  const snap=await native('variant',{op:'studioCapture',session,revision});

@@ -42,7 +42,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}
 allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSAVModelTools','Guide','FixtureReview',
-'NOTICES.txt','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
+'NOTICES.txt','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue

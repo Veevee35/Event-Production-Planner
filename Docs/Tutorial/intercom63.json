@@ -1,0 +1,132 @@
+[
+  {
+    "id": "rejoin63",
+    "title": "Recover crew audio after a drop",
+    "intro": "Keep the return path available when a station loses its network connection during rehearsal.",
+    "image": "Recovery63.png",
+    "caption": "A simulated delay has moved the station to Constrained. The selected 40 ms buffer has increased to 100 ms.",
+    "steps": [
+      {
+        "title": "Choose the return path",
+        "body": "Join **Crew channels** on a shared booking. Under **Audio setup**, select your headset, choose **Opus if supported** and set the minimum **Buffer**. Use headphones."
+      },
+      {
+        "title": "Enable automatic recovery",
+        "body": "Check **Adaptive network** and **Rejoin audio**. Choose **Join voice** and select the channels you need under **Listen**. Ask another operator to speak."
+      },
+      {
+        "title": "Read the diagnostics",
+        "body": "Open **Line check & diagnostics**. If round trip, jitter or drops rise, the adaptive profile can increase buffering, lower the Opus target and slow background updates. It steps back after stable readings."
+      },
+      {
+        "title": "Rehearse an interruption",
+        "body": "Briefly disconnect only the test station from the network. Restore its connection and wait for **Connected**. If the browser blocks playback, click **Join voice**. Confirm the return audio and Talk destinations before choosing **Enable mic** again."
+      }
+    ],
+    "check": "After a temporary outage, check that you can hear the crew and the microphone remains off. A disconnected private call requires a new invitation."
+  },
+  {
+    "id": "matrix63",
+    "title": "Review the intercom matrix",
+    "intro": "Check crew routing and adjust access to voice and text together.",
+    "image": "Matrix63.png",
+    "caption": "Camera 2 is listening and transmitting on Production. The stage manager’s Warehouse access has a pending change.",
+    "steps": [
+      {
+        "title": "Open the booking",
+        "body": "Join **Crew channels** as a planner or administrator. Choose **Manage > Intercom matrix**. Read the station names down the left and channel names across the top."
+      },
+      {
+        "title": "Check current activity",
+        "body": "A check means access and a dash means none. **L** means listening and **T** means transmitting. A dot indicates priority permission. Only activity visible to your station appears."
+      },
+      {
+        "title": "Edit a row",
+        "body": "Select a cell to grant or remove access. An edited **Auto** row becomes an explicit list, so review whether the operator should also get future channels. Use **Assign crew** to restore automatic access."
+      },
+      {
+        "title": "Commit a reviewed plan",
+        "body": "Check the highlighted rows and read the new channel lists. Choose **Apply changes** or **Reset**. If another manager changed the assignments, refresh and review again."
+      }
+    ],
+    "check": "Have the operator verify the expected channel list. Each operator still chooses Listen, Talk and when to open the mic."
+  },
+  {
+    "id": "program63",
+    "title": "Monitor program and interrupt one headset",
+    "intro": "Use three stations for this rehearsal. Assign a director, a dedicated program source and an operator to a shared channel.",
+    "image": "Program63.png",
+    "caption": "Camera 2 is monitoring House mix. The director is speaking privately to this headset over IFB.",
+    "steps": [
+      {
+        "title": "Prepare the source",
+        "body": "On the dedicated station, choose a mixer input in **Audio setup**. A planner, administrator or operator with **Allow priority talk** opens **Program feeds & IFB > Supply a program feed**. Use a mix that excludes any return to that mixer."
+      },
+      {
+        "title": "Start the feed",
+        "body": "Enter **Feed name**, choose **Audience** and select **Use this input as a feed**. Choose **Join voice**, **Enable mic** and **Open mic**. This station supplies one mono feed. Leave feed mode before using ordinary crew talk or Whisper."
+      },
+      {
+        "title": "Set the operator’s mix",
+        "body": "On the operator’s headset, join voice and check the feed in **My monitors**. Adjust its own level. Unmute sound and check **Receive director IFB**. Use headphones to avoid sending the cue back through an open mic."
+      },
+      {
+        "title": "Deliver a cue",
+        "body": "On the director’s station, join voice with priority permission. Enable the mic and keep it closed. Choose the recipient and hold **Hold IFB** to speak. Release to finish. A hold lasts up to 30 seconds. Use Whisper if a private reply is needed."
+      }
+    ],
+    "check": "The named operator hears the cue with program reduced to 20% of their setting. Verify that program returns on release and another listener hears no IFB."
+  },
+  {
+    "id": "tally63",
+    "title": "Put a camera tally on the beltpack",
+    "intro": "Identify the live and preview sources on the camera operator’s device.",
+    "image": "Tally63.png",
+    "caption": "The switcher labels match Camera 2 to Preview. The green banner stays visible when the crew panel is minimized.",
+    "steps": [
+      {
+        "title": "Choose one publisher",
+        "body": "A planner or administrator joins **Crew channels** on the same booking and shares a channel with the operator. Open **Camera tally**. Use **Show caller** for supported live switcher labels."
+      },
+      {
+        "title": "Try a manual tally",
+        "body": "For rehearsal, select **Manual**. Enter **Camera 1** in Program and **Camera 2** in Preview. Choose **Send tally**. This changes the displayed labels only."
+      },
+      {
+        "title": "Identify the camera",
+        "body": "On the operator’s station, enter **Camera 2** under **My camera** and leave the field. Check for green **PREVIEW**. Join voice and choose **Detach beltpack**, or assign **Camera tally** to a key in **Stream Deck & shortcuts**."
+      },
+      {
+        "title": "Check the transition",
+        "body": "At the publishing station choose **Swap & send**. Verify red **PROGRAM** on Camera 2. Stop publishing with **Off**. Restore **Show caller** and compare with the actual switcher before the show."
+      }
+    ],
+    "check": "Confirm both transitions. Standby means other sources were identified. No tally signals missing or stale data, including after five seconds without updates."
+  },
+  {
+    "id": "activity63",
+    "title": "Follow comms activity and return a call",
+    "intro": "Track open crew microphones and find personal calls and messages in one place.",
+    "image": "Activity63.png",
+    "caption": "Camera 2 is on Production. The video lead has a missed call and one unread direct message.",
+    "steps": [
+      {
+        "title": "Watch the current channel traffic",
+        "body": "Join **Crew channels** and open **Comms activity**. Ask a colleague to open their mic on a shared channel. Read the operator, destinations and elapsed time."
+      },
+      {
+        "title": "Set a warning",
+        "body": "Choose **15 seconds** under **Warn after** during rehearsal. Confirm a long transmission raises a warning. Ask the operator to close the mic. The warning does not mute anyone."
+      },
+      {
+        "title": "Check personal items",
+        "body": "Ask another station to send you a direct message and cancel a ringing Whisper invitation. Check the missed call and unread counts. Choose **Text** to open the private thread."
+      },
+      {
+        "title": "Follow up",
+        "body": "Choose **Call back** for an available operator or **Clear** to dismiss a missed call. Expand **Recent channel activity** for the latest 24 visible channel transitions in this session."
+      }
+    ],
+    "check": "Verify a separate operator sees only their own missed calls and messages. Crew activity shows transmission timing without private conversation content."
+  }
+]

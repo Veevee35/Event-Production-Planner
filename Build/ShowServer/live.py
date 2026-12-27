@@ -24,7 +24,7 @@ LEASE = 16000
 
 
 def reading(req):
-    return req.get('op') in ('list','poll','layout','timeline')
+    return req.get('op') in ('list','poll','layout','timeline','rooms')
 
 
 def delete(db, show):
@@ -208,6 +208,148 @@ def layout(db, user, r, need, show, now):
     return dict(object=info(db.execute(find,key).fetchone()),now=now)
 
 
+def room_overview(db,r,need,now,show):
+    """Return selected booking summaries. Never include rates, scripts, contact details or notes."""
+    keys=r.get('rooms')
+    need(type(keys) is list and 1<=len(keys)<=16 and
+         all(type(k) is str and 0<len(k)<=200 for k in keys) and
+         len(set(keys))==len(keys) and show in keys,'Select this room and up to fifteen other bookings.')
+    tag=db.execute('SELECT MAX(version) FROM document').fetchone()[0]
+    result=dict(now=now,rooms=[],tag=tag)
+    if r.get('tag')!=tag:
+        doc=json.loads(db.execute('SELECT data FROM document WHERE version=?',(tag,)).fetchone()[0])
+        rows=[s for s in doc['shows'] if s['id'] in keys]
+        result['plan']=[dict(id=s['id'],name=s['name'],start=s.get('start'),end=s.get('end'),
+            items=[dict(key=i['key'],qty=i.get('qty',0)) for i in s.get('items',[]) if i.get('key')]) for s in rows]
+        used={i['key'] for row in result['plan'] for i in row['items']}
+        result['stock']=[dict(key=i['key'],name=i.get('name',i['key']),owned=i.get('owned'))
+                         for i in doc.get('stock',[]) if i.get('key') in used]
+    for key in keys:
+        if not db.execute('SELECT 1 FROM active_show WHERE id=?',(key,)).fetchone():
+            continue
+        record=db.execute('SELECT data FROM live_board WHERE booking=?',(key,)).fetchone()
+        b=json.loads(record[0]) if record else {}
+        names=[a[0] for a in db.execute(
+            """SELECT a.name FROM live_station s JOIN account a ON s.person=a.id
+               WHERE s.booking=? AND s.seen>? AND s.department='Director' AND a.revoked=0
+               AND a.expires>? AND a.role IN ('admin','planner') ORDER BY a.name""",(key,now-18000,now/1000))]
+        def fields(c):
+            return {k:c[k] for k in ('id','title','speaker','fixed','seconds','phase','path') if k in c} if c else None
+        route=b.get('route','Main')
+        result['rooms'].append(dict(id=key,callers=names,current=fields(b.get('current')),
+            air=b.get('air'),clock=b.get('clock'),route=route,
+            cues=[fields(c) for c in b.get('cues',[]) if not c.get('path') or c['path']==route],
+            issues=sum(i['status']!='Resolved' for i in b.get('issues',[]))))
+    return result
+
+
+STEPS=('Arrived','Mic fitted','Slides approved','Green room','Standby','On stage','Off stage','Mic returned')
+
+
+def prepare(b,r,need,now,user):
+    op=r['op']
+    if op=='visit':
+        rows=b.setdefault('presenters',[])
+        name=txt(r.get('name'),need,100)
+        mic=txt(r.get('mic',''),need,60,True)
+        stage=r.get('stage')
+        need(stage in STEPS,'Choose a valid checkpoint.')
+        person=next((x for x in rows if x['name'].casefold()==name.casefold()),None)
+        if person is None:
+            need(len(rows)<200,'This booking already has 200 presenters.')
+            person=dict(name=name,history=[])
+            rows.append(person)
+        if mic and stage!='Mic returned':
+            need(not any(x!=person and x.get('mic','').casefold()==mic.casefold() and
+                         x.get('stage')!='Mic returned' for x in rows),'That mic is assigned to another presenter.',409)
+        person.update(mic=mic,stage=stage,by=user['name'],at=now)
+        person['history']=(person['history']+[dict(stage=stage,mic=mic,at=now,by=user['name'])])[-24:]
+        return 'Presenter',stage+' · '+name
+    if op=='cueCheck':
+        cue=next((x for x in ([b['current']] if b['current'] else [])+b['cues'] if x['id']==r.get('cue')),None)
+        need(cue,'That cue has left the rundown. Select a current cue.',409)
+        media=b.setdefault('mediaChecks',{})
+        asset=media.get(cue['id'])
+        mode=r.get('mode')
+        if mode=='clear':
+            media.pop(cue['id'],None)
+            return 'Preflight','Cleared reference · '+cue['title']
+        digest=txt(r.get('digest'),need,64)
+        need(len(digest)==64 and all(c in '0123456789abcdef' for c in digest),'Check the file signature.')
+        if mode=='baseline':
+            name=txt(r.get('name'),need,160)
+            need('/' not in name and '\\' not in name and ':' not in name,'Use the file name only.')
+            asset=media[cue['id']]=dict(name=name,digest=digest,by=user['name'],at=now,reports=[])
+            for field,limit in [('width',65535),('height',65535),('channels',256),('seconds',86400)]:
+                n=r.get(field)
+                need(type(n) is int and 0<=n<=limit,'Check output size, length and channel count.')
+                asset[field]=n
+            return 'Preflight','Reference set · '+cue['title']
+        need(mode=='compare' and asset and asset['digest']==r.get('against'),
+             'The reference changed. Check the file again.',409)
+        station=txt(r.get('station'),need,64)
+        result=txt(r.get('result'),need,280)
+        current=digest==asset['digest']
+        report=dict(station=station,at=now,by=user['name'],match=current,result=result)
+        asset['reports']=([report]+[x for x in asset['reports'] if x['station']!=station])[:32]
+        return 'Preflight',('Matching copy' if current else 'Different copy')+' · '+station+' · '+cue['title']
+    if op=='rules':
+        gate=r.get('gate')
+        source=txt(r.get('source',''),need,140,True)
+        fallback=txt(r.get('fallback',''),need,48,True)
+        seconds=r.get('over')
+        need(type(r.get('armed')) is bool and gate in ('',*DEPTS[1:]),'Choose a valid rule state and department.')
+        need(type(seconds) is int and 0<=seconds<=3600,'Check the overtime warning delay.')
+        need(bool(source)==bool(fallback),'Enter both an affected source and an alternate path.')
+        need(not source or fallback=='Main' or any(c.get('path')==fallback for c in b['cues']),
+             'Add the fallback cues to the rundown first.')
+        b.pop('automationNotice',None)
+        b['rules']=dict(gate=gate,source=source,fallback=fallback,over=seconds,armed=r['armed'])
+        return 'Rules','Armed' if r['armed'] else 'Disarmed'
+
+
+def ready(b,stations):
+    c=b.get('current') or {}
+    rules=b.get('rules') or {}
+    gate=rules.get('gate') if rules.get('armed') else ''
+    if not gate or gate not in c.get('departments',[]) or c.get('phase') not in ('Standby','Hold'):
+        return ''
+    people=[s for s in stations if s['department']==gate]
+    if not people:
+        return gate+' is offline'
+    missing=[s['name'] for s in people if s['id'] not in c['answers']]
+    if missing:
+        return 'Waiting for '+gate+' · '+', '.join(missing)
+    return ''
+
+
+def apply_fallback(b,req):
+    # Trigger on a fresh open incident, or when arming against an unresolved one.
+    # Never switch equipment, discard alternate cues or call GO automatically.
+    rules=b.get('rules') or {}
+    if not rules.get('armed') or not rules.get('source') or req['op'] not in ('rules','issue','updateIssue'):
+        return ''
+    items=b['issues'] if req['op']=='rules' else [b['issues'][0]] if req['op']=='issue' else [
+        i for i in b['issues'] if i['id']==req.get('id') and req.get('_reopened')]
+    if not any(i['status']!='Resolved' and i['item'].casefold()==rules['source'].casefold() for i in items):
+        return ''
+    fallback=rules['fallback']
+    if b.get('route','Main')==fallback:
+        return ''
+    block=[]
+    for cue in b['cues']:
+        if not cue.get('path'):
+            if block:
+                break
+            continue
+        block.append(cue['path'])
+    if fallback not in block:
+        return 'Check fallback · '+fallback+' is missing from the next branch'
+    b['route']=fallback
+    return 'Selected '+fallback+' · '+rules['source']+' incident'
+
+
+
 def request(db,user,req,need):
     now=int(time.time()*1000)
     op=req.get('op')
@@ -226,6 +368,9 @@ def request(db,user,req,need):
     if op in ('layout','claim','move','release','leave'):
         need(desk,'A planner key is required for design changes.',403)
         return layout(db,user,req,need,show,now)
+    if op=='rooms':
+        need(desk,'A planner key is required for multi-room monitoring.',403)
+        return room_overview(db,req,need,now,show)
     if op=='timeline':
         need(desk,'Only planners can review recorded events.',403)
         after=req.get('after',0)
@@ -263,14 +408,29 @@ def request(db,user,req,need):
     if op not in ('poll','station','display'):
         nonce=txt(req.get('nonce'),need)
         if [uid,nonce] not in b['recent']:
+            req['_notes']=[]
             operate(b,req,need,desk,now,user,stations,version)
             journal(db,user,show,now,b,req)
+            for kind,detail in req.get('_notes',[]):
+                event(db,show,now,user,kind,detail)
+            notice=apply_fallback(b,req)
+            if notice:
+                b['automationNotice']=dict(detail=notice,at=now)
+                event(db,show,now,user,'Rules',notice)
+            if b.get('mediaChecks'):
+                remaining={c['id'] for c in b['cues']}
+                if b.get('current'):
+                    remaining.add(b['current']['id'])
+                b['mediaChecks']={k:v for k,v in b['mediaChecks'].items() if k in remaining}
             b['recent']=(b['recent']+[[uid,nonce]])[-128:]
             version+=1
             db.execute('INSERT INTO live_board VALUES(?,?,?) ON CONFLICT(booking) DO UPDATE SET '
                        'version=excluded.version,data=excluded.data',(show,version,json.dumps(b,separators=(',',':'))))
             result['version']=version
     b.pop('recent',None)
+    if not desk:
+        for private in ('mediaChecks','presenters'):
+            b.pop(private,None)
     result['board']=b
     return result
 
@@ -304,16 +464,21 @@ def operate(b,r,need,desk,now,user,stations,version):
         name=next((s['name'] for s in stations if s['id']==assignee),None)
         need(assignee==issue['assigned'] or assignee=='' or name,'Select a current crew member.')
         note=txt(r.get('note',''),need,300,status!='Resolved')
+        r['_reopened']=issue['status']=='Resolved' and status!='Resolved'
         issue.update(assigned=assignee,owner=(name or issue.get('owner','')) if assignee else '',
                      status=status,rev=issue['rev']+1)
         issue['notes']=(issue['notes']+[dict(**stamp,note=note,status=status,owner=issue['owner'])])[-20:]
         return
     need(desk,'Only planners can call cues or set the clock.',403)
     need(version==r.get('version'),'The show changed. Check the latest state and retry.',409)
+    if op in ('rules','visit','cueCheck'):
+        r['_notes'].append(prepare(b,r,need,now,user))
+        return
     if op=='route':
         route=txt(r.get('route'),need,48)
         need(route=='Main' or any(x.get('path')==route for x in b['cues']),'Choose an existing path.')
         b['route']=route
+        b.pop('automationNotice',None)
         return
     if op=='clock':
         mode=r.get('mode')
@@ -375,6 +540,11 @@ def operate(b,r,need,desk,now,user,stations,version):
         need(current and phase in allowed.get(current['phase'],()),'That cue transition is unavailable.')
         if phase=='Go' and current.get('fixed',0)>now and (b.get('air') or {}).get('id')!=current['id']:
             need(r.get('confirmEarly') is True,'Confirm the protected start before calling early.',409)
+    if phase=='Go':
+        reason=ready(b,stations)
+        if reason:
+            need(r.get('override') is True,'GO blocked. '+reason+'.',409)
+            r['_notes'].append(('Override',reason+' / '+txt(r.get('reason'),need,180)))
     if prior:
         b['history'].insert(0,dict(prior))
         b['history']=b['history'][:100]

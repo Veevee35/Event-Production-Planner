@@ -2,10 +2,14 @@
 
 Run this optional service on a trusted host or two workers with an independent witness. See Resilience.md in the kit for the dashboard, offline recovery, failover and load tests. It stores operations, users, published field packets, client estimates, reports and review history in SQLite. Local Operations and Windows file shares continue to work independently. Use the same Planner release on each desk.
 
-## Upgrade to 6.2.0
+## Upgrade to 6.3.0
 
 Stop the service and back up the workspace, including any active journal. Extract the complete kit into a new directory. Use **serve** with the existing database and HTTPS settings. Avoid initializing a replacement database. Upgrade the gateway and both workers together when failover is configured. Update each desk and reload each phone page.
 
+- **Readiness63.md** covers the planner web companion, workstation reports, scheduled tests, a second gateway and offline recovery. Use a separate route key when adding a second gateway. Update all gateways, the witness and both workers together.
+- **Intercom63.md** covers listening recovery, adaptive audio, the crew matrix, program audio, IFB, tally and activity. A recovered connection leaves the microphone closed.
+- **Caller63.md** covers command center, presenter tracking, media checks, room monitoring and conditional paths.
+- **Spatial63.md** and **Workflow63.md** cover Windows design studies, room turns, standards, equipment and closeout.
 - **Design62.md** covers shared design history, Show Lock, published media and drawing review. Media chunks, drawing revisions and notes increase database and backup sizes. Retain adequate disk space on every replica.
 - **Intercom62.md** explains the new headset checks, control keys, presets, call lights and audio bridge.
 - **Caller62.md** explains the presenter display, private messages, rehearsal timeline and isolated stress simulator. Run **python -B rehearse.py --gui** on a test computer with Tk installed. Keep the simulator away from an active show.
@@ -28,7 +32,7 @@ Use the full matching HTTPS name in Planner and on phones, for example `https://
 
 ## Upgrading an existing host
 
-Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.1.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.3.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
 
 ## Accounts and roles
 

@@ -22,7 +22,7 @@ let camera=1;
 const bridge=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://127.0.0.1');
  if(u.pathname==='/api/live-snapshot')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-  project:'hall-one',video:['Switcher 1 Program = Camera '+camera],lighting:['Main = cue 8']}));
+  project:'hall-one',video:['Switcher 1 Program = Camera '+camera,'Switcher 1 Preview = Camera 2'],lighting:['Main = cue 8']}));
  if(u.pathname==='/api/pick')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
   text:'Good morning and welcome to our annual leadership summit.\n\nToday we will explore three ways to bring our teams together across the region.'}));
  if(u.pathname.startsWith('/api/')){
@@ -51,11 +51,16 @@ async function test(){
   budget:{revenue:4500,lines:[{id:'res',category:'Transportation',name:'Truck',rate:400,qty:1}]},
   items:[{key:'panel:A',qty:6,ordered:0}],production:{walls:[{name:'Main LED',id:'led',columns:3,rows:2,key:'panel:A'}],tasks:[{id:'deck',name:'Set stage',department:'Stage',who:'',due:'',done:false,requires:[]}],cables:[],routes:[],power:[],checks:{},cases:[]}};
  const asset={id:'u',key:'panel:A',barcode:'LED-101',serial:'S101',home:'Bin A',location:'Bin A',condition:'ready',showId:'',history:[]};
- const {tag}=await api('seed',{db:{stock,shows:[show],assets:[asset]},tag:'0'});
+ stock.push({key:'ptz',name:'PTZ camera',category:'Video',owned:3});
+ show.items.push({key:'ptz',qty:2,ordered:0});
+ const breakout={id:'breakout',name:'Studio B',venue:'Lake Hall',start:show.start,end:show.end,events:[],items:[{key:'ptz',qty:2,ordered:0}]};
+ const {tag}=await api('seed',{db:{stock,shows:[show,breakout],assets:[asset]},tag:'0'});
+ await api('live',{show:'breakout',op:'add',nonce:'opening',version:0,
+  cues:[{title:'Workshop',speaker:'Casey Morgan',seconds:900,departments:['Stage']}]});
  const field=await api('grant',{name:'Jules Morgan',role:'technician',days:1,show:show.id});
  await api('publish',{tag,show:show.id,audience:'field',details:{version:1,id:show.id,show:show.name,venue:show.venue,warehouse:'Shop',tasks:[{id:'deck',name:'Set stage',key:'basis',done:false}],cables:[],units:[],events:[],trips:[]}});
  bridge.listen(0,'127.0.0.1');await once(bridge,'listening');
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  desk=await browser.newPage({viewport:{width:1480,height:1024}});
  phone=await browser.newPage({viewport:{width:390,height:844}});
  for(const page of [desk,phone]){page.setDefaultTimeout(7000);page.on('pageerror',err=>errors.push(err.message))}
@@ -73,7 +78,7 @@ async function test(){
   await wait(desk,'[data-lv=upcoming]',t);
  }
  await desk.click('[data-lv=timer] button:not([type])');await wait(phone,'[data-lv=mode]','Countdown');
- await desk.click('[data-live=Standby]');await phone.click('[data-live=ack]');
+ await desk.click('[data-live=Standby]');await wait(phone,'.lv-phase','Standby');await phone.click('[data-live=ack]');
  await wait(desk,'[data-lv=crew]','Ready');
  if(process.env.PLANNER_SCREENSHOT){await desk.waitForSelector('#toast',{state:'hidden'});await desk.screenshot({path:process.env.PLANNER_SCREENSHOT})}
  await desk.click('[data-live=Go]');await wait(phone,'.lv-phase','Go');await phone.click('[data-live=ack]');
@@ -106,6 +111,7 @@ async function test(){
  await tab('calendar','caller');
  await desk.selectOption('[data-lv=role]','Director');
  await wait(desk,'[data-lv=crew]','Jules Morgan');
+ await wait(desk,'[data-lv=crew]','Director');
  const cue=desk.locator('[data-lv=upcoming] .lv-line');
  async function plan(n,path,who,minutes){
   await cue.nth(n).locator('[data-live^="plan:"]').click();
@@ -167,6 +173,85 @@ async function test(){
  assert.ok(timeline.events.some(x=>x.kind==='Schedule'&&x.detail.includes('Set stage')));
  assert.ok(timeline.events.some(x=>x.kind==='Switcher'&&x.detail.includes('Camera 3')));
  assert.ok(timeline.events.every(x=>!x.detail.includes('audience questions.')));
+ await desk.click('[data-lv=recorder] summary');
+ const lv=k=>desk.locator('[data-lv="'+k+'"]');
+ const action=k=>desk.locator('[data-lvop="'+k+'"]');
+ const fill=(p,k,v)=>lv(p).locator('[name="'+k+'"]').fill(String(v));
+ const commit=async p=>{await lv(p).locator('button:not([type])').click()};
+ const toggle=p=>lv(p).locator('summary').click();
+ const capture=async (k,section)=>{
+  if(!process.env.PLANNER_SCREENSHOT)return;
+  await desk.waitForSelector('#toast',{state:'hidden'});
+  const panel=section?lv(section):desk.locator('.lv');
+  await panel.evaluate(el=>el.scrollIntoView({block:'start'}));
+  await desk.screenshot({path:path.join(path.dirname(process.env.PLANNER_SCREENSHOT),k+'63.png')});
+ };
+ // Exercise the command center, bus labels and local-only camera lifecycle.
+ await desk.click('.rc-launch');await desk.click('.rc-join');await wait(desk,'.rc-state','Connected');await desk.click('.rc-collapse');
+ await action('center').click();await wait(desk,'[data-lv=program]','Camera 3');
+ await wait(desk,'[data-lv=preview]','Camera 2');
+ await wait(desk,'[data-lv=radio]','online');
+ await action('scan').click();
+ await desk.selectOption('[data-camera="0"]',{index:1});
+ await desk.waitForFunction(()=>document.querySelector('[data-lv=video0]').videoWidth>0);
+ await action('stop').click();assert.ok(await lv('video0').isHidden());
+ await capture('Command');
+ await action('center').click();await toggle('guests');
+ const visit=async(name,mic,stage)=>{
+  await fill('visit','name',name);await fill('visit','mic',mic);
+  await lv('visit').locator('select').selectOption(stage);
+  await commit('visit');await wait(desk,'[data-lv=checkpoints]',name);
+ };
+ await visit('Casey Morgan','RF 01','On stage');
+ await visit('Jamie Lee','RF 02','Slides approved');
+ await action('next:1').click();
+ assert.equal(await lv('visit').locator('[name=stage]').inputValue(),'Green room');
+ await commit('visit');
+ await desk.waitForSelector('[data-lv=checkpoints] .lv-changing:text-is("Green room")');
+ await capture('Arrivals','guests');
+ await toggle('guests');await toggle('media');
+ const png=await desk.evaluate(()=>{
+  const c=document.createElement('canvas');c.width=1920;c.height=1080;
+  return c.toDataURL().split(',')[1];
+ });
+ const inspect=async(bytes,name)=>{
+  await lv('check').locator('input[type=file]').setInputFiles({name,mimeType:'image/png',buffer:bytes});
+  await commit('check');
+  await wait(desk,'[data-lv=results]','1920');
+ };
+ const approve=()=>desk.once('dialog',d=>d.accept());
+ await fill('check','station','Playback A');await fill('check','seconds',0);await fill('check','channels',0);
+ await inspect(Buffer.from(png,'base64'),'Opener-approved.png');
+ approve();await action('approve').click();await wait(desk,'[data-lv=baseline]','Opener-approved');
+ await inspect(Buffer.from(png,'base64'),'Opener-approved.png');
+ await action('report').click();await wait(desk,'[data-lv=baseline]','Same file');
+ await fill('check','station','Playback B');
+ await inspect(Buffer.concat([Buffer.from(png,'base64'),Buffer.from('edited')]),'Opener-local.png');
+ await action('report').click();await wait(desk,'[data-lv=baseline]','Different file');
+ await capture('Playback','media');
+ await toggle('media');await toggle('rooms');
+ await desk.check('[data-lv=choices] [value=breakout]');await commit('compare');
+ await wait(desk,'[data-lv=roomSummary]','min short');await wait(desk,'[data-lv=roomSummary]','over owned');
+ await capture('Rooms','rooms');
+ await toggle('rooms');await toggle('conditions');
+ await lv('rules').locator('select').selectOption('Stage');
+ await fill('rules','source','Playback A');await fill('rules','fallback','Main');
+ await lv('rules').locator('[name=armed]').check();await commit('trial');
+ await wait(desk,'[data-lv=simulation]','Block GO');
+ const before=await api('live',{op:'poll',show:'hall'});
+ assert.ok(!before.board.rules);approve();await commit('rules');
+ await wait(desk,'[data-lv=armed]','Rules armed');
+ await desk.click('[data-live=Standby]');await wait(desk,'[data-lv=alerts]','GO blocked');
+ await wait(phone,'[data-lv=call]','Audience questions');
+ await wait(phone,'.lv-phase','Standby');
+ await capture('Rules','conditions');
+ await phone.click('[data-live=ack]');await wait(desk,'[data-lv=crew]','Ready');
+ assert.ok(await lv('alerts').isHidden());
+ await desk.click('[data-live=Go]');await wait(phone,'.lv-phase','Go');
+ await action('disarm').click();await wait(desk,'[data-lv=armed]','Rules off');
+ assert.ok(await desk.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desk layout overflow');
+ console.log('Passed command center, camera monitoring, speaker handoff, preflight, multi-room checks, rule simulation and a gated GO.');
+
  assert.deepEqual(errors,[]);
  console.log('Passed live crew, equipment, all five production tools, conditional cue, presenter screen, script, recording and replay.');
 }

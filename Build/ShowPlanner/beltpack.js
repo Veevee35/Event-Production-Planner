@@ -20,7 +20,7 @@ function stop(notify){
   clearInterval(beat);
   bus.close();
   list.replaceChildren();
-  get("lamp").hidden=true;
+  get("lamp").hidden=get("tally").hidden=true;
   status.classList.remove('bp-hot');
   status.textContent='Disconnected. Reopen from Crew channels.';
   get('note').textContent=get('name').textContent='';
@@ -48,8 +48,11 @@ function rows(channels){
 function update(s){
   if(!current||s.version!==current.version)rows(s.channels);
   current=s;
-  get('lamp').hidden=!s.signal;
-  get('lamp').textContent=s.signal||'';
+  get('lamp').hidden=!s.signal&&!s.warning;
+  get('lamp').textContent=[s.signal,s.warning].filter(Boolean).join(' · ');
+  get('tally').hidden=!s.tally;
+  get('tally').textContent=s.tally?s.tally.state+' · '+s.tally.camera:'';
+  get('tally').dataset.kind=s.tally?.kind||'';
   get('name').textContent=s.show;
   status.textContent=!s.ready?'Voice unavailable':s.tx?(s.priority?'PRIORITY':'MIC LIVE')+' · '+s.selected+' selected':
     s.held||s.latched?'Opening microphone…':s.enabled?'Mic ready · Muted':'Mic off';

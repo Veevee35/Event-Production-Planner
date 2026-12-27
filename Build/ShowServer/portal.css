@@ -50,3 +50,18 @@ footer{text-align:center}
 #drawings [data-picture] span{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#f97a1b;border:2px solid #fff;border-radius:100%;width:12px;height:12px}
 #drawings output{display:block;color:#ffd397}
 #drawings summary{cursor:pointer;color:#92d4fc}
+
+#companion{min-width:0}
+main:has(#companion:not([hidden])){max-width:1350px;width:96%;margin:auto}
+.cp-top,.cp-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin:1.1rem 0}
+.cp-top>div{flex:1}.cp-top label{min-width:10rem;max-width:100%}.cp-top select{max-width:100%;width:100%}
+.cp-tabs button[aria-pressed=true]{background:#76e6cc;color:#0a2436}
+[data-cp-info],.cp-list small{color:var(--quiet)}
+.cp-list{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(305px,100%),1fr));margin-top:1rem}
+.cp-list article{background:#142840;border:1px solid #324964;border-left:4px solid #4d93eb;border-radius:9px;display:grid;padding:1rem;gap:.5rem;overflow-wrap:anywhere}
+.cp-list time{font-size:.86rem;color:#72e4ce;font-variant-numeric:tabular-nums}
+#companion [data-view] svg{width:100%;background:white;border-radius:8px}
+#companion .sv-health-users{overflow:auto}#companion table{border-collapse:collapse}
+#companion :is(th,td){padding:.65rem;text-align:left;border-bottom:1px solid #37506d}
+#companion .ops-attention{color:#ffba77}
+@media(max-width:620px){.cp-top label{order:3;width:100%}.cp-tabs button{flex:1 1 110px}}

@@ -78,7 +78,7 @@ function picker(ui,key,label){
 async function readFile(ui,ext){
   const file=await ui.ctx.pick(ext);
   if(!file)return null;
-  requireValue(file.size<=(['xyz','pts','ply'].includes(ext)?32000000:8000000),'Choose a smaller point set or table.');
+  requireValue(file.size<=(['xyz','pts','ply','obj'].includes(ext)?32000000:8000000),'Choose a smaller point set or table.');
   const value=await file.text();
   return ui.current()?value:null;
 }
@@ -192,11 +192,15 @@ function designs(ui){
 // text scans do not create millions of retained string objects.
 function scan(text,ext,limit=18000){
   requireValue(typeof text==='string'&&text.length<=32000000&&!text.includes('\0'),'Export the scan as plain ASCII.');
-  requireValue(['csv','xyz','ply','pts'].includes(ext),'Choose CSV, XYZ, PTS or ASCII PLY.');
+  requireValue(['csv','xyz','ply','pts','obj'].includes(ext),'Choose CSV, XYZ, PTS, ASCII PLY or OBJ.');
   const lines=text.replace(/^\uFEFF/,'').matchAll(/[^\r\n]+/g),points=[],extrema=[];
   let ply=ext==='ply',header=ply,columns=[0,1,2],fields=[],declared=null,count=0,started=false,line=0,firstElement=true,inVertex=false,seed=104729;
   for(const [src] of lines){
-    const row=src.trim();
+    let row=src.trim();
+    if(ext==='obj'){
+      if(!/^v\s/.test(row))continue;
+      row=row.slice(1).trim();
+    }
     line++;
     if(!row||row.startsWith('#')||row.startsWith('//'))continue;
     if(header){
@@ -305,8 +309,8 @@ function surveys(ui){
   const target=old?.targets||[[x-a/2,y-b/2,0],[x+a/2,y-b/2,0],[x-a/2,y+b/2,0]];
   const marker=(k,j)=>group(number('i'+j,k+' · point #',ids[j]+1),...['X','Y','Z'].map((label,i)=>length('w'+j+i,k+' '+label,target[j][i])));
   split(panel('Register a point cloud',chooser+text('name','Survey name / date',old?.name||date())+
-    group(select('ext','ASCII file type',['xyz','pts','ply','csv'],old?.ext||'xyz'),button('load','Load point cloud','primary'))+
-    note('Export a LiDAR scan or photogrammetry model as XYZ, PTS, CSV or ASCII PLY vertices. Use up to 32 MB for scan files or 8 MB for CSV. Up to 18,000 reference points are kept per scan.')+
+    group(select('ext','ASCII file type',['xyz','pts','ply','csv','obj'],old?.ext||'xyz'),button('load','Load point cloud','primary'))+
+    note('Export a LiDAR scan or photogrammetry model as XYZ, PTS, CSV, OBJ or ASCII PLY vertices. Textures and faces are excluded. Use up to 32 MB for scan files or 8 MB for CSV. Up to 18,000 reference points are kept. Save a registration, then open Scan tracing.')+
     group(select('view','View',[['plan','Plan · Y / X'],['front','Front · Y / Z'],['end','End · X / Z']],'plan'),
       select('pick','Click to set',['A','B','C'],'A'))+
     '<p class="et-info" role="status"></p><canvas class="eng-map et-scan" width="920" height="490" aria-label="Pick landmarks in scan"></canvas>'+

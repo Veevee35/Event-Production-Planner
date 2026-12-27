@@ -58,6 +58,7 @@ const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   planWall:options=>call("wall",{...options,session}),
   venueTrace:options=>call("sightlines",{...options,session}),
   applyCoverage,
+  readStation:()=>call("station"),
   studioCall:(path,options)=>call(path,{...options,session}),
   setLock:locked=>{
     ctx.locked=locked;document.body.classList.toggle('sd-locked',locked);page.inert=locked;

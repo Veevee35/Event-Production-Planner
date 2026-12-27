@@ -181,6 +181,21 @@ class Control(BaseHTTPRequestHandler):
         witness=self.server.witness
         try:
             size=int(self.headers['Content-Length'])
+            if self.path == '/gateway' and size == 0 and not self.headers.get('Transfer-Encoding'):
+                token = getattr(witness, 'gateway_key', None)
+                if not token or not secrets.compare_digest(self.headers.get('Authorization',''), 'Bearer '+token):
+                    raise ValueError('Gateway access denied.')
+                with witness.lock:
+                    active = witness.current()
+                    raw = encode(dict(worker=active[0] if active else None, sequence=witness.seq,
+                                      cluster=witness.cluster, lease=max(0, witness.expires-time.monotonic())))
+                self.send_response(200)
+                self.send_header('Content-Type','application/json')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Content-Length',str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             if not secrets.compare_digest(self.headers.get('Authorization',''),'Bearer '+witness.secret):
                 raise ValueError('Unauthorized worker.')
             if self.headers.get('Transfer-Encoding') or not 0<=size<=MAX_COMMIT:
@@ -455,6 +470,10 @@ def witness_server(args):
     if nodes['a']==nodes['b']:
         raise ValueError('Use distinct worker addresses.')
     service=Witness(args.db,nodes,secret_file(args.token_file))
+    if getattr(args,'gateway_token',None):
+        service.gateway_key=secret_file(args.gateway_token)
+        if service.gateway_key==service.secret:
+            raise ValueError('Use a separate gateway token.')
     with ThreadingHTTPServer((args.bind,args.port),Control) as control,Gateway(
             (args.bind,args.public_port),service) as front:
         control.witness=service

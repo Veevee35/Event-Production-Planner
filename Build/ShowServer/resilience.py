@@ -60,6 +60,7 @@ class Monitor:
         self.percent = None
         self.history = deque(maxlen=4096)
         self.users = {}
+        self.stations = {}
         self.replica = None
         _hosts[self.path] = self
 
@@ -143,6 +144,7 @@ class Monitor:
                             rttMs=v.get('rttMs'),voice=False)
                      for k,v in self.users.items() if now-v['at'] < 30}
             result = dict(cpu=self.percent,requests=self.requests,errors=self.errors,
+                          stations=[dict(row,age=int(now-row['at'])) for row in self.stations.values() if now-row['at']<90],
                           uptime=int(now-self.start),inboundBps=self.rates[0],outboundBps=self.rates[1],
                           active=self.inflight,waiting=self.waiting)
         for person in voice['users']:

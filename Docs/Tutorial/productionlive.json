@@ -228,7 +228,7 @@
       },
       {
         "title": "Test the standby",
-        "body": "Follow Resilience.md in the server kit to set up the gateway and two workers. Confirm zero lag and rehearse loss of the active worker. Keep the gateway available and rejoin voice explicitly."
+        "body": "Follow Resilience.md in the server kit to set up the gateway and two workers. Confirm zero lag and rehearse loss of the active worker. Keep the witness available. Check recovered listening and reopen the mic deliberately."
       }
     ],
     "check": "Verify the booking, replies and pending edits after reconnection before rehearsing on the intended network."

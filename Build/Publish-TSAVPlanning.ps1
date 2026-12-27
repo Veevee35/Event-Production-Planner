@@ -46,7 +46,7 @@ foreach ($Name in 'Scene-Stack-Practice.tsav','FOH-Cable-Practice.tsav') {
 $Csv=Join-Path $Root 'Saved/GeneratedPractice/FOH-Cable-Practice.csv'
 if (!(Test-Path -LiteralPath $Csv)) { $Csv=Join-Path $Root 'Docs/Guide/FOH-Cable-Practice.csv' }
 Copy-Item -LiteralPath $Csv -Destination $Guide -Force
-foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
+foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
     Copy-Item -LiteralPath (Join-Path $Root "Docs/$Doc") -Destination $Windows -Force
 }
 if(!(Test-Path -LiteralPath (Join-Path $Windows 'FixtureReview/Fixtures.html'))){

@@ -1,0 +1,106 @@
+[
+  {
+    "id": "flip63",
+    "title": "Plan a room turnaround",
+    "intro": "Find what can stay when the ballroom changes from a general session to a dinner.",
+    "image": "Turnaround63.png",
+    "caption": "The incoming booking sets the destination. The comparison shows the crew and time needed to turn the room.",
+    "steps": [
+      {
+        "title": "Choose the incoming setup",
+        "body": "In Show Operations, select the dinner booking. Open **Trucks & field > Room turnaround**. Select the general session under **Starting booking**."
+      },
+      {
+        "title": "Check the room links",
+        "body": "Refresh both linked designs and confirm the venue, stage origin and orientation. If only quantities are available, walk the space before leaving any gear in position."
+      },
+      {
+        "title": "Enter the work window",
+        "body": "In **Crew & timing**, enter available minutes, crew, labor minutes per unit and a final check. Save and compare the minimum crew with the scheduled call."
+      },
+      {
+        "title": "Walk the transition",
+        "body": "Review each move, clear and install against the drawings. Crew estimates assume parallel tasks. Allow time for handoffs and access restrictions before exporting the CSV."
+      }
+    ],
+    "check": "Reopen the incoming booking and confirm the starting room, crew and remaining minutes."
+  },
+  {
+    "id": "standards63",
+    "title": "Create a company standard",
+    "intro": "Set consistent department tasks, labeling, equipment minimums and labor for recurring shows.",
+    "image": "Standards63.png",
+    "caption": "Standards keep a reusable scope and leave previously applied versions intact.",
+    "steps": [
+      {
+        "title": "Choose a reference",
+        "body": "Select a booking whose required quantities you trust. Open **Project & sync > Company standards** and choose **Create standard**."
+      },
+      {
+        "title": "Define the work",
+        "body": "Enter a prefix, departments, cable and drawing conventions. Set crew count, hours per person and labor rate. Check the capture option to include equipment minimums."
+      },
+      {
+        "title": "Inspect the destination",
+        "body": "Save and review **Equipment minimums**. Select a different booking and check its existing labor lines and stock requirements."
+      },
+      {
+        "title": "Apply once",
+        "body": "Choose **Apply to booking**. Review the added tasks, labor allowance and product minimums before confirming. Review the resulting availability, task list and budget."
+      }
+    ],
+    "check": "A higher item quantity should stay in place. A smaller one should rise to the minimum."
+  },
+  {
+    "id": "lifecycle63",
+    "title": "Forecast equipment replacement",
+    "intro": "Use hours, age and repair history to plan which assets to review first.",
+    "image": "Lifecycle63.png",
+    "caption": "Each tagged unit has a forecast, a repair history and a replacement allowance.",
+    "steps": [
+      {
+        "title": "Select a unit",
+        "body": "Open **Warehouse > Lifecycle**. Identify one tagged fixture by its barcode. Choose **Update meter**."
+      },
+      {
+        "title": "Record usage",
+        "body": "Enter the in-service date, expected years, present hours, monthly usage, lifetime limit and replacement cost. Set usage to zero if calendar life is the only forecast available."
+      },
+      {
+        "title": "Read the forecast",
+        "body": "Save and check remaining months. The earlier limit controls. Update missing meters before treating the 12-month total as your purchasing plan."
+      },
+      {
+        "title": "Review repair history",
+        "body": "Look at trips, parts, tickets and unique days in repair. Compare a flagged unit with others of the same model and export the fleet CSV for review."
+      }
+    ],
+    "check": "Increase projected monthly hours on a practice unit. Its remaining life should stay level or decrease."
+  },
+  {
+    "id": "scores63",
+    "title": "Compare the show with its plan",
+    "intro": "Carry actual setup times, delays and incidents into the next estimate.",
+    "image": "Scores63.png",
+    "caption": "Production scorecards separate provisional results from closed labor and profit changes.",
+    "steps": [
+      {
+        "title": "Open the booking row",
+        "body": "Open **Financials > Scorecards**. Check whether the booking is provisional or closed. Compare planned and clocked hours."
+      },
+      {
+        "title": "Record actual results",
+        "body": "Choose **Record results**. Enter planned and actual setup minutes, total delay and confirmed technical incidents. Leave unknown results for later review."
+      },
+      {
+        "title": "Explain equipment differences",
+        "body": "Compare distinct tagged checkouts with required units. Investigate untagged stock and equipment swaps before interpreting a difference."
+      },
+      {
+        "title": "Close the loop",
+        "body": "Reconcile timecards and costs in closeout. Return to the scorecards, export the CSV and use the biggest confirmed variance to improve your next estimate."
+      }
+    ],
+    "check": "Check that provisional results stay out of the closed labor and profit totals."
+  }
+]

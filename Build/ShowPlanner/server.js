@@ -314,7 +314,7 @@ function monitor(session,element,e){
         item('Dropped voice packets',h.dropped??'—')+
         '</div><div class="sv-health-users"><table><thead><tr><th>Operator</th><th>Role</th>'+
         '<th>Last active</th><th>Reported round trip</th><th>Queued</th></tr></thead><tbody>'+
-        people+'</tbody></table></div><small>Updated '+e(new Date().toLocaleTimeString())+
+        people+'</tbody></table></div>'+(root.TSAVStations?.table(h.stations,e)||'')+'<small>Updated '+e(new Date().toLocaleTimeString())+
         ' · Active within 30 seconds or connected to intercom · CPU and RAM cover this process. '+
         'Traffic excludes transport overhead. Timing covers up to 4,096 samples in the last minute. '+
         'Dropped voice packets count since startup.</small>';
@@ -530,7 +530,12 @@ function studio(id,request){
   requireThat(s,'Sign in to the production server first.');
   return api(s,{...request,action:'studio'});
 }
-const apiObject={studio,signIn,sessionUser,live,cache,recover,job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
+function station(id,kind,info,read){
+ const s=sessions.get(id);
+ if(!s||!root.TSAVStations)return ()=>{};
+ return root.TSAVStations.start(kind,req=>sessions.get(id)===s&&api(s,req),()=>({...info(),rtt:s.rtt}),read);
+}
+const apiObject={station,studio,signIn,sessionUser,live,cache,recover,job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
 root.TSAVServer=apiObject;
 if(typeof module!=='undefined')module.exports=apiObject;
 })(globalThis);

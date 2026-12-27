@@ -28,7 +28,7 @@
       },
       {
         "title": "Check a concurrent edit",
-        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner checks every two seconds and can send just the changed fields. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
+        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner can send just the changed fields. The polling interval adapts to voice traffic and network settings. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
       },
       {
         "title": "Open crew channels",
@@ -66,7 +66,7 @@
       },
       {
         "title": "Keep talking while you work",
-        "body": "Change the Text selection without changing voice routes. Each channel retains its latest 100 messages. An open mic stays live when you collapse the panel. Use the visible **Mute mic** button to stop talking. Planner does not record voice. After a network interruption rejoin voice explicitly."
+        "body": "Change the Text selection without changing voice routes. Each channel retains its latest 100 messages. An open mic stays live when you collapse the panel. Use the visible **Mute mic** button to stop talking. Planner does not record voice. After an interruption, check listening or rejoin, then reopen the mic deliberately."
       },
       {
         "title": "Remove a rehearsal channel",

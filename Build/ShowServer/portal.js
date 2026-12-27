@@ -103,7 +103,9 @@ async function refresh(){
   }
   await outbox();
 }
+let stopHeart,closeView;
 function signout(){
+  stopHeart?.();closeView?.();closeView=null;
   clearTimeout(retryTimer);
   window.TSAVLive?.close($('show-live'));
   window.TSAVChannels?.set(null);
@@ -119,10 +121,17 @@ on($('login'),'submit',async e=>{
   try{
     msg('Opening booking…');
     const {user}=await api({action:'login'});
-    if(!['client','technician','warehouse'].includes(user.role))throw Error('Use this key in Show Operations > Production server.');
+    const planner=['admin','planner'].includes(user.role);
     auth.user=user;
     $('key').value='';$('who').textContent=user.name+' / '+user.role;
     $('booking').hidden=$('exit').hidden=false;$('login').hidden=true;msg('');
+    if(user.role!=='client')stopHeart=window.TSAVStations?.start(planner?'Web planner':'Web crew',api,()=>auth&&({sync:navigator.onLine?'Connected':'Offline',rtt:auth.rtt}));
+    if(planner){
+      $('booking').hidden=true;
+      const active=auth;
+      closeView=window.TSAVCompanion.open($('companion'),auth,req=>active===auth?api(req):Promise.reject(Error('Sign in again.')),msg,esc);
+      return;
+    }
     await refresh();await sendQueued();
   }catch(error){
     if(!auth?.user)signout();
@@ -137,7 +146,7 @@ on($('queue'),'click',async e=>{
     await local('readwrite',store=>store.delete(e.target.dataset.drop));await outbox();
   }
 });
-on(window,'online',sendQueued);
+on(window,'online',()=>{if(!closeView)return sendQueued()});
 on(window,'offline',()=>{if(auth)msg('Offline. Leave this tab open. Field reports will queue until you reconnect.')});
 function client(d){
   const lines=d.lines.map(l=>'<div class="entry"><div class="row"><b>'+esc(l.name)+'</b><span>'+esc(l.qty)+' × '+money(l.price)+'</span></div>'+

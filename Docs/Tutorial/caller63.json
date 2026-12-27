@@ -1,0 +1,132 @@
+[
+  {
+    "id": "command63",
+    "title": "Direct a show from one workspace",
+    "intro": "Put the production clock, rundown, intercom, camera returns and unresolved incidents in one view.",
+    "image": "Command63.png",
+    "caption": "The caller monitors the first switcher’s program and preview labels alongside live readiness and communications.",
+    "steps": [
+      {
+        "title": "Prepare separate stations",
+        "body": "Use **Show Operations > Show & crew > Show caller**. Connect with a planner or administrator account. Join the matching **Crew channels** panel. Have each operator join the live show on the issued field guide and choose a department."
+      },
+      {
+        "title": "Select your tiles",
+        "body": "Open **Command center**. Keep Program & preview, Department readiness, Intercom and Open incidents visible, or hide the tiles you do not need. The choice is remembered locally."
+      },
+      {
+        "title": "Patch local returns",
+        "body": "Verify the linked room’s switcher labels. If supported, choose **Local cameras** and map separate camera or capture devices to PGM and PVW. These feeds stay local and independent of the tally labels. Use **Stop feeds** before repatching."
+      },
+      {
+        "title": "Make a practice call",
+        "body": "Choose **Standby next**. Compare the replies with the actual roster. Check the open incidents and choose a communication shortcut to resolve a missing response. Confirm the appropriate path before calling GO."
+      }
+    ],
+    "check": "The right operators receive the call and the director can see any missing replies. Confirm actual return sources independently."
+  },
+  {
+    "id": "presenters63",
+    "title": "Check a presenter in and return a mic",
+    "intro": "Follow a speaker through arrival, slides, stage handoff and wireless pack return.",
+    "image": "Arrivals63.png",
+    "caption": "Each presenter row shows the current checkpoint, microphone label and recent check-in times.",
+    "steps": [
+      {
+        "title": "Start a visit",
+        "body": "Open **Presenter check-in & microphone return**. Enter the same name as the speaker field in the rundown, choose **Arrived** and select **Record checkpoint**."
+      },
+      {
+        "title": "Assign a pack",
+        "body": "Choose **Next step**. Enter the physical microphone label, such as RF 02, and record **Mic fitted**. An in-use pack cannot be assigned a second time in this booking."
+      },
+      {
+        "title": "Hand the speaker to stage",
+        "body": "Record Slides approved, Green room and Standby when each step happens. Choose On stage at the actual entrance. To correct a mistake, select the current checkpoint explicitly and record it."
+      },
+      {
+        "title": "Complete the return",
+        "body": "Record Off stage, then confirm the physical pack before selecting **Mic returned**. Check the last update and the production timeline."
+      }
+    ],
+    "check": "Checkpoints are visible to the planner team. Use the separate inventory workflow to scan a physical return."
+  },
+  {
+    "id": "preflight63",
+    "title": "Verify playback copies before doors",
+    "intro": "Compare a presentation, movie, sound file or graphic against an approved cue reference.",
+    "image": "Playback63.png",
+    "caption": "Two playback stations compare their local copies with one approved image. A changed copy is flagged even if its dimensions still match.",
+    "steps": [
+      {
+        "title": "Choose a cue",
+        "body": "In **Playback & slide preflight** select a current or upcoming cue. Enter the station name and intended output size, duration and channel count. Enter zero for checks that do not apply."
+      },
+      {
+        "title": "Inspect the master",
+        "body": "Choose a local file up to 2 GiB and select **Inspect file**. Check the raster, aspect ratio, duration and audio layout where available. PPTX files show slide part count and slide proportions."
+      },
+      {
+        "title": "Set the reference",
+        "body": "On the lead desk select **Set reference**. Confirm the file and target settings. Only planners see the comparison records. Replacing the reference clears earlier station checks."
+      },
+      {
+        "title": "Verify the other desks",
+        "body": "At each playback station inspect that computer’s copy, then choose **Share station check**. Replace differing copies, run the check again and play the approved material in the production software."
+      }
+    ],
+    "check": "Matching signatures confirm file equality. Rehearse embedded media, slide transitions, fonts and any channels the browser could not inspect."
+  },
+  {
+    "id": "rooms63",
+    "title": "Monitor several rooms and flag transfers",
+    "intro": "Run the general session and breakout rooms on independent bookings while watching shared resources.",
+    "image": "Rooms63.png",
+    "caption": "A speaker is due in Studio B too soon after the keynote. The selected bookings also request one camera above the owned count.",
+    "steps": [
+      {
+        "title": "Give each room its own booking",
+        "body": "Set up the general session and breakouts separately. Enter booking windows, equipment demand, speaker names and durations. Assign a caller and a published guide to each room."
+      },
+      {
+        "title": "Choose the rooms to monitor",
+        "body": "Open **Multi-room overview** in Show caller. The current booking remains selected. Add up to fifteen other bookings. Enter a realistic transfer allowance and select **Monitor selected rooms**."
+      },
+      {
+        "title": "Resolve presenter conflicts",
+        "body": "Compare active cues, upcoming cues and projected finishes. Presenter names on the active paths are checked against the transfer allowance. A positive shortfall means the next appearance needs more time."
+      },
+      {
+        "title": "Check shared equipment",
+        "body": "Review peaks above the known owned quantities for overlapping bookings. Confirm rental coverage, maintenance and other bookings in the complete calendar. Select **Refresh now** to check the latest readings."
+      }
+    ],
+    "check": "Monitoring a breakout does not make it the active caller. Use the booking selector or the separate room director to change its rundown."
+  },
+  {
+    "id": "rules63",
+    "title": "Simulate rules and gate a live cue",
+    "intro": "Block a GO until a department replies, prepare an alternate path and notify the crew about a late segment.",
+    "image": "Rules63.png",
+    "caption": "The caller can test a missing Stage reply, a source failure and an overrun without issuing GO.",
+    "steps": [
+      {
+        "title": "Set up an alternative",
+        "body": "Create a film cue on Main and an adjacent substitute on Interview. Leave the next common cue’s path blank. Under **Conditional cue rules**, choose **Video** for replies and enter Playback A as the incident source. Set Interview as the fallback."
+      },
+      {
+        "title": "Simulate a missed reply",
+        "body": "Set the overrun alert to 30 seconds. Under **Dry run**, check Reply missing and Source failed. Enter 45 seconds over and choose **Simulate draft**. Review the proposed effects without changing the show."
+      },
+      {
+        "title": "Arm during rehearsal",
+        "body": "Check **Arm on save**, then choose **Save rules** and confirm. Log a test incident with Playback A as the affected item. The matching report selects Interview when available in the next branch. Review the change before committing a standby."
+      },
+      {
+        "title": "Check the gate and reset",
+        "body": "Test a standby that targets Video. Verify the blocking message clears after the Video crew replies. A manual override requires a reason and is recorded. Choose **Disarm now** to clear the rules and check the active path separately."
+      }
+    ],
+    "check": "Only a caller issues GO. The source rule responds to a crew incident. It does not detect hardware faults or switch an external source."
+  }
+]

@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVServer])mod?.validate?.(db);
+  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVWorkflow63,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -177,7 +177,7 @@ async function retryOffline(){
   await flush();
 }
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={...(root.TSAVLive?{caller:root.TSAVLive}:{}),
+const pages={...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
   ...(root.TSAVDelivery?{strike:root.TSAVDelivery}:{}),...(root.TSAVPurchasing?{purchasing:root.TSAVPurchasing}:{}),
   ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
@@ -388,8 +388,13 @@ function warnings(){
   if(impact?.roots.length)notes.push('Review '+impact.roots.length+' changed areas in Show & crew / Change impact.');
   $('warnings').textContent=notes.join(' ');$('warnings').hidden=!notes.length;
 }
+let heartbeatSession,stopBeat;
 function render(){
   const {db,show}=ctx;
+  if(heartbeatSession!==session?.id){
+    stopBeat?.();heartbeatSession=session?.id;
+    if(heartbeatSession)stopBeat=root.TSAVServer?.station?.(heartbeatSession,'Operations',()=>({sync:failed?'Error':pending||writing?'Pending':$('sync').textContent.slice(0,96)}),()=>call('station'));
+  }
   root.TSAVServer?.setChannels?.(session?.id,show);
   $('desk').hidden=false;
   for(const group of departments){
@@ -670,7 +675,11 @@ $('openTeam').onclick=()=>go('team');
 setInterval(()=>TSAVTeam.tick(ctx),11000);
 setInterval(retryOffline,2000);
 root.addEventListener('online',retryOffline);
-setInterval(()=>{if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list(true).catch(()=>{})},2000);
+function schedulePoll(){
+  setTimeout(()=>{schedulePoll();if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list(true).catch(()=>{})},
+    Math.max(1000,Math.min(8000,root.TSAVChannels?.syncInterval?.(2000)||2000)));
+}
+schedulePoll();
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;
 $('show').onchange=e=>select(e.target.value);

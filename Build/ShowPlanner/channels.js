@@ -15,6 +15,8 @@ function create({origin=location.origin,key,user},show,name){
   root.id='crew-radio';
   root.setAttribute('aria-label','Crew channels');
   root.innerHTML=`
+    <div class="rc-onair63" hidden role="status"></div>
+    <div class="rc-guard63" hidden role="alert"></div>
     <div class="rc-whisper" hidden>
       <div class="rc-call-state" role="status"></div>
       <div class="rc-row">
@@ -93,9 +95,70 @@ function create({origin=location.origin,key,user},show,name){
               <label><input class="rc-noise" type="checkbox" checked>Noise suppression</label>
               <label><input class="rc-agc" type="checkbox" checked>Auto gain</label>
             </div>
+            <div class="rc-grid">
+              <label><input type="checkbox" class="rc-adapt63" checked> Adaptive network</label>
+              <label><input type="checkbox" class="rc-recover63" checked> Rejoin audio</label>
+            </div>
             <small class="rc-format"></small>
+            <small class="rc-quality63"></small>
           </details>
           <div class="rc-tools">
+            <details class="rc-activity63" hidden>
+              <summary>Comms activity</summary>
+              <div class="rc-pad">
+                <div class="rc-stats">
+                  <div>On air<strong class="rc-count63">0</strong></div>
+                  <div>Missed calls<strong class="rc-missed63">0</strong></div>
+                  <div>Unread direct<strong class="rc-dms63">0</strong></div>
+                </div>
+                <div class="rc-active63"></div>
+                <label>Warn after<select class="rc-limit63" aria-label="Long microphone warning"><option value="15">15 seconds</option><option value="60" selected>1 minute</option><option value="300">5 minutes</option><option value="0">Off</option></select></label>
+                <div class="rc-inbox63"></div>
+                <details><summary>Recent channel activity</summary><div class="rc-recent63"></div></details>
+                <small>Visible in this session only. No recorded audio or message content.</small>
+              </div>
+            </details>
+            <details class="rc-program63" hidden>
+              <summary>Program feeds &amp; IFB</summary>
+              <div class="rc-pad">
+                <strong>My monitors</strong>
+                <div class="rc-feeds63"></div>
+                <label><input type="checkbox" class="rc-accept63"> Receive director IFB</label>
+                <small>Allow a one-way call from a priority operator on a shared channel. Program drops to 20% during the interruption.</small>
+                <div class="rc-director63" hidden>
+                  <div class="rc-row"><select class="rc-ear63" aria-label="IFB recipient"></select>
+                    <button type="button" class="rc-ifb63">Hold IFB</button></div>
+                  <small>Enable and close your mic first. Up to 30 seconds per hold.</small>
+                </div>
+                <details class="rc-feed63" hidden>
+                  <summary>Supply a program feed</summary>
+                  <div class="rc-pad">
+                    <label>Feed name<input type="text" class="rc-label63" maxlength="40" placeholder="House mix"></label>
+                    <label>Audience<select class="rc-bus63"></select></label>
+                    <label><input type="checkbox" class="rc-source63"> Use this input as a feed</label>
+                    <small>On a dedicated station select an input in Audio setup. Join voice, enable the mic, then open it. Only subscribed listeners assigned to this channel receive audio. Whisper and crew talk are unavailable while supplying a feed.</small>
+                  </div>
+                </details>
+              </div>
+            </details>
+            <details class="rc-tally63" hidden>
+              <summary>Camera tally</summary>
+              <div class="rc-pad">
+                <div class="rc-pair63">
+                  <div>Program<strong class="rc-pgm63">—</strong></div>
+                  <div>Preview<strong class="rc-pvw63">—</strong></div>
+                </div>
+                <label>My camera<input class="rc-camera63" type="text" maxlength="80" placeholder="Camera 2"></label>
+                <small class="rc-owner63"></small>
+                <small>Match the source label on the switcher. Use the Camera tally key for USB feedback.</small>
+                ${manager?`<label>Tally source<select class="rc-type63"><option value="auto">Show caller</option><option value="manual">Manual</option><option value="off">Off</option></select></label>
+                <div class="rc-manual63" hidden>
+                  <div class="rc-row"><input class="rc-program-label" maxlength="80" placeholder="Program" aria-label="Program source"><input class="rc-preview-label" maxlength="80" placeholder="Preview" aria-label="Preview source"></div>
+                  <div class="rc-row"><button type="button" class="rc-send63">Send tally</button><button type="button" class="rc-swap63" disabled>Swap &amp; send</button></div>
+                  <small>Manual tally changes displays only. It does not operate a switcher.</small>
+                </div>`:''}
+              </div>
+            </details>
             <details class="rc-health">
               <summary>Line check &amp; diagnostics</summary>
               <div class="rc-pad">
@@ -175,6 +238,19 @@ function create({origin=location.origin,key,user},show,name){
       ${manager?`
         <div class="rc-admin" hidden>
           <div class="rc-row"><strong>Booking channels</strong><button class="rc-refresh">Refresh</button></div>
+          <details class="rc-tools rc-grid63" hidden>
+            <summary>Intercom matrix</summary>
+            <div class="rc-pad">
+              <div class="rc-key63"><span>Access</span><span>L · Listening</span><span>T · Transmitting</span><span>• Priority</span></div>
+              <small>Select a cell to grant or remove voice and text access. Changing an automatic row makes it explicit. Only activity visible to you appears.</small>
+              <div class="rc-table63" tabindex="0" role="region" aria-label="Crew access and live routing"></div>
+              <div class="rc-diff63" role="status"></div>
+              <div class="rc-row">
+                <button type="button" class="rc-commit63" disabled>Apply changes</button>
+                <button type="button" class="rc-reset63" disabled>Reset</button>
+              </div>
+            </div>
+          </details>
           <details class="rc-planpreset rc-tools"><summary>Crew assignment presets</summary>
             <div class="rc-pad"><small>Save all assignments and priority rights from the last refresh on this device. Review changes before applying to the booking.</small></div>
           </details>
@@ -224,7 +300,7 @@ function create({origin=location.origin,key,user},show,name){
   let direct=false,privatePage=false,contacts=[],recipient=null,threadReady=false,call=null,onlineKey='';
   let directoryTimer,loadingThread=null;
   let priority=false,canPriority=false,opus=false,monitorAvailable=false,monitor=false;
-  let pack=null,consoleMode=false,localTest=null,board=null,txDrops=0;
+  let pack=null,consoleMode=false,localTest=null,board=null,txDrops=0,studio=null;
   const strips=new Map(),monitors=new Set(),nativeInputs=new Map();
   const priorityKey=find('.rc-priority'),monitorOn=find('.rc-monitor-on'),
     inputDevice=find('.rc-in'),outputDevice=find('.rc-out'),buffer=find('.rc-buffer');
@@ -234,7 +310,7 @@ function create({origin=location.origin,key,user},show,name){
   function status(message){
     state.textContent=message;
     root.classList.toggle('rc-ready',ready);
-    root.classList.toggle('rc-hot',activeMic());
+    root.classList.toggle('rc-hot',!!(activeMic()||studio?.ifbSend()));
     launch.querySelector('span').textContent=activeMic()?(tx?'Mic live':'Opening mic')+' · '+targets.size+
       (targets.size===1?' channel':' channels'):!joined?'Crew channels':!ready?'Crew offline':
       voice?'Monitoring '+(muted?0:rx.size)+' · Mic off':focused?focused+' · Chat':'Crew channels';
@@ -293,10 +369,11 @@ function create({origin=location.origin,key,user},show,name){
     if(command.length||priority)floor.textContent='Priority · '+(priority?'You':command.join(', '))+' · '+floor.textContent;
     const setup=find('.rc-setup');
     for(const el of setup.querySelectorAll('select,input,button'))if(el!==buffer)el.disabled=!!voice||starting;
-    find('.rc-format').textContent=(usingOpus()?'Opus · 24 kb/s target':'PCM · 256 kb/s')+
-      (voice?.mic?.native?' · Windows microphone':'')+' · '+(Number(buffer.value)*20)+' ms buffer';
-    statusPack();
+    find('.rc-format').textContent=(usingOpus()?'Opus · '+(studio?.rate()||24)+' kb/s target':'PCM · 256 kb/s')+
+      (voice?.mic?.native?' · Windows microphone':'')+' · '+((studio?.frames()||Number(buffer.value))*20)+' ms buffer';
     consoleStatus();
+    studio?.status();
+    statusPack();
   }
   const connected=()=>channels.length?'Connected':'Connected. No channels assigned.';
   const update=()=>status(state.textContent);
@@ -516,7 +593,7 @@ function create({origin=location.origin,key,user},show,name){
   // Never reuse a group capture stream in a whisper, or a whisper stream
   // on crew talk buses. The new output opens from the invite/accept gesture.
   function prepareCall(next){
-    if(bridge.checked)return false;
+    if(bridge.checked||studio?.busy())return false;
     closeVoice();
     monitor=monitorOn.checked=false;
     monitors.clear();
@@ -564,12 +641,13 @@ function create({origin=location.origin,key,user},show,name){
   }
   find('.rc-decline').onclick=find('.rc-end').onclick=hangUp;
   function whisperEvent(next){
+    studio?.trackCall(next);
     if(next.state==='ended'){
       if(call?.call===next.call)finishCall(next.reason||'Call ended.');
       return;
     }
     if(next.state==='incoming'){
-      if(bridge.checked){
+      if(bridge.checked||studio?.busy()){
         send({type:'whisper',op:'decline',call:next.call});
         return;
       }
@@ -645,6 +723,7 @@ function create({origin=location.origin,key,user},show,name){
       }
     }
     members=list;
+    studio?.roster();
     board?.choices();
     const key=members.map(m=>m.id).sort().join(',');
     if(key!==onlineKey){
@@ -654,7 +733,7 @@ function create({origin=location.origin,key,user},show,name){
       // reads when a roomful of desks reconnects at the same time.
       if(members.some(m=>m.id!==user.id&&!contacts.some(c=>c.id===m.id)))refreshDirectory(350);
     }
-    const inVoice=members.filter(m=>m.listen.length||m.talk.length);
+    const inVoice=members.filter(m=>m.listen.length||m.talk.length||m.feed?.live);
     find('.rc-room summary').textContent=members.length+' online · '+inVoice.length+' in voice';
     find('.rc-people').textContent=members.map(m=>m.name+(m.talk.length?' → '+m.talk.join(', '):m.listen.length?' (listening)':'')).join(' • ');
     for(const row of matrix.children){
@@ -669,7 +748,8 @@ function create({origin=location.origin,key,user},show,name){
     if(!voice||starting||!ready)return false;
     if(privateVoice())return true;
     refreshMix();
-    return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],priority,requestId:++routeId});
+    return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],priority,
+      ...studio?.route(),requestId:++routeId});
   }
   function applyRoute(kind,selected){
     const set=kind==='listen'?rx:targets;
@@ -726,6 +806,7 @@ function create({origin=location.origin,key,user},show,name){
     if(priority&&!canPriority)release();
     if(!direct)privatePage=false;
     channels=msg.channels;
+    studio.catalog(msg,opening);
     if(!opening)clearSignals();
     board?.choices();
     if(!opening){
@@ -764,6 +845,7 @@ function create({origin=location.origin,key,user},show,name){
         channel.value=preferred;channel.onchange();
       }else if(input.value)alert.textContent='Draft kept. Press Send when ready.';
       preferred=null;
+      studio.resume();
     }
   }
   function receive(data){
@@ -783,6 +865,7 @@ function create({origin=location.origin,key,user},show,name){
       case 'ready':
         watch(30000);attempt=0;ready=true;
         catalog(msg);break;
+      case 'tally':case 'ifb':studio.event(msg);break;
       case 'catalog':catalog(msg);break;
       case 'history':
         if(msg.channel===channel.value&&channels.includes(msg.channel))chat(msg.channel,msg.messages);
@@ -807,6 +890,7 @@ function create({origin=location.origin,key,user},show,name){
         break;
       case 'message':if(msg.channel===focused)add(msg.message);break;
       case 'error':
+        if(msg.request==='ifb')studio.stopIfb();
         if(msg.request==='beacon')find('.rc-signal-note').textContent=msg.message;
         if(msg.request==='roll')find('.rc-replies').textContent=msg.message;
         if(msg.request==='whisper'){
@@ -886,6 +970,7 @@ function create({origin=location.origin,key,user},show,name){
           return;
         }
         config=body;
+        studio.grid(settings);
         planPreset.reset();
         const labels=config.accounts.map(a=>a.name+' · '+a.role),unique=new Set(),duplicates=new Set();
         for(const label of labels){
@@ -944,6 +1029,7 @@ function create({origin=location.origin,key,user},show,name){
     manage.onclick=()=>{
       managing=!managing;
       if(managing)settings();
+      studio.width();
       update();
     };
   }
@@ -961,7 +1047,7 @@ function create({origin=location.origin,key,user},show,name){
     watch(12000);
     ws.onopen=async()=>{
       const codec=await window.TSAVRadioCodec?.supported();
-      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,console:true,opus:!!codec}));
+      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,console:true,studio:true,opus:!!codec}));
     };
     ws.onmessage=e=>{if(current===ws)receive(e.data)};
     ws.onclose=e=>{
@@ -976,15 +1062,16 @@ function create({origin=location.origin,key,user},show,name){
   }
   function reconnect(){
     if(!joined)return;
+    studio.pause();
     disconnect();
     const seconds=Math.min(20,2**Math.min(attempt++,5));
-    status('Offline · Retrying in '+seconds+'s. Rejoin voice after reconnecting.');
+    status('Offline · Retrying in '+seconds+'s. '+studio.recoveryText());
     retry=setTimeout(open,seconds*1000+Math.random()*300);
   }
   function disconnect(){
     clearTimeout(retry);clearTimeout(deadline);clearTimeout(directoryTimer);
     ready=false;pending=false;switching=false;consoleMode=false;closeVoice();
-    board?.reset();resetHealth();clearSignals();
+    board?.reset();resetHealth();clearSignals();studio?.disconnect();
     call=null;direct=false;contacts=[];monitor=monitorOn.checked=false;opus=false;canPriority=false;onlineKey='';loadingThread=null;dmPending.clear();
     threadReady=false;dmLog.replaceChildren();dmSeen.clear();dmInput.value='';options();
     managing=false;loading?.abort();loading=null;config=null;
@@ -996,7 +1083,7 @@ function create({origin=location.origin,key,user},show,name){
     find('.rc-people').textContent='';
   }
   function leave(message='Join your crew for voice and text.'){
-    disconnect();joined=false;unread=attempt=0;
+    disconnect();studio?.leave();joined=false;unread=attempt=0;
     log.replaceChildren();alert.textContent='';
     status(message);
   }
@@ -1090,9 +1177,10 @@ function create({origin=location.origin,key,user},show,name){
           priority:!!speaker.priority});
       }
     }
+    if(!privateCall&&!muted)studio.mix(mix);
     voice.listening=new Set(mix.map(r=>r.id));
     voice.codec?.clear(voice.listening);
-    voice.push({mix,buffer:Number(buffer.value)});
+    voice.push({mix,buffer:studio.frames()});
   }
   function clearAudio(){
     if(voice){
@@ -1107,6 +1195,7 @@ function create({origin=location.origin,key,user},show,name){
   find('.rc-codec').onchange=update;
   function usingOpus(){
     if(!opus||find('.rc-codec').value!=='auto'||voice?.pcmOnly)return false;
+    if(studio?.ifbSend())return studio.ifbSend().opus;
     return privateVoice()?!!online(call.peer)?.opus:members.every(m=>m.opus);
   }
   find('.rc-scan').onclick=async()=>{
@@ -1149,7 +1238,7 @@ function create({origin=location.origin,key,user},show,name){
     readMeter(pcm,bridge.checked?10**(Number(trim.value)/20):1);
     if(usingOpus()){
       try{
-        voice.codec.encode(pcm,id,privateVoice()?call.call:0);
+        voice.codec.encode(pcm,id,privateVoice()?call.call:studio.ifbSend()?.call||0,studio.rate()*1000);
         return;
       }catch{codecError(voice)}
     }
@@ -1159,10 +1248,11 @@ function create({origin=location.origin,key,user},show,name){
   function writePCM(pcm,id){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
     if(ws.bufferedAmount>=3200){txDrops++;return}
-    if(privateVoice()){
-      if(call.state!=='active'||pcm.byteLength!==640)return;
+    const exclusive=studio.ifbSend()?.call||(privateVoice()&&call.state==='active'?call.call:0);
+    if(exclusive){
+      if(pcm.byteLength!==640)return;
       const packet=new Uint8Array(644);
-      new DataView(packet.buffer).setUint32(0,call.call,true);
+      new DataView(packet.buffer).setUint32(0,exclusive,true);
       packet.set(new Uint8Array(pcm),4);
       ws.send(packet);
     }else if(activeMic())ws.send(pcm);
@@ -1171,17 +1261,24 @@ function create({origin=location.origin,key,user},show,name){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
     if(ws.bufferedAmount>=3200){txDrops++;return}
     const target=new DataView(data.buffer).getUint32(0,true);
-    if(privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
+    if(studio.ifbSend()?studio.ifbSend().call===target:
+        privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
   }
-  async function startVoice(){
+  async function startVoice(restoring=false){
     if(bridge.checked&&!bridgeReady()){bridgeReport();return}
-    alert.textContent='';starting=true;muted=false;update();
+    alert.textContent='';starting=true;if(!restoring)muted=false;update();
     let current;
     try{
       const ctx=new AudioContext({latencyHint:'interactive'});
       current=voice={ctx,push:()=>{}};
       current.codec=new TSAVRadioCodec(sendOpus,pcm=>{if(voice===current)current.push(pcm)},()=>codecError(current));
-      await ctx.resume();
+      const resume=ctx.resume();
+      if(restoring){
+        let timer;
+        try{
+          await Promise.race([resume,new Promise((_,reject)=>{timer=setTimeout(reject,2000)})]);
+        }finally{clearTimeout(timer)}
+      }else await resume;
       if(current!==voice)return;
       if(ctx.audioWorklet){
         try{
@@ -1232,6 +1329,7 @@ function create({origin=location.origin,key,user},show,name){
     openingMic=false;update();
   }
   function closeVoice(){
+    studio?.voiceClosed();
     closePack();
     closeMic();
     if(voice){
@@ -1293,7 +1391,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   mic.onclick=()=>voice.mic?closeMic():enableMic();
   function press(open=false,urgent=false){
-    if(localTest||(urgent&&!canPriority)||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
+    if(studio?.ifbSend()||localTest||(urgent&&(!canPriority||studio?.feeding()))||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
     if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
     alert.textContent='';
     latched=open;held=!open;priority=urgent;
@@ -1307,11 +1405,12 @@ function create({origin=location.origin,key,user},show,name){
     voice?.push({token:0});
   }
   function release(){
+    if(studio?.ifbSend()){studio.stopIfb();return}
     if(!activeMic()&&!tx)return;
     priority=held=latched=false;silence();
     routes();update();
   }
-  function releaseHold(){if(held)release()}
+  function releaseHold(){if(held||studio?.ifbSend())release()}
   live.onclick=()=>latched?release():press(true);
   ptt.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return;
@@ -1342,7 +1441,7 @@ function create({origin=location.origin,key,user},show,name){
         speaking:members.filter(m=>m.talk.includes(c)).map(m=>m.id===user.id?'You':m.name),
         muted:strips.get(c)?.mute||strips.get(c)?.gain===0})),
       muted,enabled:!!voice?.mic,selected:targets.size,held,latched,priority,canPriority,tx:!!tx,
-      signal:signalLabel(),status:floor.textContent
+      signal:signalLabel(),status:floor.textContent,tally:studio?.light(),warning:studio?.warning()
     }});
   }
   function closePack(silenceMic=false){
@@ -1387,6 +1486,7 @@ function create({origin=location.origin,key,user},show,name){
         current.pressed=true;
         press(false,!!data.priority);
       }else if(data.type==='listen'||data.type==='talk'){
+        if(studio?.feeding()||studio?.ifbSend())return;
         const box=Array.from(matrix.querySelectorAll('[data-'+data.type+']'))
           .find(b=>b.dataset[data.type]===data.name);
         if(box)box.click();
@@ -1553,6 +1653,7 @@ function create({origin=location.origin,key,user},show,name){
   function consoleEvent(msg){
     if(msg.type==='probe'){
       if(msg.seq!==probe.seq)return;
+      studio.sample(performance.now()-probe.at,jitter,msg.dropped+txDrops);
       find('.rc-rtt').textContent=(performance.now()-probe.at).toFixed(1)+' ms';
       const total=msg.dropped+msg.sent;
       find('.rc-loss').textContent=total?(100*msg.dropped/total).toFixed(2)+'%':'—';
@@ -1583,7 +1684,7 @@ function create({origin=location.origin,key,user},show,name){
   const meter=find('.rc-meter'),db=find('.rc-db'),loopNote=find('.rc-loop-note');
   let nextProbe=0,jitter=null,peak=0,lastReading=0;
   function trackArrival(id){
-    if(!health.open)return;
+    if(!health.open&&!studio?.adaptive())return;
     const now=performance.now(),interval=now-(arrivals.get(id)??-1000);
     if(interval<180)jitter=((jitter??0)*15+Math.abs(interval-20))/16;
     if(arrivals.size>128)arrivals.clear();
@@ -1608,10 +1709,12 @@ function create({origin=location.origin,key,user},show,name){
     const now=performance.now();
     for(const [code,msg] of signals)if(msg.until<=now){signals.delete(code);drawSignals()}
     for(const [code,r] of rounds)if(r.until<=now){drawRound(r);rounds.delete(code)}
-    if(!health.open||panel.hidden||room.hidden)return;
-    if(consoleMode&&now>=nextProbe){
+    studio.tick(now);
+    const visible=health.open&&!panel.hidden&&!room.hidden;
+    if(consoleMode&&(visible||voice)&&now>=nextProbe){
       probe.at=now;send({type:'probe',seq:++probe.seq});nextProbe=now+2000;
     }
+    if(!visible)return;
     const level=Math.max(-60,Math.round(20*Math.log10(peak/32768)));
     db.textContent=lastReading&&now-lastReading<400?level+' dBFS':'Off';
     meter.value=level+60;peak=0;
@@ -1720,7 +1823,7 @@ function create({origin=location.origin,key,user},show,name){
     const codes=[...'1234567890QWERT'].map(k=>(/[0-9]/.test(k)?'Digit':'Key')+k);
     const base=new Map([['off','Unused'],['ptt','Hold to talk'],['priority','Hold priority'],
       ['mute','Mute mic'],['latch','Open / close mic'],['phones','Mute headset'],['end','End Whisper'],
-      ['ack','Ack call light'],['call','Whisper invitation'],['light','Call light']]);
+      ['ack','Ack call light'],['call','Whisper invitation'],['light','Call light'],['tally','Camera tally']]);
     const mapname=storeName('keys');
     const defaults=['ptt','priority','mute','phones','ack','call','end','light','latch'];
     let bindings=Array.from({length:15},(_,i)=>defaults[i]||'off');
@@ -1764,6 +1867,10 @@ function create({origin=location.origin,key,user},show,name){
       lights();
     };
     function describe(code){
+      if(code==='tally'){
+        const t=studio?.light();
+        return [t?.state||'Tally',t?.camera||'Set camera',t?.kind||'off'];
+      }
       const labels={off:'—',ptt:'Talk',priority:'Priority',mute:'Mute',latch:'Live',phones:'Phones',
         end:'Hang up',ack:'Ack',call:'Whisper',light:'Light'};
       const name=code.slice(code.indexOf(':')+1);
@@ -1826,6 +1933,7 @@ function create({origin=location.origin,key,user},show,name){
       }else if(code==='phones')mute.click();
       else if(code==='latch')live.click();
       else if(code.startsWith('listen:')||code.startsWith('talk:')){
+        if(studio?.feeding()||studio?.ifbSend())return;
         const kind=code.split(':')[0],name=code.slice(kind.length+1);
         const box=Array.from(matrix.querySelectorAll('[data-'+kind+']')).find(el=>el.dataset[kind]===name);
         if(box){if(activeMic()&&kind==='talk')release();box.click()}
@@ -1848,7 +1956,8 @@ function create({origin=location.origin,key,user},show,name){
       canvas.width=canvas.height=72;
       const ctx=canvas.getContext('2d');
       ctx.translate(72,72);ctx.rotate(Math.PI);
-      ctx.fillStyle=style==='hot'?'#ed7028':style==='on'?'#10806f':'#152941';
+      ctx.fillStyle=style==='program'?'#b71f33':style==='preview'?'#087347':
+        style==='hot'?'#ed7028':style==='on'?'#10806f':'#152941';
       ctx.fillRect(0,0,72,72);
       ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 15px sans-serif';
       ctx.fillText(title,36,sub?32:41,66);
@@ -1929,6 +2038,505 @@ function create({origin=location.origin,key,user},show,name){
   }
   board=createBoard();
 
+  function createStudio(){
+    const at=key=>find('.rc-'+key+'63');
+    const el=(tag,text,cls)=>{
+      const node=document.createElement(tag);
+      if(text!=null)node.textContent=text;
+      if(cls)node.className=cls;
+      return node;
+    };
+    const button=(text,fn)=>{
+      const b=el('button',text);
+      b.type='button';b.onclick=fn;
+      return b;
+    };
+    const activity=at('activity'),program=at('program'),tally=at('tally'),grid=at('grid');
+    const source=at('source'),bus=at('bus'),label=at('label'),accept=at('accept'),ear=at('ear');
+    const ifbButton=at('ifb'),camera=at('camera'),onair=at('onair'),guard=at('guard');
+    const adapt=at('adapt'),recover=at('recover'),quality=at('quality');
+    let capable=false,returnVoice=false,level=0,stable=0,lastDrops=0;
+    let activate=null,edit=null,nextRefresh=0;
+    const recent=[],missed=new Map(),air=new Map(),subscribed=new Map(),cells=[];
+    let incoming=null,outgoing=null,sequence=0,sourceKey='',activeKey='',contactKey='',earKey='';
+    const mode=at('type');
+    let lastTally=null,lastPublish=-1000,manual=null,advertised='',warning='';
+    const feeding=()=>capable&&source.checked;
+    const occupied=()=>!!(outgoing||incoming||feeding());
+    const adaptive=()=>!!(capable&&adapt.checked&&voice);
+    const rate=()=>adaptive()?[24,20,16,12][level]:24;
+    const frames=()=>Math.min(5,Number(buffer.value)+(adaptive()?level:0));
+    const interval=ms=>adaptive()&&level?Math.round(ms*[1,1.25,1.6,2][level]):ms;
+    const who=m=>m.id===user.id?'You':m.name;
+    function sample(round,jitter,drops){
+      if(!adaptive())return;
+      // React quickly to new queue drops. Require three stable samples to reduce protection.
+      const target=round>400||jitter>30||drops-lastDrops>=4?3:
+        round>200||jitter>16||drops>lastDrops?2:round>90||jitter>8?1:0;
+      lastDrops=drops;
+      if(target<level){
+        if(++stable<3)return;
+        stable=0;level--;
+      }else{
+        stable=0;
+        if(target===level)return;
+        level=target;
+      }
+      refreshMix();update();
+    }
+    function pause(){
+      // Save monitoring intent only. Never recreate a capture stream or a private call.
+      if(voice&&!starting&&!privateVoice()&&recover.checked)returnVoice=true;
+    }
+    function resume(){
+      if(activate){const mode=activate;activate=null;showMode(mode)}
+      if(!returnVoice)return;
+      returnVoice=false;
+      if(ready&&channels.length&&recover.checked)void startVoice(true);
+    }
+    function width(){panel.classList.toggle('rc-wide63',!!(managing&&grid?.open))}
+    function showMode(key){
+      const target={activity,program,tally,matrix:grid}[key];
+      if(!target||!['activity','program','tally','matrix'].includes(key))return false;
+      if(panel.hidden)toggle(true);
+      if(!ready){activate=key;return false}
+      if(!capable||privateVoice())return false;
+      if(managing!==(target===grid))manage?.click();
+      if(target!==grid&&privatePage)tab(false);
+      target.open=true;width();
+      requestAnimationFrame(()=>target.scrollIntoView({block:'nearest'}));
+      return true;
+    }
+    if(grid)grid.ontoggle=width;
+    function permissions(save){
+      if(!grid||!config)return;
+      edit={
+        names:[...config.channels],plan:config.accounts.map(a=>({
+          id:a.id,priority:a.priority,channels:a.automatic?null:[...a.channels]
+        }))
+      };
+      const table=el('table'),head=el('tr'),body=el('tbody');
+      head.append(el('th','Station'));
+      for(const c of edit.names)head.append(el('th',c));
+      table.createTHead().append(head);
+      cells.length=0;
+      const changed=()=>{
+        const lines=cells.filter(v=>v.row.dataset.changed==='yes').map(v=>{
+          const opts=v.plan.channels||edit.names;
+          return v.member.name+' → '+(opts.join(', ')||'No access');
+        });
+        const stale=version!==config.version;
+        at('commit').disabled=!lines.length||stale;
+        at('reset').disabled=!lines.length;
+        at('diff').textContent=stale?'Refresh to load current permissions.':lines.join('\n');
+      };
+      for(const [i,member] of config.accounts.entries()){
+        const row=el('tr'),title=el('th'),hint=el('small'),plan=edit.plan[i];
+        const text=member.name+(member.priority?' •':'')+
+          (config.accounts.some(a=>a!==member&&a.name===member.name)?' '+member.id.slice(-6):'');
+        title.append(text,hint);row.append(title);body.append(row);
+        const buttons=edit.names.map(c=>{
+          const b=button('',()=>{
+            const values=new Set(plan.channels||edit.names);
+            if(values.has(c))values.delete(c);else values.add(c);
+            plan.channels=edit.names.filter(k=>values.has(k));
+            if(member.automatic&&values.size===edit.names.length)plan.channels=null;
+            paintGrid();changed();
+          });
+          b.setAttribute('aria-label',text+' · '+c);
+          const td=el('td');td.append(b);row.append(td);
+          return b;
+        });
+        cells.push({row,title,hint,member,plan,buttons});
+      }
+      table.append(body);at('table').replaceChildren(table);
+      at('reset').onclick=()=>permissions(save);
+      at('commit').onclick=()=>{
+        if(!at('commit').disabled&&config.version===version)
+          save({op:'preset',name:'Intercom matrix',names:edit.names,plan:edit.plan});
+      };
+      paintGrid();changed();
+    }
+    function paintGrid(){
+      if(!edit||!config)return;
+      const fresh=config.version===version;
+      if(!fresh){at('commit').disabled=true;at('diff').textContent='Assignments changed. Refresh the matrix.'}
+      for(const {row,hint,member,plan,buttons} of cells){
+        const station=online(member.id),assigned=plan.channels||edit.names;
+        row.dataset.changed=JSON.stringify(plan.channels)!==JSON.stringify(member.automatic?null:member.channels)?'yes':'no';
+        hint.textContent=[station?(station.feed?station.feed.label:station.bridge?'Bridge':'Online'):'No presence',
+          plan.channels===null?'Auto':'',row.dataset.changed==='yes'?'Edited':''].filter(Boolean).join(' · ');
+        for(const [j,c] of edit.names.entries()){
+          const b=buttons[j],access=assigned.includes(c);
+          const tx=station?.talk.includes(c)||(station?.feed?.live&&station.feed.channel===c);
+          const rx=station?.listen.includes(c);
+          b.disabled=!fresh;
+          b.setAttribute('aria-pressed',String(access));
+          b.dataset.state=tx?'sending':rx?'listening':'';
+          b.textContent=rx&&tx?'L + T':tx?'T':rx?'L':access?'✓':'–';
+          b.title=(access?'Access':'No access')+(rx?' · Listening':'')+(tx?' · Transmitting':'');
+        }
+      }
+    }
+    function route(){
+      if(!capable)return {};
+      const sending=feeding();
+      return {
+        bridge:bridge.checked,
+        feed:sending?{label:label.value.trim(),channel:bus.value}:null,
+        programs:muted?[]:[...subscribed.values()].filter(s=>s.on&&channels.includes(s.channel)).map(s=>[s.id,s.channel,s.label]),
+        acceptIfb:!sending&&!muted&&!bridge.checked&&accept.checked,
+        ...(sending?{talk:activeMic()?[bus.value]:[],priority:false}:{})
+      };
+    }
+    function mix(rows){
+      if(incoming&&accept.checked&&!bridge.checked)rows.push({id:incoming.stream,left:1,right:1,ifb:true});
+      for(const member of members){
+        const p=subscribed.get(member.id),feed=member.feed;
+        if(!p?.on||!p.gain||!feed?.live||feed.channel!==p.channel||feed.label!==p.label)continue;
+        rows.push({id:member.stream,left:p.gain/100,right:p.gain/100,program:true});
+      }
+    }
+    function drawFeeds(){
+      const feeds=members.filter(m=>m.id!==user.id&&m.feed);
+      const key=JSON.stringify(feeds.map(m=>[m.id,m.name,m.feed]));
+      if(key===sourceKey)return;
+      sourceKey=key;
+      const ui=at('feeds');ui.replaceChildren();
+      if(!feeds.length)ui.append(el('small','No program inputs advertised on your channels.'));
+      for(const m of feeds){
+        const f=m.feed;
+        let s=subscribed.get(m.id);
+        if(!s||s.label!==f.label||s.channel!==f.channel){
+          s={id:m.id,label:f.label,channel:f.channel,gain:65,on:false};
+          subscribed.set(m.id,s);
+        }
+        const box=el('input'),slider=el('input'),value=el('span',null,'rc-volume63'),row=el('div',null,'rc-program-row');
+        const title=el('label'),text=el('span',f.label);
+        text.append(el('small',[m.name,f.channel,f.live?'On air':'Standby'].join(' · ')));
+        box.type='checkbox';box.checked=s.on;box.setAttribute('aria-label','Monitor '+f.label);
+        slider.type='range';slider.min=0;slider.max=125;slider.value=s.gain;
+        slider.setAttribute('aria-label',f.label+' level');
+        slider.oninput=()=>{s.gain=Number(slider.value);value.textContent=s.gain+'%';refreshMix()};
+        box.onchange=()=>{
+          if(box.checked&&[...subscribed.values()].filter(s=>s.on).length>=32){
+            box.checked=false;alert.textContent='Monitor up to 32 feeds at once.';return;
+          }
+          s.on=box.checked;routes();update();
+        };
+        value.textContent=s.gain+'%';
+        title.append(box,text);row.append(title,slider,value);ui.append(row);
+      }
+    }
+    source.onchange=()=>{
+      if(source.checked&&(!canPriority||!label.value.trim()||!bus.value||incoming||outgoing||call)){
+        source.checked=false;
+        alert.textContent='Choose a feed name and audience, then end private calls first.';return;
+      }
+      release();
+      accept.checked=false;
+      if(source.checked){
+        label.value=label.value.trim();
+        rx.clear();targets.clear();targets.add(bus.value);
+        for(const s of subscribed.values())s.on=false;
+        sourceKey='';
+      }else targets.clear();
+      redraw();
+    };
+    function redraw(){clearAudio();drawRoutes();routes();update()}
+    accept.onchange=()=>{
+      if(incoming&&!accept.checked)stopReturn();
+      routes();update();
+    };
+    function drawRecipients(){
+      const available=members.filter(m=>m.ifb&&m.id!==user.id);
+      const key=JSON.stringify(available.map(m=>[m.id,m.name]));
+      if(key===earKey)return;
+      earKey=key;
+      const selected=ear.value;
+      ear.replaceChildren(new Option('Select IFB recipient',''),...available.map(m=>
+        new Option(m.name+(available.some(n=>n.id!==m.id&&m.name===n.name)?' · '+m.id.slice(-6):''),m.id)));
+      if(available.some(m=>m.id===selected))ear.value=selected;
+    }
+    ear.onchange=update;
+    function stopReturn(){
+      if(!incoming)return;
+      const id=incoming.call;
+      incoming=null;
+      send({type:'ifb',op:'end',call:id});
+      refreshMix();update();
+    }
+    function stopIfb(){
+      if(!outgoing)return;
+      const id=outgoing.call;
+      outgoing=null;silence();
+      if(id)send({type:'ifb',op:'end',call:id});
+      update();
+    }
+    function begin(){
+      if(ifbButton.disabled||!voice?.mic||localTest||activeMic()||document.hidden||occupied()||call)return;
+      const id=++sequence;
+      if(send({type:'ifb',op:'start',requestId:id,peer:ear.value})){
+        outgoing={requestId:id,name:online(ear.value)?.name};
+        update();
+      }
+    }
+    ifbButton.onpointerdown=e=>{
+      if(e.button!==0||!e.isPrimary)return;
+      ifbButton.setPointerCapture(e.pointerId);begin();
+    };
+    ifbButton.oncontextmenu=e=>e.preventDefault();
+    ifbButton.onpointerup=ifbButton.onpointercancel=ifbButton.onlostpointercapture=ifbButton.onblur=stopIfb;
+    ifbButton.onkeydown=e=>{
+      if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)begin()}
+    };
+    ifbButton.onkeyup=e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();stopIfb()}};
+    function event(msg){
+      if(msg.type==='tally'){
+        lastTally=msg.program||msg.preview?{...msg,at:performance.now()}:null;
+        drawTally();return;
+      }
+      if(msg.mode==='end'){
+        if(incoming?.call===msg.call){incoming=null;refreshMix()}
+        if(outgoing?.call===msg.call){outgoing=null;silence()}
+        update();return;
+      }
+      if(msg.mode==='listen'){
+        if(!accept.checked||muted||!voice||call||feeding()||bridge.checked){
+          send({type:'ifb',op:'end',call:msg.call});return;
+        }
+        incoming=msg;refreshMix();update();return;
+      }
+      if(msg.mode==='talk'){
+        // A quick release before acknowledgment cannot reopen the mic.
+        if(outgoing?.requestId!==msg.requestId||!voice?.mic||document.hidden||activeMic()||call||feeding()){
+          send({type:'ifb',op:'end',call:msg.call});return;
+        }
+        outgoing=msg;
+        tx=++token;voice.mic.enabled=true;
+        if(!voice.mic.native)voice.push({token:tx});
+        update();
+      }
+    }
+    function catalog(msg,opening){
+      if(opening)capable=!!msg.studio;
+      if(!opening){
+        recent.length=0;missed.clear();air.clear();activeKey=contactKey='';
+        lastTally=null;drawTally();
+        if(outgoing)stopIfb();
+      }
+      for(const [id,s] of subscribed)if(!channels.includes(s.channel))subscribed.delete(id);
+      const channel=bus.value;
+      if(source.checked&&(!capable||!canPriority||!channels.includes(channel))){
+        release();source.checked=false;targets.clear();
+        alert.textContent='Feed permission changed. Verify audio routes.';
+      }
+      bus.replaceChildren(...channels.map(c=>new Option(c,c)));
+      if(channels.includes(channel))bus.value=channel;
+      for(const node of [activity,program,tally,grid])if(node)node.hidden=!capable;
+      at('feed').hidden=at('director').hidden=!canPriority;
+    }
+    function voiceClosed(){
+      stopIfb();stopReturn();
+    }
+    const same=(a,b)=>a.trim().toLowerCase()===b.trim().toLowerCase();
+    function light(){
+      const name=camera.value.trim();
+      if(!name)return null;
+      const kind=!lastTally?'offline':same(name,lastTally.program)?'program':same(name,lastTally.preview)?'preview':'idle';
+      return {kind,camera:name,state:({offline:'No tally',program:'PROGRAM',preview:'PREVIEW',idle:'Standby'})[kind]};
+    }
+    function drawTally(notify=true){
+      const t=light();
+      onair.hidden=!t||!ready||!capable;
+      onair.textContent=t?t.state+' · '+t.camera:'';
+      onair.dataset.kind=t?.kind||'';
+      at('pgm').textContent=lastTally?.program||'—';
+      at('pvw').textContent=lastTally?.preview||'—';
+      at('owner').textContent=lastTally?'Published by '+lastTally.name:'Waiting for an assigned director.';
+      if(notify){statusPack();board?.lights()}
+    }
+    camera.oninput=drawTally;
+    camera.onchange=()=>{
+      try{localStorage.setItem(storeName('camera'),camera.value.trim())}catch{}
+      drawTally();
+    };
+    try{camera.value=localStorage.getItem(storeName('camera'))||''}catch{}
+    function emit(program,preview){
+      if(!ready||!manager||!capable||!channels.length)return false;
+      const now=performance.now(),key=JSON.stringify([program,preview]);
+      if((key===advertised?1600:65)>now-lastPublish)return true;
+      if(!send({type:'tally',program,preview}))return false;
+      lastPublish=now;advertised=key;
+      return true;
+    }
+    function publish(program,preview){
+      if(!manager||mode.value!=='auto')return false;
+      const clean=v=>String(v??'').trim().slice(0,80);
+      const a=clean(program),b=clean(preview);
+      return !a&&!b&&!advertised?false:emit(a,b);
+    }
+    if(manager){
+      const a=find('.rc-program-label'),b=find('.rc-preview-label'),swap=at('swap');
+      mode.onchange=()=>{
+        manual=null;swap.disabled=true;
+        at('manual').hidden=mode.value!=='manual';
+        if(advertised){lastPublish=-1000;emit('','');advertised=''}
+      };
+      at('send').onclick=()=>{
+        if(!a.value.trim()&&!b.value.trim()){alert.textContent='Enter a program or preview label.';return}
+        manual=[a.value.trim(),b.value.trim()];
+        swap.disabled=false;emit(...manual);
+      };
+      swap.onclick=()=>{[a.value,b.value]=[manual[1],manual[0]];at('send').click()};
+    }
+    function trackCall(next){
+      if(next.state==='ended'&&call?.state==='incoming'&&call.call===next.call){
+        missed.set(call.peer,{name:call.name,when:new Date().toLocaleTimeString()});contactKey='';
+      }
+      if(next.state==='active')missed.delete(next.peer);
+    }
+    function jump(id,dial){
+      const member=contacts.find(c=>c.id===id);
+      if(!member||privateVoice()||!ready)return;
+      tab(true);requestThread(id);
+      if(dial&&online(id)?.direct&&!call&&!occupied()&&!bridge.checked){
+        missed.delete(id);invite.click();
+      }
+    }
+    function inbox(){
+      if(!activity.open)return;
+      const items=contacts.filter(c=>c.unread||missed.has(c.id));
+      const key=JSON.stringify(items.map(c=>[c.id,c.name,c.unread,missed.get(c.id),!!online(c.id)?.direct,!!call,occupied(),bridge.checked]));
+      if(contactKey===key)return;
+      contactKey=key;
+      const list=at('inbox');list.replaceChildren();
+      if(!items.length)list.append(el('small','No unanswered calls or unread messages.'));
+      for(const c of items){
+        const row=el('div',null,'rc-row'),name=el('span',c.name+
+          (contacts.some(x=>x.id!==c.id&&x.name===c.name)?' · '+c.id.slice(-6):''));
+        const m=missed.get(c.id);
+        name.append(el('small',[m?'Missed · '+m.when:'',c.unread?c.unread+' unread':''].filter(Boolean).join(' · ')));
+        row.append(name,button('Text',()=>jump(c.id,false)));
+        if(m){
+          const ring=button('Call back',()=>jump(c.id,true));
+          ring.disabled=!online(c.id)?.direct||!!call||occupied()||bridge.checked;
+          row.append(ring,button('Clear',()=>{missed.delete(c.id);update()}));
+        }
+        list.append(row);
+      }
+    }
+    const seconds=ms=>Math.floor(ms/1000)+'s';
+    function drawActivity(now){
+      const limit=Number(at('limit').value)*1000;
+      const voices=[...air.values()];
+      const long=voices.filter(m=>limit&&now-m.since>=limit);
+      const text=outgoing?'IFB to '+outgoing.name+(tx?' · Live':' · Waiting'):
+        incoming?'IFB from '+incoming.name:long.length?'Open mic · '+long.map(m=>m.name).join(', '):'';
+      if(warning!==text){
+        warning=text;guard.hidden=!text;guard.textContent=text;
+        statusPack();
+      }
+      if(!activity.open)return;
+      const key=JSON.stringify([voices.map(m=>[m.name,m.bus,seconds(now-m.since)]),limit,recent[0]]);
+      if(activeKey===key)return;
+      activeKey=key;
+      const ui=at('active');ui.replaceChildren();
+      at('count').textContent=air.size;
+      if(!voices.length)ui.append(el('small','No active crew transmissions.'));
+      for(const m of voices){
+        const row=el('div',null,'rc-row'),name=el('span',m.name);
+        name.append(el('small',m.bus));
+        row.append(name,el('strong',seconds(now-m.since)));
+        if(long.includes(m))row.classList.add('rc-long63');
+        ui.append(row);
+      }
+      at('recent').replaceChildren(...recent.map(v=>el('small',v)));
+    }
+    function roster(){
+      const now=performance.now();
+      const active=new Set();
+      for(const member of members){
+        const visible=member.talk.filter(c=>channels.includes(c));
+        if(!visible.length)continue;
+        active.add(member.id);
+        const prev=air.get(member.id),bus=visible.join(', ');
+        if(bus!==prev?.bus){
+          air.set(member.id,{name:who(member),bus,since:prev?.since??now});
+          recent.unshift(new Date().toLocaleTimeString()+' · '+who(member)+' → '+bus);
+        }
+      }
+      for(const [id,m] of air)if(!active.has(id)){
+        recent.unshift(new Date().toLocaleTimeString()+' · '+m.name+' · '+seconds(now-m.since));
+        air.delete(id);
+      }
+      recent.length=Math.min(24,recent.length);
+      drawFeeds();drawRecipients();paintGrid();drawActivity(now);
+    }
+    activity.ontoggle=()=>{activeKey=contactKey='';update()};
+    at('limit').onchange=()=>{activeKey='';drawActivity(performance.now())};
+    function status(){
+      const f=feeding(),now=performance.now();
+      at('missed').textContent=missed.size;
+      at('dms').textContent=contacts.reduce((n,c)=>n+c.unread,0);
+      drawActivity(now);inbox();
+      if(occupied()){
+        invite.disabled=find('.rc-accept').disabled=loop.disabled=true;
+        if(outgoing){
+          launch.querySelector('span').textContent=tx?'IFB live to '+outgoing.name:'Opening IFB';
+          mic.disabled=ptt.disabled=live.disabled=priorityKey.disabled=true;
+          find('.rc-stop').hidden=find('.rc-silence').hidden=false;
+        }
+      }
+      if(f){
+        priorityKey.disabled=true;
+        floor.textContent=(tx?'Sending ':'Feed ready · ')+label.value+' → '+bus.value;
+        ptt.disabled=!voice?.mic||latched||!!localTest;
+        live.disabled=!voice?.mic||held||!!localTest;
+      }
+      for(const field of [matrix,find('.rc-buses')])field.toggleAttribute('inert',f||!!outgoing);
+      find('.rc-mypreset').hidden=f;
+      source.disabled=!!call||!!incoming||!!outgoing;
+      bus.disabled=label.disabled=f;
+      accept.disabled=f||bridge.checked||!!call||!!outgoing;
+      ear.disabled=!!outgoing;
+      ifbButton.disabled=!outgoing&&(!ear.value||!!incoming||!!call||f||!voice?.mic||activeMic()||!!localTest||bridge.checked);
+      ifbButton.textContent=outgoing?'Release IFB':'Hold IFB';
+      ifbButton.setAttribute('aria-pressed',String(!!outgoing));
+      quality.textContent=adapt.checked?'Automatic · '+['Normal','Moderate','Busy','Constrained'][level]+
+        ' · Buffer setting is the minimum.':'Fixed settings';
+      drawTally(false);
+    }
+    function tick(now){
+      if(!capable)return;
+      if(manual&&now-lastPublish>=1750)emit(...manual);
+      if(lastTally&&now-lastTally.at>5000){lastTally=null;drawTally()}
+      if(now>=nextRefresh){nextRefresh=now+500;drawActivity(now);inbox()}
+    }
+    function disconnect(){
+      capable=false;outgoing=incoming=lastTally=manual=null;
+      edit=null;cells.length=0;air.clear();activeKey=earKey=contactKey=sourceKey=advertised='';
+      lastPublish=-1000;
+      level=stable=lastDrops=0;
+      panel.classList.remove('rc-wide63');
+      if(grid){at('table').replaceChildren();at('diff').textContent='';at('commit').disabled=true;at('swap').disabled=true}
+      for(const node of [activity,program,tally,grid])if(node)node.hidden=true;
+    }
+    function leave(){
+      returnVoice=false;activate=null;
+      recent.length=0;missed.clear();subscribed.clear();accept.checked=source.checked=false;
+      sourceKey=earKey=contactKey=activeKey='';
+    }
+    function snapshot(){
+      return {show,ready,online:members.length,speakers:[...air.values()].map(v=>v.name),
+        live:!!(activeMic()&&tx),program:lastTally?.program||'',preview:lastTally?.preview||''};
+    }
+    return {catalog,roster,route,status,event,tick,grid:permissions,adaptive,frames,rate,interval,
+      publish,open:showMode,snapshot,pause,resume,disconnect,leave,trackCall,mix,voiceClosed,feeding,
+      ifbSend:()=>outgoing,stopIfb,warning:()=>warning,busy:occupied,light,width,sample,
+      recoveryText:()=>returnVoice?'Listening will resume with mic off.':'Rejoin voice if needed.'};
+  }
+  studio=createStudio();
   const visibility=()=>{if(document.hidden){stopTest();release()}else markRead()};
   const stopAudio=()=>{if(privateVoice())hangUp();else closeVoice()};
   const hide=()=>leave('Rejoin to chat with the crew.');
@@ -1941,6 +2549,7 @@ function create({origin=location.origin,key,user},show,name){
   return {
     matches:(s,b)=>show===b.id&&s.key===key&&(s.origin||location.origin)===origin,
     rename,
+    show,studio,
     destroy(){
       leave();board.destroy();clearInterval(healthTimer);navigator.mediaDevices?.removeEventListener?.("devicechange",deviceChange);drafts.clear();dmDrafts.clear();root.remove();
       window.removeEventListener('blur',releaseHold);
@@ -1951,5 +2560,11 @@ function create({origin=location.origin,key,user},show,name){
     }
   };
 }
-window.TSAVChannels={set};
+window.TSAVChannels={
+  set,
+  snapshot:id=>active&&active.show===id?active.studio.snapshot():null,
+  open:(mode,id)=>active&&active.show===id?active.studio.open(mode):false,
+  publishTally:(id,program,preview)=>active&&active.show===id?active.studio.publish(program,preview):false,
+  syncInterval:ms=>active?.studio.interval(ms)??ms
+};
 })();

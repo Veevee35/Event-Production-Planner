@@ -97,7 +97,10 @@ function snapshot(ctx,payload){
   }
   const walls=ctx.scene.devices.filter(d=>d.key?.startsWith('panel:')&&d.columns&&d.rows)
     .map(d=>({id:d.id,key:d.key,name:d.name||d.model,columns:d.columns,rows:d.rows}));
-  return {walls,audit,model:root.TSAVImpact?.room(ctx,payload),field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
+  const placement=ctx.scene.devices.filter(d=>!d.part&&d.id&&d.key&&d.category!=='Venue'&&
+    [d.x,d.y,d.z].every(Number.isFinite)).map(({id,key,name,model,x,y,z,yaw,qty})=>
+    ({id,key,name:name||model||key,x,y,z,yaw:yaw||0,qty:qty??1}));
+  return {walls,audit,placement,model:root.TSAVImpact?.room(ctx,payload),field:root.TSAVFieldTools?.snapshot(ctx),cases:sheet.cases,cables:sheet.runs,tasks:sheet.tasks,leads:sheet.leads,imperial:sheet.imperial,
     truck,checks:payload.checks||{},routes:warnings(root.TSAVCable),power:warnings(root.TSAVPower)};
 }
 function setDone(show,id,value){

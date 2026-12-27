@@ -307,7 +307,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
        !Input->TryGetStringField(TEXT("name"),Name) || Name.IsEmpty() || Name.Len()>120)return false;
     if(Path==TEXT("/api/pick"))
     {
-        const bool bSurvey=Name==TEXT("xyz") || Name==TEXT("ply") || Name==TEXT("pts");
+        const bool bSurvey=Name==TEXT("obj") || Name==TEXT("xyz") || Name==TEXT("ply") || Name==TEXT("pts");
         const bool bRig=Name==TEXT("mvr") || Name==TEXT("gdtf");
         if((Name!=TEXT("json") && Name!=TEXT("csv") && Name!=TEXT("txt") && !bSurvey && !bRig && Name!=TEXT("media")) || FApp::IsUnattended())return false;
         FString Selected;
@@ -324,7 +324,7 @@ bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body
         Pick.hwndOwner=static_cast<HWND>(W->GetNativeWindow()->GetOSWindowHandle());
         Pick.lpstrFile=Filename;Pick.nMaxFile=UE_ARRAY_COUNT(Filename);
         Pick.lpstrFilter=Name==TEXT("txt")?L"Script text\0*.txt\0":Name==TEXT("media")?L"Show media and profiles\0*.mp4;*.mov;*.webm;*.wav;*.mp3;*.flac;*.jpg;*.jpeg;*.png;*.gdtf;*.ies;*.mvr;*.obj;*.glb;*.stl;*.tsavmodel;*.tsavshow;*.csv;*.json\0":Name==TEXT("mvr")?L"MVR fixture rig\0*.mvr\0":Name==TEXT("gdtf")?L"GDTF profile\0*.gdtf\0":
-            Name==TEXT("xyz")?L"Point cloud XYZ\0*.xyz\0":
+            Name==TEXT("obj")?L"Photogrammetry OBJ\0*.obj\0":Name==TEXT("xyz")?L"Point cloud XYZ\0*.xyz\0":
             Name==TEXT("ply")?L"ASCII PLY\0*.ply\0":Name==TEXT("pts")?L"Point cloud PTS\0*.pts\0":
             Name==TEXT("csv")?L"CSV\0*.csv\0":L"Show plan\0*.json\0";
         Pick.lpstrInitialDir=*Directory;

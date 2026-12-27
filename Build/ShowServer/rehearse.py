@@ -313,6 +313,7 @@ class Trial:
                 worker=threading.Thread(target=host.serve_forever,args=(.05,))
                 worker.start()
                 try:
+                    self.host=host
                     asyncio.run(self.exercise())
                 finally:
                     host.shutdown()
@@ -378,8 +379,8 @@ em{color:#ffce92;font-style:normal}section{overflow:auto}
         "A delivery pass does not establish venue coverage, headset latency or capacity under TLS.</p></html>")
 
 
-def execute(opts,notice=print,cancel=None):
-    trial=Trial(opts,notice,cancel or threading.Event())
+def execute(opts,notice=print,cancel=None,trial_type=Trial):
+    trial=trial_type(opts,notice,cancel or threading.Event())
     problem=''
     try:
         trial.run()

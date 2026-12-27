@@ -70,3 +70,33 @@
 @media(max-width:820px){.lv [data-lv=studio]{display:block}.lv .lv-event{display:flex;flex-wrap:wrap}.lv .lv-event span{width:100%}}
 @media(orientation:portrait){.lv .lv-screenrow{flex-direction:column;align-items:flex-start}.lv .lv-screen [data-lv=screenTime]{font-size:15vmin}}
 @media(max-width:820px){.lv .lv-grid{display:block}.lv section,.lv .lv-clock{padding:12px}.lv .lv-clock{gap:8px}.lv .lv-row{gap:6px}.lv button{min-height:41px}}
+
+/* Keep GO, the live clock and incident controls usable with the extra panels open. */
+.lv .lv-dashswitch{margin-top:12px}.lv [data-lv=widgets]{display:flex;flex-wrap:wrap;gap:6px 16px}
+.lv [data-lv=widgets] label,.lv .lv-roomlist label{display:flex;align-items:center;gap:6px}
+.lv [data-lvop=center]{background:#155882;border-color:#2f82b5}
+.lv .lv-center,.lv .lv-rooms{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-bottom:12px}
+.lv .lv-center>div,.lv .lv-rooms>div{padding:13px 14px;background:#0f2034;border:1px solid var(--lv-edge);border-radius:10px;min-width:0}
+.lv .lv-center h3{font-size:14px;font-weight:600;color:#cae5ff;letter-spacing:.015em}
+.lv .lv-center strong,.lv .lv-center small,.lv .lv-rooms small{margin:4px 0}
+.lv .lv-views,.lv .lv-departments{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:9px}
+.lv .lv-departments>div,.lv .lv-bus,.lv .lv-audit{padding:8px 10px;background:#162d44;border-radius:7px}
+.lv .lv-bus{border-top:3px solid #ff705b;background:#09192a}.lv .lv-bus+.lv-bus{border-color:#68dba9}
+.lv .lv-bus small{letter-spacing:.12em;color:#ffb1a0;font-size:10px}.lv .lv-bus+.lv-bus small{color:#68dba9}
+.lv .lv-bus video{width:100%;aspect-ratio:16/9;background:#000;object-fit:contain}
+.lv .lv-center button,.lv .lv-center input,.lv .lv-center select{padding:5px 8px;font-size:13px;min-height:32px;max-width:100%}
+.lv .lv-center [data-lv=problems]{max-height:190px}.lv .lv-alertrow{border-left:3px solid #ffc17e;padding-left:9px;margin-bottom:8px}
+.lv .lv-center [data-lv=inputs] label{display:block}.lv .lv-center [data-lv=inputs] select{display:block}
+.lv .lv-good,.lv .lv-rooms b{color:#6de4c6}.lv .lv-caution{color:#ffbd84}
+.lv .lv-warning{font-size:15px;color:#ffdfb4;background:#492c19;padding:12px;border-left:4px solid #ffac63;margin:10px 0}
+.lv .lv-stages{display:flex;gap:5px;margin:8px 0;flex-wrap:wrap}.lv .lv-stages span{padding:5px 9px;border-radius:5px;background:#0a1829;color:#97b4cf;font-size:12px}
+.lv .lv-stages span.lv-changing{background:#245885;color:#eef8ff}.lv .lv-stages span.lv-done{background:#143c3c;color:#81e0c5}
+.lv .lv-trial{padding:10px;background:#0c1c2d;border:1px solid #395971;border-radius:8px}
+.lv [data-lv=studio] .lv-row>label{min-width:0;max-width:100%;flex-wrap:wrap}
+.lv [data-lv=studio] input[type=number]{width:94px}
+.lv [data-lv=studio] select,.lv [data-lv=studio] input{box-sizing:border-box;min-width:0}
+.lv [data-lv=studio] input[type=file]{max-width:min(380px,100%)}
+.lv [data-lv=studio] details,.lv [data-lv=studio] form{min-width:0}
+.lv .lv-roomlist{max-height:170px;overflow-y:auto}
+.lv [data-lv=studio] [data-lv=rooms] .lv-line{padding:5px 0}
+@media(max-width:540px){.lv .lv-center,.lv [data-lv=studio]{grid-template-columns:minmax(0,1fr)}.lv [data-lv=studio] input[type=file]{flex-basis:100%}}

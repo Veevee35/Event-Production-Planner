@@ -1,4 +1,6 @@
-# Crew intercom in 6.1.0
+# Crew intercom
+
+See [Crew channels in 6.3](Intercom63.md) for listening recovery, adaptive audio, program inputs, IFB, matrix access, tally and activity. Verify Talk and reopen your microphone manually after an interruption.
 
 The crew panel works on the Operations desk and the field page. Use a separate key for each operator. Administrator and planner accounts can manage assignments. Technicians and warehouse staff need an assigned booking and a published field guide. Client keys have no crew access. Update the server and all desks together and reload field pages.
 

@@ -570,12 +570,15 @@ def channel_api(path, key, req):
         return result
 
 
+import companion63
+
+
 def request(path, key, req):
     action = req['action']
     if action == 'intercom':
         return intercom(path, key, req)
     deleted = set()
-    reading = action in ('load','poll','status','packet','image','login','health') or (
+    reading = action in ('load','poll','status','packet','image','login','health','station','companion') or (
         action == 'live' and live.reading(req)) or (action=='studio' and req.get('op') in studio.READ)
     with transaction(path, not reading) as db:
         user = authenticated(db,key)
@@ -583,6 +586,13 @@ def request(path, key, req):
         host = resilience.host(path)
         if host:
             host.person(user,req)
+            companion63.observe(host,user,req)
+        if action=='station':
+            need(role!='client','Crew only.',403)
+            return dict(ok=True)
+        if action=='companion':
+            need(role in DESK,'Planner access required.',403)
+            return companion63.view(db,latest(db),req.get('show'),str(db.execute('SELECT max(version) FROM document').fetchone()[0]),need)
         if action=='studio':
             return studio.request(db,user,req,(need,text,encode,now))
         if action=='live':
@@ -736,6 +746,8 @@ STATIC = {
     '/': ('portal.html', 'text/html'),
     '/portal.css': ('portal.css', 'text/css'),
     '/sheets62.js': ('sheets62.js', 'text/javascript'),
+    '/stations63.js': ('stations63.js', 'text/javascript'),
+    '/companion63.js': ('companion63.js', 'text/javascript'),
     '/portal.js': ('portal.js', 'text/javascript'),
     '/channels.js': ('channels.js', 'text/javascript'),
     '/channel-audio.js': ('channel-audio.js', 'text/javascript'),
@@ -836,7 +848,7 @@ class Handler(BaseHTTPRequestHandler):
         endpoint = ws+host if re.fullmatch(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?',host) else ''
         self.send_header('Content-Security-Policy',
                          f"default-src 'self'; style-src 'self'; connect-src 'self' {endpoint}; "
-                         "img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; "
+                         "img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'none'")
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Cache-Control','no-store' if self.path=='/api' else 'no-cache')
@@ -911,6 +923,7 @@ def main():
     ap.add_argument('--token-file',type=Path,help='Private shared worker credential file.')
     ap.add_argument('--witness',help='HTTPS origin for the worker control connection.')
     ap.add_argument('--ca',help='Additional trusted witness CA certificate.')
+    ap.add_argument('--gateway-token',type=Path,help='Separate read-only route key for a second gateway.')
     ap.add_argument('--public-port',type=int,default=8791,help='Witness front end for crew and desks.')
     args = ap.parse_args()
     if args.command=='pair':

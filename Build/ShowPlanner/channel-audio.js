@@ -84,6 +84,7 @@ class RadioAudio {
   }
   clear(){
     this.streams.clear();
+    this.ifbGain=1;
     this.gain=1;
     this.duck=1;
   }
@@ -141,19 +142,23 @@ class RadioAudio {
     if(this.token&&src)this.capture(src);
     dest.fill(0);
     right?.fill(0);
-    let priority=false;
+    let priority=false,interrupt=false;
     if(this.mix)for(const id of this.streams.keys()){
       const route=this.mix.get(id);
-      if(route?.priority&&(route.left||route.right)){priority=true;break}
+      if(route?.priority&&(route.left||route.right))priority=true;
+      if(route?.ifb)interrupt=true;
     }
     const target=priority?.2:1;
     const duck=this.duck;
     this.duck=target+(duck-target)*Math.exp(-dest.length/(this.rate*(priority?.008:.16)));
     const slope=(this.duck-duck)/dest.length;
+    const pgm=this.ifbGain,want=interrupt?.2:1;
+    this.ifbGain=want+(pgm-want)*Math.exp(-dest.length/(this.rate*(interrupt?.008:.16)));
+    const pgmSlope=(this.ifbGain-pgm)/dest.length;
     for(const [id,stream] of this.streams){
       const queue=stream.queue;
       const route=this.mix?.get(id)||this.normal;
-      const reduce=!route.priority&&!route.whisper;
+      const reduce=!route.priority&&!route.whisper&&!route.ifb;
       // Play very short transmissions even if they never fill the buffer.
       if(!stream.playing&&queue.length<this.buffer&&stream.wait<this.rate*.02*this.buffer){
         stream.wait+=dest.length;
@@ -165,7 +170,8 @@ class RadioAudio {
         const head=queue[0],j=Math.floor(pos/this.rate);
         const a=head.getInt16(2*j,true);
         const b=j<SAMPLES-1?head.getInt16(2*j+2,true):queue[1]?.getInt16(0,true)??a;
-        const sample=(a+(b-a)*(pos-j*this.rate)/this.rate)/32768*(reduce?duck+i*slope:1);
+        const gain=reduce?duck+i*slope:1;
+        const sample=(a+(b-a)*(pos-j*this.rate)/this.rate)/32768*(route.program?Math.min(gain,pgm+i*pgmSlope):gain);
         dest[i]+=sample*route.left;
         if(right)right[i]+=sample*route.right;
         pos+=RATE;
@@ -234,8 +240,9 @@ if(typeof registerProcessor==='function'){
         if(entry.decoder.state!=='closed')entry.decoder.close();
       }
     }
-    encode(pcm,token,call){
-      if(!this.encoder||this.token!==token){
+    encode(pcm,token,call,bitrate=24000){
+      if(!this.encoder||this.token!==token||this.bitrate!==bitrate){
+        this.bitrate=bitrate;
         this.stop();
         this.token=token;
         this.timestamp=0;
@@ -252,7 +259,7 @@ if(typeof registerProcessor==='function'){
           },
           error:()=>{if(encoder===this.encoder){this.stop();this.onError()}}
         });
-        encoder.configure(compression);
+        encoder.configure({...compression,bitrate});
       }
       if(this.encoder.encodeQueueSize>5)return;
       const audio=new AudioData({format:'s16',sampleRate:RATE,numberOfChannels:1,

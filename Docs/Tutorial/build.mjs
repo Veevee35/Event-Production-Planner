@@ -29,7 +29,12 @@ const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageB
   ["Intercom controls","ConsoleKeys62.png","intercom62"],
   ["Show calling & rehearsal","Presenter62.png","caller62"],
   ["Video, lighting & network","AVWall62.png","av62"],
-  ["Purchasing decisions","Purchasing62.png","purchasing62"]];
+  ["Purchasing decisions","Purchasing62.png","purchasing62"],
+  ["Readiness & web companion","Stations63.png","readiness63"],
+  ["Broadcast communications","Matrix63.png","intercom63"],
+  ["Spatial studies","SeatView63.png","spatial63"],
+  ["Direct a show","Command63.png","caller63"],
+  ["Company workflows","Turnaround63.png","workflow63"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -200,10 +205,13 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-for(const g of groups.filter(g=>g.key.endsWith("62")))section(g.name,g.items.map(l=>[l.title,l.id]));
+for(const g of groups.filter(g=>g.key.endsWith("62")||g.key.endsWith("63")))section(g.name,g.items.map(l=>[l.title,l.id]));
 section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
 section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
+ ["Rehearse a connected crew",["station63","matrix63","program63","tally63","rejoin63","soak63","gateway63"]],
+ ["Call a multi-room event",["companion63","preflight63","presenters63","command63","rooms63","rules63","activity63"]],
+ ["Turn a ballroom",["standards63","scantrace63","seatview63","shotlist63","clashes63","flip63","scores63"]],
  ["Approve and install a room",["designsync","designhistory","drawings","designreview","asbuilt","strike"]],
  ["Prepare for doors",["designmedia","intercomcheck","rundown62","presenter62","replay62","rehearsal62"]],
  ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],

@@ -3,6 +3,9 @@
 #include "Misc/Base64.h"
 #include "TSAVVariants.h"
 #include "TSAVLiveSnapshot.h"
+#include "Components/SpotLightComponent.h"
+#include "DynamicRHI.h"
+#include "HAL/PlatformMemory.h"
 #include "TSAVAssetCache.h"
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
@@ -539,6 +542,14 @@ TSharedRef<FJsonObject> UTSAVPlanningSubsystem::Snapshot() const
             FString K=Spot->FixtureDefinitionId.ToString();
             const auto* Data=Catalog?Catalog->FindFixture(Spot->FixtureDefinitionId):nullptr;
             auto D=Device(Spot->IsShowAccessory()?TEXT("Accessories"):TEXT("Lighting"),TEXT("light:")+K,Data?Data->DisplayName.ToString():K);
+            if(const auto* Beam=Spot->GetBeamLightComponent())
+            {
+                const auto Aim=Beam->GetForwardVector().Rotation();
+                D->SetNumberField(TEXT("beamYaw"),Aim.Yaw);
+                D->SetNumberField(TEXT("beamPitch"),Aim.Pitch);
+                D->SetNumberField(TEXT("beamAngle"),Beam->OuterConeAngle*2.f);
+                D->SetNumberField(TEXT("beamLevel"),Beam->IsVisible()?FMath::Clamp(Beam->Intensity/FMath::Max(Spot->MaximumIntensityLumens,1.f),0.f,1.f):0.f);
+            }
             if(Spot->IsShowAccessory() && Data && Data->bReviewPatch && Data->SourceWatts==0)D->SetBoolField(TEXT("powered"),false);
             if(Data)D->SetStringField(TEXT("brand"),Data->Manufacturer.ToString());
             if(const auto* Patch=Spot->GetFixturePatch())
@@ -671,7 +682,24 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     auto* Authority=GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
     if(Authority && Authority->ShowLocked() && (Path==TEXT("/api/save")||Path==TEXT("/api/coverage")||Path==TEXT("/api/wall")))
     {Code=423;return false;}
-    if(Path==TEXT("/api/live-snapshot"))
+    if(Path==TEXT("/api/station"))
+    {
+        const auto Memory=FPlatformMemory::GetStats();
+        Out->SetStringField(TEXT("build"),TEXT("6.3.0"));
+        Out->SetStringField(TEXT("gpu"),FPlatformMisc::GetPrimaryGPUBrand());
+        Out->SetStringField(TEXT("processor"),FPlatformMisc::GetCPUBrand());
+        Out->SetNumberField(TEXT("cpu"),FPlatformTime::GetCPUTime().CPUTimePct);
+        Out->SetNumberField(TEXT("ram"),double(Memory.UsedPhysical)/1048576.);
+        Out->SetNumberField(TEXT("free"),double(Memory.AvailablePhysical)/1048576.);
+        const double Elapsed=FApp::GetDeltaTime();
+        if(Elapsed>0.)Out->SetNumberField(TEXT("fps"),1./Elapsed);
+        if(GDynamicRHI && FApp::CanEverRender())
+        {
+            const auto Cycles=RHIGetGPUFrameCycles();
+            if(Cycles)Out->SetNumberField(TEXT("gpuMs"),FPlatformTime::ToMilliseconds(Cycles));
+        }
+    }
+    else if(Path==TEXT("/api/live-snapshot"))
     {
         TSAVLiveSnapshot::Read(GetWorld(),Out);
     }
@@ -901,7 +929,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
-                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
+                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
@@ -918,7 +946,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
             }
         }
         FTCHARToUTF8 D(*Data);
-        FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'%s\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length(),
+        FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'%s\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length(),
             (Path==TEXT("/desk.html") || Path==TEXT("/") || Path==TEXT("/index.html"))?TEXT("; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"):TEXT(""));
         FTCHARToUTF8 Enc(*Meta);
         C.Response.Append(reinterpret_cast<const uint8*>(Enc.Get()),Enc.Length());

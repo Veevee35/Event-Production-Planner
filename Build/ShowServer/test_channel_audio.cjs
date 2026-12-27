@@ -118,6 +118,23 @@ test('priority ducks ordinary speakers, leaves Whisper dry and releases smoothly
   assert.ok(l.at(-1)>.248);
   assert.ok(r.every(v=>v===0));
 });
+test('IFB attenuates program audio only and recovers after the interruption',()=>{
+  const m=new Mixer(16000,assert.fail);
+  const l=new Float32Array(320),r=new Float32Array(320);
+  m.receive({buffer:1,mix:[
+    {id:1,program:true,left:1,right:0},{id:2,left:0,right:1},{id:3,ifb:true,left:0,right:1}
+  ]});
+  for(let i=0;i<10;i++){
+    m.receive(packet(1,8192));m.receive(packet(2,8192));m.receive(packet(3,8192));m.process(null,l,r);
+  }
+  assert.ok(l.at(-1)>.049&&l.at(-1)<.051);
+  assert.ok(r.every(v=>v===.5));
+  for(let i=0;i<48;i++){
+    m.receive(packet(1,8192));m.receive(packet(2,8192));m.process(null,l,r);
+  }
+  assert.ok(l.at(-1)>.249&&r.every(v=>v===.25));
+});
+
 test('native mic processing uses the correct press token, reduces echo and lifts quiet speech',()=>{
   const sent=[],m=new Mixer(16000,(pcm,id)=>sent.push([new Int16Array(pcm),id]));
   const l=new Float32Array(320),r=new Float32Array(320);

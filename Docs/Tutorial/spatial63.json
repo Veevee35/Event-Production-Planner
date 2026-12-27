@@ -1,0 +1,148 @@
+[
+  {
+    "id": "scantrace63",
+    "title": "Trace measured walls from a venue scan",
+    "intro": "Register a LiDAR or photogrammetry survey and use its measurements to model obstructions.",
+    "image": "ScanTrace63.png",
+    "caption": "The saved perimeter follows four surveyed corners. The orbit view shows the common wall base and height.",
+    "steps": [
+      {
+        "title": "Register vertices",
+        "body": "Under **Show Planner > Engineering > Survey**, choose XYZ, PTS, ASCII PLY, CSV or OBJ, then **Load point cloud**. OBJ imports vertex positions. Keep the complete original file separately."
+      },
+      {
+        "title": "Check the baseline",
+        "body": "Select three landmarks. Enter the surveyed room coordinates of A and B along a measured line and C away from it. Choose **Check fit**, verify an independent measurement and **Save registration**."
+      },
+      {
+        "title": "Outline the footprint",
+        "body": "In **Scan tracing**, choose **New trace**, select the survey and use Plan. Filter the elevation band if needed. Scroll to zoom, drag to pan and click near each visible corner in order. Use **Undo point** for a missed corner."
+      },
+      {
+        "title": "Inspect the height",
+        "body": "Enter bottom elevation, height and thickness. For a closed room, check **Join last point to first**. Switch to Orbit and compare the trace against the measured samples. Verify length and area."
+      },
+      {
+        "title": "Use the trace",
+        "body": "Enable **Use as walls in spatial studies**, then **Save trace**. Export **Vertices CSV**. Check the active outline in Seat view, Shot planner or Clash review."
+      }
+    ],
+    "check": "The outline stays fixed in room coordinates. If you adjust the survey registration, verify the traced points before reusing them."
+  },
+  {
+    "id": "seatview63",
+    "title": "Inspect the view and sound from a specific seat",
+    "intro": "Select the audience position with the poorest expected view and check the screen, PA and lighting together.",
+    "image": "SeatView63.png",
+    "caption": "A seat in row eight has a partially blocked center wall. The results show clear samples, apparent letter height and active beams.",
+    "steps": [
+      {
+        "title": "Prepare the room",
+        "body": "Place seats, a screen or stage, speakers and fixtures. **Refresh room** in Show Planner. If response data is available, save it in **Engineering > Sound** and calculate the map first."
+      },
+      {
+        "title": "Choose a viewer",
+        "body": "Open **Engineering > Seat view**. Pick a target and click a blue point on the plan or choose the section, row and seat. Green marks the target and amber marks your viewer."
+      },
+      {
+        "title": "Check readability",
+        "body": "Set eye height, horizontal field of view, letter height as a percentage of screen height and your target in arcminutes. Choose **Check seat**. Examine the five display sightlines or the single presenter sightline."
+      },
+      {
+        "title": "Check exposure",
+        "body": "Compare **Include seated head envelopes** on and off. With imported venue collision data, enable the mesh trace. Review the speaker groups, estimated first arrival and beams intersecting the eye position."
+      },
+      {
+        "title": "Record the decision",
+        "body": "Choose **Remember view** and **Seat CSV**. Check another row and compare results before moving equipment. Refresh after changing the stage or look."
+      }
+    ],
+    "check": "Verify actual slides, sightlines and sound at the intended audience position. The relative light indicator is a comparison of active beam levels, without lux calibration."
+  },
+  {
+    "id": "ledfault63",
+    "title": "Rehearse a cabinet or data failure",
+    "intro": "Test how a partial LED outage could spread across an output chain and what a return feed would recover.",
+    "image": "LedFault63.png",
+    "caption": "The simulation shows a curved wall with six injected faults. A working reverse path restores cabinets in teal.",
+    "steps": [
+      {
+        "title": "Prepare the routing",
+        "body": "Under **Engineering > LED processor**, choose a room wall. For this exercise choose **Return on second group**, verify the paths and **Save study**."
+      },
+      {
+        "title": "Select a tile",
+        "body": "In **LED failures**, choose that wall. Click a cabinet or enter its one-based row and column. Add a brightness or color shift, a dead pixel or a dark cabinet. Dead pixels are marked with enlarged pink dots."
+      },
+      {
+        "title": "Test redundancy",
+        "body": "Choose **Break primary before tile** and **Add fault**. Review the cabinets now on the return. Break the return on another cabinet of the same chain. Check which cabinets have lost both feeds."
+      },
+      {
+        "title": "Review the exercise",
+        "body": "Change orbit and elevation, then choose **Rotate view**. Compare the order and feed states with the actual port map. Export **Status CSV** and **Save scenario**. Choose **Clear** and save again to reset the stored faults."
+      }
+    ],
+    "check": "A dark cabinet alone still passes data in this simulation. Add a feed break when the failure also interrupts downstream signal."
+  },
+  {
+    "id": "shotlist63",
+    "title": "Build a camera shot list and test continuity",
+    "intro": "Compare lens framing, movement and reset time across numbered shots without operating a live camera.",
+    "image": "ShotList63.png",
+    "caption": "The second planned shot uses a 48 mm lens and a linear move. The 16:9 preview shows its initial framing.",
+    "steps": [
+      {
+        "title": "Set the first shot",
+        "body": "Place cameras and **Refresh room**. In **Engineering > Shot planner**, choose **New shot**. Enter a title and camera, then start time and duration in seconds."
+      },
+      {
+        "title": "Frame the subject",
+        "body": "Enter focal length and active sensor width in millimeters. Copy an aim from the room or enter XYZ. Use **Preview** to inspect frame width, pan, tilt and framing guides."
+      },
+      {
+        "title": "Rehearse a move",
+        "body": "Set distance, heading and travel speed. Zero degrees follows +X and 90° follows +Y. Enter operator instructions, preview and scrub **Move progress** to check how framing changes around the fixed target."
+      },
+      {
+        "title": "Compare the next cut",
+        "body": "Choose **Save shot**. Add a second camera at the next cue and specify the action axis. Check for similar framing and axis crossings. Return to the first camera and verify its reset time."
+      },
+      {
+        "title": "Issue the shot list",
+        "body": "Select any numbered shot to revise it. Recheck any camera flagged as moved. Export **Shot list CSV** and discuss travel paths, focus and zoom resets with each operator."
+      }
+    ],
+    "check": "Shot numbers follow the start times. The camera anchor represents the lens center, so inspect the real camera position before rehearsal."
+  },
+  {
+    "id": "clashes63",
+    "title": "Review equipment conflicts and propose cable reroutes",
+    "intro": "Find equipment overlaps, projection obstructions and blocked cable segments before sending the pull list.",
+    "image": "Clashes63.png",
+    "caption": "The existing amber cable crosses a column. The green alternate path goes around the measured exclusion.",
+    "steps": [
+      {
+        "title": "Set the clearance",
+        "body": "Refresh the room, then open **Engineering > Clash review**. Enter the equipment gap and **Check room**. Inspect overlaps, insufficient gaps, projection and cable findings."
+      },
+      {
+        "title": "Identify the pair",
+        "body": "Choose a numbered row. Review the two highlighted objects. Check whether contact is an intended mount or an obstacle. For a projection finding, review the throw and lens position under Projection."
+      },
+      {
+        "title": "Compare an alternate",
+        "body": "Filter to Cable, choose a new route height, check the room and select a cable row. Choose **Propose reroute**. Compare the amber original with the green proposal, including allowances and available stock."
+      },
+      {
+        "title": "Accept or revise",
+        "body": "Choose **Apply reroute** only after reviewing the new path. Intermediate bends and follow points are replaced. If the route is blocked, review the endpoints and height. Use the LED wiring editor for cabinet chains."
+      },
+      {
+        "title": "Close the review",
+        "body": "Run **Check room** again and export **Findings CSV**. Confirm cable lengths, inventory and revised paperwork. Save the room and verify the actual route on site."
+      }
+    ],
+    "check": "The study uses simplified envelopes and displays assumed sizes for missing dimensions. Confirm physical travel, access and supports separately."
+  }
+]

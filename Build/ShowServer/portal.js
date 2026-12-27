@@ -8,16 +8,21 @@ const money=value=>Number(value).toLocaleString('en-US',{currency:'USD',style:'c
 const msg=value=>{$('status').textContent=value};
 const on=(el,event,fn)=>el.addEventListener(event,async e=>{try{await fn(e)}catch(error){msg(error.message)}});
 let auth=null,packet=null,submitting=false,busy=false,query='',tab='tasks',limit=70;
-const api=async request=>{
-  const started=performance.now(),current=auth,controller=new AbortController(),cancel=setTimeout(()=>controller.abort(),18000);
+const api=request=>{
+  const current=auth;
+  return window.TSAVStations.connect(current,request,base=>current&&current===auth?
+      queryServer(request,base):Promise.reject(Error('Sign in again.')));
+};
+const queryServer=async(request,base)=>{
+  const started=performance.now(),current=auth,controller=new AbortController(),cancel=setTimeout(()=>controller.abort(),request.op==='ping'?1100:request.action==='station'?4500:18000);
   try{
-    let response;
+    let response,result;
     try{
-      response=await fetch('/api',{method:'POST',signal:controller.signal,redirect:'error',credentials:'omit',
+      response=await fetch(base+'/api',{method:'POST',signal:controller.signal,redirect:'error',credentials:'omit',
         headers:{'Content-Type':'application/json','Authorization':'Bearer '+current.key},body:JSON.stringify({...request,clientRtt:current.rtt})});
-    }catch{throw Error('Connection unavailable. Check the network and retry.')}
+      result=await response.json();
+    }catch{throw Object.assign(Error('Connection unavailable. Check the network and retry.'),{network:true})}
     if(current!==auth)throw Error('Sign in again.');
-    const result=await response.json();
     current.rtt=Math.round(performance.now()-started);
     if(!response.ok)throw Object.assign(Error(result.error||'The server did not accept this operation.'),{status:response.status});
     return result;
@@ -106,6 +111,7 @@ async function refresh(){
 let stopHeart,closeView;
 function signout(){
   stopHeart?.();closeView?.();closeView=null;
+  window.TSAVStations.stopGateway(auth);$('gateway65').textContent='';
   clearTimeout(retryTimer);
   window.TSAVLive?.close($('show-live'));
   window.TSAVChannels?.set(null);
@@ -120,9 +126,14 @@ on($('login'),'submit',async e=>{
   b.disabled=true;auth={key:$('key').value.trim()};
   try{
     msg('Opening booking…');
-    const {user}=await api({action:'login'});
+    const {user,gateways65}=await api({action:'login'});
     const planner=['admin','planner'].includes(user.role);
     auth.user=user;
+    if($('pair65').checked&&gateways65){
+      try{await window.TSAVStations.pair(auth,'',gateways65)}
+      catch(error){signout();throw error}
+      window.TSAVStations.gatewayLabel(auth,$('gateway65'));
+    }
     $('key').value='';$('who').textContent=user.name+' / '+user.role;
     $('booking').hidden=$('exit').hidden=false;$('login').hidden=true;msg('');
     if(user.role!=='client')stopHeart=window.TSAVStations?.start(planner?'Web planner':'Web crew',api,()=>auth&&({sync:navigator.onLine?'Connected':'Offline',rtt:auth.rtt}));

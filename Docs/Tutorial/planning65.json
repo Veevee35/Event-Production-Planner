@@ -1,0 +1,136 @@
+[
+  {
+    "id": "builder65",
+    "title": "Generate a show from a brief",
+    "intro": "Start with the audience, venue, available budget and production requirements. Create a working booking and an editable 3D room.",
+    "image": "Builder65.png",
+    "caption": "The concept plan shows the stage, audience area and FOH. Compare allowances with the budget and check native layout dimensions.",
+    "steps": [
+      {
+        "title": "Enter the production brief",
+        "body": "Open **Show Operations > Show & crew > Show builder > Edit brief**. Enter a new name, venue, event type, attendance, room dimensions in feet, client budget, hourly rate, venue access and running time. Choose departments and camera count. Recording requires video."
+      },
+      {
+        "title": "Generate and review",
+        "body": "Choose **Generate plan**. Review estimated labor, the stage allowance and projected rehearsal and doors. Choose **Preview native layout** to check the 3D layout and update the stage estimate. If the native layout cannot fit, adjust the brief before building."
+      },
+      {
+        "title": "Check the pull",
+        "body": "Choose **Edit line** to map a requirement to an existing product in that category, adjust its quantity or replace a sample rate. A zero quantity excludes the line. Regenerating the brief resets overrides. The budget is a target and the tool flags overruns."
+      },
+      {
+        "title": "Create a new booking",
+        "body": "Choose **Create booking** after checking the time window. This adds an independent calendar reservation, an installation plan, readiness tasks, an initial pull, crew positions and budget lines. Verify unknown stock counts. Replace open roles using **Crew > Edit & assign** and check rates and overtime in Budget."
+      },
+      {
+        "title": "Build the room",
+        "body": "In an empty project, choose **Build 3D room** and confirm. Review, edit and save the design in the main window. Choose **Link saved show**, select the new booking in the destination list and review the new equipment quantities. Refresh the budget after linking."
+      }
+    ],
+    "check": "The room opens in the 3D editor. The selected booking has one reservation window, a reviewed equipment list and a crew schedule."
+  },
+  {
+    "id": "optimize65",
+    "title": "Optimize a combined equipment pull",
+    "intro": "Compare technically compatible combinations against dated inventory. Use different priorities for a tight truck or a short setup.",
+    "image": "Optimize65.png",
+    "caption": "The optimizer compares the current and proposed totals and lists each quantity to substitute.",
+    "steps": [
+      {
+        "title": "Prepare the profiles",
+        "body": "Select a dated booking in **Show Operations > Warehouse > Equipment optimizer**. Choose a warehouse product and **Edit profile**. Enter family, interface, show cost, setup minutes, watts, weight, dimensions and output rating for the requested unit and each candidate. Use the same output measure within a family."
+      },
+      {
+        "title": "Set the priority",
+        "body": "Choose **Balanced**, **Cost**, **Truck space**, **Power** or **Setup time**. The calculation first covers shortages where possible, then minimizes the selected measure across competing requests. Balanced uses equal weights after scaling each measure within the family."
+      },
+      {
+        "title": "Inspect the combination",
+        "body": "Check the four totals and each proposed quantity. Volume is calculated from product dimensions. Review shipping cases separately. Incomplete profiles, unverified stock or existing commitments can limit combinations. Resolve any remaining shortage before dispatch."
+      },
+      {
+        "title": "Apply and review",
+        "body": "Use **Export CSV** for review. Confirm compatibility with the department lead. Choose **Review combination > Apply combination** to update inventory reservations. Recheck the actual room, technical rider, patch, cases, power, budget and paperwork in **Change impact**."
+      }
+    ],
+    "check": "The revised quantities appear in Inventory and the substitution record is visible in Substitutions."
+  },
+  {
+    "id": "book65",
+    "title": "Issue a printable production book",
+    "intro": "Compile current drawings, cable routes, patch sheets, schedules, assignments and emergency contacts for the crew.",
+    "image": "Book65.png",
+    "caption": "The preview shows the available room drawing, chapter counts and open checks before export.",
+    "steps": [
+      {
+        "title": "Gather the source data",
+        "body": "Choose the booking in Show Operations. Save and link the room or choose **Refresh gear**. Check Calendar, Crew, Readiness, Cable trace and the technical rider. Open **Show & crew > Production book**."
+      },
+      {
+        "title": "Review the drawings",
+        "body": "Check the plan preview against the room. A linked room supplies equipment centers in plan and elevation and a numbered position register. A builder concept appears if the room has no linked positions. Review open checks and pending line tests."
+      },
+      {
+        "title": "Set the issue",
+        "body": "Choose **Edit issue details**. Enter a revision, venue address, duty and emergency contacts, medical point, meeting point and distribution notes. Confirm these with the venue. Include crew contact details only for authorized recipients."
+      },
+      {
+        "title": "Print a controlled copy",
+        "body": "Choose **Export book > Export HTML**. Open the saved file in Exports. Follow chapter links to inspect the signal diagrams, patch and case list. Use browser Print to print or save a PDF. Reissue after schedule, design or personnel changes."
+      }
+    ],
+    "check": "The exported book opens offline, shows the intended issue and contains only the crew details authorized for this copy."
+  },
+  {
+    "id": "critical65",
+    "title": "Trace a delay to rehearsal and doors",
+    "intro": "Find the tasks with no scheduling flexibility and rehearse a late start without moving the published calls.",
+    "image": "Critical65.png",
+    "caption": "Orange bars show zero float. The milestone table compares baseline and delayed timings.",
+    "steps": [
+      {
+        "title": "Build the sequence",
+        "body": "Open **Trucks & field > Load-in**. Set venue access, crew capacity, task duration and prerequisites. Enter exclusive areas, leads and required cases where relevant. Check outbound truck arrival and unload order."
+      },
+      {
+        "title": "Read the path",
+        "body": "Open **Show & crew > Critical path**. Review the estimated finish, margin to rehearsal and the constraints table. Orange tasks have no float. Blue labels show the remaining minutes for the current resource order."
+      },
+      {
+        "title": "Try a delay",
+        "body": "Choose **Simulate delay**. Check rehearsal time and duration and the doors target. Select a task and add minutes, then choose **Recalculate**. Compare baseline and proposed times. With a 15-minute margin and another 15 minutes after rehearsal, a 45-minute critical delay can push doors 15 minutes late."
+      },
+      {
+        "title": "Reconcile the calendar",
+        "body": "Choose **Export CSV** to share the analysis. **Review calendar update > Update calendar** updates installation calls only. The exercise leaves the base durations, rehearsal and doors unchanged. Adjust confirmed durations in Load-in and inform the crew. Use **Reset to calendar** to refresh milestone targets."
+      }
+    ],
+    "check": "You can identify the task controlling the finish and explain the estimated effect of a delay on doors."
+  },
+  {
+    "id": "predict65",
+    "title": "Estimate a show from previous results",
+    "intro": "Use comparable completed bookings to estimate labor, setup duration, overtime, headcount and profit and flag equipment risk.",
+    "image": "Predict65.png",
+    "caption": "The evidence table shows how many earlier bookings support each metric, alongside the current inventory check.",
+    "steps": [
+      {
+        "title": "Record prior results",
+        "body": "Enter completed shifts in **Financials > Timecards**, actual setup in **Scorecards** and reviewed actual expenses and revenue in **Post-show**. Reconcile outstanding variances. Missing measurements stay blank."
+      },
+      {
+        "title": "Select the upcoming event",
+        "body": "Verify dates, planned hours, revenue and equipment quantities. Open **Financials > Show predictions**. The tool weights earlier productions by product mix, scale, venue and event type. It considers up to twelve comparable bookings."
+      },
+      {
+        "title": "Read the evidence",
+        "body": "Inspect the sample count and range for each estimate. A margin requires reconciled actuals. Predicted profit applies the weighted historical margin to the current planned revenue. Treat fewer than three samples as preliminary."
+      },
+      {
+        "title": "Investigate shortages",
+        "body": "Check the dated shortage and how many prior productions ordered that item. Prior orders can reflect a deliberate rental. Review current conflicts in **Inventory**, then choose **Export CSV** to share the assumptions before changing the staffing plan or quote."
+      }
+    ],
+    "check": "Each estimate has traceable examples or an explicit missing-data indication. No crew, stock or quote changes are applied automatically."
+  }
+]

@@ -290,6 +290,40 @@ void UTSAVPlanningSubsystem::CloseWindow()
     PlannerWindow.Reset();PlannerView.Reset();
 }
 
+int32 UTSAVPlanningSubsystem::Workspace65(bool Save)
+{
+    auto* Host=TSAVPlannerWindows::Workbench(GetWorld());
+    if(!Host)return -1;
+    if(auto W=ScheduleWindow.Pin())
+    {
+        auto File=FPaths::GeneratedConfigDir()/TEXT("Operations65.ini");
+        if(Save)
+        {
+            FVector2D P=W->GetPositionInScreen(),S=W->GetSizeInScreen();
+            FFileHelper::SaveStringToFile(FString::Printf(TEXT("%i %i %i %i"),int32(P.X),int32(P.Y),int32(S.X),int32(S.Y)),*File);
+        }
+        else
+        {
+            FString Values; TArray<FString> V;
+            if(FFileHelper::LoadFileToString(Values,*File)&&Values.ParseIntoArrayWS(V)==4)
+            {
+                FSlateRect Area=FSlateApplication::Get().GetWorkArea(FSlateRect(FCString::Atoi(*V[0]),FCString::Atoi(*V[1]),FCString::Atoi(*V[0])+100,FCString::Atoi(*V[1])+100));
+                W->ReshapeWindow({FMath::Clamp(float(FCString::Atoi(*V[0])),Area.Left,Area.Right-100),FMath::Clamp(float(FCString::Atoi(*V[1])),Area.Top,Area.Bottom-100)},
+                  {double(FMath::Clamp(FCString::Atoi(*V[2]),600,12000)),double(FMath::Clamp(FCString::Atoi(*V[3]),360,8000))});
+            }
+        }
+    }
+    return Host->Layout65(Save,[this](FString Dept){
+        if(Dept.IsEmpty())OpenPlanner();
+        else if(TSAVPlannerWindows::Names.Contains(Dept)&&!Detached.Contains(Dept))
+        {
+            OpenPlanner();
+            ShowWindowFor(Origin+TEXT("/#")+Secret+TEXT("!")+Dept,Dept,false);
+            if(auto Main=PlannerView.Pin()) Main->ExecuteJavascript(FString::Printf(TEXT("window.dispatchEvent(new CustomEvent('tsavtabout',{detail:'%s'}))"),*Dept));
+        }
+    });
+}
+
 bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
     const FString Directory=UTSAVProjectSubsystem::GetProjectsDirectory()/TEXT("Exports");

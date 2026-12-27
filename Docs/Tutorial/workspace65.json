@@ -1,0 +1,132 @@
+[
+  {
+    "id": "search65",
+    "title": "Find a booking, person or tool",
+    "intro": "Use a name or a few related words to open a tool, switch bookings or start a lesson.",
+    "image": "Search65.png",
+    "caption": "Results show the source next to the name. The same search can find a booking, items in its schedule and a warehouse product.",
+    "steps": [
+      {
+        "title": "Open production search",
+        "body": "In **Show Operations** or **Show Planner**, press **Ctrl+K** or choose **Search** in the top bar. In the main 3D window, press **Ctrl+K** and choose **Search bookings, equipment, crew and cables in Operations**."
+      },
+      {
+        "title": "Narrow the results",
+        "body": "Enter part of a name. Try a booking name and venue, an operator and role, or the word `lesson` and a topic. Every word must match. Check the type and booking beside each result before opening it."
+      },
+      {
+        "title": "Open the right record",
+        "body": "Use the up and down arrows, then press **Enter**. You can also click a result. A crew assignment opens Crew for the corresponding booking. Look for the matching row and confirm the show name before editing."
+      },
+      {
+        "title": "Look in the other window",
+        "body": "Open **Show Planner** and **Show Operations** in the same session to search across both windows when available. If a result is missing, choose **Open Show Planner** or **Search Operations** and repeat the search there. Press **Esc** to dismiss search."
+      }
+    ],
+    "check": "The intended tool opens with the correct booking selected, or the matching lesson appears."
+  },
+  {
+    "id": "role65",
+    "title": "Choose a role and working mode",
+    "intro": "Bring the tools for your current job to the front and keep the full set of departments available.",
+    "image": "Role65.png",
+    "caption": "Director starts in Live mode with Show caller, Shot director, Intercom and the crew roster close at hand.",
+    "steps": [
+      {
+        "title": "Open the role list",
+        "body": "In Show Operations or Show Planner, select **Dashboard**. If a role name already appears in the top bar, choose that name. The **Role** selector is at the top of the dashboard."
+      },
+      {
+        "title": "Set up for a live show",
+        "body": "Choose **Director**. The dashboard switches to **Live**. In Show Operations, choose **Show caller** or **Intercom** to open the corresponding tool. A role changes shortcuts and widgets. It grants no additional access."
+      },
+      {
+        "title": "Move to the next task",
+        "body": "Choose **Design**, **Engineering**, **Management**, **Deployment** or **Live** in the top bar. Your selected role stays in place. The mode brings related tools into the dashboard. On wider screens, up to three shortcuts appear in the top bar."
+      },
+      {
+        "title": "Return to a general view",
+        "body": "Open the dashboard and select **All departments** to start in Management. The app remembers the role and mode locally. Each combination keeps separate widget choices in Show Operations and Show Planner."
+      }
+    ],
+    "check": "Switch from Director to another role and back. The default mode and shortcuts change with the role."
+  },
+  {
+    "id": "dashboard65",
+    "title": "Customize a dashboard",
+    "intro": "Arrange the tools you use most often and check a booking or task count before opening the full tool.",
+    "image": "Dashboard65.png",
+    "caption": "A larger Show builder card leads this Management dashboard. Each numbered card opens a tool.",
+    "steps": [
+      {
+        "title": "Pick the workspace",
+        "body": "Choose **Management** in Show Operations. Select **All departments** under Role if you want the standard management tools. The dashboard shows counts or short descriptions for its cards."
+      },
+      {
+        "title": "Add and arrange widgets",
+        "body": "Choose **Add a widget** and select **Show builder**. Drag the card onto the first card to move it to the front. Drag its lower right corner to resize it. Use the small **x** to remove an unwanted card."
+      },
+      {
+        "title": "Reopen the dashboard",
+        "body": "Choose a card title to open the tool. Reopen **Dashboard** or your role name. Your arrangement is saved automatically for this role, mode and window type. A Windows desk layout is saved separately."
+      },
+      {
+        "title": "Restore the defaults",
+        "body": "Choose **Reset widgets** only if you want to discard the card order, sizes and tool selection in this dashboard. Return to the same mode and check the default cards. Other role and mode combinations keep their settings."
+      }
+    ],
+    "check": "The widget opens its tool. Reopening the same dashboard restores the arrangement until you reset it."
+  },
+  {
+    "id": "layout65",
+    "title": "Save and restore the Windows desk",
+    "intro": "Return to a useful 3D viewpoint and reopen a set of Workbench tools after another task.",
+    "image": "Layout65.png",
+    "caption": "The confirmation beside the two layout buttons reports how many available tabs were saved with the viewer position.",
+    "steps": [
+      {
+        "title": "Arrange the desk",
+        "body": "Open the Windows application and position the viewer in the 3D room. Set the viewing angle and lens. Open the Workbench tools you need, move their windows and arrange the tabs and groups. Detach a planner department if useful. Keep Show Operations open to include its window size and position."
+      },
+      {
+        "title": "Save this arrangement",
+        "body": "In Show Planner or Show Operations, select **Dashboard** or the current role name. Choose **Save desk layout**. Read the tab count beside the buttons. Saving again replaces the last Windows arrangement. Save the actual project separately."
+      },
+      {
+        "title": "Try a different view",
+        "body": "Close the dashboard. Move the viewer, reposition a window or open another tool. Reopen the same room if you changed projects. Keep Show Operations open if you want its saved size and position restored."
+      },
+      {
+        "title": "Restore and inspect",
+        "body": "Choose **Restore desk layout**. Check the viewpoint, window positions, tab order, groups and detached departments. The app retains current drafts and skips tabs it cannot resolve. If a tab is missing, reopen its tool or check that the referenced object exists in this room."
+      }
+    ],
+    "check": "The viewer returns to the saved angle and position. Available tabs reappear and the status reports the restored count."
+  },
+  {
+    "id": "guide65",
+    "title": "Follow a lesson inside the app",
+    "intro": "Read a guided walkthrough beside the active tool and use its final check to verify your work.",
+    "image": "Guide65.png",
+    "caption": "An orange outline identifies a relevant control. The lesson card shows your current step and the next action.",
+    "steps": [
+      {
+        "title": "Choose a tool",
+        "body": "Open a tool such as **Show & crew > Show builder**. Choose **Guide** in the workspace bar. A lesson opens beside the current tool. If the tool has no dedicated lesson, the general workspace guide opens."
+      },
+      {
+        "title": "Follow the highlighted control",
+        "body": "Read the step and look for the orange outline. It points to a matching visible control or the active tool. Perform the action yourself. Finish any open form before returning to the lesson."
+      },
+      {
+        "title": "Move at your own pace",
+        "body": "Choose **Next** for another instruction or **Back** to reread a step. Read the check on the final step and verify the result. Choose **Finish** to dismiss the guide. You can leave earlier with **Close** or **Esc**."
+      },
+      {
+        "title": "Find another topic",
+        "body": "Choose **All lessons** on the card or press **Ctrl+K**. Enter `lesson` and a topic such as `production book`. Select a lesson result to open its first step. Navigate to the relevant tool as needed."
+      }
+    ],
+    "check": "You can start a guide from the active tool, revisit a step and find another lesson by topic."
+  }
+]

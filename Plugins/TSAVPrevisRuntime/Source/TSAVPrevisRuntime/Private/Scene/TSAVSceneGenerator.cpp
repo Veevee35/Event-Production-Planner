@@ -1,6 +1,9 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Scene/TSAVSceneGenerator.h"
 #include "TSAVScenerySurface.h"
+#include "ImageUtils.h"
+#include "Engine/Texture2D.h"
+#include "Misc/Base64.h"
 #include "TSAVCrowdGeometry.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -48,7 +51,11 @@ FTSAVScenicSettings ATSAVSceneGenerator::Preset(ETSAVScenicKind Kind)
 }
 bool ATSAVSceneGenerator::Validate(const FTSAVScenicSettings& Value)
 {
-	return Value.Version==1 && static_cast<uint8>(Value.Kind)<=static_cast<uint8>(ETSAVScenicKind::Rail)
+	return Value.Version==1 && static_cast<uint8>(Value.Kind)<=static_cast<uint8>(ETSAVScenicKind::Trace)
+        && Value.Artwork65.Len()<=4600000 && Value.Trace65.Num()<=500
+        && !Value.Trace65.ContainsByPredicate([](const FVector2D& P){return P.ContainsNaN() || P.GetAbsMax()>100000;})
+        && (Value.Finish65.IsEmpty() || Value.Finish65.Len()==7)
+        && (Value.Kind!=ETSAVScenicKind::Trace || Value.Trace65.Num()>=2)
 		&& FMath::IsFinite(Value.Width) && Value.Width>=1 && Value.Width<=100000
 		&& FMath::IsFinite(Value.Depth) && Value.Depth>=1 && Value.Depth<=100000
 		&& FMath::IsFinite(Value.Height) && Value.Height>=1 && Value.Height<=100000
@@ -82,7 +89,63 @@ void ATSAVSceneGenerator::Rebuild()
 	const int32 NX=Settings.Columns,NY=Settings.Rows;
 	auto* Identity=FindComponentByClass<UTSAVSceneObjectComponent>();
 	Identity->ObjectType=Settings.Kind==ETSAVScenicKind::Stage || Settings.Kind==ETSAVScenicKind::Stairs ? ETSAVObjectType::Stage : Settings.Kind==ETSAVScenicKind::Truss || Settings.Kind==ETSAVScenicKind::TrussRing ? ETSAVObjectType::Truss : ETSAVObjectType::Scenic;
-	switch (Settings.Kind) {
+	Boxes->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    if (Settings.Finish65.Len()==7) Tint(Boxes,FColor::FromHex(Settings.Finish65));
+    switch (Settings.Kind) {
+    case ETSAVScenicKind::Flat:
+        for (int32 I=0;I<NX;I++)
+            Box({0.,W*((I+.5)/NX-.5),H*.5},{D,FMath::Max(.5,W/double(NX)-.4),H});
+        break;
+    case ETSAVScenicKind::Trace:
+        for(int32 I=1;I<Settings.Trace65.Num();++I)
+        {
+            FVector A(Settings.Trace65[I-1],0),B(Settings.Trace65[I],0);
+            if((B-A).Size()<1)continue;
+            Boxes->AddInstance(FTransform((B-A).Rotation(),(A+B)*.5+FVector(0,0,H*.5),FVector((B-A).Size(),D,H)/100.));
+        }
+        break;
+    case ETSAVScenicKind::Portal:
+    {
+        const double Radius=FMath::Min(W*.5,H*.98);
+        const double Beam=FMath::Min(Radius*.8,double(Settings.Thickness));
+        const double Rise=H-Radius, Half=W*.5-Beam*.5;
+        for(double S : {-1.,1.}) Box({0.,S*Half,Rise*.5},{D,Beam,Rise});
+        for(int32 I=0;I<40;I++)
+        {
+            auto Point=[&](double A){return FVector(0,Half*FMath::Cos(A),Rise+(Radius-Beam*.5)*FMath::Sin(A));};
+            FVector A=Point(PI*I/40.),B=Point(PI*(I+1)/40.);
+            Boxes->AddInstance(FTransform(FQuat::FindBetweenNormals(FVector::RightVector,(B-A).GetSafeNormal()),
+                (A+B)*.5,FVector(D,(B-A).Size()+Beam*.086,Beam)/100.));
+        }
+        break;
+    }
+    case ETSAVScenicKind::Sign:
+    case ETSAVScenicKind::Underlay:
+    {
+        bool Floor=Settings.Kind==ETSAVScenicKind::Underlay;
+        if(!Floor)Box({0.,0.,H*.5},{D,W,H});
+        TArray<uint8> Bytes;
+        if(!FApp::CanEverRender() || !FBase64::Decode(Settings.Artwork65,Bytes) || Bytes.Num()<12 || Bytes[0]!=0xff || Bytes[1]!=0xd8)break;
+        auto* Picture=FImageUtils::ImportBufferAsTexture2D(Bytes);
+        auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/TSAVLEDTools/Materials/M_TSAV_LEDCanvasVideo.M_TSAV_LEDCanvasVideo"));
+        if(!Picture || !Mat)break;
+        const FVector Center=Floor?FVector(0,0,0):FVector(D*.5+.25,0,H*.5);
+        const FVector R(0,W*.5,0), U=Floor?FVector(-D*.5,0,0):FVector(0,0,H*.5);
+        TArray<FVector> V={Center-R+U,Center+R+U,Center+R-U,Center-R-U};
+        TArray<int32> Tri={0,1,2,0,2,3,2,1,0,3,2,0};
+        TArray<FVector2D> UV={{0,0},{1,0},{1,1},{0,1}};
+        Cloth->CreateMeshSection_LinearColor(0,V,Tri,TArray<FVector>(),UV,TArray<FLinearColor>(),TArray<FProcMeshTangent>(),false);
+        if(auto* Inst=Cloth->CreateDynamicMaterialInstance(0,Mat))
+        {
+            Inst->SetTextureParameterValue(TEXT("MediaTexture"),Picture);
+            for(const TCHAR* Name:{TEXT("CanvasVisible"),TEXT("CanvasScaleX"),TEXT("CanvasScaleY")})Inst->SetScalarParameterValue(Name,1.f);
+            Inst->SetScalarParameterValue(TEXT("SubpixelStrength"),0);
+            Inst->SetScalarParameterValue(TEXT("EmissiveStrength"),Floor?.48f:1.2f);
+            Inst->SetScalarParameterValue(TEXT("SurfaceResolutionX"),Picture->GetSizeX());
+            Inst->SetScalarParameterValue(TEXT("SurfaceResolutionY"),Picture->GetSizeY());
+        }
+        break;
+    }
 	case ETSAVScenicKind::Stage:
 		Box(FVector(0,0,H-T*0.5f),FVector(W,D,T));
 		for (int32 X : {-1,1}) for (int32 Y : {-1,1}) Box(FVector(X*(W-T)*0.5f,Y*(D-T)*0.5f,(H-T)*0.5f),FVector(T,T,FMath::Max(0.1f,H-T)));

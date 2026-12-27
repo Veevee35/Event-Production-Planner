@@ -9,7 +9,10 @@ function set(session,show){
   active?.destroy();active=null;
   if(allowed)active=create(session,show.id,show.name);
 }
-function create({origin=location.origin,key,user},show,name){
+function create(session,show,name){
+  const {origin=location.origin,key,user}=session;
+  const endpoint=()=>session.route65?.active||origin;
+  const route65=session.route65;
   const manager=['admin','planner'].includes(user.role);
   const root=document.createElement('aside');
   root.id='crew-radio';
@@ -155,6 +158,17 @@ function create({origin=location.origin,key,user},show,name){
             </div>
             <small class="rc-format"></small>
             <small class="rc-quality63"></small>
+            <div class="rc-protect65">
+              <label><input type="checkbox" class="rc-dynamic65" checked> Per-speaker buffering</label>
+              <small class="rc-targets65">Set a minimum under Buffer. Automatic protection follows each voice up to 100 ms.</small>
+            </div>
+          </details>
+          <details class="rc-strip65">
+            <summary>Mic processing</summary>
+            <small>Use headphones. Start with sidetone off. Leave voice to change noise suppression and automatic gain in Audio setup.</small>
+            <div class="rc-sliders65"></div>
+            <div class="rc-row"><button type="button" class="rc-flat65">Reset strip</button><button type="button" class="rc-speech65">Speech preset</button></div>
+            <small class="rc-stripnote65"></small>
           </details>
           <div class="rc-tools">
             <details class="rc-activity63" hidden>
@@ -440,9 +454,9 @@ function create({origin=location.origin,key,user},show,name){
     const command=speakers.filter(m=>m.priority).map(m=>m.name);
     if(command.length||priority)floor.textContent='Priority · '+(priority?'You':command.join(', '))+' · '+floor.textContent;
     const setup=find('.rc-setup');
-    for(const el of setup.querySelectorAll('select,input,button'))if(el!==buffer)el.disabled=!!voice||starting;
+    for(const el of setup.querySelectorAll('select,input,button'))if(el!==buffer&&!el.classList.contains('rc-dynamic65'))el.disabled=!!voice||starting;
     find('.rc-format').textContent=(usingOpus()?'Opus · '+(studio?.rate()||24)+' kb/s target':'PCM · 256 kb/s')+
-      (voice?.mic?.native?' · Windows microphone':'')+' · '+((studio?.frames()||Number(buffer.value))*20)+' ms buffer';
+      (voice?.mic?.native?' · Windows microphone':'')+' · '+(find('.rc-dynamic65').checked?Number(buffer.value)*20+' ms minimum':(studio?.frames()||Number(buffer.value))*20+' ms buffer');
     consoleStatus();
     studio?.status();crew64?.state();
     statusPack();
@@ -521,7 +535,11 @@ function create({origin=location.origin,key,user},show,name){
   };
   function watch(delay){
     clearTimeout(deadline);
-    deadline=setTimeout(reconnect,delay);
+    deadline=setTimeout(()=>{
+      const base=endpoint();
+      reconnect();
+      if(route65)window.TSAVStations?.switchGateway(session,base);
+    },delay);
   }
   // Saved direct messages use account IDs, never labels or the active call.
   const online=id=>members.find(m=>m.id===id);
@@ -1043,7 +1061,7 @@ function create({origin=location.origin,key,user},show,name){
       note.textContent=change.op?'Saving…':'Loading…';
       warning.hidden=true;
       try{
-        const response=await fetch(origin+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+        const response=await fetch(endpoint()+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
           headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},signal:controller.signal,
           body:JSON.stringify({action:'intercom',show,detail64:true,...(change.op?{version:config.version,...change}:{})})});
         const body=await response.json();
@@ -1123,7 +1141,8 @@ function create({origin=location.origin,key,user},show,name){
     clearTimeout(retry);
     alert.textContent='';joined=true;
     status(attempt?'Reconnecting…':'Connecting…');
-    const url=new URL('/channels',origin);
+    const serverBase=endpoint();
+    const url=new URL('/channels',serverBase);
     url.protocol=url.protocol==='https:'?'wss:':'ws:';
     let current;
     try{current=new WebSocket(url)}
@@ -1144,8 +1163,14 @@ function create({origin=location.origin,key,user},show,name){
         return;
       }
       reconnect();
+      if(route65)window.TSAVStations?.switchGateway(session,serverBase);
     };
   }
+  if(route65)route65.change=()=>{
+    if(!joined)return;
+    if(ws)reconnect();
+    status('Gateway changed · restoring crew with microphone off.');
+  };
   function reconnect(){
     if(!joined)return;
     studio.pause();
@@ -1268,7 +1293,7 @@ function create({origin=location.origin,key,user},show,name){
     if(!privateCall&&!muted)studio.mix(mix);
     voice.listening=new Set(mix.map(r=>r.id));
     voice.codec?.clear(voice.listening);
-    voice.push({mix,buffer:studio.frames()});
+    voice.push({mix,buffer:studio.frames(),dynamic:dynamic65.checked,minimum:Number(buffer.value)});
   }
   function clearAudio(){
     if(voice){
@@ -1279,7 +1304,49 @@ function create({origin=location.origin,key,user},show,name){
     voice?.codec?.clear();
     voice?.push({clear:true});
   }
-  buffer.onchange=()=>{clearAudio();refreshMix();update()};
+  const dynamic65=find('.rc-dynamic65'),depthText=find('.rc-targets65');
+  function depths65(depths=[]){
+    depthText.textContent=!dynamic65.checked?'Shared playback target. Adaptive network may adjust it.':
+      !depths.length?'Per voice · '+(Number(buffer.value)*20)+' ms minimum, up to 100 ms':
+      depths.length+' active · '+Math.min(...depths)+'–'+Math.max(...depths)+' ms playback targets';
+  }
+  dynamic65.onchange=buffer.onchange=()=>{clearAudio();refreshMix();depths65();update()};
+  depths65();
+  const strips65=[
+    ['gain','Mic gain',-24,18,0,' dB'],
+    ['gate','Noise gate',-72,-18,-72,' dBFS'],
+    ['threshold','Compressor threshold',-36,0,-18,' dBFS'],
+    ['ratio','Ratio',1,8,1,':1'],
+    ['limit','Peak limiter',-18,0,-1,' dBFS'],
+    ['side','Sidetone',0,40,0,'%']
+  ];
+  const inputs65=new Map();
+  function apply65(preset){
+    const config={};
+    strips65.forEach(([key,label,min,max,initial,unit],i)=>{
+      const {slider,read}=inputs65.get(key);
+      if(preset)slider.value=String(preset[i]??initial);
+      const value=Number(slider.value);
+      config[key]=value;
+      read.textContent=key==='gate'&&value===-72||key==='ratio'&&value===1?'Off':value+unit;
+      slider.setAttribute('aria-valuetext',read.textContent);
+      slider.disabled=bridge.checked;
+    });
+    find('.rc-stripnote65').textContent=bridge.checked?'Bypassed for the external bridge. Use the bridge input trim.':
+      config.side?'Local sidetone during transmission only. Keep headphones on.':'Sidetone off. Test your voice under Line check & diagnostics.';
+    voice?.push({strip65:bridge.checked?{gate:-72}:config});
+  }
+  for(const [key,label,min,max,initial] of strips65){
+    const line=document.createElement('label'),slider=document.createElement('input'),read=document.createElement('output');
+    slider.type='range';slider.setAttribute('aria-label',label);slider.min=min;slider.max=max;slider.value=initial;
+    slider.className='rc-strip65-'+key;
+    slider.oninput=()=>apply65();
+    line.append(label,read,slider);
+    find('.rc-sliders65').append(line);
+    inputs65.set(key,{slider,read});
+  }
+  find('.rc-speech65').onclick=()=>apply65([0,-48,-18,3,-3,0]);
+  find('.rc-flat65').onclick=()=>apply65([]);
   find('.rc-codec').onchange=update;
   function usingOpus(){
     if(!opus||find('.rc-codec').value!=='auto'||voice?.pcmOnly)return false;
@@ -1336,7 +1403,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   function writePCM(pcm,id){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
-    if(ws.bufferedAmount>=3200){txDrops++;return}
+    if(ws.bufferedAmount>=3200){txDrops++;window.TSAVStations?.drop?.(session);return}
     const exclusive=studio.ifbSend()?.call||(privateVoice()&&call.state==='active'?call.call:0);
     if(exclusive){
       if(pcm.byteLength!==640)return;
@@ -1348,7 +1415,7 @@ function create({origin=location.origin,key,user},show,name){
   }
   function sendOpus(data,id){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
-    if(ws.bufferedAmount>=3200){txDrops++;return}
+    if(ws.bufferedAmount>=3200){txDrops++;window.TSAVStations?.drop?.(session);return}
     const target=new DataView(data.buffer).getUint32(0,true);
     if(studio.ifbSend()?studio.ifbSend().call===target:
         privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
@@ -1374,18 +1441,19 @@ function create({origin=location.origin,key,user},show,name){
           await ctx.audioWorklet.addModule('/channel-audio.js');
           if(current!==voice)return;
           const node=new AudioWorkletNode(ctx,'planner-voice',{outputChannelCount:[2],channelCount:1,channelCountMode:'explicit'});
-          node.port.onmessage=e=>write(e.data.pcm,e.data.token);
+          node.port.onmessage=e=>{if(current===voice)e.data.depths?depths65(e.data.depths):write(e.data.pcm,e.data.token)};
           current.node=node;
           current.push=data=>node.port.postMessage(data);
         }catch{ /* Older embedded browsers may expose only part of AudioWorklet. */ }
       }
       if(current!==voice)return;
       if(!current.node){
-        const io=new TSAVRadioAudio(ctx.sampleRate,write);
+        const io=new TSAVRadioAudio(ctx.sampleRate,write,depths=>{if(voice===current)depths65(depths)});
         current.node=ctx.createScriptProcessor(512,1,2);
         current.node.onaudioprocess=e=>io.process(e.inputBuffer.getChannelData(0),e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1));
         current.push=data=>io.receive(data);
       }
+      apply65();
       const sink=outputDevice.value;
       if(sink&&ctx.setSinkId){
         await ctx.setSinkId(sink);
@@ -1418,6 +1486,7 @@ function create({origin=location.origin,key,user},show,name){
     openingMic=false;update();
   }
   function closeVoice(){
+    depths65();
     studio?.voiceClosed();
     closePack();
     closeMic();
@@ -1874,7 +1943,7 @@ function create({origin=location.origin,key,user},show,name){
     }else{
       for(const c of ['.rc-noise','.rc-echo','.rc-agc'])find(c).checked=true;
     }
-    bridgeReport();update();
+    apply65();bridgeReport();update();
   };
   inputDevice.onchange=outputDevice.onchange=()=>{bridgeReport();update()};
   function deviceChange(){
@@ -2595,7 +2664,7 @@ function create({origin=location.origin,key,user},show,name){
       ifbButton.textContent=outgoing?'Release IFB':'Hold IFB';
       ifbButton.setAttribute('aria-pressed',String(!!outgoing));
       quality.textContent=adapt.checked?'Automatic · '+['Normal','Moderate','Busy','Constrained'][level]+
-        ' · Buffer setting is the minimum.':'Fixed settings';
+        ' · Buffer sets the minimum.':'Fixed settings';
       drawTally(false);
     }
     function tick(now){
@@ -2975,7 +3044,7 @@ function create({origin=location.origin,key,user},show,name){
       catalog:catalog64,disconnect:disconnect64,role:()=>post.value===recipient?selected()?.post:undefined};
   }
 
-  studio=createStudio();crew64=createCrew64();
+  studio=createStudio();crew64=createCrew64();apply65();
   const visibility=()=>{if(document.hidden){stopTest();release()}else markRead()};
   const stopAudio=()=>{if(privateVoice())hangUp();else closeVoice()};
   const hide=()=>leave('Rejoin to chat with the crew.');
@@ -2994,6 +3063,7 @@ function create({origin=location.origin,key,user},show,name){
       closeMic();return true;
     },
     destroy(){
+      if(route65)delete route65.change;
       leave();board.destroy();clearInterval(healthTimer);navigator.mediaDevices?.removeEventListener?.("devicechange",deviceChange);drafts.clear();dmDrafts.clear();root.remove();
       window.removeEventListener('blur',releaseHold);
       window.removeEventListener('pagehide',hide);

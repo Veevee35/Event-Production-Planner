@@ -1,0 +1,136 @@
+[
+  {
+    "id": "qualify65",
+    "title": "Test the crew network before doors",
+    "intro": "Check how each connected view reaches the actual server. Run this during rehearsal because every station sends traffic.",
+    "image": "Qualify65.png",
+    "caption": "Two rehearsal stations reported over HTTP. Match the six-character IDs to the workstation list and follow up on missing reports.",
+    "steps": [
+      {
+        "title": "Bring the stations online",
+        "body": "Have each operator sign in on the equipment and network they will use. An administrator opens **Show Operations > Project & sync > Production server** or **Workstations** in the web companion."
+      },
+      {
+        "title": "Start the check",
+        "body": "Open **Network qualification** and select **Test connected stations**. Keep the views awake. During the next 60 seconds each reporting view starts 20 requests and transfers 256 KiB in each direction."
+      },
+      {
+        "title": "Read the results",
+        "body": "Check **Review** rows first. Look for missed requests, round-trip p95 above 150 ms, variation above 25 ms or a missing transfer. Compare upload and download rates in Mbps across seats. A missing station needs a separate check."
+      },
+      {
+        "title": "Check packet loss if needed",
+        "body": "HTTP can hide lost packets through retries. For a standalone host with a UDP listener, run **reliability65.py** on the crew PC as described in Comms65.md. Use **Refresh** to see missed UDP round trips out of 80."
+      },
+      {
+        "title": "Keep a baseline",
+        "body": "Choose **Export results** before starting another run. Move a problem station to a known good connection and compare results."
+      }
+    ],
+    "check": "Account for every expected view, then rehearse simultaneous talk and a shared edit with the full crew."
+  },
+  {
+    "id": "jitter65",
+    "title": "Smooth uneven arrivals per speaker",
+    "intro": "A wireless caller may need a longer playback delay than someone on a wired connection. Let the receiver adjust each voice independently.",
+    "image": "Jitter65.png",
+    "caption": "A 60 ms minimum leaves room to absorb bursts. The line below Per-speaker buffering shows the current range across active voices.",
+    "steps": [
+      {
+        "title": "Prepare the receiver",
+        "body": "On a shared booking, open **Crew channels**, select **Join** and expand **Audio setup**. Fit headphones and start with the listening level low."
+      },
+      {
+        "title": "Choose a minimum",
+        "body": "Select **60 ms** under **Buffer** and leave **Per-speaker buffering** checked. Adjust during a break because changing this setting clears queued audio."
+      },
+      {
+        "title": "Compare voices",
+        "body": "Choose **Join voice** and listen to two crew members. The display counts active streams. Each target can rise in 20 ms steps to 100 ms and falls toward the minimum after steadier arrivals."
+      },
+      {
+        "title": "Investigate persistent gaps",
+        "body": "Open **Line check & diagnostics** and compare drops and timing. Turn off **Per-speaker buffering** to try one shared target. For a fixed buffer, leave voice and also clear **Adaptive network** before rejoining."
+      }
+    ],
+    "check": "Confirm that both speakers are intelligible during a count-in. A higher minimum trades faster responses for more protection against bursts."
+  },
+  {
+    "id": "processing65",
+    "title": "Set microphone levels and sidetone",
+    "intro": "Tune a voice microphone on the Windows desk or in the browser. Start with a private headset check.",
+    "image": "Processing65.png",
+    "caption": "Speech preset sets a gate, compression and a peak limit. Sidetone has been nudged up from zero for this headphone test.",
+    "steps": [
+      {
+        "title": "Prepare a muted microphone",
+        "body": "Join **Crew channels**. Under **Audio setup**, choose the input and headset. Decide on noise suppression and automatic gain before **Join voice**. Choose **Enable mic** and keep talk closed."
+      },
+      {
+        "title": "Listen locally",
+        "body": "Open **Mic processing** and choose **Speech preset**. Under **Line check & diagnostics**, select **Test headset for 10 s**. Speak quietly, then at calling level. Keep headphones on."
+      },
+      {
+        "title": "Adjust for the room",
+        "body": "Use **Mic gain** for the overall level. Lower **Noise gate** if quiet words vanish. Reduce the compressor threshold or increase the ratio to soften loud calls. The peak limiter caps the output. Repeat the local check."
+      },
+      {
+        "title": "Add a little return",
+        "body": "Confirm the destination with a listener. During a deliberate transmission, raise **Sidetone** slowly to hear your own voice locally. Mute when finished. Use **Reset strip** to remove the preset. External bridge inputs use their own trim."
+      }
+    ],
+    "check": "Confirm with a listener that word endings survive, loud speech stays clear and sidetone stops when you mute."
+  },
+  {
+    "id": "gateway65",
+    "title": "Rehearse a backup gateway",
+    "intro": "Keep a second trusted path to the same service available and practice returning to monitoring with the microphone off.",
+    "image": "Gateway65.png",
+    "caption": "The web companion identifies the active backup after a rehearsal interruption. The address shown is a local test address.",
+    "steps": [
+      {
+        "title": "Pair the listeners",
+        "body": "Ask the server operator to configure both trusted gateway origins on the workers using Comms65.md. Both paths must serve the same live workspace. The alternate receives your access key."
+      },
+      {
+        "title": "Verify at sign-in",
+        "body": "Use the primary gateway. Leave the paired gateway option selected on the web or use the configured pair on the desktop. Enter **Backup gateway (optional)** only for an approved second address. Look for **Backup verified**."
+      },
+      {
+        "title": "Rehearse the change",
+        "body": "Before **Join voice**, check **Audio setup > Rejoin audio**. With a test booking, have the operator interrupt only the primary route. Wait for **Backup active** and check the address. Rejoin listening manually if the browser requires it."
+      },
+      {
+        "title": "Confirm before talking",
+        "body": "Check the booking, latest revision, channel assignments and return audio. Confirm that the microphone is off. Only then use **Enable mic** and deliberately open talk. Reestablish private calls or feeds separately."
+      }
+    ],
+    "check": "Verify any interrupted save or cue at its destination before repeating it. Rehearse with a separate plan for a total service outage."
+  },
+  {
+    "id": "incident65",
+    "title": "Trace an interruption across stations",
+    "intro": "Correlate crew disconnects, network warnings, synchronization delays, hardware reports and operator actions using server time.",
+    "image": "Incident65.png",
+    "caption": "This rehearsal shows both operators rejoining after a gateway change. The newest events appear first.",
+    "steps": [
+      {
+        "title": "Open the recorder",
+        "body": "As an administrator, open **Show Operations > Project & sync > Production server** or **Workstations** on the web. Expand **Incident recorder** and select **Refresh**."
+      },
+      {
+        "title": "Find the time",
+        "body": "Convert the reported interruption to UTC. Find the operator and reference in the newest 1,000 entries. Station references use the short workstation ID. Some events show a booking reference instead."
+      },
+      {
+        "title": "Compare categories",
+        "body": "Select **Communications** for a disconnect, then **Network** for a route change. Check **Sync**, **Hardware** and **Operator** around the same time. Return to **All** to see the sequence."
+      },
+      {
+        "title": "Preserve the evidence",
+        "body": "Choose **Export visible events** to save the selected rows as CSV. Restrict access to crew records. The recorder omits conversation content and groups repeated warnings."
+      }
+    ],
+    "check": "Match the recovery time to the crew report. Verify the actual equipment state independently before deciding to repeat any command."
+  }
+]

@@ -210,6 +210,7 @@ public:
 	void EndMovement(bool bKeep=true);
 	void MovePerformer(FVector WorldDelta,double NewYaw);
 	FTransform PerformerPose() const;
+	bool BlockingPosition(FGuid Id,FVector& Feet) const;
 	FString PerformerName() const;
 	double TakeStart() const;
 

@@ -93,7 +93,7 @@ function estimate(base,m){
 }
 function bundle(db,s,board){
  const keys=new Set(s.items.map(i=>i.key));
- const show=Object.fromEntries(['name','project','identity','venue','start','end','items','events','notes','production','budget','rider64','scenarios64','network','tileMap','patch','lines','cable'].filter(k=>s[k]!=null).map(k=>[k,copy(s[k])]));
+ const show=Object.fromEntries(['name','project','identity','venue','start','end','items','events','notes','production','budget','brief65','critical65','broadcast65','loadPlan','rider64','scenarios64','network','tileMap','patch','lines','cable'].filter(k=>s[k]!=null).map(k=>[k,copy(s[k])]));
  const live=board?[...(board.current?[board.current]:[]),...board.cues]:[];
  const cues=(live.length?live:(s.queue64||[])).map(c=>Object.fromEntries(['title','departments','path','speaker','seconds','fixed'].filter(k=>c[k]!=null).map(k=>[k,copy(c[k])])));
  validQueue(cues);

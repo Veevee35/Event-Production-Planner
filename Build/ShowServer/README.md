@@ -2,7 +2,13 @@
 
 Run this optional service on a trusted host or two workers with an independent witness. See Resilience.md in the kit for the dashboard, offline recovery, failover and load tests. It stores operations, users, published field packets, client estimates, reports and review history in SQLite. Local Operations and Windows file shares continue to work independently. Use the same Planner release on each desk.
 
-## Upgrade to 6.4.0
+## Upgrade to 6.5.0
+
+- **Workspace65.md** covers search, roles, personal dashboards, layout recall and guided help.
+- **Comms65.md** explains station tests, audio buffering and processing, alternate gateways, and incident review. Test each gateway against the same live service. Recheck your destinations and rearm the microphone after reconnecting.
+- **Studio65.md** covers drawing import, scenic assemblies, audience reactions, rendering and client presentations in the Windows app.
+- **Broadcast65.md** covers NDI sources, graphics, shot rehearsal, stream budgets and the four output designs.
+- **Planning65.md** explains the event builder, dependencies, production book, resource proposals and forecasts.
 
 - **Reliability64.md** covers protected caller controls, revision tracking, conflict review, media pacing and distributed64.py for disposable multi-PC rehearsals.
 - **Intercom64.md** explains role routing, private groups, director controls, pinned messages and handoff.
@@ -37,7 +43,7 @@ Use the full matching HTTPS name in Planner and on phones, for example `https://
 
 ## Upgrading an existing host
 
-Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.4.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.5.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
 
 ## Accounts and roles
 

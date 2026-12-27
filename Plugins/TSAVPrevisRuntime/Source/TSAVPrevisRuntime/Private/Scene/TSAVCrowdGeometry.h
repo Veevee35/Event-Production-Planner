@@ -5,8 +5,12 @@
 class UInstancedStaticMeshComponent;
 class USceneComponent;
 
+class UWorld;
 namespace TSAVCrowd
 {
+    void Register65(UInstancedStaticMeshComponent* Batch,int32 Index,bool Seated,bool Compact);
+    void Pose65(UWorld* World,const FString& Pose);
+    void Tick65(UWorld* World);
     // One transform per visible part. Guests share the same meshes in every section.
     class FSection
     {

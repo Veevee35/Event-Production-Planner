@@ -39,7 +39,7 @@ function validate(db){
         !textFields(e,['people','location','vehicle','destination','reference','notes']))throw Error('Invalid event details.');
     }
   }
-  for(const mod of [root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVWorkflow63,root.TSAVTour64,root.TSAVServer])mod?.validate?.(db);
+  for(const mod of [root.TSAVPlanning65,root.TSAVBroadcast65,root.TSAVAssets,root.TSAVRoster,root.TSAVFleet,root.TSAVOperations,root.TSAVBusiness,root.TSAVWarehouse,root.TSAVTeam,root.TSAVSheets,root.TSAVSeals,root.TSAVNetwork,root.TSAVTrace,root.TSAVLogistics,root.TSAVFieldTools,root.TSAVImpact,root.TSAVOffice,root.TSAVProductionTools,root.TSAVDelivery,root.TSAVPurchasing,root.TSAVWorkflow63,root.TSAVTour64,root.TSAVServer])mod?.validate?.(db);
   return db;
 }
 function legacyDevices(objects){
@@ -177,7 +177,7 @@ async function retryOffline(){
   await flush();
 }
 const departments=[...document.querySelectorAll('[data-tabs]')];
-const pages={...(root.TSAVTour64?Object.fromEntries(['tour64','venues64','rider64','margin64','package64'].map(k=>[k,root.TSAVTour64])):{}),...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
+const pages={...Object.fromEntries(['builder65','critical65','book65','optimize65','predict65'].map(k=>[k,root.TSAVPlanning65])),...Object.fromEntries(['ndi65','graphics65','director65','stream65','outputs65'].map(k=>[k,root.TSAVBroadcast65])),...(root.TSAVTour64?Object.fromEntries(['tour64','venues64','rider64','margin64','package64'].map(k=>[k,root.TSAVTour64])):{}),...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
   ...(root.TSAVDelivery?{strike:root.TSAVDelivery}:{}),...(root.TSAVPurchasing?{purchasing:root.TSAVPurchasing}:{}),
   ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
@@ -447,6 +447,7 @@ function render(){
   work.replaceChildren();
   work.onclick=null;work.onchange=null;work.oninput=null;work.onsubmit=null;work.onkeydown=null;
   pages[section].render(ctx,work,section);
+  root.TSAVWorkspace65?.mount(ctx,'desk',section);
 }
 function exportICS(){
   const s=ctx.show;
@@ -704,7 +705,7 @@ schedulePoll();
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;
 $('show').onchange=e=>select(e.target.value);
-root.addEventListener('tsavsection',e=>{go(e.detail);list().catch(e=>toast(e.message))});
+root.addEventListener('tsavsection',e=>{if(e.detail==='search65')root.TSAVWorkspace65?.search();else go(e.detail);list().catch(e=>toast(e.message))});
 root.addEventListener('tsavprojects',()=>list().catch(e=>toast(e.message)));
 root.addEventListener('focus',()=>{if(tag)list().catch(e=>toast(e.message))});
 TSAVUnits.enableMath(document,toast);

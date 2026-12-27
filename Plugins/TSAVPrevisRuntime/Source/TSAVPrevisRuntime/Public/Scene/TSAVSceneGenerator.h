@@ -8,7 +8,7 @@ class UInstancedStaticMeshComponent;
 class UProceduralMeshComponent;
 
 UENUM(BlueprintType)
-enum class ETSAVScenicKind : uint8 { Stage, Stairs, Truss, TrussRing, Scaffold, Drape, Barrier, Crowd, Lift, Rail };
+enum class ETSAVScenicKind : uint8 { Stage, Stairs, Truss, TrussRing, Scaffold, Drape, Barrier, Crowd, Lift, Rail, Flat, Portal, Sign, Underlay, Trace };
 
 USTRUCT(BlueprintType)
 struct TSAVPREVISRUNTIME_API FTSAVScenicSettings
@@ -25,6 +25,9 @@ struct TSAVPREVISRUNTIME_API FTSAVScenicSettings
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Motion") float Position=0;
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Motion") bool bAnimate=false;
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Motion") float PeriodSeconds=5;
+    UPROPERTY() FString Artwork65;
+    UPROPERTY() FString Finish65;
+    UPROPERTY() TArray<FVector2D> Trace65;
 };
 
 /** Dimension-driven scenery built from engine primitives and procedural cloth. Units are centimeters. */

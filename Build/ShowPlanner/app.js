@@ -50,7 +50,7 @@ let stateBase={},renderBase={};
 const snapshot=state=>Object.fromEntries(Object.keys(state).map(k=>[k,JSON.stringify(state[k])]));
 let cableBase,readingWires=false,wireQueued=false;
 let session,revision,active='overview',cleanup,pending=false,sending=false,halt=false,loaded=false,scheduled,dirty;
-const ctx={state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
+const ctx={studio65:options=>call("studio65",{...options,session}),state:{},scene:{devices:[]},toast,uid,esc,csv,go,save,download,pick,
   field:async page=>{
     try{const result=await call('field',{session,page});toast(result.message)}
     catch{toast('Open Show Operations from the main window to review the saved booking.')}
@@ -338,6 +338,7 @@ function go(key){
  page.replaceChildren();
  // A fresh container keeps event listeners on the previous department isolated.
  const el=document.createElement('section');page.append(el);
+ window.TSAVWorkspace65?.mount(ctx,'planner',active,tabs);
  const module={inventory:window.TSAVInventory,coverage:window.TSAVCoverage,pa:window.TSAVPA,rigging:window.TSAVRigging,cable:window.TSAVCable,power:window.TSAVPower,truck:window.TSAVTruck,crew:window.TSAVCrew,floor:window.TSAVFloor,engineering:window.TSAVEngineering,impact:window.TSAVImpact.planner,analysis:window.TSAVAnalysis}[key];
  const before=snapshot(ctx.state);
  if(key==='overview')overview(el);

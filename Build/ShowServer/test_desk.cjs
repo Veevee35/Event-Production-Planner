@@ -95,7 +95,8 @@ async function run(server){
   const mobile=makeWindow('portal.html',origin),phone=mobile.document,stored=new Map();
   let offline=false;
   mobile.indexedDB=deviceStore(stored);
-  mobile.fetch=(url,opts)=>offline?Promise.reject(Error('Offline')):fetch(origin+url,opts);
+  mobile.fetch=(url,opts)=>offline?Promise.reject(Error('Offline')):fetch(new URL(url,origin),opts);
+  mobile.eval(load('../ShowPlanner/stations63.js'));
   mobile.eval(load('portal.js'));phone.getElementById('key').value=tech;phone.querySelector('form').requestSubmit();
   await wait(()=>phone.querySelector('[data-index]'),'phone login');
   offline=true;
@@ -114,7 +115,8 @@ async function run(server){
   click('client');modal(d).elements.design.value='A rehearsal room';modal(d).requestSubmit();
   await wait(()=>ready(d)&&d.querySelector('.sv-inbox')?.textContent.includes('Pending'),'review publishing');
   const p=makeWindow('portal.html',origin);
-  p.fetch=(url,opts)=>fetch(origin+url,opts);
+  p.fetch=(url,opts)=>fetch(new URL(url,origin),opts);
+  p.eval(load('../ShowPlanner/stations63.js'));
   p.eval(load('portal.js'));
   p.document.getElementById('key').value=client;
   p.document.querySelector('form').requestSubmit();

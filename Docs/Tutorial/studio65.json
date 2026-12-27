@@ -1,0 +1,132 @@
+[
+  {
+    "id": "drawing65",
+    "title": "Scale a drawing and trace walls",
+    "intro": "Use a measured drawing to lay out the room. Keep the original file for later revisions.",
+    "image": "Drawing65.png",
+    "caption": "Orange markers calibrate the 20 m dimension. Blue markers trace three sides of the hall.",
+    "steps": [
+      {
+        "title": "Open a plan",
+        "body": "In the Windows room, open **Show Planner** and **Design studio**. In **Drawing overlay**, select a PDF page starting at 1, then choose **Open drawing**. You can also use PNG, JPEG, BMP or TIFF."
+      },
+      {
+        "title": "Set the scale",
+        "body": "Click the two ends of a known dimension. Enter its length in centimeters, such as 2000 for a 20 m wall. Use **Undo point** to correct a click. Verify another dimension before continuing."
+      },
+      {
+        "title": "Align the image",
+        "body": "Enter the drawing center in X and Y and set rotation in degrees. **Place overlay** adds the image just above the floor. Close the dialog to inspect alignment in the room."
+      },
+      {
+        "title": "Trace the walls",
+        "body": "After the two orange points, click each wall corner in order. Enter wall height and thickness and select **Build traced wall**. Leave a path open for a gap or click the first blue corner again to close it."
+      }
+    ],
+    "check": "Check the wall length, orientation and door openings in the room. Save a copy with the drawing."
+  },
+  {
+    "id": "scenic65",
+    "title": "Build a scenic assembly",
+    "intro": "Place modular flats, an arch, masking, a sign or artwork in your 3D room.",
+    "image": "Scenic65.png",
+    "caption": "The preview shows an entry arch before placement.",
+    "steps": [
+      {
+        "title": "Choose an assembly",
+        "body": "Open **Show Planner** and **Design studio**, then choose **Scenery**. Pick an assembly and name it so the crew can find it later."
+      },
+      {
+        "title": "Set dimensions",
+        "body": "Enter width, height and depth in centimeters and choose a finish. For an arch, adjust the beam size. For flats, enter the number of sections."
+      },
+      {
+        "title": "Add branding",
+        "body": "For a dimensional sign, type the lettering in **Object name**. Use **Load artwork** for a branded backdrop. Match the artwork proportions to the piece to avoid stretching."
+      },
+      {
+        "title": "Place the piece",
+        "body": "Enter X, Y and Z in centimeters and yaw in degrees. At zero yaw the front faces positive X. Select **Place in room**, close the panel and check both sides in the viewer."
+      }
+    ],
+    "check": "Verify the assembly from a camera and from the seating area. Undo incorrect placement or move the piece, then save."
+  },
+  {
+    "id": "audience65",
+    "title": "Rehearse audience reactions",
+    "intro": "Preview crowd poses and time reactions to a moment in the show.",
+    "image": "Audience65.png",
+    "caption": "The audience enters, sits, stands and applauds at four scheduled times.",
+    "steps": [
+      {
+        "title": "Prepare the audience",
+        "body": "Enable audience figures in the room, then open **Show Planner**, **Design studio** and **Audience**. Choose **Stand** and press **Preview**."
+      },
+      {
+        "title": "Choose the timing",
+        "body": "Select a cue under **Use cue** to copy its position, or choose **Custom time** and enter seconds. Update the reaction if the cue time changes later."
+      },
+      {
+        "title": "Build a sequence",
+        "body": "Choose a reaction and **Add reaction**. For a short rehearsal, enter at 0 seconds, sit at 10, stand at 40 and applaud at 45. Review the time order."
+      },
+      {
+        "title": "Rehearse the change",
+        "body": "Use **Reset audience** before replay. Check camera framing at each change and remove any mistimed reactions. Entry and exit use short straight movements for visualization only."
+      }
+    ],
+    "check": "Save the project and confirm that playback changes the poses at the intended times."
+  },
+  {
+    "id": "render65",
+    "title": "Queue stills and camera moves",
+    "intro": "Export a set of room views and short silent clips with consistent lighting.",
+    "image": "Render65.png",
+    "caption": "A saved look and two queued jobs share a starting camera.",
+    "steps": [
+      {
+        "title": "Frame the shot",
+        "body": "In **Show Planner**, open **Design studio** and **Render queue**. Select a start view. Leave **Move to** on **Still image**, or select a second view and set clip seconds and frame rate."
+      },
+      {
+        "title": "Save a lighting option",
+        "body": "Set the room lighting before opening the queue. Enter a label and use **Save look from room** to store levels and colors. Moving fixture positions are separate. Choose the saved look or **Current room**."
+      },
+      {
+        "title": "Review a small frame",
+        "body": "Start at 640 pixels wide. Adjust exposure and JPEG quality, then select **Preview view**. Choose **Add to queue** for each labeled job. Review the resolution and frame count."
+      },
+      {
+        "title": "Run the queue",
+        "body": "Choose **Render all**. Keep the room open and avoid edits while the queue runs. **Stop** finishes the current frame. Each AVI is limited to 600 frames and 60 MiB. Lower resolution, duration or quality for a smaller file."
+      }
+    ],
+    "check": "Open the JPEG or silent MJPEG AVI in Exports. Check framing and exposure before running the final resolution."
+  },
+  {
+    "id": "client65",
+    "title": "Present design options to a client",
+    "intro": "Use branded camera views and still comparisons during a review.",
+    "image": "Client65.png",
+    "caption": "A branded presentation places camera and option controls below the picture.",
+    "steps": [
+      {
+        "title": "Prepare a review",
+        "body": "Open **Show Planner**, **Design studio** and **Client view**. Set a presentation name, accent color and starting camera."
+      },
+      {
+        "title": "Save alternatives",
+        "body": "Name the current design and select **Capture option**. Return to the room to make a change, then capture the same viewpoint again. Keep up to twelve labeled images."
+      },
+      {
+        "title": "Show the differences",
+        "body": "Select **Start presentation**. Switch between the option images and current cameras. Use the pan and movement buttons to inspect a detail from a different position."
+      },
+      {
+        "title": "Run a sequence",
+        "body": "Select **Play views** to cycle through queued starting views and looks. With an empty queue it cycles through the room cameras. Use **End presentation** or press Escape to return."
+      }
+    ],
+    "check": "Confirm that each option shows the intended design. The presentation hides editing controls during a meeting. Only send approved images to the client."
+  }
+]

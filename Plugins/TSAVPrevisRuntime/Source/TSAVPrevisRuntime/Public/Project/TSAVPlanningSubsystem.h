@@ -17,6 +17,7 @@ public:
     virtual void Deinitialize() override;
     FString OpenPlanner(bool Launch=true, FString Department=FString());
     FString OpenSchedule(bool Inventory=false, FName Focus=NAME_None);
+    int32 Workspace65(bool Save);
     void SavedShowChanged();
     bool IsCableOverlayVisible() const { return bOverlay; }
     FString ToggleOverlay();

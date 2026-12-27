@@ -1,5 +1,12 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Workbench/TSAVWorkbench.h"
+#include "Dom/JsonObject.h"
+#include "EngineUtils.h"
+#include "Serialization/JsonSerializer.h"
+#include "Misc/FileHelper.h"
+#include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Interaction/TSAVSceneObjectComponent.h"
 #include "UI/TSAVCalculation.h"
 #include "Core/TSAVUnits.h"
 
@@ -1526,3 +1533,137 @@ bool FTSAVWorkbench::Capture(const FString& File,bool Floating) const
     return FImageUtils::SaveImageByExtension(*File,FImageView(Pixels.GetData(),Size.X,Size.Y));
 }
 #endif
+
+// Explicit per-user layout snapshots never replace active drafts or arm devices.
+int32 FTSAVWorkbench::Layout65(bool Save,TFunction<void(FString)> Reopen)
+{
+    if(!Impl || !Impl->Player.IsValid())return -1;
+    using namespace TSAVDesk;
+    using FJson=TSharedPtr<FJsonObject>;
+    using FValues=TArray<TSharedPtr<FJsonValue>>;
+    auto* PC=Impl->Player.Get();
+    const FString Path=FPaths::GeneratedConfigDir()/TEXT("Workbench65.json");
+    const TMap<FString,ETSAVMenuAction> Tools={
+      {TEXT("TSAVLightConsoleWidget"),ETSAVMenuAction::OpenLightConsole},
+      {TEXT("TSAVLightingShowWidget"),ETSAVMenuAction::OpenLightingShow},
+      {TEXT("TSAVLightPatchWidget"),ETSAVMenuAction::OpenLightPatch},
+      {TEXT("TSAVTimelineWidget"),ETSAVMenuAction::OpenTimeline},
+      {TEXT("TSAVCableWidget"),ETSAVMenuAction::CableTool},
+      {TEXT("TSAVCameraControlWidget"),ETSAVMenuAction::CameraControl},
+      {TEXT("TSAVMultiviewWidget"),ETSAVMenuAction::Multiview},
+      {TEXT("TSAVSwitcherWidget"),ETSAVMenuAction::SelectSwitcher},
+      {TEXT("TSAVSceneBuilderWidget"),ETSAVMenuAction::OpenSceneBuilder},
+      {TEXT("TSAVLaserWidget"),ETSAVMenuAction::OpenLaserPreview},
+      {TEXT("TSAVDMXNetworkWidget"),ETSAVMenuAction::OpenDMXConnections},
+      {TEXT("TSAVRigWidget"),ETSAVMenuAction::OpenRigTools}};
+    auto Id=[](FTab T)->FString{
+        if(T->Kind==EKind::Page)return T->Key.ToString();
+        if(T->Kind==EKind::Object && T->Target.IsValid())
+            if(auto* I=T->Target->FindComponentByClass<UTSAVSceneObjectComponent>())return I->ObjectId.ToString();
+        return T->Tool.IsValid()?T->Tool->GetClass()->GetName():FString();
+    };
+    auto Root=MakeShared<FJsonObject>();
+    FString Json;
+    int32 Count=0;
+    if(Save)
+    {
+        if(APawn* Pawn=PC->GetPawn())Root->SetStringField(TEXT("eye"),Pawn->GetActorLocation().ToString());
+        Root->SetStringField(TEXT("angle"),PC->GetControlRotation().ToString());
+        if(PC->PlayerCameraManager)Root->SetNumberField(TEXT("lens"),PC->PlayerCameraManager->GetFOVAngle());
+        FValues Windows;
+        for(auto& D:Impl->Desks)if(auto W=D->Window.Pin())
+        {
+            auto Record=MakeShared<FJsonObject>(); FValues Tabs;
+            Record->SetStringField(TEXT("origin"),W->GetPositionInScreen().ToString());
+            Record->SetStringField(TEXT("size"),W->GetSizeInScreen().ToString());
+            for(auto& T:D->Tabs)
+            {
+                if(Id(T).IsEmpty())continue;
+                auto Tab=MakeShared<FJsonObject>();
+                Tab->SetStringField(TEXT("key"),Id(T));
+                Tab->SetBoolField(TEXT("focus"),D->Active==T);
+                if(T->Group)
+                {
+                    Tab->SetStringField(TEXT("group"),T->Group->Name);
+                    Tab->SetBoolField(TEXT("closed"),T->Group->Collapsed);
+                }
+                Tabs.Add(MakeShared<FJsonValueObject>(Tab)); ++Count;
+            }
+            Record->SetArrayField(TEXT("tabs"),Tabs);
+            Windows.Add(MakeShared<FJsonValueObject>(Record));
+        }
+        Root->SetArrayField(TEXT("windows"),Windows);
+        FJsonSerializer::Serialize(Root,TJsonWriterFactory<>::Create(&Json));
+        return FFileHelper::SaveStringToFile(Json,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)?Count:-1;
+    }
+    FJson Data;
+    const FValues* Desks=nullptr;
+    if(!FFileHelper::LoadFileToString(Json,*Path)||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Data)
+        || !Data || !Data->TryGetArrayField(TEXT("windows"),Desks)||Desks->Num()>48)return -1;
+    FString S; FVector Eye; FRotator Rotation;
+    if(APawn* Pawn=PC->GetPawn();Pawn && Data->TryGetStringField(TEXT("eye"),S)&&Eye.InitFromString(S)&&!Eye.ContainsNaN())
+        Pawn->SetActorLocation(Eye);
+    if(Data->TryGetStringField(TEXT("angle"),S)&&Rotation.InitFromString(S)&&!Rotation.ContainsNaN())PC->SetControlRotation(Rotation);
+    double Fov;
+    if(PC->PlayerCameraManager && Data->TryGetNumberField(TEXT("lens"),Fov))PC->PlayerCameraManager->SetFOV(FMath::Clamp(Fov,10.,160.));
+    TSet<int32> Used;
+    for(auto& Value:*Desks)
+    {
+        if(Value->Type!=EJson::Object)continue;
+        auto Record=Value->AsObject();
+        const FValues* Tabs=nullptr;
+        FVector2D Pos,Size;
+        if(!Record->TryGetArrayField(TEXT("tabs"),Tabs)||Tabs->Num()>180||
+          !Record->TryGetStringField(TEXT("origin"),S)||!Pos.InitFromString(S)||Pos.ContainsNaN()||
+          !Record->TryGetStringField(TEXT("size"),S)||!Size.InitFromString(S)||Size.ContainsNaN())continue;
+        FTSAVWorkbenchImpl::FDesk Dest;FTab Focus;
+        TMap<FString,FGroup> Groups;
+        for(auto& Obj:*Tabs)
+        {
+            if(Obj->Type!=EJson::Object)continue;
+            auto Row=Obj->AsObject();FString Key,Name;
+            if(!Row->TryGetStringField(TEXT("key"),Key))continue;
+            auto Find=[&](){return Impl->Find([&](FTab T){return Id(T)==Key;});};
+            auto T=Find();
+            if(!T)
+            {
+                if(Key.StartsWith(TEXT("ShowPlanner.")))Reopen(Key.Mid(12));
+                else if(auto* A=Tools.Find(Key)){if(Impl->Execute)Impl->Execute(*A);}
+                else if(FGuid Guid;FGuid::Parse(Key,Guid))
+                    for(TActorIterator<AActor> It(PC->GetWorld());It;++It)
+                        if(auto* I=It->FindComponentByClass<UTSAVSceneObjectComponent>();I&&I->ObjectId==Guid){Impl->Inspect(*It);break;}
+                T=Find();
+            }
+            if(!T)continue;
+            if(!Dest)
+            {
+                Dest=Impl->Owner(T);
+                if(!Dest||Used.Contains(Dest->Id))Dest=Impl->Create(Pos);
+                if(!Dest)break;
+                Used.Add(Dest->Id);
+            }
+            FGroup G;
+            if(Row->TryGetStringField(TEXT("group"),Name))
+            {
+                auto& Slot=Groups.FindOrAdd(Name);
+                if(!Slot){Slot=MakeShared<FTabGroup>();Slot->Name=Name;Slot->Color=FLinearColor(.11,.33,.58);Row->TryGetBoolField(TEXT("closed"),Slot->Collapsed);}
+                G=Slot;
+            }
+            Impl->Transfer(T,Dest,INDEX_NONE,G);++Count;
+            bool Active=false;
+            if(Row->TryGetBoolField(TEXT("focus"),Active)&&Active)Focus=T;
+        }
+        if(!Dest)continue;
+        if(Focus)Impl->SetActive(Dest,Focus);
+        if(auto W=Dest->Window.Pin())
+        {
+            FSlateRect R=FSlateApplication::Get().GetWorkArea(FSlateRect(Pos.X,Pos.Y,Pos.X+140,Pos.Y+80));
+            Size.X=FMath::Clamp(Size.X,420.,FMath::Max(420.,double(R.Right-R.Left)));
+            Size.Y=FMath::Clamp(Size.Y,280.,FMath::Max(280.,double(R.Bottom-R.Top)));
+            Pos.X=FMath::Clamp(Pos.X,double(R.Left),FMath::Max(double(R.Left),R.Right-Size.X));
+            Pos.Y=FMath::Clamp(Pos.Y,double(R.Top),FMath::Max(double(R.Top),R.Bottom-Size.Y));
+            W->ReshapeWindow(Pos,Size);
+        }
+    }
+    return Count;
+}

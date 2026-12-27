@@ -50,7 +50,7 @@ namespace TSAVSceneBuilder
 	FText KindName(EKind Kind)
 	{
 		static const TCHAR* Names[] = { TEXT("Simple stage deck"), TEXT("Stairs"), TEXT("Generic straight truss"), TEXT("Generic truss ring"),
-			TEXT("Scaffold"), TEXT("Simple curtain (legacy)"), TEXT("Crowd barrier"), TEXT("Standing crowd"), TEXT("Stage lift"), TEXT("Moving rail") };
+			TEXT("Scaffold"), TEXT("Simple curtain (legacy)"), TEXT("Crowd barrier"), TEXT("Standing crowd"), TEXT("Stage lift"), TEXT("Moving rail"), TEXT("Modular flat"), TEXT("Arch"), TEXT("Sign"), TEXT("Drawing overlay"), TEXT("Traced wall") };
 		return FText::FromString(Names[static_cast<int32>(Kind)]);
 	}
 

@@ -2,6 +2,9 @@
 #include "Project/TSAVPlanningSubsystem.h"
 #include "Misc/Base64.h"
 #include "TSAVVariants.h"
+#include "TSAVBroadcast65.h"
+#include "TSAVStudio65.h"
+#include "Scene/TSAVCrowdGeometry.h"
 #include "TSAVLiveSnapshot.h"
 #include "Components/SpotLightComponent.h"
 #include "DynamicRHI.h"
@@ -685,7 +688,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     if(Path==TEXT("/api/station"))
     {
         const auto Memory=FPlatformMemory::GetStats();
-        Out->SetStringField(TEXT("build"),TEXT("6.4.0"));
+        Out->SetStringField(TEXT("build"),TEXT("6.5.0"));
         Out->SetStringField(TEXT("gpu"),FPlatformMisc::GetPrimaryGPUBrand());
         Out->SetStringField(TEXT("processor"),FPlatformMisc::GetCPUBrand());
         Out->SetNumberField(TEXT("cpu"),FPlatformTime::GetCPUTime().CPUTimePct);
@@ -698,6 +701,18 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
             const auto Cycles=RHIGetGPUFrameCycles();
             if(Cycles)Out->SetNumberField(TEXT("gpuMs"),FPlatformTime::ToMilliseconds(Cycles));
         }
+    }
+    else if(Path==TEXT("/api/broadcast65") && ScheduleView.IsValid())
+    {
+        if(!TSAVBroadcast65::Handle(GetWorld(),Body,Out,Code))return false;
+    }
+    else if(Path==TEXT("/api/studio65") || Path==TEXT("/api/build65"))
+    {
+        auto Req=Parse(Body);
+        if(!Req || !Authority){Code=400;return false;}
+        FString Expected;
+        if(Req->TryGetStringField(TEXT("session"),Expected) && Expected!=Session){Code=409;return false;}
+        TSAVStudio65::Handle(this,GetWorld(),Doc,Authority,Path.EndsWith(TEXT("build65")),Req.ToSharedRef(),Out);
     }
     else if(Path==TEXT("/api/live-snapshot"))
     {
@@ -911,7 +926,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/broadcast65") || Path==TEXT("/api/build65") || Path==TEXT("/api/studio65") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -929,7 +944,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
-                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("av64.js"),TEXT("av64.css"),TEXT("hardware64.js"),TEXT("hardware64.css"),TEXT("tour64.js"),TEXT("tour64.css"),TEXT("recovery64.js"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
+                TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("av64.js"),TEXT("av64.css"),TEXT("hardware64.js"),TEXT("hardware64.css"),TEXT("workspace65.js"),TEXT("workspace65.css"),TEXT("studio65.js"),TEXT("studio65.css"),TEXT("planning65.js"),TEXT("planning65.css"),TEXT("broadcast65.js"),TEXT("broadcast65.css"),TEXT("guide65.js"),TEXT("tour64.js"),TEXT("tour64.css"),TEXT("recovery64.js"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
@@ -966,6 +981,7 @@ bool UTSAVPlanningSubsystem::Tick(float)
 {
     if(DeskMicrophone)PumpDeskMicrophone();
     if(!GetWorld() || !GetGameInstance())return true;
+    TSAVCrowd::Tick65(GetWorld());
     if(const auto* PC=Cast<ATSAVPlayerController>(GetWorld()->GetFirstPlayerController()); PC && PC->ShowDesignGuides())
         if(auto* Wire=GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>())Wire->Render(bOverlay);
     if(!Listener)return true;

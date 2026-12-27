@@ -152,11 +152,18 @@ class ClusterTests(unittest.TestCase):
         a,b=self.workers['a'],self.workers['b']
         b.close()
         self.api('seed',db=studio(),tag='0')
-        self.witness.db.execute('DELETE FROM epp_log')
-        b.bootstrap()
-        self.assertEqual(a.sequence,b.sequence)
+        # Seeding also schedules a separate incident commit. Wait for the live
+        # service to publish it before comparing a stopped worker with its peer.
+        self.wait(lambda:any(e['kind']=='seed' for e in self.api('network65',op='history')['events']))
+        with server._writer:
+            self.witness.db.execute('DELETE FROM epp_log')
+            self.assertLess(b.sequence,a.sequence)
+            self.assertTrue(b.pulse())  # Missing deltas must trigger snapshot recovery.
+            self.assertEqual(a.sequence,b.sequence)
+            self.assertEqual(b.sequence,self.witness.seq)
         with server.connection(b.path) as db:
             self.assertEqual(server.latest(db),studio())
+            self.assertEqual(db.execute("SELECT count(*) FROM incident65 WHERE kind='seed'").fetchone()[0],1)
 
 
 class ProcessTests(unittest.TestCase):

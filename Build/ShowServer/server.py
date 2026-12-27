@@ -21,6 +21,7 @@ import cluster
 import live
 import studio
 import resilience
+import reliability65
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = Path.home() / "PlannerServer" / "operations.sqlite3"
@@ -75,7 +76,7 @@ CREATE INDEX IF NOT EXISTS direct_history ON direct_message(booking,first_id,sec
 CREATE INDEX IF NOT EXISTS direct_inbox ON direct_message(booking,second_id,first_id,seq);
 CREATE TABLE IF NOT EXISTS channel_priority(
     booking TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(booking,account));
-""" + channels.SCHEMA64 + deltas.SCHEMA + live.SCHEMA + studio.SCHEMA
+""" + reliability65.SCHEMA + channels.SCHEMA64 + deltas.SCHEMA + live.SCHEMA + studio.SCHEMA
 
 
 class Problem(Exception):
@@ -597,7 +598,7 @@ def request(path, key, req):
     if action == 'intercom':
         return intercom(path, key, req)
     deleted = set()
-    reading = action in ('load','poll','status','packet','image','login','health','station','companion') or (
+    reading = action in ('load','poll','status','packet','image','login','health','station','companion','network65','gateway65') or (
         action == 'live' and live.reading(req)) or (action=='studio' and req.get('op') in studio.READ)
     with transaction(path, not reading) as db:
         user = authenticated(db,key)
@@ -606,9 +607,17 @@ def request(path, key, req):
         if host:
             host.person(user,req)
             companion63.observe(host,user,req)
+        recorder=getattr(host,'recorder',None)
+        if action in ('network65','gateway65'):
+            need(recorder,'Start the production server.',503)
+            if action=='gateway65':
+                return dict(scope=host.replica.cluster if host.replica else recorder.identity,user=user['id'],
+                            gateways=recorder.gateways)
+            return recorder.command(user,req,need,db)
         if action=='station':
             need(role!='client','Crew only.',403)
-            return dict(ok=True)
+            rev=db.execute('SELECT coalesce(max(version),0) FROM document').fetchone()[0]
+            return dict(ok=True,**(recorder.heartbeat(user,req,rev) if recorder else {}))
         if action=='companion':
             need(role in DESK,'Planner access required.',403)
             return companion63.view(db,latest(db),req.get('show'),str(db.execute('SELECT max(version) FROM document').fetchone()[0]),need)
@@ -617,7 +626,11 @@ def request(path, key, req):
         if action=='live':
             if req.get('op') in ('move','claim'):
                 need(not studio.locked(db,req.get('show')),'Show locked by an administrator.',423)
-            return live.request(db,user,req,need)
+            req.pop('_notes',None)
+            result=live.request(db,user,req,need)
+            if recorder:
+                recorder.live(user,req,db)
+            return result
         if action=='health':
             need(role=='admin','Administrator access required.',403)
             need(host,'Start the production server to monitor its health.',503)
@@ -750,6 +763,8 @@ def request(path, key, req):
         db.execute('INSERT INTO audit VALUES (?,?,?,?)',(now(),user['id'],action,str(ref)[:120]))
     # Invalidate only once durable. WebSocket dispatch never waits on a lock
     # while the HTTP writer holds the database transaction.
+    if recorder and action in ('grant','revoke','publish','withdraw','save','seed'):
+        recorder.note(user,'Operator',action,'R'+str(result.get('tag','')) if action=='save' else '',2 if action=='save' else 0)
     if action=='revoke':
         channels.invalidate(path,account=req['id'])
     elif action=='withdraw':
@@ -826,12 +841,15 @@ class ProductionServer(ThreadingHTTPServer):
     @database.setter
     def database(self,path):
         if self.monitor:
+            self.monitor.recorder.close()
             self.monitor.close()
         self.monitor = resilience.Monitor(path)
+        self.monitor.recorder = reliability65.Recorder(self.monitor.path,transaction)
 
     def server_close(self):
         super().server_close()
         if self.monitor:
+            self.monitor.recorder.close()
             self.monitor.close()
 
     def process_request(self, sock, client):
@@ -885,7 +903,8 @@ class Handler(BaseHTTPRequestHandler):
         self.meter(0,len(raw))
         self.send_response(status)
         origin = self.headers.get('Origin','')
-        if self.path == '/api' and re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}',origin):
+        gateways=getattr(getattr(getattr(self.server,'monitor',None),'recorder',None),'gateways',[])
+        if self.path == '/api' and (origin in gateways or re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}',origin)):
             self.send_header('Access-Control-Allow-Origin',origin)
             self.send_header('Vary','Origin')
             self.send_header('Access-Control-Allow-Methods','POST')
@@ -894,8 +913,9 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host','')
         ws = 'wss://' if isinstance(self.connection, ssl.SSLSocket) else 'ws://'
         endpoint = ws+host if re.fullmatch(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?',host) else ''
+        peers=' '.join(g+' '+g.replace('http','ws',1) for g in gateways)
         self.send_header('Content-Security-Policy',
-                         f"default-src 'self'; style-src 'self'; connect-src 'self' {endpoint}; "
+                         f"default-src 'self'; style-src 'self'; connect-src 'self' {endpoint} {peers}; "
                          "img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'none'")
         self.send_header('Referrer-Policy','no-referrer')
@@ -954,6 +974,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.lane.reserve(req,{},time.monotonic())
             if req.get('action')=='health':
                 result['pacedMedia']=self.server.lane.paced
+            if req.get('action')=='login':
+                routes=self.server.monitor.recorder.gateways
+                if routes:
+                    result['gateways65']=routes
             self.output(200, encode(result).encode())
         except Problem as error:
             self.output(error.status, encode({'error':str(error)}).encode())
@@ -981,6 +1005,9 @@ def main():
     ap.add_argument('--ca',help='Additional trusted witness CA certificate.')
     ap.add_argument('--gateway-token',type=Path,help='Separate read-only route key for a second gateway.')
     ap.add_argument('--public-port',type=int,default=8791,help='Witness front end for crew and desks.')
+    ap.add_argument('--gateway-origin', action='append', default=[], type=reliability65.origin,
+                    help='Exact trusted gateway origin. Specify twice to pair only these two listeners.')
+    ap.add_argument('--probe-port',type=int,help='Optional UDP echo port on a standalone host.')
     args = ap.parse_args()
     if args.command=='pair':
         need(args.token_file, 'Choose an unused --token-file path.')
@@ -1048,6 +1075,15 @@ def run(args):
     with connection(args.db) as anchor, ProductionServer((args.bind,args.port), Handler) as httpd:
         anchor.execute('SELECT 1 FROM account LIMIT 1').fetchone()
         httpd.database = args.db
+        origins=list(dict.fromkeys(getattr(args,'gateway_origin',[])))
+        if origins:
+            need(len(origins)==2 and all(o.startswith('https://') or args.bind=='127.0.0.1' for o in origins),
+                 'Provide two different trusted HTTPS gateway origins.')
+            httpd.monitor.recorder.gateways=origins
+        port=getattr(args,'probe_port',None)
+        if port is not None:
+            need(not replica and 1<=port<=65535,'Use a dedicated UDP port on a standalone host.')
+            httpd.monitor.recorder.listen(args.bind,port)
         if args.cert:
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.minimum_version = ssl.TLSVersion.TLSv1_2

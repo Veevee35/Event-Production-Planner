@@ -692,6 +692,7 @@ def invalidate(path, *, account=None, show=None, field=False):
 class Peer:
     def __init__(self, handler, wake):
         self.server = handler.server
+        self.recorder = getattr(getattr(self.server,'monitor',None),'recorder',None)
         self.meter = getattr(handler, 'meter', lambda incoming, outgoing: None)
         self.path = self.server.database.resolve()
         self.wake = wake
@@ -738,6 +739,8 @@ class Peer:
                 self.notify()
             else:
                 self.audio_drops += 1
+                if self.recorder and self.user:
+                    self.recorder.note(self.user,'Communications','Listener queue dropped frames',self.scope[1][:10],15)
                 drop(self.path)
             return
         self.queue.append((packet, timestamp, source))
@@ -774,6 +777,8 @@ class Peer:
 
     def leave(self):
         if self.user and self.room.users.get(self.user['id']) is self:
+            if self.recorder:
+                self.recorder.note(self.user,'Communications','Intercom disconnected',self.scope[1][:10])
             del self.room.users[self.user['id']]
             if self.ifb:
                 self.ifb.end()
@@ -862,6 +867,8 @@ class Peer:
                 if identity in room.users:
                     room.users[identity].close(4004, 'Channel opened on another device.')
                 room.users[identity] = self
+                if self.recorder:
+                    self.recorder.note(self.user,'Communications','Intercom joined',show[:10])
                 self.check_at = time.monotonic() + 3
                 self.enqueue(history)
                 room.roster()
@@ -1367,6 +1374,8 @@ class Peer:
                     with _lock:
                         count = sum(stamp is not None and stamp < cutoff for _, stamp, _ in queued)
                         self.audio_drops += count
+                        if self.recorder and self.user:
+                            self.recorder.note(self.user,'Communications','Stale voice frames discarded',self.scope[1][:10],15)
                         drop(self.path, count)
                 batch = b''.join(packet for packet, stamp, _ in queued if stamp is None or stamp >= cutoff)
                 if batch and not self.final:
@@ -1392,7 +1401,8 @@ def handle(handler):
     origin = headers.get('Origin', '')
     local = re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}', origin)
     expected = ('https://' if isinstance(conn, ssl.SSLSocket) else 'http://') + headers.get('Host', '')
-    if not local and origin != expected:
+    gateways=getattr(getattr(getattr(handler.server,'monitor',None),'recorder',None),'gateways',[])
+    if not local and origin != expected and origin not in gateways:
         return handler.output(403)
     key = headers.get('Sec-WebSocket-Key', '')
     if (handler.request_version != 'HTTP/1.1' or headers.get('Upgrade', '').lower() != 'websocket'

@@ -1,0 +1,152 @@
+[
+  {
+    "id": "ndi65",
+    "title": "Patch a live NDI source to one display",
+    "intro": "Route a playback computer to a virtual LED wall, projection screen or confidence monitor while keeping the other displays on their current feeds.",
+    "image": "Ndi65.png",
+    "caption": "The center LED has its own playback input. The side screen and stage monitor still follow their original buses.",
+    "steps": [
+      {
+        "title": "Prepare the room",
+        "body": "Open a rehearsal room with a virtual switcher and at least one display. Start a named NDI sender on the production network. Check that the sender does not contain the same screen in its own return."
+      },
+      {
+        "title": "Find the sender",
+        "body": "Open **Show Operations > Broadcast > NDI inputs**. Check **Open room**, choose the **Room switcher**, then choose **Scan network**. Select the correct **NDI source** by host and feed."
+      },
+      {
+        "title": "Patch one screen",
+        "body": "Note the current route. Choose **Patch NDI** beside the intended display. Confirm the room, screen and sender before choosing **Apply route**. Show and object locks prevent changes."
+      },
+      {
+        "title": "Check the picture",
+        "body": "Choose **Scan network** again. Available means the sender is advertising. Playing means the local decoder is running. Check motion and mapping on the virtual screen itself, then save the room."
+      },
+      {
+        "title": "Return to Program",
+        "body": "Choose **Follow Program** and confirm **Apply route** to follow the switcher again. To restore a previous custom route immediately after patching, use Undo in the room."
+      }
+    ],
+    "check": "The selected display plays the expected sender and changing that display leaves the shared Program feed intact."
+  },
+  {
+    "id": "graphics65",
+    "title": "Rehearse a title on a rundown cue",
+    "intro": "Build a lower third for a presenter, link it to a calendar entry or live cue and export a transparent key for the graphics operator.",
+    "image": "Graphics65.png",
+    "caption": "A presenter key sits inside the guide lines. The library also holds a countdown for the next session.",
+    "steps": [
+      {
+        "title": "Create the key",
+        "body": "In **Show Operations > Broadcast > Graphics**, choose **New graphic**. Enter a speaker and second line. Set the accent, alignment and entrance. Use zero seconds to hold a title until cleared. A countdown needs a positive duration."
+      },
+      {
+        "title": "Link a cue",
+        "body": "Choose a **Rundown link** and **Save graphic**. For a calendar entry, choose it under **Schedule entry** and choose **Recall**. Use **Play**, **Replay** and **Clear** to practice manual changes."
+      },
+      {
+        "title": "Check readability",
+        "body": "Choose **Load picture or clip** for rehearsal footage or choose a **Virtual bus** and **Grab still** for a single room frame. Check names and edges with **Safe guides**. Changing tabs resets the picture."
+      },
+      {
+        "title": "Follow the caller",
+        "body": "When connected to the production server, link a graphic to a **Show caller** cue. Choose **Follow GO** and ask the caller to rehearse that cue. A linked GO starts the preview. Hold clears it. Choose **Stop following** to resume manual control."
+      },
+      {
+        "title": "Deliver the key",
+        "body": "Play the graphic and choose **Alpha PNG** for a transparent still. Choose **Browser source** for a standalone animated HTML file. Reload that file in a compatible browser source to restart the animation. It has no live caller connection."
+      }
+    ],
+    "check": "Recalling the entry brings up the matching name. The exported key omits the picture and safe guides."
+  },
+  {
+    "id": "director65",
+    "title": "Review a camera recommendation before cutting",
+    "intro": "Compare virtual lenses against a presenter’s blocking and decide when to move a shot from Preview to Program.",
+    "image": "DirectorShot65.png",
+    "caption": "The center camera is cued in Preview while the wide camera stays on Program. The reverse camera misses the mark.",
+    "steps": [
+      {
+        "title": "Read the room",
+        "body": "In a rehearsal room, add virtual cameras to the switcher and set a blocking path. Open **Show Operations > Broadcast > Shot director**. Select the **Room switcher** and choose **Read room**."
+      },
+      {
+        "title": "Choose the subject",
+        "body": "Select a **Blocking performer**. For a stationary subject choose **Manual XYZ mark > Set mark** and enter the position of the presenter’s feet in room centimeters. Set **Height (cm)** and choose the desired **Framing**."
+      },
+      {
+        "title": "Compare options",
+        "body": "Set **Min. hold (seconds)**. As the room timeline advances, compare the suggested framing and camera scores. Use **Pause tracking** for a closer look. The diagrams estimate 16:9 composition and cannot reveal scenery blocking a face."
+      },
+      {
+        "title": "Cue a camera",
+        "body": "Choose **Preview** on a camera and confirm **Cue Preview**. Check the actual Preview in Multiview for focus, foreground objects and headroom. Remember that displays following Preview will also change."
+      },
+      {
+        "title": "Approve the cut",
+        "body": "Check the Program destinations, including any active NDI Program output. On the cued shot choose **Review cut** and then **Cut Program** only when ready. If the buses changed, read the room again."
+      }
+    ],
+    "check": "Preview changes independently. Program changes only after you approve the cut."
+  },
+  {
+    "id": "stream65",
+    "title": "Budget a stream and isolated recordings",
+    "intro": "Check whether two upload paths, the recording drives and the available encoder sessions can carry the planned show.",
+    "image": "Stream65.png",
+    "caption": "Four additional camera recordings push this example beyond the available storage and encoder capacity.",
+    "steps": [
+      {
+        "title": "Set the limits",
+        "body": "In **Show Operations > Broadcast > Stream & record**, choose **Capacity**. Enter program length and overrun, free storage, sustained upload on each path, safety margins, encoder count and tested sessions per unit."
+      },
+      {
+        "title": "Describe the stream",
+        "body": "Choose **Edit** on the sample stream. Use measured video Mbps and audio kbps. Choose **Both** under **Independent paths** only when two simultaneous copies will run. Each copy uses an encoder session."
+      },
+      {
+        "title": "Add camera recordings",
+        "body": "Review the sample Program recording. Choose **Add encode**, set **Use** to **Record**, name the feed Camera ISOs and enter the bitrate for one camera. Set **Simultaneous feeds** to the camera count."
+      },
+      {
+        "title": "Resolve shortfalls",
+        "body": "Review both uplinks, disk space and session totals separately. Edit an encode or revise the available equipment in **Capacity**. Compare the results with a test recording and a sustained upload test."
+      },
+      {
+        "title": "Hand off the plan",
+        "body": "Choose **Export CSV** and review the list with the streaming and recording operators. Configure and run the actual encoders separately."
+      }
+    ],
+    "check": "Adding a recording increases storage and session demand while leaving the upload totals unchanged."
+  },
+  {
+    "id": "outputs65",
+    "title": "Frame four independent output canvases",
+    "intro": "Use one rehearsal picture to compare a broadcast frame, a vertical crop, image magnification for the room and a custom LED layout.",
+    "image": "Outputs65.png",
+    "caption": "All four previews share the test picture. Each has its own framing and choice of graphics.",
+    "steps": [
+      {
+        "title": "Select a picture",
+        "body": "Open **Show Operations > Broadcast > Output canvases**. Choose **Load picture or clip** or use **Grab still** on a virtual bus. Start with **Test card** to compare all edges."
+      },
+      {
+        "title": "Frame the portrait crop",
+        "body": "Choose **Frame** for Vertical. Keep 9:16, choose **Cover**, then adjust the horizontal focus to center the presenter. Choose **Save output** and check that Broadcast still shows its own 16:9 frame."
+      },
+      {
+        "title": "Match the room",
+        "body": "Choose **Frame** for IMAG or LED and enter the destination pixel width and height. Choose **Contain** at 1× zoom to preserve the entire picture. Set both focus values to 50% for a centered frame."
+      },
+      {
+        "title": "Separate the keys",
+        "body": "Choose a **Preview key**. Under **Frame > Graphics**, use **Follow preview**, **Clean** or a specific saved graphic for each output. Save and compare the titles with **Safe guides** enabled."
+      },
+      {
+        "title": "Export a reference",
+        "body": "Choose **PNG** beside a canvas for a still at its configured size. Choose **Export layouts** for the four framing recipes and graphic definitions. Configure the production outputs on the playback equipment separately."
+      }
+    ],
+    "check": "The portrait crop, room graphics and LED dimensions can change independently. The exported PNG matches the selected resolution without the guides."
+  }
+]

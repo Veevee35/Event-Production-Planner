@@ -1,41 +1,36 @@
-# Production Server verification for 6.4.0
+# Production server verification for 6.5.0
 
-December 27, 2026 · Windows x64 · [Previous report for 6.3.0](https://github.com/Veevee35/Event-Production-Planner/blob/ba025a952187761bcaf8cebc4a85aadf86ccab24/Docs/ProductionServerQA.md)
+December 27, 2026 on Windows x64. See the [previous report for 6.4.0](https://github.com/Veevee35/Event-Production-Planner/blob/5ab6fd3bc7fadfbc681c84504af9077df6c02b99/Docs/ProductionServerQA.md) for the earlier distributed rehearsal.
 
-## What the 15-user test showed
+## Findings for a 15-person crew
 
-Fifteen simulated users transmitted at the same time while the host saved revisions, accepted field reports and relayed messages. All 22,500 all-call frames reached the other 14 stations once, including users on overlapping channels. The test counted 315,000 deliveries. The 95th percentile for voice relay was 3.3 ms.
+The new kit served 15 simultaneous synthetic talkers on one Windows workstation over TLS. Overlapping all-call subscriptions delivered all 315,000 expected audio frames once. Two 30-second runs with seven Whisper pairs also passed every routing and sequence check. A separate Whisper run stopped on a sequence gap. Rehearse on the venue network with real headsets before using this for a show.
 
-These are loopback measurements on one Windows machine. They exclude microphone capture, playout buffers, wireless links and the venue network. They do not establish a maximum crew size, a guaranteed latency or the performance of a particular deployed server.
-
-## Concurrent traffic over TLS
-
-The extracted kit served a temporary 573,201-byte workspace over HTTPS and secure WebSockets. Each run included 60 revisions in about 30 seconds. Times below are 95th percentiles.
-
-| Routing | Audio deliveries | Group text deliveries | Audio | Group text | API |
+| Workload | Audio deliveries | Channel text deliveries | Voice relay p95 | Channel text p95 | API p95 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 15 users with overlapping all-call | 315,000 | 3,375 | 3.3 ms | 29.2 ms | 26.5 ms |
-| 15 users with seven Whisper pairs | 21,000 | 3,375 | 2.7 ms | 96.6 ms | 36.7 ms |
-| 25 users with departments and a director | 180,000 | 9,375 | 12.7 ms | 169.0 ms | 69.4 ms |
+| 15 users, overlapping all-call | 315,000 | 3,375 | 4.6 ms | 63.0 ms | 31.8 ms |
+| 15 users, seven Whisper pairs, first repeat | 21,000 | 3,375 | 3.2 ms | 132.8 ms | 51.8 ms |
+| 15 users, seven Whisper pairs, second repeat | 21,000 | 3,375 | 2.7 ms | 106.5 ms | 38.1 ms |
+| 25 users, director and departments | 180,000 | 9,375 | 12.1 ms | 155.1 ms | 67.5 ms |
+| 15 users, seven Whisper pairs, 90 seconds | 63,000 | 10,125 | 2.1 ms | 89.0 ms | 32.1 ms |
 
-Both 15-user runs accepted 100 field reports. The Whisper trial checked recipient isolation, mic state after hang-up and 140 direct messages. Private text p95 reached 133.3 ms. The 25-user run used different routing and 160 reports. Message and API response times rose under that workload.
+Each 30-second run exercised 60 booking revisions on a 573,201-byte workspace. The completed runs checked the final saved edit, unique text messages in identical order, exact recipient counts and frame sequences, and the field inbox. The 15-user runs accepted 100 reports each and the 25-user run accepted 160. Each 30-second Whisper repeat also checked 140 direct messages, isolation of the unpaired user and microphone state on hang-up. Private text p95 was 141.1 ms and 109.5 ms respectively.
 
-## Distributed rehearsal and recovery
+**Observed gap.** During the first Whisper trial the receiver at index 11 received frame 1200 from sender 10 when it expected 1199. That is a missing 20 ms frame at the point where the assertion stopped the run. Other local rendering tests were running at the time. The log does not establish the cause or a total drop rate. The repeats retained the original strict checks. After the rendered package checks finished, a longer run passed 90 seconds with 180 booking edits, 300 reports, 420 direct messages and all 63,000 expected private voice deliveries. Private text p95 was 96.1 ms.
 
-The 60-second local TLS rehearsal used three independent runner processes with five stations apiece. All three verified delivery and the host matched the final schedule to 183 saves. The run counted 630,000 audio deliveries and 2,745 texts. One station per runner disconnected and rejoined in 15–31 ms. No pacing intervals were missed. A separate 12-second rehearsal verified 40 saves after six concurrent revision retries.
+The figures measure relay and request time on loopback. Device capture, physical network travel, local playback buffering and headset latency are outside these numbers. The different routing patterns also change delivery counts. Neither group size establishes a hardware or network capacity limit.
 
-A separate 90-second rehearsal simulated 15 microphone streams with 1% upstream loss. The sender intentionally omitted 639 frames. All 213,979 expected routed deliveries and 1,395 text deliveries arrived, with zero missed scheduling intervals. Voice p95 was 5.4 ms, text p95 was 32.0 ms and API p95 was 19.2 ms. The interrupted station rejoined in 10.6 ms. The test recorded 94 workspace saves and 93 field reports and passed its database check.
+## Additional checks
 
-## Recovery, devices and packaging
-
-- A worker promotion through a local gateway recovered acknowledged changes in 4.05 seconds. The standby served in 4.38 seconds after a forced worker exit in a separate test. The witness and other services were on this PC. Test independent hosts before relying on failover.
-- The release passed 98 Python server tests, 391 JavaScript tests, 62 packaged Development checks and six isolated mail tests. The separate packaged Unreal bridge check covered workstation telemetry, 22 room actors, removal, restore, stale edits, locks, media, markup and crew review.
-- Browser checks covered two distinct caller keys, takeover, workstation mismatch, field resolution, all five tour workflows and the five engineering studies. The hardware tests confirmed queued GO and Cut commands were discarded after takeover. Connected checks used simulated switcher responses, a local Companion module host, UDP loopback, timecode test data and two browser players. Browser players are not frame-locked.
-- The intercom rehearsal checked role-based Whisper and text, opt-in huddles, three simultaneous synthetic microphones and an isolated observer, director routing, acknowledgments and shift handoff. A separate 15-member private group test checked 210 frame deliveries.
-- The Windows package helper restored a practice room and attached assets, then rejected corruption, unsupported entries, traversal and overwrites. The staged installer, Development and Shipping kits matched. All 645 installer files and upgrade metadata for 37 earlier installers were checked.
+- The network qualification exercise returned all 300 HTTP round trips from 15 authenticated stations on the same computer. HTTP retries can mask transport loss. Use the optional UDP probe in [Comms65.md](Comms65.md) for a separate datagram check.
+- The server suite passed 104 tests. A snapshot test now waits for the separate incident record before comparing worker revisions. Recovery through the stable gateway took 4.08 seconds in one promotion test and 4.38 seconds after killing an isolated worker. A separate gateway reconnect check verified that talking requires rearming the microphone.
+- The planner and audio checks passed 418 JavaScript tests. Browser exercises covered cross-window search, guided help, booking and production book output, graphics and shot rehearsal, and live crew workflows. The broadcast UI used simulated native responses. Native device routing remains unverified.
+- The Windows development package passed 62 checks. A separate rendered room test placed a calibrated reference, traced walls and an arch, scheduled audience reactions, captured a review option, exported a JPEG and a silent AVI, then saved and reopened the project. The saved plan contained four reactions, two queued jobs, a lighting look and the presentation option. Each of the twelve frames had a valid index entry and JPEG boundaries. This test used a preselected drawing. The Windows helper separately converted PDF page one and a PNG and rejected the missing second page. The event builder preview left the existing room unchanged.
 
 ## Before doors
 
-Use [Reliability64.md](Reliability64.md) to repeat the rehearsal on the show network, with separate PCs and a new trial directory. Run the intended channel mix for the expected show duration. Check acoustics, latency, mic selection, IFB, independent tally and talkback with actual headsets. Check that every desk has the expected booking revision and verified media. Follow [Hardware64.md](Hardware64.md) to rehearse with the actual devices and verify backup playback before arming controls. Check caller handoff and an independent communications path.
+1. Update the server and every station together. Keep a backup of projects and the server database. Follow [Comms65.md](Comms65.md) to qualify each station, try the intended audio processing and check gateway recovery with talk closed.
+2. Repeat the mix in [Reliability64.md](Reliability64.md) on separate computers over the intended network for the duration of the show. Monitor the incident recorder, revision status, gaps, late packets, queue pressure and audible dropouts while rendering and syncing media. Retain the report before restarting services.
+3. Rehearse all-call, simultaneous talk and listen, private calls, direct text and director handoff with real headsets. Keep independent backup communications. Confirm NDI input, video output and external devices on site before relying on them.
 
-No deployed service, installed client or private show was used for the tests. A full-length venue rehearsal, multi-host outage, physical device checks and a real install, upgrade, repair and removal on a disposable account remain unverified.
+No service was deployed and no existing Windows installation or customer show was changed. A full-length multi-host rehearsal, real encoder and device checks, and installation, in-place upgrade, repair and removal on a disposable account remain outstanding.

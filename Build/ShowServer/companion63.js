@@ -61,6 +61,7 @@ function open(host,auth,api,msg,e){
    area.innerHTML=no('Checking stations…');
    const stats=await api({action:'health'});if(key!==epoch||closed)return;
    area.innerHTML=root.TSAVStations.table(stats.stations,e);
+   root.TSAVStations.mount(area,api,e);
   }
  }
  async function load(id){

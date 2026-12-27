@@ -1,5 +1,10 @@
 // Copyright TSAV. All Rights Reserved.
 #include "TSAVCrowdGeometry.h"
+#include "Timeline/TSAVTimeline.h"
+#include "Project/TSAVProjectSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "Serialization/JsonSerializer.h"
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -12,7 +17,7 @@ namespace TSAVCrowd
 {
     struct FRing { float Z, X, Y, RadiusX, RadiusY; };
 
-    enum class EShape { Body, Seated, Legs, Bent, Hands, Lap, Face, Hair, Long, Bun, Features, Count };
+    enum class EShape { Body, Seated, Legs, Bent, Hands, Lap, Face, Hair, Long, Bun, Features, ClapIn, ClapOut, PalmIn, PalmOut, StepA, StepB, Count };
     static UStaticMesh* Shape(EShape Kind, bool bCompact)
     {
         static TWeakObjectPtr<UStaticMesh> Cached[2][int32(EShape::Count)];
@@ -85,6 +90,8 @@ namespace TSAVCrowd
         };
         switch(Kind)
         {
+        case EShape::ClapIn:
+        case EShape::ClapOut:
         case EShape::Body:
         case EShape::Seated:
             Surface({{-8,0,0,.1f,.1f},{-7,0,0,12,17},{-4,0,0,13,17.5f},{12,0,0,11,15},
@@ -97,8 +104,15 @@ namespace TSAVCrowd
                 const bool Sit=Kind==EShape::Seated;
                 const FVector3f Elbow(-2,20*S,Sit?18.f:17.f);
                 Limb(Elbow,FVector3f(0,17*S,43),5,6.6f);
-                Limb(Sit?FVector3f(18,12*S,10):FVector3f(5,21*S,-5),Elbow,3.8f,5);
+                if(Kind==EShape::ClapIn || Kind==EShape::ClapOut)
+                    Limb(FVector3f(17,Kind==EShape::ClapIn?6*S:16*S,31),Elbow,3.8f,5);
+                else Limb(Sit?FVector3f(18,12*S,10):FVector3f(5,21*S,-5),Elbow,3.8f,5);
             }
+            break;
+        case EShape::PalmIn:
+        case EShape::PalmOut:
+            for(float S:{-1.f,1.f})
+                Limb({21,Kind==EShape::PalmIn?3*S:17*S,39},{17,Kind==EShape::PalmIn?6*S:16*S,31},3,3.6f);
             break;
         case EShape::Hands:
         case EShape::Lap:
@@ -156,13 +170,15 @@ namespace TSAVCrowd
                      {15,0,0,10.4f,9.6f},{17,0,0,10.4f,9.2f},{20,0,0,8.8f,7.7f},
                      {22,-.5f,0,6.6f,5.7f},{23.5f,-1,0,3.8f,3.5f},{24,-1,0,.1f,.1f}});
             break;
+        case EShape::StepA:
+        case EShape::StepB:
         case EShape::Legs:
         case EShape::Bent:
             for(float S:{-1.f,1.f})
             {
                 const bool Sit=Kind==EShape::Bent;
-                const float X=Sit?36.f:0.f;
-                const FVector3f Knee(X+2,10*S,Sit?49.f:44.f);
+                const float X=Sit?36.f:Kind==EShape::StepA?16*S:Kind==EShape::StepB?-16*S:0.f;
+                const FVector3f Knee((Sit?X:X*.55f)+2,10*S,Sit?49.f:44.f);
                 Limb({X,11*S,8},Knee,5.6f,7);
                 Limb(Knee,{0,9*S,Sit?53.f:85.f},7.1f,9.6f);
                 if (bCompact)
@@ -243,7 +259,128 @@ namespace TSAVCrowd
             TSAVScenery::Tint(Batch,Colors[I],I<=Sand ? .42f : I>=Face && I<=HandsB ? .56f : .32f);
             Batch->RegisterComponent();
             Batch->AddInstances(Parts[I],false,false,false);
+            Register65(Batch,I,bSeated,bCompact);
         }
         return true;
+    }
+}
+
+namespace TSAVCrowd
+{
+    struct FRow65
+    {
+        TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
+        int32 Id; bool Seated,Compact;
+        TArray<FTransform> Rest;
+    };
+    struct FRoom65
+    {
+        TArray<FRow65> Batches;
+        FString Pose=TEXT("Reset");
+        FGuid Session;
+        double Start=0, Last=-1, Until=0, Prev=-1;
+        int32 Revision=-1;
+        TArray<TPair<double,FString>> Cues;
+        bool Dirty=false;
+    };
+    static TMap<TWeakObjectPtr<UWorld>,FRoom65> Rooms65;
+    void Register65(UInstancedStaticMeshComponent* Batch,int32 Index,bool Seated,bool Compact)
+    {
+        auto& R=Rooms65.FindOrAdd(Batch->GetWorld());
+        R.Batches.Add({Batch,Index,Seated,Compact,{}});
+        R.Dirty=true;
+    }
+    void Pose65(UWorld* World,const FString& Pose)
+    {
+        auto& R=Rooms65.FindOrAdd(World);
+        R.Pose=Pose; R.Start=World->GetTimeSeconds(); R.Dirty=true;
+    }
+    void Tick65(UWorld* World)
+    {
+        if(!FApp::CanEverRender())return;
+        for(auto It=Rooms65.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
+        auto* Room=Rooms65.Find(World);
+        if(!Room)return;
+        auto& R=*Room;
+        const double Now=World->GetTimeSeconds();
+        auto* Doc=World->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+        if(!Doc)return;
+        if(R.Session!=Doc->PlanSession)
+        {
+            R.Session=Doc->PlanSession;R.Revision=-1;R.Prev=-1;
+            Pose65(World,TEXT("Reset"));
+        }
+        if(R.Revision!=Doc->PlanRevision)
+        {
+            R.Cues.Reset();R.Revision=Doc->PlanRevision;
+            TSharedPtr<FJsonObject> Data;
+            const TSharedPtr<FJsonObject>* Studio=nullptr;
+            const TArray<TSharedPtr<FJsonValue>>* Cues=nullptr;
+            if(Doc->PlanJson.Contains(TEXT("audienceCues")) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Doc->PlanJson),Data)
+              && Data && Data->TryGetObjectField(TEXT("studio65"),Studio)&&(*Studio)->TryGetArrayField(TEXT("audienceCues"),Cues))
+                for(const auto& Value:*Cues)if(Value->Type==EJson::Object)
+                {
+                    double At;FString Pose;
+                    if(Value->AsObject()->TryGetNumberField(TEXT("at"),At)&&Value->AsObject()->TryGetStringField(TEXT("pose"),Pose))
+                        R.Cues.Emplace(At,Pose);
+                }
+        }
+        if(auto* Time=World->GetSubsystem<UTSAVTimeline>())
+        {
+            const double T=Time->Position();
+            if(T!=R.Prev && (Time->Playing()||R.Prev>=0))
+            {
+                if(T<R.Prev){R.Prev=-1;Pose65(World,TEXT("Reset"));}
+                for(auto& Cue:R.Cues)if(Cue.Key>R.Prev&&Cue.Key<=T)Pose65(World,Cue.Value);
+            }
+            R.Prev=T;
+        }
+        bool Enter=R.Pose==TEXT("Enter"), Exit=R.Pose==TEXT("Exit"), Clap=R.Pose==TEXT("Applaud");
+        const double Age=FMath::Max(0.,Now-R.Start);
+        if(!R.Dirty&&(!Clap&&!(Enter||Exit)))return;
+        if(!R.Dirty&&Now-R.Last<.125)return;
+        if(!R.Dirty&&!Clap&&R.Last-R.Start>=6.)return;
+        R.Batches.RemoveAll([](const FRow65& B){return !B.Mesh.IsValid();});
+        const bool Phase=(int(Age*7)%2)!=0;
+        const bool Moving=(Enter||Exit)&&Age<6;
+        const bool Reset=R.Pose==TEXT("Reset")||(Enter&&!Moving);
+        for(auto& B:R.Batches)
+        {
+            auto* M=B.Mesh.Get();const int32 I=B.Id;
+            M->SetVisibility(!Exit||Moving);
+            if(Exit&&!Moving)continue;
+            if(B.Rest.IsEmpty()&&!Reset)
+                for(int32 J=0;J<M->GetInstanceCount();J++)
+                {
+                    FTransform T;
+                    M->GetInstanceTransform(J,T);
+                    B.Rest.Add(T);
+                }
+            const bool Seat=Reset?B.Seated:R.Pose==TEXT("Sit");
+            if(I<=8)
+            {
+                EShape Style=I<=3?(Seat?EShape::Seated:Clap?(Phase?EShape::ClapIn:EShape::ClapOut):EShape::Body):
+                    I==4?(Seat?EShape::Bent:Moving?(Phase?EShape::StepA:EShape::StepB):EShape::Legs):
+                    I<=6?EShape::Face:Seat?EShape::Lap:Clap?(Phase?EShape::PalmIn:EShape::PalmOut):EShape::Hands;
+                if(auto* Model=Shape(Style,B.Compact);Model&&M->GetStaticMesh()!=Model)M->SetStaticMesh(Model);
+            }
+            if((R.Dirty||Moving||Enter)&&!B.Rest.IsEmpty())
+            {
+                TArray<FTransform> Edits=B.Rest;
+                for(auto& X:Edits)
+                {
+                    if(Seat!=B.Seated&&I!=4)X.AddToTranslation({0,0,(Seat?-38.:38.)*X.GetScale3D().Z});
+                    if(Moving)
+                    {
+                        double Dist=FMath::Clamp(Age/6.,0.,1.);
+                        X.AddToTranslation(FVector((Enter?1.-Dist:Dist)*480.,0,I==4?0.:1.6*FMath::Abs(FMath::Sin(Age*11))));
+                        if(Exit)X.SetRotation(FQuat(FVector::UpVector,PI)*X.GetRotation());
+                    }
+                }
+                M->BatchUpdateInstancesTransforms(0,Edits,false,true,true);
+                if(Reset)B.Rest.Reset();
+            }
+        }
+        R.Last=Now;R.Dirty=false;
     }
 }

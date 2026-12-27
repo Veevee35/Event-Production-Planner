@@ -12,12 +12,16 @@ function address(value){
   return url.origin;
 }
 async function api(session,request){
+  const route=base=>requestAt(session,request,base);
+  return root.TSAVStations?.connect?root.TSAVStations.connect(session,request,route):route(session.origin);
+}
+async function requestAt(session,request,base){
   const start=performance.now(),guard=new AbortController();
-  const limit=setTimeout(()=>guard.abort(), request.action==='poll'?4500:request.action==='save'?12000:30000);
+  const limit=setTimeout(()=>guard.abort(), request.op==='ping'?1100:request.action==='poll'||request.action==='station'?4500:request.action==='save'?12000:30000);
   if(session.rtt!=null)request={...request,clientRtt:session.rtt};
   let response,result;
   try{
-    response=await fetch(session.origin+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+    response=await fetch(base+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
       signal:guard.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.key},body:JSON.stringify(request)});
     result=await response.json();
   }catch{
@@ -29,11 +33,13 @@ async function api(session,request){
 }
 // A separate planner signs in explicitly. Only the public account and an opaque
 // window-local ID cross the boundary. Never export a bearer key to a child view.
-async function signIn(origin,key){
+async function signIn(origin,key,backup){
   const s={origin:address(origin),key:key.trim(),id:'server:'+crypto.randomUUID()};
-  const {user,tag}=await api(s,{action:'login'});
+  const {user,tag,gateways65}=await api(s,{action:'login'});
   requireThat(['admin','planner'].includes(user.role),'Use an administrator or planner account.');
-  sessions.set(s.id,Object.assign(s,{user,tag}));
+  s.user=user;
+  await root.TSAVStations?.pair?.(s,backup?address(backup.trim()):'',gateways65);
+  sessions.set(s.id,Object.assign(s,{tag}));
   return {id:s.id,user:{...user}};
 }
 async function live(id,request){
@@ -195,6 +201,12 @@ async function renew(session,key,current){
   // Keep the original tag, ticket and base. The ordinary retry checks for
   // competing changes even if the replacement account has broader access.
   replacement.user=user;
+  if(original.route65){
+    delete replacement.route65;
+    await root.TSAVStations?.pair?.(replacement,original.route65.second,null,original.route65.active);
+    if(!current()||sessions.get(session.id)!==original)return false;
+    root.TSAVStations?.stopGateway?.(original);
+  }
   delete replacement.slot;
   delete replacement.staging;
   replacement.former=original;
@@ -209,7 +221,7 @@ async function job(request){
     sessions.set(s.id,s);
     return {id:s.id,path:s.origin+' • '+s.user.name+' / '+s.user.role};
   }
-  if(request.action==='close'){sessions.delete(request.id);return {}}
+  if(request.action==='close'){root.TSAVStations?.stopGateway?.(sessions.get(request.id));sessions.delete(request.id);return {}}
   const s=sessions.get(request.id);
   requireThat(s,'Sign in again from Server.');
   requireThat(['poll','load','save'].includes(request.action),'Unsupported workspace request.');
@@ -340,6 +352,8 @@ function render(ctx,work){
       box('Connect this desk',ctx.session?'<p>Return from Team sync to your local workspace before signing in.</p>'+btn('file','Team sync'):
       '<p>Use an administrator or planner key. Your local bookings stay on this PC. Check the server address before entering a key.</p>'+
       '<form class="sv-login"><label>Server address<input type="url" required name="origin" value="http://127.0.0.1:8791"></label>'+
+      '<label>Backup gateway (optional)<input type="url" name="backup" placeholder="https://standby.example"></label>'+
+      '<small>A second address receives the same access key. Enter only a trusted listener on the same service. Configured gateway pairs can also be discovered at sign-in.</small>'+
       '<label>Access key<input type="password" required name="key" autocomplete="off" spellcheck="false"></label>'+
       '<label class="row"><input type="checkbox" name="seed"> For a new empty server, copy all local Operations data to it</label>'+
       '<button class="primary">Sign in</button><output role="alert"></output></form>')+
@@ -357,9 +371,11 @@ function render(ctx,work){
         idle();
         const conn={origin:address(data.get('origin').trim()),key:data.get('key').trim(),id:'server:'+ctx.uid()};
         id=conn.id;
-        const {user,tag}=await api(conn,{action:'login'});
+        const {user,tag,gateways65}=await api(conn,{action:'login'});
         requireThat(['admin','planner'].includes(user.role),'Use your booking key in the browser at this server address.');
         conn.user=user;
+        const backup=data.get('backup')?.trim();
+        await root.TSAVStations?.pair?.(conn,backup?address(backup):'',gateways65);
         idle();
         if(tag==='0'){
           requireThat(user.role==='admin','An administrator needs to initialize this server.');
@@ -380,9 +396,12 @@ function render(ctx,work){
   work.innerHTML='<div class="sv">'+head+'<div class="row">'+btn('reload','Refresh inbox',true)+btn('leave','Sign out')+'</div></div>'+
     details('<strong>'+e(session.origin)+'</strong><br><small>'+e(who.name)+' / '+e(who.role)+' • Workspace revision '+e(session.tag)+'</small>',
       (admin?btn('add','Create access key'):'')+btn('audit','Access & history'))+
-    (admin?'<details class="op-card sv-health"><summary>Live server dashboard</summary>'+
+    '<div class="gateway65" role="status"></div>'+
+    (admin?'<div class="review65"></div><details class="op-card sv-health"><summary>Live server dashboard</summary>'+
       '<div class="sv-health-data" aria-label="Production server status">Collecting performance data.</div></details>':'')+
     '<p class="sv-status" role="status">Checking for replies…</p><section class="sv-inbox"></section></div>';
+  root.TSAVStations?.gatewayLabel?.(session,work.querySelector('.gateway65'));
+  if(admin)root.TSAVStations?.mount?.(work.querySelector('.review65'),req=>api(session,req),e);
   monitor(session,work.querySelector('.sv-health'),e);
   const panel=work.querySelector('.sv-inbox'),status=work.querySelector('.sv-status');
   let result;

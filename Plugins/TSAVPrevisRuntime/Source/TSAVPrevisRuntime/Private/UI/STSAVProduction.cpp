@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/STSAVProduction.h"
+#include "Project/TSAVPlanningSubsystem.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
@@ -98,7 +99,13 @@ void STSAVProduction::Construct(const FArguments& Args)
 		+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(Title,TSAVDialog::Label,18)]
 		+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close   /   Esc"),[this]{Close();})]];
 	if (Finder)
-		Stack->AddSlot().AutoHeight().Padding(0,0,0,10)[SAssignNew(Search,SEditableTextBox)
+        Stack->AddSlot().AutoHeight().Padding(0,0,0,8)[Button(TEXT("Search bookings, equipment, crew and cables in Operations"),[this]{
+            auto* Game=World()?World()->GetGameInstance():nullptr;
+            if(auto* Desk=Game?Game->GetSubsystem<UTSAVPlanningSubsystem>():nullptr)
+            {Desk->OpenSchedule(false,TEXT("search65"));Close();}
+        })];
+    if (Finder)
+        Stack->AddSlot().AutoHeight().Padding(0,0,0,10)[SAssignNew(Search,SEditableTextBox)
 			.Style(TSAVDialog::FieldStyle()).Padding(FMargin(12,9))
 			.HintText(FText::FromString(TEXT("Search by task or menu path, e.g. aim, pixel map, focus or cable labels")))
 			.OnTextChanged_Lambda([this](const FText& Value){if(Body) Results(Value.ToString());})];

@@ -25,7 +25,7 @@ function mount(ctx,native){
  const $=k=>panel.querySelector('[data-co="'+k+'"]');
  panel.innerHTML='<header><strong>Shared 3D layout</strong><button data-co="hide">Minimize</button></header>'+
  '<p>Use the same saved room on each design desk. Claim an object before moving it. Shared moves are undoable. Save the room to keep the result.</p>'+
- '<form data-co="login"><label>Production server<input name="origin" type="url" value="http://127.0.0.1:8791" required></label>'+
+ '<form data-co="login"><label>Production server<input name="origin" type="url" value="http://127.0.0.1:8791" required></label><label>Backup gateway (optional, receives the same key)<input name="backup" type="url" placeholder="Trusted listener only"></label>'+
  '<label>Planner key<input type="password" name="key" required autocomplete="off"></label><button>Sign in</button></form>'+
  '<form hidden data-co="booking"><label>Booking<select name="show" required></select></label><button>Join room</button></form>'+
  '<div data-co="room" hidden><small data-co="who"></small><input data-co="filter" placeholder="Filter objects" aria-label="Filter shared objects">'+
@@ -141,7 +141,7 @@ function mount(ctx,native){
   form.querySelector('button').disabled=true;
   try{
    endpoint=new URL(data.get('origin')).origin;
-   session=await root.TSAVServer.signIn(data.get('origin'),data.get('key'));
+   session=await root.TSAVServer.signIn(data.get('origin'),data.get('key'),data.get('backup'));
    form.elements.key.value='';$('leave').hidden=false;
    const {shows}=await api({op:'list'});
    if(!shows.length)throw Error('Create a booking in Show Operations first.');

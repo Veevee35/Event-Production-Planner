@@ -304,6 +304,17 @@ FString UTSAVTimeline::PerformerName() const
 	return FString();
 }
 
+bool UTSAVTimeline::BlockingPosition(FGuid Id,FVector& Feet) const
+{
+	if (!CastState) return false;
+	if (const auto* Actor=CastState->Actors.FindRef(Id).Get())
+	{
+		Feet=Actor->GetActorLocation();
+		return !Feet.ContainsNaN();
+	}
+	return false;
+}
+
 FTransform UTSAVTimeline::PerformerPose() const
 {
 	if (!CastState) return FTransform::Identity;

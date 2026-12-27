@@ -39,7 +39,12 @@ const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageB
   ["Crew communications","Director64.png","intercom64"],
   ["Hardware control","Atem64.png","hardware64"],
   ["A/V systems","Receivers64.png","av64"],
-  ["Tour management","Tour64.png","company64"]];
+  ["Tour management","Tour64.png","company64"],
+  ["Workspace","Dashboard65.png","workspace65"],
+  ["Network and intercom","Qualify65.png","comms65"],
+  ["Design studio","Drawing65.png","studio65"],
+  ["Broadcast","Outputs65.png","broadcast65"],
+  ["Advanced planning","Builder65.png","planning65"]];
 const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
 data.review.unshift(...data.production.splice(3));
 const lessons=[];
@@ -165,6 +170,7 @@ ${download("Scene-Stack-Practice.tsav","Lighting show · .tsav")}<a href="scenes
 ${download("FOH-Cable-Practice.tsav","Cable show · .tsav")}${download("FOH-Cable-Practice.csv","Schedule · CSV")}<a href="cables.html">Follow the cable lesson ${icon("right")}</a></div>${photo("cable.png","The selected run shows the path to follow and its length allowances.")}</section>
 <h2>Try it in the browser</h2><div class="resources">${Object.keys(demos).map(id=>`<a href="${id}.html#try">${({house:"Balance house zones",switcher:"Practice a live cut",backdrop:"Calculate an LED canvas"})[id]} ${icon('right')}</a>`).join("")}</div></article>`,"Practice files");
 const keys=[
+ ["Production search",["Ctrl + K","Find a tool in the 3D window or search records and lessons in Show Planner and Show Operations"],["Up / Down","Move through search results"],["Enter","Open the selected result"],["Esc","Close search or the current guide"]],
  ["Move around the room",["Home","Fit the room"],["F","Focus on the selection"],["Wheel","Zoom in place"],["Shift + wheel","Zoom in finer steps"],["Ctrl + 0","Reset the lens in place"],["Middle drag","Pan"],["Alt + left drag","Orbit"],["Right mouse + W A S D","Move through the room"],["Right mouse + Q / E","Move down or up"],["Right mouse + wheel","Adjust flight speed"],["Esc","Leave presentation view"]],
  ["Edit objects",["W","Move the selection"],["E","Rotate"],["R","Scale"],["Shift after grabbing","Bypass snapping"],["Ctrl or Shift + click","Toggle an object in the room selection"],["Ctrl + D","Duplicate the selection"],["Del","Delete the selection"],["Ctrl + Z / Ctrl + Y","Undo or redo"]],
  ["Light console and aiming",["Ctrl + click","Select one fixture exclusively in the Light console"],["Shift + click","Select a range of fixtures or groups"],["Ctrl + Aim","Aim one light at a time, stage right to stage left"],["Shift + drag","Draw a target line in aim mode"],["Esc","End an aiming sequence"]],
@@ -210,10 +216,13 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-for(const g of groups.filter(g=>g.key.endsWith("62")||g.key.endsWith("63")||g.key.endsWith("64")))section(g.name,g.items.map(l=>[l.title,l.id]));
+for(const g of groups.filter(g=>/6[2-5]$/.test(g.key)))section(g.name,g.items.map(l=>[l.title,l.id]));
 section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
 section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
+ ["Set up an operator station",["role65","dashboard65","layout65","search65","guide65","qualify65","processing65","jitter65"]],
+ ["Take a brief through to the production book",["builder65","predict65","drawing65","scenic65","audience65","render65","client65","optimize65","critical65","book65"]],
+ ["Rehearse a broadcast before doors",["ndi65","graphics65","director65","outputs65","stream65","gateway65","incident65"]],
  ["Rehearse a caller takeover",["distributed64","inspector64","resolve64","priority64","roles64","huddle64","director64","pins64","handoff64","backup64"]],
  ["Check the video chain",["receivers64","blend64","fiber64","sync64","heat64","atem64","companionkeys64","osc64","timecode64","playbackpair64"]],
  ["Advance a tour",["venues64","tour64","rider64","margin64","package64"]],

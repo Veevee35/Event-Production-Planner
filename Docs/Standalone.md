@@ -1,15 +1,22 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.4.0
+## Upgrade to 6.5.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
 
+Open the [illustrated introduction to 6.5.0](Start-Here.html#connected65). In Show Operations or Show Planner, press **Ctrl+K** to find a tool, record or lesson. Choose **Guide** to follow the steps beside the current tool.
+
 ## Start with the new production tools
 
 | Where to start | What to do |
 | --- | --- |
+| [Workspace](Workspace65.md) | Choose a role and mode, arrange dashboard widgets and restore a Windows desk layout. |
+| [Network and intercom](Comms65.md) | Check each station, tune playback and microphone levels, rehearse a gateway change and trace interruptions. |
+| [Design studio](Studio65.md) | Scale a venue drawing, place scenic pieces, cue audience reactions and prepare images and clips for the client. |
+| [Broadcast](Broadcast65.md) | Route an NDI source, cue graphics, review a camera cut, estimate recording capacity and frame outputs. |
+| [Advanced planning](Planning65.md) | Generate a booking and room, compare equipment, model delays, estimate labor and issue a production book. |
 | [Server reliability](Reliability64.md) | Assign a backup caller, check revisions, resolve edits and run a distributed rehearsal. |
 | [Crew communications](Intercom64.md) | Route by role, create a huddle, set director priorities, pin messages and transfer duties. |
 | [Hardware control](Hardware64.md) | Rehearse ATEM, Companion, OSC, timecode and paired playback. |
@@ -27,7 +34,7 @@ Choose **Upgrade** once. Setup replaces the installed program files, including t
 | [Installation and return](Design62.md) | Issue a drawing, reconcile field changes and build the strike sequence around shared cases and trucks. |
 | [Purchasing](Purchasing62.md) | Review demand and costs with the warehouse lead before deciding what to buy or retire. |
 
-## Run a connected show in 6.4.0
+## Run a connected show in 6.5.0
 
 Update every desk, the host and each field page. See **Resilience.md** and **Intercom.md** in the extracted server kit. The optional failover setup uses two workers and one authoritative witness. A second gateway provides an alternate listener. The witness must stay online. Keep a tested backup and a separate crew communications path.
 

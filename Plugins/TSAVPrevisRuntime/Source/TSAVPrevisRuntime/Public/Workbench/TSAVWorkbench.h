@@ -28,6 +28,7 @@ public:
     void RemovePage(FName Key);
     void CloseTool(const UWidget* Widget = nullptr);
     void ResetTabs();
+    int32 Layout65(bool Save,TFunction<void(FString)> Reopen);
     bool HasTool(const UWidget* Widget = nullptr) const;
 #if !UE_BUILD_SHIPPING
     void TestAction(ETSAVMenuAction Action);

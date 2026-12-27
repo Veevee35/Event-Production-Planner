@@ -8,6 +8,8 @@ When updating the fixture catalog, run `python Build/Pack-FixtureModels.py` afte
 
 ## Build a version
 
+Run `python -B Build/Pack-Guide65.py` after editing tutorial lessons. Include the resulting `Build/ShowPlanner/guide65.js` in the same change. Build the illustrated site with `node Docs/Tutorial/build.mjs` and check downloads with `node Docs/Tutorial/test-downloads.mjs`. The Windows drawing picker uses the Windows 10 SDK UnionMetadata and .NET Framework 4.8 targeting pack. Verify a local PDF page and an image when changing the picker.
+
 The development Production checks generate the demonstration shows under `Saved/GeneratedPractice`. The Shipping build takes its two examples from there. Saved projects and imported models stay outside the repository.
 
 1. Increment the three-part version in `Build/Installer/version.txt` and `Config/DefaultGame.ini`. Never replace the bytes of a published version.

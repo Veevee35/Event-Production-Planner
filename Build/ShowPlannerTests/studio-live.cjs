@@ -31,13 +31,20 @@ async function test(){
   const answer=await r.json();assert.equal(r.status,200,answer.error);return answer;
  };
  const station=await native('station');
- assert.equal(station.build,'6.4.0');
+ assert.equal(station.build,'6.5.0');
  for(const key of ['cpu','ram','free'])assert(Number.isFinite(station[key])&&station[key]>=0,key);
  assert(station.ram>0&&station.processor&&typeof station.gpu==='string');
  for(const key of ['fps','gpuMs'])if(key in station)assert(Number.isFinite(station[key])&&station[key]>=0,key);
  console.log('Packaged station telemetry passed.');
  const load=await native('load'),{session,revision}=load;
  assert.equal(load.scene.name,'Production check');
+ const preview=await native('build65',{session,name:'Rehearsal preview',preset:'Conference',guests:96,widthCm:3000,depthCm:4000,cameras:2,video:true,lighting:true,audio:true,preview:true});
+ assert(preview.ok&&preview.stageWidthCm>0&&preview.stageDepthCm>0,preview.message);
+ const still=await native('load');
+ assert.equal(still.revision,revision);
+ assert.equal(still.scene.name,load.scene.name);
+ console.log('Event builder preview left the open project unchanged.');
+
  const snap=await native('variant',{op:'studioCapture',session,revision});
  assert(snap.ok&&snap.objects.length,JSON.stringify(snap.error));
  const again=async()=>native('variant',{op:'studioCapture',session,revision});

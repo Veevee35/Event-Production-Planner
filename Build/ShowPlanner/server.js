@@ -13,16 +13,109 @@ function address(value){
 }
 async function api(session,request){
   const guard=new AbortController(),limit=setTimeout(()=>guard.abort(),30000);
-  let response;
+  let response,result;
   try{
     response=await fetch(session.origin+'/api',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
       signal:guard.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.key},body:JSON.stringify(request)});
+    result=await response.json();
   }catch{
     throw Error('Connection interrupted. Check the server address, trusted certificate and network. Retry or export unsaved work.');
   }finally{clearTimeout(limit)}
-  const result=await response.json();
   if(!response.ok)throw Object.assign(Error(result.error||'The server rejected that operation.'),{status:response.status});
   return result;
+}
+// Edits address positions only within one immutable, server-issued revision.
+// User conflicts are resolved by record identity in TSAVTeam.merge before a
+// retry is encoded against the new base. Never replay indices on a newer list.
+function changes(base,db){
+  const edits=[];
+  function visit(old,value,path){
+    if(old===value||edits.length>512)return;
+    if(path.length>64){edits.length=513;return}
+    if(!old||!value||typeof old!=='object'||typeof value!=='object'||Array.isArray(old)!==Array.isArray(value)){
+      edits.push([path,value]);return;
+    }
+    if(Array.isArray(old)){
+      if(value.length===old.length){
+        for(let i=0;i<old.length&&edits.length<=512;i++)visit(old[i],value[i],[...path,i]);
+        return;
+      }
+      let head=0,tail=0;
+      const limit=Math.min(value.length,old.length);
+      while(head<limit&&same(old[head],value[head]))head++;
+      while(head+tail<limit&&same(old[old.length-1-tail],value[value.length-1-tail]))tail++;
+      edits.push([path,head,old.length-head-tail,value.slice(head,value.length-tail)]);
+      return;
+    }
+    for(const k of Object.keys(old)){
+      if(edits.length>512)return;
+      if(!Object.hasOwn(value,k))edits.push([[...path,k]]);
+    }
+    for(const k of Object.keys(value)){
+      if(edits.length>512)return;
+      visit(Object.hasOwn(old,k)?old[k]:undefined,value[k],[...path,k]);
+    }
+  }
+  visit(base,db,[]);
+  if(edits.length>512||new TextEncoder().encode(JSON.stringify(edits)).length>512*1024)return null;
+  return edits;
+}
+function replay(base,groups){
+  const fail='Invalid shared change. Reload this workspace.';
+  function replace(node,path,op){
+    if(!path.length){
+      if(op.length===2)return op[1];
+      const [,start,count,items]=op;
+      requireThat(op.length===4&&Array.isArray(node)&&Array.isArray(items)&&
+        Number.isInteger(start)&&Number.isInteger(count)&&start>=0&&count>=0&&start+count<=node.length,fail);
+      return node.slice(0,start).concat(items,node.slice(start+count));
+    }
+    const key=path[0],array=Array.isArray(node);
+    requireThat(array?Number.isInteger(key)&&key>=0&&key<node.length:
+      node&&typeof node==='object'&&typeof key==='string'&&(Object.hasOwn(node,key)||path.length===1&&op.length===2),fail);
+    const copy=array?node.slice():{...node};
+    if(path.length===1&&op.length===1){
+      requireThat(!array,fail);
+      delete copy[key];
+    }else{
+      const value=replace(Object.hasOwn(node,key)?node[key]:undefined,path.slice(1),op);
+      Object.defineProperty(copy,key,{value,writable:true,configurable:true,enumerable:true});
+    }
+    return copy;
+  }
+  let db=base;
+  requireThat(Array.isArray(groups)&&groups.length<=64,fail);
+  for(const group of groups){
+    requireThat(Array.isArray(group)&&group.length<=512,fail);
+    for(const op of group){
+      requireThat(Array.isArray(op)&&[1,2,4].includes(op.length)&&Array.isArray(op[0])&&op[0].length&&op[0].length<=64,fail);
+      db=replace(db,op[0],op);
+    }
+  }
+  return db;
+}
+// Only advance the displayed revision when the desk accepts the change.
+// A response racing a newly opened editor must not authorize a stale publish.
+function accepted(id,tag){
+  const s=sessions.get(id);
+  if(s)s.tag=tag;
+}
+function setChannels(id,show){
+  root.TSAVChannels?.set(sessions.get(id)||null,show);
+}
+async function renew(session,key,current){
+  const original=sessions.get(session.id);
+  requireThat(original,'Sign in again from Server.');
+  const replacement={...original,key:key.trim()};
+  const {user}=await api(replacement,{action:'login'});
+  requireThat(['admin','planner'].includes(user.role),'Use a planner or administrator key for this server.');
+  if(!current()||sessions.get(session.id)!==original)return false;
+  // Keep the original tag, ticket and base. The ordinary retry checks for
+  // competing changes even if the replacement account has broader access.
+  replacement.user=user;
+  sessions.set(session.id,replacement);
+  session.path=replacement.origin+' / '+user.name+' / '+user.role;
+  return true;
 }
 async function job(request){
   if(request.action==='server'){
@@ -35,8 +128,22 @@ async function job(request){
   const s=sessions.get(request.id);
   requireThat(s,'Sign in again from Server.');
   requireThat(['poll','load','save'].includes(request.action),'Unsupported workspace request.');
-  const result=await api(s,request);
-  if(request.action!=='poll')s.tag=result.tag;
+  const {base,ticket,...wire}=request;
+  if(wire.action==='save'){
+    if(ticket&&base){
+      wire.ticket=ticket;
+      const edits=changes(base,wire.db);
+      if(edits){delete wire.db;wire.changes=edits}
+    }
+  }else{
+    wire.delta=1;
+    if(wire.action==='load'&&ticket&&base)wire.since=ticket;
+  }
+  const result=await api(s,wire);
+  if(wire.action==='load'&&result.groups){
+    requireThat(wire.since&&wire.since===result.since&&result.ticket,'Workspace identity changed. Reload to continue.');
+    result.db=replay(base,result.groups);
+  }
   return result;
 }
 function same(a,b){
@@ -284,7 +391,7 @@ function render(ctx,work){
   work.onclick=respond;
   load().catch(error=>{status.textContent=error.message});
 }
-const apiObject={job,render,address,approved,pending,record,validate};
+const apiObject={job,accepted,setChannels,renew,render,address,approved,pending,record,validate};
 root.TSAVServer=apiObject;
 if(typeof module!=='undefined')module.exports=apiObject;
 })(globalThis);

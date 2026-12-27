@@ -284,7 +284,12 @@ FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
         .SizingRule(ESizingRule::UserSized).SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
     Window->SetContent(View);
     // Keep in-flight saves alive across closing and reopening this tool.
-    Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateLambda([](const TSharedRef<SWindow>& W){W->HideWindow();}));
+    Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateWeakLambda(this,[this](const TSharedRef<SWindow>& W)
+    {
+        DeskMicrophone.Reset();
+        if(auto Browser=ScheduleView.Pin()) Browser->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavclosechannels'))"));
+        W->HideWindow();
+    }));
     ScheduleView=View; ScheduleWindow=Window;
     FSlateApplication::Get().AddWindow(Window,true);
     return Ready;

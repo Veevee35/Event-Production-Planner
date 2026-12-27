@@ -4,6 +4,8 @@ import copy
 import http.client
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from threading import Thread
 import unittest
@@ -195,6 +197,34 @@ class Cases(unittest.TestCase):
             finally:
                 httpd.shutdown()
                 t.join()
+
+    def test_prior_database_upgrade_backup_and_restore(self):
+        tech = self.grant('technician')['key']
+        pkt = self.field()['id']
+        photo = 'data:image/jpeg;base64,/9j/AA=='
+        self.run_as('reply',tech,packet=pkt,id='picture',kind='note',image=photo,note='Stage')
+        with server.connection(self.path) as db:
+            for table in ['report_summary','active_show','channel_message','sync_revision']:
+                db.execute('DROP TABLE '+table)
+        server.upgrade(self.path)
+        self.assertEqual(self.run_as('packet',tech)['packet']['id'],pkt)
+        report = self.run_as('status',show='set')['inbox'][0]
+        self.assertTrue(report['image'])
+        self.assertNotIn(photo,str(report))
+        channel = dict(show='set',channel='Audio')
+        server.channel_api(self.path,tech,dict(channel,mode='send',text='Line check',id='msg'))
+        backup = self.path.with_name('recovery.db')
+        cli = [sys.executable,'-B',str(server.ROOT/'server.py')]
+        subprocess.run(cli+['backup','--db',str(self.path),'--out',str(backup)],check=True,
+                       stdout=subprocess.PIPE)
+        server.upgrade(backup)
+        self.assertEqual(server.request(backup,self.key,dict(action='image',id='picture'))['image'],photo)
+        self.assertEqual(server.request(backup,self.key,dict(action='load')),self.run_as('load'))
+        self.assertEqual(server.channel_api(backup,tech,dict(channel,mode='join'))['messages'][0]['text'],'Line check')
+        recovered = subprocess.check_output(cli+['recover-admin','--db',str(backup)],text=True).splitlines()[-1]
+        self.assertEqual(server.request(backup,recovered,dict(action='login'))['user']['role'],'admin')
+        with self.assertRaises(server.Problem):
+            self.run_as('login',recovered)
 
 
 if __name__=='__main__':

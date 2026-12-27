@@ -11,8 +11,11 @@ import re
 import secrets
 import sqlite3
 import ssl
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import channels
+import deltas
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = Path.home() / "PlannerServer" / "operations.sqlite3"
@@ -20,6 +23,11 @@ DESK = {"admin", "planner"}
 FIELD = {"technician", "warehouse"}
 ROLES = DESK | FIELD | {"client"}
 MAX_BODY = 96 * 1024 * 1024
+ROOMS = channels.CHANNELS
+HISTORY = 100
+# SQLite serializes writes. Queue before opening a transaction instead of
+# having a dozen contenders repeatedly sleep and try to upgrade a lock.
+_writer = threading.Lock()
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS account(
     id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, assignment TEXT NOT NULL,
@@ -35,7 +43,16 @@ CREATE TABLE IF NOT EXISTS reply(
     data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS delivery ON reply(packet);
 CREATE TABLE IF NOT EXISTS audit(at TEXT, actor TEXT, action TEXT, reference TEXT);
-"""
+CREATE INDEX IF NOT EXISTS reports_by_account ON reply(account);
+CREATE INDEX IF NOT EXISTS booking_packets ON packet(booking);
+CREATE TABLE IF NOT EXISTS report_summary(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS active_show(id TEXT PRIMARY KEY, reviews TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS channel_message(
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, booking TEXT NOT NULL, channel TEXT NOT NULL,
+    user TEXT NOT NULL, id TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL,
+    UNIQUE(booking,channel,user,id));
+CREATE INDEX IF NOT EXISTS channel_history ON channel_message(booking, channel, seq);
+""" + deltas.SCHEMA
 
 
 class Problem(Exception):
@@ -138,14 +155,42 @@ def validate(data):
             need(all(type(i[k]) is int and i[k] >= 0 for k in ('qty', 'ordered')), 'Invalid quantity.')
 
 
-def save(db, user, data):
+def index_shows(db, data):
+    # Channel access checks and report inboxes should never have to parse every
+    # booking, equipment list and room snapshot on each refresh.
+    db.execute('DELETE FROM active_show')
+    db.executemany('INSERT INTO active_show VALUES (?,?)', (
+        (s['id'], encode({r['id']:r.get('action','Reviewed') for r in s.get('portal',{}).get('reviews',[])}))
+        for s in data['shows']))
+
+
+def index_report(db, identity, report):
+    # Never sort or deserialize a stack of JPEGs just to refresh an inbox.
+    info = dict(report, image=bool(report.get('image')))
+    db.execute('INSERT INTO report_summary VALUES (?,?)', (identity,encode(info)))
+
+
+def upgrade(path):
+    with connection(path) as db, db:
+        db.execute('PRAGMA journal_mode=WAL')
+        db.executescript(SCHEMA)
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT 1 FROM document LIMIT 1').fetchone():
+            index_shows(db, latest(db))
+        for row in db.execute('SELECT id,data FROM reply r WHERE NOT EXISTS '
+                              '(SELECT 1 FROM report_summary s WHERE s.id=r.id)'):
+            index_report(db, row[0], json.loads(row[1]))
+
+
+def save(db, user, data, changes=None):
     validate(data)
     raw = encode(data)
     need(len(raw.encode()) <= MAX_BODY - 8192, 'Operations data exceeds 96 MB.')
     version = db.execute('INSERT INTO document(data,at,actor) VALUES(?,?,?)',
                          (raw, now(), user['id'])).lastrowid
     db.execute('DELETE FROM document WHERE version <= ?', (version - 12,))
-    return {'tag': str(version)}
+    index_shows(db, data)
+    return deltas.record(db,version,changes)
 
 
 def publish(db, user, p, data):
@@ -199,8 +244,11 @@ def publish(db, user, p, data):
 
 
 def own_packet(db, user, data):
-    show = booking(data, user['assignment'])
     channel = 'field' if user['role'] in FIELD else user['id']
+    if channel == 'field':
+        reviews = reviews_for(db, user['assignment'])
+    else:
+        show = booking(data,user['assignment'])
     r = db.execute('SELECT * FROM packet WHERE booking=? AND audience=? AND current=1',
                    (user['assignment'], channel)).fetchone()
     if not r:
@@ -216,10 +264,9 @@ def own_packet(db, user, data):
     else:
         if user['role']!='warehouse':
             result['data']['units']=[]
-        reviews = {v['id']:v['action'] for v in show.get('portal',{}).get('reviews',[])}
         result['activity'] = [dict(id=x[0], at=x[1], status=reviews.get(x[0], 'Submitted')) for x in db.execute(
             'SELECT r.id,r.at FROM reply r JOIN packet p ON r.packet=p.id WHERE p.booking=? AND r.account=? '
-            'ORDER BY r.rowid DESC LIMIT 25',(show['id'], user['id']))]
+            'ORDER BY r.rowid DESC LIMIT 25',(user['assignment'], user['id']))]
     return result
 
 
@@ -262,14 +309,64 @@ def field_event(user, data, p):
     return {**result,'update':update}
 
 
+def authenticated(db, key):
+    row = db.execute('SELECT id,name,role,assignment,expires FROM account WHERE digest=? '
+                     'AND revoked=0 AND expires>?', (digest(key),time.time())).fetchone()
+    need(row,'Access key expired, revoked or not recognized.',401)
+    return dict(row)
+
+
+def reviews_for(db, show):
+    row = db.execute('SELECT reviews FROM active_show WHERE id=?', (show,)).fetchone()
+    need(row, 'Booking missing. Refresh before continuing.', 404)
+    return json.loads(row[0])
+
+
+def channel_api(path, key, req):
+    """Called only by authenticated WebSocket handling, never exposed as an HTTP action."""
+    show, channel, mode = text(req['show'],2000), req['channel'], req['mode']
+    need(channel in ROOMS and mode in ('check','join','send'), 'Choose a crew channel.')
+    with (_writer if mode=='send' else contextlib.nullcontext()), connection(path) as db, db:
+        db.execute('BEGIN IMMEDIATE' if mode=='send' else 'BEGIN')
+        user = authenticated(db, key)
+        allowed = user['role'] in DESK or (
+            user['role'] in FIELD and user['assignment']==show and
+            db.execute("SELECT 1 FROM packet WHERE booking=? AND current=1 AND audience='field'", (show,)).fetchone())
+        need(allowed and db.execute('SELECT 1 FROM active_show WHERE id=?', (show,)).fetchone(),
+             'Crew access to this booking is unavailable.', 403)
+        result = {'user':user}
+        query = ('SELECT m.seq,m.id,m.user,a.name AS author,m.at,m.text FROM channel_message m '
+                 'JOIN account a ON a.id=m.user WHERE m.booking=? AND m.channel=? ')
+        if mode=='join':
+            rows = db.execute(query+'ORDER BY m.seq DESC LIMIT ?', (show,channel,HISTORY))
+            result['messages'] = list(reversed([dict(row) for row in rows]))
+        elif mode=='send':
+            identity = text(req['id'],80)
+            message = text(req['text'],1000).strip()
+            info = (show,channel,user['id'],identity)
+            row = db.execute(query+'AND m.user=? AND m.id=?', info).fetchone()
+            if row:
+                need(row['text']==message, 'This message ID has already been used.',409)
+                result.update(duplicate=True, message=dict(row))
+            else:
+                stamp = now()
+                seq = db.execute('INSERT INTO channel_message(booking,channel,user,id,text,at) '
+                                 'VALUES(?,?,?,?,?,?)', (*info,message,stamp)).lastrowid
+                db.execute('DELETE FROM channel_message WHERE booking=? AND channel=? AND seq <= '
+                           '(SELECT seq FROM channel_message WHERE booking=? AND channel=? '
+                           'ORDER BY seq DESC LIMIT 1 OFFSET ?)', (show,channel,show,channel,HISTORY))
+                result['message'] = dict(seq=seq, id=identity, author=user['name'], user=user['id'],
+                                         at=stamp, text=message)
+        return result
+
+
 def request(path, key, req):
     action = req['action']
-    with connection(path) as db, db:
-        db.execute('BEGIN' if action in ('load','poll','status','packet','image','login') else 'BEGIN IMMEDIATE')
-        account = db.execute('SELECT id,name,role,assignment,expires FROM account WHERE digest=? '
-                             'AND revoked=0 AND expires>?', (digest(key),time.time())).fetchone()
-        need(account,'Access key expired, revoked or not recognized.',401)
-        user = dict(account)
+    deleted = set()
+    reading = action in ('load','poll','status','packet','image','login')
+    with (contextlib.nullcontext() if reading else _writer), connection(path) as db, db:
+        db.execute('BEGIN' if reading else 'BEGIN IMMEDIATE')
+        user = authenticated(db,key)
         role = user['role']
         tag = str(db.execute('SELECT coalesce(max(version),0) FROM document').fetchone()[0])
         if action=='login':
@@ -282,7 +379,7 @@ def request(path, key, req):
                 if previous:
                     need(previous[0] == user['id'], 'Duplicate report ID.',409)
                     return {'accepted':identity}
-            data = latest(db)
+            data = latest(db) if role=='client' else None
             channel = own_packet(db, user, data)
             if action=='packet':
                 return {'packet':channel}
@@ -309,27 +406,33 @@ def request(path, key, req):
                 if prior:
                     response['summary']='Earlier guide • '+response['summary']
             db.execute('INSERT INTO reply VALUES (?,?,?,?,?)',(identity,user['id'],channel['id'],now(),encode(response)))
+            index_report(db,identity,response)
             result = {'accepted':identity}
         else:
             if action in ('grant','revoke','seed'):
                 need(role=='admin', 'Administrator access required.',403)
             if action=='poll':
-                return {'tag':tag}
+                return deltas.poll(db,tag,req)
             if action=='load':
-                return {'tag':tag, 'db':latest(db)}
+                return deltas.load(db,tag,req,latest)
             if action in ('publish','save','seed','withdraw'):
                 need(req.get('tag') == tag, 'The workspace changed. Refresh first.',409)
             if action in ('save','seed'):
                 need((action=='seed')==(tag=='0'),'This server has already been initialized.',409)
+                data, changes = req.get('db'), None
                 if action=='save':
-                    old = {s['id']:s for s in latest(db)['shows']}
-                    for s in req['db']['shows']:
+                    before = latest(db)
+                    old = {s['id']:s for s in before['shows']}
+                    data, changes = deltas.apply(db,tag,req,before,need)
+                    for s in data['shows']:
                         # A normal save cannot forge a client decision.
                         need(s.get('portal',{}).get('quote') == old.get(s['id'],{}).get('portal',{}).get('quote'),
                              'Refresh the workspace before editing a proposal.',409)
-                    for k in old.keys()-{x['id'] for x in req['db']['shows']}:
+                    deleted = old.keys()-{x['id'] for x in data['shows']}
+                    for k in deleted:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
-                result = save(db,user,req['db'])
+                        db.execute('DELETE FROM channel_message WHERE booking=?',(k,))
+                result = save(db,user,data,changes)
             elif action=='grant':
                 if req['role'] not in DESK:
                     booking(latest(db),req['show'])
@@ -360,8 +463,9 @@ def request(path, key, req):
                     'SELECT id,audience,at FROM packet WHERE current=1 AND booking=?',(k,))]
                 rows = []
                 if k:
-                    done = {r['id'] for r in booking(latest(db),k).get('portal',{}).get('reviews',[])}
-                    for row in db.execute('SELECT r.*,a.name FROM reply r JOIN account a ON a.id=r.account '
+                    done = reviews_for(db,k)
+                    for row in db.execute('SELECT r.id,r.at,r.packet,s.data,a.name FROM reply r '
+                        'JOIN report_summary s ON s.id=r.id JOIN account a ON a.id=r.account '
                         'JOIN packet p ON p.id=r.packet WHERE p.booking=? ORDER BY r.rowid',(k,)):
                         if row['id'] in done:
                             continue
@@ -377,19 +481,58 @@ def request(path, key, req):
                 raise Problem('Unknown operation.',404)
         ref = result.get('id') or result.get('tag') or req.get('id') or req.get('show','')
         db.execute('INSERT INTO audit VALUES (?,?,?,?)',(now(),user['id'],action,str(ref)[:120]))
-        return result
+    # Invalidate only once durable. WebSocket dispatch never waits on a lock
+    # while the HTTP writer holds the database transaction.
+    if action=='revoke':
+        channels.invalidate(path,account=req['id'])
+    elif action=='withdraw':
+        channels.invalidate(path,show=req['show'],field=True)
+    for k in deleted:
+        channels.invalidate(path,show=k)
+    return result
 
 
 STATIC = {
     '/': ('portal.html', 'text/html'),
     '/portal.css': ('portal.css', 'text/css'),
     '/portal.js': ('portal.js', 'text/javascript'),
+    '/channels.js': ('channels.js', 'text/javascript'),
+    '/channel-audio.js': ('channel-audio.js', 'text/javascript'),
+    '/channels.css': ('channels.css', 'text/css'),
     '/jsQR.js': ('jsQR.js','text/javascript'),
     '/sw.js': ('sw.js', 'text/javascript')
 }
 
 
+class ProductionServer(ThreadingHTTPServer):
+    # A whole crew may reconnect together after a switch or AP restarts.
+    request_queue_size = 128
+    channel_api = staticmethod(channel_api)
+
+    def __init__(self, *args, **kwargs):
+        self.slots = threading.BoundedSemaphore(128)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, sock, client):
+        if not self.slots.acquire(False):
+            self.shutdown_request(sock)
+            return
+        try:
+            super().process_request(sock,client)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, sock, client):
+        try:
+            super().process_request_thread(sock,client)
+        finally:
+            self.slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True
     # Operations and access keys must never appear in the access log.
     def log_message(self, *args):
         pass
@@ -397,6 +540,13 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.connection.settimeout(30)
+
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError, ssl.SSLError):
+            # Idle TLS sessions and devices changing networks may close mid-request.
+            self.close_connection = True
 
     def output(self, status, raw=b'', mime='application/json'):
         self.send_response(status)
@@ -407,8 +557,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Methods','POST')
             self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type')
             self.send_header('Access-Control-Max-Age','600')
+        host = self.headers.get('Host','')
+        ws = 'wss://' if isinstance(self.connection, ssl.SSLSocket) else 'ws://'
+        endpoint = ws+host if re.fullmatch(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?',host) else ''
         self.send_header('Content-Security-Policy',
-                         "default-src 'self'; style-src 'self'; connect-src 'self'; "
+                         f"default-src 'self'; style-src 'self'; connect-src 'self' {endpoint}; "
                          "img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'none'")
         self.send_header('Referrer-Policy','no-referrer')
@@ -421,27 +574,35 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path=='/channels':
+            self.close_connection = True
+            return channels.handle(self)
         if self.path not in STATIC:
             return self.output(404)
         filename, mime = STATIC[self.path]
         source = ROOT/filename
-        if filename=='jsQR.js' and not source.exists():
-            source = ROOT.parent/'ShowPlanner'/'jsQR.js'
+        if filename in ('jsQR.js','channels.js','channel-audio.js','channels.css') and not source.exists():
+            source = ROOT.parent/'ShowPlanner'/filename
         self.output(200, source.read_bytes(), mime)
 
     def do_OPTIONS(self):
         self.output(204 if self.path=='/api' else 404)
 
     def do_POST(self):
+        # Don't reuse connections on which the body was rejected before reading.
+        reuse = not self.close_connection
+        self.close_connection = True
         try:
             need(self.path=='/api','Unknown path.',404)
             auth = self.headers.get('Authorization','')
             need(re.fullmatch(r'Bearer [A-Za-z0-9_-]{43}', auth),'A valid key is required.',401)
             size = int(self.headers.get('Content-Length',0))
-            need(self.headers.get_content_type()=='application/json' and not self.headers.get('Transfer-Encoding')
+            need(len(self.headers.get_all('Content-Length',[]))==1 and
+                 self.headers.get_content_type()=='application/json' and not self.headers.get('Transfer-Encoding')
                  and 0 < size <= MAX_BODY, 'Send JSON under 96 MB.',413)
             raw = self.rfile.read(size)
             need(len(raw)==size, 'Incomplete request.')
+            self.close_connection = not reuse
             req = json.loads(raw)
             need(isinstance(req,dict), 'Expected a JSON object.')
             result = request(self.server.database, auth[7:], req)
@@ -489,13 +650,18 @@ def main():
         return
     need(bool(args.cert)==bool(args.key), 'Use both --cert and --key.')
     need(args.bind=='127.0.0.1' or args.cert,'A trusted HTTPS certificate and key are required off loopback.')
-    with ThreadingHTTPServer((args.bind,args.port), Handler) as httpd:
+    upgrade(args.db)
+    # Keep WAL open between bursts so the last request doesn't repeatedly pay
+    # for a checkpoint and file teardown. This handle never holds a transaction.
+    with connection(args.db) as anchor, ProductionServer((args.bind,args.port), Handler) as httpd:
+        anchor.execute('SELECT 1 FROM account LIMIT 1').fetchone()
         httpd.database = args.db
         if args.cert:
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.minimum_version = ssl.TLSVersion.TLSv1_2
             tls.load_cert_chain(args.cert,args.key)
-            httpd.socket = tls.wrap_socket(httpd.socket,server_side=True)
+            # Defer each TLS handshake to the worker with the socket timeout.
+            httpd.socket = tls.wrap_socket(httpd.socket,server_side=True,do_handshake_on_connect=False)
         print('Planner server listening on', args.bind, httpd.server_port, 'HTTPS' if args.cert else 'HTTP (local only)')
         httpd.serve_forever()
 

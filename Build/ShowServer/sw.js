@@ -1,6 +1,6 @@
 // Cache the static shell only. The API, reports and keys never enter Cache Storage.
-const version='planner-field-6.0.0';
-const shell=['/','/portal.js','/portal.css','/jsQR.js'];
+const version='planner-field-6.0.2';
+const shell=['/','/portal.js','/portal.css','/jsQR.js','/channels.css','/channels.js','/channel-audio.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(shell))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys
   .filter(k=>k.startsWith('planner-field-')&&k!==version).map(k=>caches.delete(k))))));

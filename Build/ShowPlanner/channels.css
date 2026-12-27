@@ -1,0 +1,58 @@
+/* Crew controls stay outside the desk editor so remote saves never reset them. */
+body:has(#crew-radio){padding-bottom:72px}
+#crew-radio{
+  --rc-mint:#6ce8cc;--rc-quiet:#aec4da;--rc-border:#39536d;
+  position:fixed;right:clamp(10px,2vw,24px);bottom:max(12px,env(safe-area-inset-bottom));
+  z-index:90;max-width:calc(100vw - 20px);font:15px/1.42 "Segoe UI",system-ui,sans-serif;
+  color:#edf5ff;overflow-wrap:anywhere;
+}
+#crew-radio [hidden]{display:none!important}
+#crew-radio :focus-visible{outline:2px solid var(--rc-mint);outline-offset:2px}
+#crew-radio :is(button,select,input){font:inherit;line-height:1.25;min-height:40px;padding:9px 12px;
+  background:#193149;color:inherit;border:1px solid var(--rc-border);border-radius:8px;margin:0;min-width:0}
+#crew-radio button{font-weight:600;white-space:nowrap}
+#crew-radio :is(input,select){flex:1;background:#091729;width:0;font-size:16px}
+#crew-radio button:enabled:hover{background:#254565;border-color:var(--rc-mint)}
+#crew-radio .rc-launch,#rc-panel{box-shadow:0 5px 26px #0006}
+#crew-radio .rc-launch{display:flex;align-items:center;gap:10px;min-height:46px;border-radius:24px;
+  padding-inline:16px;border-color:#5982a8;background:#112942}
+#crew-radio .rc-launch svg,#crew-radio .rc-own strong,#crew-radio.rc-ready .rc-state{color:var(--rc-mint)}
+#crew-radio .rc-launch b{font-size:13px;padding:2px 7px;background:#ffb269;color:#301908;border-radius:12px}
+#rc-panel{display:flex;flex-direction:column;gap:11px;width:380px;max-width:100%;max-height:calc(100vh - 30px);
+  max-height:calc(100dvh - max(30px,env(safe-area-inset-bottom) + 15px));overflow:auto;
+  background:#102239;border:1px solid var(--rc-border);border-radius:15px;padding:15px}
+#crew-radio .rc-top,#crew-radio .rc-row{display:flex;align-items:center;gap:8px}
+#crew-radio .rc-top{justify-content:space-between}
+#crew-radio .rc-top strong{font-size:18px;letter-spacing:-.01em}
+#crew-radio .rc-top div:first-child{min-width:0}
+#crew-radio .rc-show{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#crew-radio .rc-collapse{font-size:21px;line-height:1;background:transparent;border-color:transparent}
+#crew-radio .rc-state,#crew-radio .rc-show,#crew-radio .rc-people,#crew-radio .rc-floor,#crew-radio .rc-error,
+#crew-radio summary{font-size:14px;color:var(--rc-quiet)}
+#crew-radio .rc-error{color:#ffca93}
+#crew-radio .rc-error:empty{display:none}
+#crew-radio .rc-room{display:flex;flex-direction:column;gap:11px;min-height:0}
+#crew-radio details{background:none;border:none;padding:0;margin:0}
+#crew-radio summary{cursor:pointer}
+#crew-radio .rc-people{padding-top:6px;max-height:84px;overflow:auto}
+#crew-radio .rc-voice{display:grid;gap:8px;border-block:1px solid var(--rc-border);padding-block:12px}
+#crew-radio .rc-voice button{flex:1}
+#crew-radio .rc-voice .rc-ptt{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#crew-radio .rc-send,#crew-radio .rc-ptt:enabled,#crew-radio:not(.rc-ready) .rc-join{
+  background:var(--rc-mint);color:#082427;border-color:transparent}
+#crew-radio .rc-ptt[aria-pressed=true]{background:#ffb269;color:#321904;border-color:#ffd2a9}
+#crew-radio .rc-log{overflow:auto;overscroll-behavior:contain;height:min(240px,31vh);min-height:94px;
+  background:#0b192a;border-radius:8px;padding:6px 12px}
+#crew-radio .rc-log:empty::before{display:block;content:"No messages in this channel.";padding-block:12px;color:var(--rc-quiet)}
+#crew-radio .rc-log div{padding-block:6px;white-space:pre-wrap}
+#crew-radio .rc-log time{color:var(--rc-quiet);font-size:12px;margin-inline-start:8px}
+#crew-radio .rc-log strong{font-size:14px;color:#9fcfff}
+@media(max-width:480px){
+  #crew-radio :is(input,select,button){min-height:44px;padding-inline:10px}
+  #rc-panel{padding:12px}
+}
+@media(max-height:560px){
+  #crew-radio .rc-room{min-height:auto}
+  #crew-radio .rc-log{height:100px}
+}
+@media print{#crew-radio{display:none!important}}

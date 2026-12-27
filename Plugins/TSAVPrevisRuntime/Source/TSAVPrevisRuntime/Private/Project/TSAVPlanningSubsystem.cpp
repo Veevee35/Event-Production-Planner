@@ -611,6 +611,7 @@ void UTSAVPlanningSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 }
 void UTSAVPlanningSubsystem::Deinitialize()
 {
+    DeskMicrophone.Reset();
     TSAVUnits::OnChanged().RemoveAll(this);
     CloseWindow();
     FTSTicker::GetCoreTicker().RemoveTicker(HandleTicker);
@@ -648,7 +649,11 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     auto Out=MakeShared<FJsonObject>();
     const FString Session=Doc->PlanSession.ToString();
     if(PlannerSession!=Doc->PlanSession){PlannerSession=Doc->PlanSession;LastPlannerEdit=0;}
-    if(Path.StartsWith(TEXT("/api/desk/")))
+    if(Path==TEXT("/api/microphone"))
+    {
+        if(!ControlDeskMicrophone(Parse(Body),Out))return false;
+    }
+    else if(Path.StartsWith(TEXT("/api/desk/")))
     {
         if(!HandleSchedule(Path,Body,Out,Code))return false;
     }
@@ -821,7 +826,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/microphone") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/coverage") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -839,6 +844,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
                 TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
+                TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
                 TEXT("assets.js"),TEXT("assets.css"),TEXT("airports.js"),TEXT("roster.js"),TEXT("roster.css"),TEXT("fleet.js"),TEXT("fleet.css"),
                 TEXT("thermal.js"),TEXT("operations.js"),TEXT("operations.css"),TEXT("team.js"),TEXT("team.css"),
                 TEXT("changesheets.js"),TEXT("changesheets.css"),TEXT("seals.js"),TEXT("seals.css"),
@@ -855,7 +861,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         }
         FTCHARToUTF8 D(*Data);
         FString Meta=FString::Printf(TEXT("HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'%s\r\n\r\n"),Code,Code==200?TEXT("OK"):TEXT("Rejected"),*Mime,D.Length(),
-            Path==TEXT("/desk.html")?TEXT("; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"):TEXT(""));
+            Path==TEXT("/desk.html")?TEXT("; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"):TEXT(""));
         FTCHARToUTF8 Enc(*Meta);
         C.Response.Append(reinterpret_cast<const uint8*>(Enc.Get()),Enc.Length());
         C.Response.Append(reinterpret_cast<const uint8*>(D.Get()),D.Length());
@@ -872,6 +878,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
 
 bool UTSAVPlanningSubsystem::Tick(float)
 {
+    if(DeskMicrophone)PumpDeskMicrophone();
     if(!GetWorld() || !GetGameInstance())return true;
     if(const auto* PC=Cast<ATSAVPlayerController>(GetWorld()->GetFirstPlayerController()); PC && PC->ShowDesignGuides())
         if(auto* Wire=GetGameInstance()->GetSubsystem<UTSAVCableSubsystem>())Wire->Render(bOverlay);

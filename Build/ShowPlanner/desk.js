@@ -139,8 +139,9 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
+root.TSAVNativeMic?.init(call);
 let section=['inventory','network','trace','impact'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
-let session=null,base,checking=false,connecting=false;
+let session=null,base,ticket,checking=false,connecting=false;
 const departments=[...document.querySelectorAll('[data-tabs]')];
 const pages={impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
@@ -200,13 +201,34 @@ function problem(err){
   $('problem').innerHTML=esc(err.message)+' <button id="retry">Retry</button> <button id="recover">Export working copy</button> <button id="reload">Reload saved copy</button>';
   $('retry').onclick=()=>pending?flush():reloadSaved();
   $('recover').onclick=backup;
+  if(err.status===401&&session?.id.startsWith('server:')){
+    const change=document.createElement('button');
+    change.id='renew';change.textContent='Replace access key';
+    $('problem').append(change);
+    change.onclick=()=>{
+      const original=session;
+      const form=openDialog('Replace access key','<p>'+esc(original.path)+'</p><p>Use your new planner or administrator key for this same server. Your unsaved edits will be retried under the new account.</p>'+
+        '<label>Replacement key<input type="password" required autocomplete="off" spellcheck="false" name="key"></label>',
+        'Sign in and retry',async values=>{
+          const current=()=>modal.open&&form.isConnected&&session===original&&!writing&&!connecting;
+          if(!await TSAVServer.renew(original,values.key,current))return;
+          form.elements.key.value='';modal.close();
+          $('sync').title=original.path;
+          render();
+          if(pending)await flush();else await reloadSaved();
+        });
+      modal.addEventListener('close',()=>{form.elements.key.value=''},{once:true});
+    };
+  }
   $('reload').onclick=()=>confirmAction('Reload saved copy?','Any unsaved edits in this window will be discarded. Export a working copy first to keep them.',reloadSaved,'Reload');
 }
 async function reloadSaved(){
+  if(connecting||writing)return;
+  connecting=true;
   try{
     const latest=session?{...await TSAVTeam.job(call,{action:'load',id:session.id}),projects}:await call('desk/load');
     applySaved(latest,ctx.show?.id);pending=null;
-  }catch(e){problem(e)}
+  }catch(e){problem(e)}finally{connecting=false}
 }
 async function connect(action){
   if(writing||pending||failed||connecting||TSAVTeam.busy)throw Error('Finish saving before switching workspaces.');
@@ -249,8 +271,9 @@ async function flush(){
       while(pending){
         const snapshot=pending;
         $('sync').textContent='Saving…';
-        const result=session?await TSAVTeam.write(call,session.id,tag,snapshot,base,validate):await call('desk/save',{tag,db:validate(snapshot)});
+        const result=session?await TSAVTeam.write(call,session.id,tag,snapshot,base,validate,ticket):await call('desk/save',{tag,db:validate(snapshot)});
         if(session){
+          TSAVServer.accepted(session.id,result.tag);
           if(result.db!==snapshot){
             const merged=pending===snapshot?result.db:validate(TSAVTeam.merge(snapshot,pending,result.db));
             if(pending!==snapshot)pending=merged;
@@ -260,7 +283,7 @@ async function flush(){
           }
           base=result.db;
         }
-        tag=result.tag;scheduleStamp=result.scheduleStamp;if(pending===snapshot)pending=null;
+        tag=result.tag;ticket=result.ticket;scheduleStamp=result.scheduleStamp;if(pending===snapshot)pending=null;
       }
       $('sync').textContent=session?'Shared / saved':'Saved locally';
     }catch(e){problem(e)}
@@ -269,7 +292,7 @@ async function flush(){
 }
 function save(message){
   TSAVImpact.track(ctx.db);
-  ctx.db.selected=ctx.show?.id||'';
+  if(!session?.id.startsWith('server:'))ctx.db.selected=ctx.show?.id||'';
   pending=JSON.parse(JSON.stringify(ctx.db));
   render();
   if(message)toast(message);
@@ -315,6 +338,7 @@ function warnings(){
 }
 function render(){
   const {db,show}=ctx;
+  root.TSAVServer?.setChannels?.(session?.id,show);
   $('desk').hidden=false;
   for(const group of departments){
     const tabs=group.dataset.tabs.split(' '),active=tabs.includes(section);
@@ -461,23 +485,28 @@ function editShow(id,source){
     },'Remove booking')};
 }
 
-async function list(){
-  const original=tag,connected=session;
-  const result=await call('desk/list');
-  projects=result.projects;warnings();
+async function list(background=false){
+  const original=tag,originalTicket=ticket,connected=session;
+  // A server heartbeat needs only a revision. Local room file scans still
+  // run on project events, window focus and explicit refreshes.
+  let result;
+  if(!background||!connected?.id.startsWith('server:')){
+    result=await call('desk/list');
+    projects=result.projects;warnings();
+  }
   // A hidden calendar can outlive edits made in another instance. Never
   // redraw over an editor or discard a pending local change.
-  const idle=()=>connected===session&&!connecting&&original===tag&&!writing&&!pending&&!failed&&!TSAVTeam.busy&&!document.querySelector('dialog[open]');
+  const idle=()=>connected===session&&!connecting&&original===tag&&originalTicket===ticket&&!writing&&!pending&&!failed&&!TSAVTeam.busy&&!document.querySelector('dialog[open]');
   if(connected){
     if(!idle()||checking)return;
     checking=true;
     try{
       const remote=await TSAVTeam.job(call,{action:'poll',id:connected.id});
       if(!idle())return;
-      if(remote.tag===tag){$('sync').textContent='Shared / saved';return}
+      if(remote.tag===tag&&remote.ticket===ticket){$('sync').textContent='Shared / saved';return}
       const editing=()=>work.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select,[contenteditable]');
       if(editing()){$('sync').textContent='Shared / update waiting';return}
-      const latest=await TSAVTeam.job(call,{action:'load',id:connected.id});
+      const latest=await TSAVTeam.job(call,{action:'load',id:connected.id,...(ticket?{base,ticket}:{})});
       if(!idle()||editing())return;
       applySaved({...latest,projects},ctx.show?.id);
       toast('Shared changes received.');
@@ -586,7 +615,7 @@ for(const key of Object.keys(pages))$(key).onclick=()=>go(key);
 for(const group of departments)group.onclick=()=>go(group.dataset.tabs.split(' ')[0]);
 $('openTeam').onclick=()=>go('team');
 setInterval(()=>TSAVTeam.tick(ctx),11000);
-setInterval(()=>{if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list().catch(()=>{})},2000);
+setInterval(()=>{if(session&&!checking&&!connecting&&!failed&&!writing&&!pending&&!document.querySelector('dialog[open]'))list(true).catch(()=>{})},2000);
 $('new').onclick=()=>editShow();$('edit').onclick=()=>editShow(ctx.show.id);
 $('link').onclick=link;$('refresh').onclick=refresh;
 $('show').onchange=e=>select(e.target.value);
@@ -597,7 +626,8 @@ TSAVUnits.enableMath(document,toast);
 function applySaved(result,selected){
   let db;
   try{db=validate(result.db??{shows:[],stock:[]})}catch(e){throw Object.assign(e,{status:422})}
-  ctx.db=db;TSAVImpact.prime(db);base=session?JSON.parse(JSON.stringify(db)):undefined;projects=result.projects;tag=result.tag;scheduleStamp=result.scheduleStamp;
+  ctx.db=db;TSAVImpact.prime(db);base=session?JSON.parse(JSON.stringify(db)):undefined;projects=result.projects;tag=result.tag;ticket=result.ticket;scheduleStamp=result.scheduleStamp;
+  if(session)TSAVServer.accepted(session.id,tag);
   ctx.show=ctx.db.shows.find(s=>s.id===(selected||db.selected))||showList()[0]||null;
   failed=null;$('problem').hidden=true;$('files').disabled=false;$('sync').textContent=session?'Shared / saved':'Saved locally';
   render();

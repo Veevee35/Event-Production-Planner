@@ -2,7 +2,19 @@
 // mail settings and which show is selected remain local to each operator.
 (function(root){
 'use strict';
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Replayed changes share unchanged subtrees with the base. Do not serialize
+// the entire booking for every comparison, especially on repeated retries.
+function same(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a)){
+    if(a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))return false;
+    return true;
+  }
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));
+}
 const object=x=>x!=null&&typeof x==='object'&&!Array.isArray(x);
 // Separate bookings merge independently, but a warehouse unit is shared.
 // A shortage knowingly entered by an operator can be planned for cross-rental.
@@ -88,17 +100,28 @@ async function job(call,request){
   }
   throw Error('No reply from Windows. Verify the shared file or mail server before retrying.');
 }
-async function write(call,id,tag,db,base,validate){
-  let merged=db;
-  for(let i=0;i<4;i++){
+async function write(call,id,tag,db,base,validate,ticket){
+  const server=id.startsWith('server:'),attempts=server?24:4;
+  let merged=db,previous=base;
+  for(let i=0;i<attempts;i++){
+    const revision=server?{ticket,base:previous}:{};
     try{
-      const result=await job(call,{action:'save',id,tag,db:validate(merged)});
+      const result=await job(call,{action:'save',id,tag,db:validate(merged),...revision});
       return {...result,db:merged};
     }catch(error){
-      if(error.status!==409||i===3)throw error;
-      const latest=await job(call,{action:'load',id});
-      merged=merge(base,db,validate(latest.db));
-      tag=latest.tag;
+      if(error.status!==409||i+1===attempts)throw error;
+      // Desks commonly submit on the same cue. Stagger re-reads rather than
+      // repeatedly racing every other desk for the same next revision.
+      if(server)await delay(10+Math.random()*Math.min(450,50*2**i));
+      const latest=await job(call,{action:'load',id,...revision});
+      if(server&&latest.tag===tag)throw error;
+      previous=validate(latest.db);
+      // Always merge against the operator's original snapshot. A competing
+      // change seen on retry one is never treated as this operator's edit.
+      merged=merge(base,db,previous);
+      tag=latest.tag;ticket=latest.ticket;
+      // Includes a save whose acknowledgment was lost in transit.
+      if(server&&same(merged,previous))return {tag,ticket,db:previous};
     }
   }
 }

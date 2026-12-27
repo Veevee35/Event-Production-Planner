@@ -16,6 +16,10 @@ python server.py serve --bind 192.168.10.5 --port 8791 --cert fullchain.pem --ke
 
 Use the full matching HTTPS name in Planner and on phones, for example `https://planner.example.invalid:8791`. Do not bypass certificate warnings. The address must have no path. Remote HTTP is refused. Testing from a phone means using the server name, since a phone's loopback address points to the phone itself.
 
+## Upgrading an existing host
+
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.0.2 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+
 ## Accounts and roles
 
 - **Administrator** can edit every Operations record including budgets, crew and pay. Administrators manage access and view recent activity.
@@ -30,6 +34,24 @@ Use **Access & history** to revoke a lost key. Create a replacement before the c
 ## Work across desks
 
 Select the same server from each desk. Writes use an atomic revision check. The desktop refreshes every two seconds while idle, merges independent edits and checks for newly competing stock requests before resubmitting a merged revision. If two operators changed the same data, export the working copy and reload before reapplying changes. A network interruption leaves unsaved edits in the open desk. Retry after reconnecting or export before closing. Shared data includes booking snapshots. Room projects, source media and mail credentials remain on the local PC. Save and refresh linked gear from the PC with the room.
+
+Small edits travel as changes relative to a specific revision. The server checks the revision, validates the resulting full document and saves it atomically. A missed sequence or a large change triggers a full download. The server retains 64 revision identifiers with compact changes and the latest 12 full documents. A retry after a lost save receipt can recognize a change already applied. If your key expires during a save, use **Replace access key** to sign in to the same server with a new desk key and retry. Export your working copy if a conflict remains.
+
+## Crew channels
+
+1. Select a booking on the connected desk. For technicians and warehouse staff, publish its field guide and have each person sign into the browser portal with an individual key. Clients have no access. Each booking has Production, Audio, Lighting, Video, Stage and Warehouse. These are conversation groups open to the whole assigned crew. Keep financial and other restricted information out of chat.
+2. Open **Crew channels**, select the channel and choose **Join**. Send a test message. Minimize the panel to work elsewhere on the same show. An unread count appears for the joined channel. Reusing the same account on a second device in that channel disconnects the first.
+3. **Join voice** starts in listen-only mode. Use a headset. Choose **Enable mic** and grant microphone permission. On Windows the app can prompt separately for the default Windows input if its browser cannot open it. Hold **Hold to talk** or focus that button and hold Space. Wait for the on-air indicator before speaking. Release for the next caller. **Mute sound** silences incoming audio. **Leave voice** keeps text open. **Leave** exits the channel.
+4. The server relays one speaker at a time per channel. Switching channels or bookings stops voice. Text reconnects after a brief interruption. Check the message history before sending a pending draft again and rejoin voice explicitly. Keep the phone page open and awake. Browser background restrictions and screen locks can interrupt audio.
+5. The newest 100 messages per booking and channel are stored in SQLite and included in server backups. Deleting a booking clears its live channel history. Withdrawing a guide disconnects field accounts. Reissuing it restores access to that booking's recent messages. Revoked or expired keys lose access. Voice is relayed live without writing audio to disk. The host can see the traffic it relays.
+
+Use the same HTTPS endpoint and port for the API and WebSocket upgrade at `/channels`. Ensure any proxy supports WebSockets and keeps the connection open. A speaker sends 16 kHz mono PCM at 256 kb/s. With 14 listeners, allow at least 3.6 Mb/s of server outbound audio plus protocol overhead and bandwidth for Operations and reports. A slow listener can lose late audio instead of playing a backlog of old cues.
+
+### Rehearse with 15 users
+
+Start with separate accounts on a test booking and the intended devices, network and headsets. Verify chat, speaker handoff, readbacks, simultaneous independent edits, a conflicting edit and field submissions. Interrupt a device connection, verify chat reconnects and deliberately rejoin voice. Test an account revocation. Agree on backup communications for loss of power, coverage or the server.
+
+For repeatable loopback checks in a source checkout, use `python -B -m unittest discover -s Build/ShowServer`, `node Build/ShowServer/test_sync.cjs` (jsdom), `node Build/ShowServer/test_load.cjs` (ws), `node Build/ShowServer/test_desktop_mic.cjs` and `node Build/ShowServer/test_channels_browser.cjs` (Playwright Chromium). Set PLANNER_ROUNDS to 120 for a one-minute mixed rehearsal. To exercise TLS set PLANNER_TEST_CERT, PLANNER_TEST_KEY and NODE_EXTRA_CA_CERTS to the test certificate, key and trusted certificate paths. Use a disposable certificate valid for localhost and 127.0.0.1. The tests create synthetic data and measure server delivery, excluding real microphone and device playback delay.
 
 ## Field reports and client decisions
 

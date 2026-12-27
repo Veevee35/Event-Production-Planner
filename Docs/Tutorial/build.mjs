@@ -194,7 +194,7 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-section("Shared services & accounts",[["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
+section("Shared services & accounts",[["Crew channels, text and push-to-talk voice","server"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 const routes=[
  ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],
  ["Revise an approved design",["impact","engineering","budget","changes","sheets","clientreview"]],

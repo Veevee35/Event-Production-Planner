@@ -28,7 +28,15 @@
       },
       {
         "title": "Check a concurrent edit",
-        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner checks every two seconds. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
+        "body": "Join from a second desk with a separate planner key. Change a call on one desk and another booking on the second. Close editing forms and wait for **Shared / saved**. Planner checks every two seconds and can send just the changed fields. If two edits conflict or compete for the last kit, export the working copy, reload and reconcile before retrying."
+      },
+      {
+        "title": "Open crew channels",
+        "body": "Use the 6.0.2 server kit and desktop together. Select the same booking on each desk. Choose **Crew channels > Production > Join**. Send a text and check it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Crew members can also choose Audio, Lighting, Video, Stage or Warehouse. Client keys cannot join."
+      },
+      {
+        "title": "Make a headset check",
+        "body": "Choose **Join voice** on both devices. Choose **Enable mic** and allow microphone access. Hold **Hold to talk** or focus it and hold Space. Wait for the on-air indication, speak, then release. Have the second operator read back your cue. One person talks at a time on each channel. Minimize to keep listening while planning. Rejoin voice after a network interruption or channel change. The last 100 texts per channel are stored on the server. Audio is never recorded by Planner."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -140,7 +148,7 @@
     "steps": [
       {
         "title": "Keep separate backups",
-        "body": "Use **Files & exports > Export backup** for the current Operations data. Keep copies of room projects, source models and media. The Operations export does not contain the server account table, published images, inbox attachments or audit log."
+        "body": "Use **Files & exports > Export backup** for the current Operations data. Keep copies of room projects, source models and media. The Operations export omits the server account table, crew chat history, published images, inbox attachments and audit log. Use a full server backup to retain those."
       },
       {
         "title": "Back up the server",

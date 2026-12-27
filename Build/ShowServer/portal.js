@@ -79,6 +79,7 @@ async function refresh(){
   if(current!==auth||$('action').open)return;
   packet=result.packet;
   const d=packet?.data;
+  window.TSAVChannels?.set(auth,d&&{id:auth.user.assignment,name:d.show});
   $('show').textContent=d?.show||'Waiting for your production lead';
   $('edition').textContent=d?[d.venue,'Issued '+stamp(packet.at)].filter(Boolean).join(' • '):'No published copy is available. Refresh after it is issued.';
   $('panel').replaceChildren();$('recent').replaceChildren();
@@ -89,6 +90,7 @@ async function refresh(){
   await outbox();
 }
 function signout(){
+  window.TSAVChannels?.set(null);
   auth=null;packet=null;tab='tasks';query='';limit=70;
   $('booking').hidden=$('exit').hidden=true;$('login').hidden=false;$('key').value='';
   for(const id of ['who','show','edition','panel','queue','recent','action'])$(id).replaceChildren();

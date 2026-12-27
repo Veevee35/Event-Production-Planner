@@ -1,10 +1,19 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.0.1
+## Upgrade to 6.0.2
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+
+## Talk to the crew
+
+Upgrade the separate host too. Back up the Operations database with the server's backup command. Stop the old server, extract the new **ShowServer/PlannerServer.zip** into a fresh folder, then start it with the original database path and HTTPS settings. Existing accounts and bookings carry over. See the enclosed README for setup and rehearsal checks.
+
+1. In **Show Operations > Project & sync > Production server**, sign in and select a booking. Publish a field guide before inviting technicians and warehouse staff. They can join from the booking page on their phones. Clients cannot join.
+2. Open **Crew channels** and choose **Production**, **Audio**, **Lighting**, **Video**, **Stage** or **Warehouse**. Choose **Join** to read the last 100 messages and send a text. Everyone with crew access to that booking can join any of its channels.
+3. Select **Join voice** to listen. Use headphones. Select **Enable mic** and grant permission. Hold **Hold to talk** while speaking, or focus it and hold Space. Wait for the on-air indication before calling a cue. Release to let the next person speak. **Leave voice** keeps text open.
+4. Minimize the panel to keep listening across tools. Switching channels, changing bookings or losing the connection turns voice off. Check the booking and join voice again. The server keeps text separately from the booking history and never stores voice.
 
 ## Check the audience in 6.0.1
 

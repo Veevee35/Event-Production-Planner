@@ -1,12 +1,15 @@
 # EPP Crew for Android
 
-EPP Crew 0.2.0 is a separately signed Android test app for Event Production Planner. Use the phone for voice, messages, cue acknowledgments and monitoring. Edit the 3D room, run the switcher and administer crew access on Windows.
+EPP Crew 0.3.0 is a separately signed Android test app for Event Production Planner. Use the phone for voice, messages, cue acknowledgments and monitoring. Edit the 3D room, run the switcher and administer crew access on Windows.
 
 ## First run
 
 1. Use [the Galaxy S24 Ultra walkthrough](Practice/README.md) to run **Install-S24.cmd** from the extracted kit. It checks the phone, installs the APK and sets up forwarding on USB port 8793. Leave the cable connected.
-2. In a Windows planner build with **Show operations > Crew server**, select a local booking and start the server on **USB**. For wireless pairing choose the private **Wi-Fi / LAN** address shared with the phone. Select **Pair phone**, assign channels and choose whether that operator can initiate Whispers.
-3. Choose **Scan pairing code** on the phone and confirm the address before tapping **Connect**. Use a separate code for each operator. In the planner, join **Crew channels** for desk audio. Choose **Link rehearsal** to share a 3D switcher with the booking.
+2. In Event Production Planner 6.10.0, open **Crew** from the 3D viewer. Select a local booking and start the server on **USB**. For wireless pairing choose the private **Wi-Fi / LAN** address shared with the phone. Select **Pair phone**, assign channels and choose whether that operator can initiate Whispers.
+3. Choose **Scan pairing code** on the phone for an on-screen or printed QR. For email, use **Copy info** on the desk and send the invitation privately to the assigned operator. They can copy it on their phone and tap **Paste pairing info**. Check the server address, then tap **Connect**.
+4. In the planner, join **Crew channels** for desk audio. Select the camera switcher and turn on **Rehearsal mode** to share the 3D pictures.
+
+Use a separate code for each operator. After a server restart, the same invitation works on the original PC, Windows account, booking and address until it expires or is revoked. Reserve the PC’s LAN address before printing. The phone reads the clipboard only when asked and keeps pairing details in memory. Keep printed cards and emails private and clear your clipboard afterward.
 
 For an existing production server, use its trusted HTTPS origin and your personal access key. An assigned technician needs a published field guide. Planners can choose a show. Scan codes only from a trusted desk. The app keeps keys and monitor addresses in memory. Disconnect to clear the phone session. Stopping the built-in server leaves the local crew database on the PC.
 

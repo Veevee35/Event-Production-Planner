@@ -40,7 +40,7 @@ class InstallerTest(unittest.TestCase):
                     self.forward = ""
                 value = self.forward
             elif op[1] == "dumpsys":
-                value = "versionCode=2 minSdk=28\nversionName=0.2.0"
+                value = "versionCode=3 minSdk=28\nversionName=0.3.0"
             elif op[1] == "am":
                 value = "Status: ok"
             elif op[1] == "pidof":

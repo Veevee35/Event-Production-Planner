@@ -15,16 +15,25 @@
   </div>
   <form id="login">
     <h1>Join your crew</h1>
-    <p class="help">Scan the pairing code on the show computer or use the details from your lead.</p>
-    <button type="button" id="scan" class="primary wide"><i data-icon="qr"></i>Scan pairing code</button>
-    <div class="rule">or enter details</div>
-    <label for="address">Production server</label><input id="address" placeholder="https://planner.example.com:8791" required type="url" autocapitalize="off" autocomplete="off" spellcheck="false">
-    <label for="key">Crew access key</label><input id="key" placeholder="Your private key" type="password" required autocomplete="off" maxlength="100">
-    <div id="paired" class="hint" hidden></div>
+    <div id="entryMethods">
+      <p class="help">Scan your personal QR card or copy the invitation from your crew lead’s email.</p>
+      <button type="button" id="scan" class="primary wide"><i data-icon="qr"></i>Scan pairing code</button>
+      <button type="button" id="pastePair" class="wide"><i data-icon="paste"></i>Paste pairing info</button>
+      <div class="rule">or enter details</div>
+      <label for="address">Production server</label><input id="address" placeholder="https://planner.example.com:8791" required type="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <label for="key">Crew access key</label><input id="key" placeholder="Your private key" type="password" required autocomplete="off" maxlength="100">
+    </div>
+    <div id="paired" hidden aria-live="polite">
+      <h3>Confirm your server</h3>
+      <strong id="pairHost" dir="ltr"></strong>
+      <small id="pairTrust"></small>
+      <p class="help">Check this address with your crew lead before connecting. Keep your invitation private.</p>
+    </div>
     <button type="submit" class="wide" id="connect" disabled>Connect</button>
+    <button type="button" class="wide" id="clearPair" hidden>Clear pairing info</button>
     <p class="error" id="problem" role="alert" hidden></p>
     <button type="button" id="demo" class="link wide"><i data-icon="play"></i>Try offline rehearsal</button>
-    <small class="fine">0.2.0 &nbsp; / &nbsp; Android test build</small>
+    <small class="fine">0.3.0 &nbsp; / &nbsp; Android test build</small>
   </form>
   <div id="connecting" class="sheet" hidden><h2 id="progress"></h2><p class="help" id="why"></p><div id="shows"></div><button class="wide leave">Cancel</button></div>
 </div>
@@ -86,7 +95,7 @@
 <dialog id="scanner">
   <h2>Scan pairing code</h2>
   <div id="finder"><video id="camera" autoplay muted playsinline></video></div>
-  <p class="help">Only scan a code from your trusted show computer. Confirm the server before connecting.</p>
+  <p class="help">Only scan codes from your crew lead. Confirm the server before connecting.</p>
   <button id="cancelCamera" class="wide">Cancel</button>
 </dialog>
 <dialog id="legal"><button id="closeLegal">Done</button><pre></pre></dialog>

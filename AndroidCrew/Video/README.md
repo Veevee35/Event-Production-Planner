@@ -4,11 +4,11 @@
 
 ## Follow the Windows 3D rehearsal
 
-1. Open or create a booking in **Show operations**. Use **Crew server** to host it and pair each phone, or connect the desk and phones to the same supported production booking. For field users, confirm a field guide is published. See the **Connect EPP Crew** walkthrough in the kit.
+1. Open **Crew** in the Windows 3D viewer. Select a local booking to host it and pair each phone, or connect the desk and phones to the same supported production booking. For field users, confirm a field guide is published. See the **Connect EPP Crew** walkthrough in the kit.
 2. Open the design containing the camera switcher. If the booking has a saved design link, open that exact project. For an unlinked booking, check the name of the open room before sharing it.
-3. In **Crew server**, click **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Keep Show operations and the room open. Confirm that the frame counter advances. One switcher can publish to a booking at a time.
+3. In **Crew**, click **Refresh**, select the **Camera switcher** and turn on **Rehearsal mode**. Keep the Crew window and room open. Confirm that the frame counter advances. One switcher can publish to a booking at a time.
 4. On the phone open **Monitor**. Leave the source boxes blank. **Program** and **Preview** show the switcher outputs. **Camera** shows Program with tally for the camera you select. **Multiview** follows the shared grid. Double-tap a tile to enlarge it and tap **Full grid** to return. Change sources on the Windows switcher to check that pictures and tally follow.
-5. Select **Stop rehearsal** on Windows to stop sharing pictures. Changing the booking or project may also stop the return. Link it again when ready. Audio and text use their own connection.
+5. Turn off **Rehearsal mode** on Windows to stop sharing pictures. Changing the booking or project may also stop the return. Turn it back on when ready. Audio and text use their own connection.
 
 The linked return uses silent JPEG frames. Program and Preview are each 640 × 360. Multiview is 1280 × 720. The desk targets about six updates per second, with actual timing dependent on rendering and network load. Use it for framing and routing checks. Monitor intercom or the separate program audio return for sound. Do not rely on this preview to judge lip sync or frame-accurate cuts.
 

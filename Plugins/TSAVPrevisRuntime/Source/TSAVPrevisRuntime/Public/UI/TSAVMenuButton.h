@@ -113,6 +113,8 @@ enum class ETSAVMenuAction : uint8
 	EventCalendar,
 	Warehouse,
 	FirstEvent66,
+	CrewDesk,
+	JoinCrew,
 
 };
 

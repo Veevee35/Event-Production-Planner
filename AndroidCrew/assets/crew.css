@@ -19,6 +19,10 @@ i{display:inline-flex;align-items:center;justify-content:center;font-style:norma
 #login .primary{margin-top:0;min-height:54px;font-size:16px}.fine{text-align:center;margin-top:16px}
 .rule{display:flex;gap:14px;font-size:12px;color:var(--muted);align-items:center;margin:18px 0 8px}.rule:before,.rule:after{content:'';height:1px;background:var(--line);flex:1}
 #connect{margin-top:20px;color:var(--blue);background:#112a3e;border-color:#275674}
+#pastePair{margin-top:9px;color:#c5e8ff}
+#paired{margin-top:16px;padding:0 16px;background:var(--card);border-radius:14px;border:1px solid var(--line)}
+#pairHost{display:block;color:var(--blue);overflow-wrap:anywhere;user-select:text;margin-bottom:6px}
+#paired:not([hidden])+#connect{color:#041c2b;background:var(--blue);margin-top:14px}
 .error,.hint{font-size:13px;color:var(--orange);margin-top:10px;overflow-wrap:anywhere}
 #live{height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:1100px;margin:auto}
 header,.sectionhead,.flex,#targetbar,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}

@@ -120,7 +120,9 @@ const path=require('node:path');
     assert.deepEqual(await readLevel(),[false,.1]);
     await page.evaluate(()=>CrewMonitor.update({ifb:false}));
     assert.deepEqual(await readLevel(),[false,.5]);
-    const removed=page.waitForRequest(req=>req.method()==='DELETE',{timeout:3000});
+    // The request event can fire before the mock server has processed the DELETE.
+    const removed=page.waitForResponse(res=>res.request().method()==='DELETE' &&
+      res.url()==='https://video.invalid/stream/whep/channel' && res.status()===204,{timeout:3000});
     await page.evaluate(()=>CrewMonitor.destroy());
     await removed;
     assert(ended);

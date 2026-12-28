@@ -80,14 +80,14 @@ public final class CrewService extends Service {
         if (!certificate.isEmpty()) {
             if (!origin.matches("https://[0-9.]+:[0-9]{1,5}") || certificate.length()>4096)
                 throw new IllegalArgumentException();
-            // An ephemeral, explicitly scanned practice certificate is the only anchor
+            // The certificate in the operator-confirmed invitation is the only anchor
             // for this one client. OkHttp still validates the server's IP subjectAltName.
             X509Certificate leaf = (X509Certificate)CertificateFactory.getInstance("X.509")
                 .generateCertificate(new ByteArrayInputStream(Base64.decode(certificate,Base64.DEFAULT)));
             leaf.checkValidity();
             KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null,null);
-            store.setCertificateEntry("practice",leaf);
+            store.setCertificateEntry("crew",leaf);
             TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             factory.init(store);
             X509TrustManager tm = (X509TrustManager)factory.getTrustManagers()[0];

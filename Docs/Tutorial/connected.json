@@ -1,37 +1,49 @@
 [
   {
     "id": "crew69",
-    "title": "Pair an Android beltpack with Show Operations",
-    "intro": "Try a two-person rehearsal on a Windows desk and a Galaxy S24 Ultra. The built-in Crew server shares the selected booking's crew room. Your full calendar, room file and budgets stay on the computer.",
+    "title": "Invite crew by email or printed QR card",
+    "intro": "Start a rehearsal with one Windows host and a second station on Android or Windows. The built-in server shares the selected booking's crew room. Your calendar, 3D file and budgets stay on the PC.",
     "image": "Intercom.png",
     "caption": "Use the desk intercom for the first line check. The Listen column controls what you hear. Talk controls where your mic goes.",
     "steps": [
       {
-        "title": "Choose a booking",
-        "body": "Install the separate EPP Crew Android test app. In the Windows desktop app, open **Show Operations**, select a saved local booking and choose **Crew server** on the top bar. A connected Production server uses its own accounts. Sign out of that workspace first if you want to host locally."
+        "title": "Find Crew",
+        "body": "In the Windows 3D viewer, open **Crew** next to **Show planner**. You can also use **Build > Crew** or the **Crew** button on **Build your event**. In the new window choose the local booking under **Show**, use **Link saved show** or choose **New show**."
       },
       {
-        "title": "Choose one connection",
-        "body": "For Wi-Fi, put both devices on the same private network. In **Phone connection**, select the PC's matching **Wi-Fi / LAN** address. For one USB phone, connect a data cable, authorize USB debugging on your trusted PC and run `adb reverse tcp:8793 tcp:8793` from Android Platform Tools. Select **USB** and leave the cable attached. Close any separate practice room using this port."
+        "title": "Choose a connection",
+        "body": "For printed cards, put everyone on one private network and select the PC's **Wi-Fi / LAN** address. Keep that address stable. For one USB phone, connect a data cable, authorize USB debugging on your trusted PC and run `adb reverse tcp:8793 tcp:8793` from Android Platform Tools. Select **USB** and leave the cable attached. Close any separate practice room on this port."
       },
       {
         "title": "Start the crew room",
-        "body": "Select **Start server**. Check the displayed booking and address. For LAN, the phone must be able to reach the PC on TCP 8793. Keep the service on a private network. Open **Crew channels > Join > Manage** to add a Cameras channel if needed. Return to the crew server panel."
+        "body": "Choose **Start server**. Confirm the show and address. LAN devices need to reach the PC on TCP 8793. Choose **Open comms** or **Pop out comms**. Join and use **Manage** to add a Cameras channel if needed."
       },
       {
-        "title": "Issue one key per phone",
-        "body": "Choose **Pair phone**. Enter Camera 2, set the access period and select Production and Cameras. Check **Allow this person to start Whispers** if the operator should be able to speak privately. Choose **Create pairing code**. Keep the code private. It contains that person's access key."
+        "title": "Issue one key per person",
+        "body": "Choose **Pair phone**. Enter Camera 2, set the access period and select Production and Cameras. Check **Allow this person to start Whispers** if the operator should be able to speak privately. Choose **Create pairing code**."
       },
       {
-        "title": "Connect and listen",
-        "body": "On the phone choose **Scan pairing code** and allow camera access. Scan directly from the trusted desk, confirm the address and tap **Connect**. Close the code on the PC. On the desk choose **Join voice** and **Enable mic**. Use headphones. Select Production under Listen and Talk at both ends. Hold to talk and ask for a reply. Grant phone microphone access when prompted."
+        "title": "Email or print an invitation",
+        "body": "Choose **Copy info** and paste the full text into a private email to Camera 2. Or choose **Save QR card**, open the PNG in **Exports** and print it from Windows. Test the printed card before handing it out. Keep both versions private. They contain the same personal key."
       },
       {
-        "title": "Check permissions and finish",
-        "body": "In **Crew access**, review the operator's channels and **Allow Whisper**, then choose **Apply**. Use **Revoke access** for an old key. Keep the desk open for the next exercise. When done, disconnect the phone, choose **Stop server** and remove a manual USB rule with `adb reverse --remove tcp:8793`. A restarted LAN host issues a new certificate. Pair again from the desk."
+        "title": "Connect a second station",
+        "body": "In EPP Crew 0.3.0 for Android, choose **Scan pairing code** and allow camera access, or copy the email invitation and tap **Paste pairing info**. For another Windows desk, choose **Join crew server** and paste the invitation. Check the address and choose **Connect**."
+      },
+      {
+        "title": "Check the line",
+        "body": "Use headphones. On the host choose **Join voice** and **Enable mic**. Select Production under Listen and Talk at both ends. Hold to talk and ask for a reply. Grant phone microphone access when prompted. In **Crew access**, review channels and **Allow Whisper**, then choose **Apply**."
+      },
+      {
+        "title": "Keep or retire the card",
+        "body": "Under **Crew access**, choose **Show code** to reprint. **Replace code** invalidates the old one. Use it for a lost card or to replace a 6.9.0 code that cannot be displayed again. **Revoke access** ends access."
+      },
+      {
+        "title": "Reconnect after a restart",
+        "body": "Keep the host open for the camera lesson. When finished, disconnect the phone and choose **Stop server**. Remove a manual USB rule with `adb reverse --remove tcp:8793`. Restart the same show on the same PC, Windows account and LAN address. Scan the card or paste the invitation again until the key expires, is replaced or is revoked."
       }
     ],
-    "check": "Both stations hear a Production call. The phone shows only its assigned channels. A private message reaches the selected account."
+    "check": "Both stations hear a Production call. The operator sees only assigned channels and can reuse the same invitation after a server restart."
   },
   {
     "id": "monitor69",
@@ -45,8 +57,8 @@
         "body": "In the Windows **Video switcher**, put a wide shot on **PGM** and a podium shot on **PVW**. Use distinct source names. Confirm the open room matches the selected booking. If the booking has no linked design, check the room carefully before sharing it."
       },
       {
-        "title": "Link the rehearsal",
-        "body": "In **Show Operations > Crew server**, choose **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Wait for the live Program and Preview names. Keep Show Operations open. One switcher can publish to this booking at a time."
+        "title": "Turn on Rehearsal mode",
+        "body": "Open **Crew** next to **Show planner**. Confirm the show, choose **Refresh** and select the **Camera switcher**. Turn on **Rehearsal mode** and wait for the live Program and Preview names. Keep the host and 3D room open. One switcher can publish to this booking at a time."
       },
       {
         "title": "Follow the desk",
@@ -58,7 +70,7 @@
       },
       {
         "title": "Stop the pictures",
-        "body": "Choose **Stop rehearsal** to end video while leaving crew audio connected. The phone receives refreshed images for confidence checks. They can lag behind intercom and carry no soundtrack. Use the desk to judge cue timing. If you change projects or switchers, refresh the panel and link again."
+        "body": "Turn **Rehearsal mode** off to end video while leaving crew audio connected. The phone receives refreshed images for confidence checks. They can lag behind intercom and carry no soundtrack. Use the desk to judge cue timing. If you change projects or switchers, refresh the list and check the selected source before sharing again."
       }
     ],
     "check": "The switcher's Program cut reaches the phone and the operator sees the matching tally. A crew mic check still works after video stops."
@@ -96,7 +108,7 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use matching 6.9.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use matching 6.10.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -110,7 +122,7 @@
     "steps": [
       {
         "title": "Create a channel",
-        "body": "Start the built-in **Crew server** or sign in to a Production server as an administrator or planner. On the booking open **Crew channels > Join > Manage**. Add a channel named Cameras if needed. Each booking supports up to 32 channels. The six starting channels can also be removed."
+        "body": "For a local booking choose **Crew > Start server**, then **Open comms**. For a shared booking, sign in to a Production server as an administrator or planner and open **Crew channels**. Choose **Join > Manage**. Add a channel named Cameras if needed. Each booking supports up to 32 channels. The six starting channels can also be removed."
       },
       {
         "title": "Assign people",

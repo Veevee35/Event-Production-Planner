@@ -4,11 +4,11 @@
 
 Choose **First event** in the event builder or **Build > First event** in the Windows app. Follow the highlighted controls in **Advanced start** to build the [500-seat opening](FirstEvent66.md). Program a 120 BPM chase in **Light Show** and store the camera cuts in the **Video switcher**. Play the opening to hear the rock track as the host walks to the microphone. For screen IDs and LED port maps open **Video switcher > Screens > Test patterns**.
 
-## Upgrade to 6.9.0
+## Upgrade to 6.10.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
-Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
+Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Crew** next to **Show planner**.
 
 Open the [illustrated introduction](Start-Here.html). In Show Operations or Show Planner, press **Ctrl+K** to find a tool, record or lesson. Choose **Guide** to follow the steps beside the current tool.
 
@@ -64,14 +64,20 @@ A claim controls publication. It cannot prevent someone from moving a local copy
 
 ## Pair a phone and rehearse a camera cut
 
-Use **Show Operations > Crew server** on the Windows computer with your local booking selected. The built-in server shares a crew room for that booking. Your full calendar, budgets and 3D project files stay local. For a shared planning database, use the separate Production server described below.
+Open **Crew** next to **Show planner** in the 3D viewer, from **Build > Crew** or on **Build your event**. The built-in server shares one local booking's crew room. Your calendar, budgets and 3D project files stay local. Use the separate Production server below for shared planning.
 
-1. Install the separate **EPP Crew** Android test app. Close any standalone practice room. For Wi-Fi, select the PC's **Wi-Fi / LAN** address on the private network shared with the phone. The phone needs a route to TCP 8793. For USB, connect a data cable and authorize USB debugging on the trusted PC. The Galaxy S24 Ultra kit's **Install-S24** installs the app and prepares forwarding. For manual setup, run `adb reverse tcp:8793 tcp:8793` with Android Platform Tools. Select **USB** and leave the cable attached.
-2. Choose **Start server**, confirm the booking and choose **Pair phone**. Enter the person's name and days of access. Choose at least one channel. Tick **Allow this person to start Whispers** to allow private outgoing voice. Choose **Create pairing code**. On Android, use **Scan pairing code**, confirm the address and tap **Connect**. Close the code immediately. It contains a personal key and, for LAN, the certificate for this host session.
-3. On the desk choose **Crew channels > Join > Join voice > Enable mic**. Use headphones and check both sides on Production. Choose **Crew access** to adjust channels or **Allow Whisper**, then **Apply**. Use **Revoke access** for an old key. Issue a separate code for each operator.
-4. Open the correct 3D room and put two different shots on Program and Preview. In **Crew server**, choose **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Only one switcher can publish per booking. Keep Show Operations open.
-5. On Android open **Monitor**. Compare **Program**, **Preview** and **Multiview**. Double-tap a tile to enlarge it. In **Camera**, enter your source label and tap **Set**. Make a **CUT** on the PC. Check that the phone shows the new Program shot and matching tally. Clear custom **Video sources** addresses to follow the rehearsal. Refreshed pictures can lag and have no soundtrack. Use intercom for sound and the desk for timing.
-6. **Stop rehearsal** leaves intercom running. To finish, disconnect the phone, choose **Stop server**, and remove any manual USB rule with `adb reverse --remove tcp:8793`. Pair again after restarting a LAN host. The host creates a fresh certificate at startup. Stopping the host does not erase its booking's crew data.
+1. In **Show**, select the booking, use **Link saved show** or choose **New show**. Close any separate practice room. For printed cards, choose the PC's **Wi-Fi / LAN** address on the crew's private network. Keep that address stable and allow crew devices to reach TCP 8793.
+2. Choose **Start server**, confirm the show and choose **Pair phone**. Enter one person's name, access period and channels. Enable **Allow this person to start Whispers** if needed. Choose **Create pairing code**.
+3. Use **Copy info** to email the full invitation privately to that person, or **Save QR card** to save a PNG in **Exports** and print it from Windows. Each contains a personal key. Issue a different one for each operator.
+4. On **EPP Crew 0.3.0** for Android, choose **Scan pairing code** or copy the invitation and tap **Paste pairing info**. Check the address and tap **Connect**. On another Windows desk, choose **Join crew server**, paste the invitation and choose **Connect**.
+5. On the host choose **Open comms** or **Pop out comms**. Join voice, enable your mic and check both sides on Production with headphones. In **Crew access**, adjust channels and **Allow Whisper**, then **Apply**.
+6. Open the matching 3D room and put different shots on Program and Preview. In **Crew**, choose **Refresh**, select the **Camera switcher** and turn on **Rehearsal mode**. Keep the host and room open. Only one switcher can publish per booking.
+7. On Android, open **Monitor**. Compare **Program**, **Preview** and **Multiview**. Double-tap a tile to enlarge it. In **Camera**, enter your source label and tap **Set**. Make a **CUT** on the PC and check the picture and tally. Clear custom **Video sources** addresses to follow the desk. Pictures can lag and carry no sound. Use intercom for audio and the desk for timing.
+8. Turn **Rehearsal mode** off to end video while keeping intercom running. When finished, disconnect the phone and choose **Stop server**.
+
+**Reuse a card.** Restart the same show on the same PC, Windows account and LAN address. Scan or paste again until the key expires or is revoked or replaced. In **Crew access**, choose **Show code** to reprint a card, **Replace code** to invalidate the old one and issue a new one, or **Revoke access** to remove access. Codes issued in 6.9.0 need replacement before they can be displayed again.
+
+**USB test with one phone.** Connect a data cable and authorize USB debugging on your trusted PC. The Galaxy S24 Ultra kit's **Install-S24** installs the Android app and prepares forwarding. Alternatively, use Android Platform Tools to run `adb reverse tcp:8793 tcp:8793`. Select **USB** before starting the server and leave the cable attached. Remove a manual rule afterward with `adb reverse --remove tcp:8793`.
 
 ## Talk to the crew
 

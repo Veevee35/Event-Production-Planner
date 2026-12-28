@@ -326,6 +326,44 @@ int32 UTSAVPlanningSubsystem::Workspace65(bool Save)
 
 bool UTSAVPlanningSubsystem::HandleFiles(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
+    if(Path==TEXT("/api/crew-copy"))
+    {
+        // Private invitations are a one-way clipboard write, never a saved export.
+        TSharedPtr<FJsonObject> Message;
+        FString Text;
+        const auto Desk=ScheduleWindow.Pin();
+        if(!Desk || !Desk->IsVisible() || FApp::IsUnattended() || Body.Len()>32768 ||
+           !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Message) || !Message ||
+           !Message->TryGetStringField(TEXT("text"),Text) || Text.IsEmpty() || Text.Len()>16384 ||
+           FCString::Strlen(*Text)!=Text.Len()){Code=400;return false;}
+        bool Copied=false;
+#if PLATFORM_WINDOWS
+        if(Desk->GetNativeWindow() && ::OpenClipboard(static_cast<HWND>(Desk->GetNativeWindow()->GetOSWindowHandle())))
+        {
+            // Opt the copied key out of Windows clipboard history and roaming.
+            const auto Exclude=::RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+            const auto Put=[](uint32 Format,const void* Bytes,SIZE_T Size)
+            {
+                auto Memory=::GlobalAlloc(GMEM_MOVEABLE,Size);
+                if(!Memory)return false;
+                if(auto* Buffer=::GlobalLock(Memory))
+                {
+                    FMemory::Memcpy(Buffer,Bytes,Size);
+                    ::GlobalUnlock(Memory);
+                    if(::SetClipboardData(Format,Memory))return true;
+                }
+                ::GlobalFree(Memory);
+                return false;
+            };
+            const uint32 Flag=1;
+            Copied=Exclude && ::EmptyClipboard() && Put(Exclude,&Flag,sizeof(Flag)) &&
+                   Put(CF_UNICODETEXT,*Text,(Text.Len()+1)*sizeof(TCHAR));
+            ::CloseClipboard();
+        }
+#endif
+        Out->SetBoolField(TEXT("ok"),Copied);
+        return true;
+    }
     const FString Directory=UTSAVProjectSubsystem::GetProjectsDirectory()/TEXT("Exports");
     auto& Files=IFileManager::Get();
     if(!Files.MakeDirectory(*Directory,true)){Code=500;return false;}

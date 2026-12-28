@@ -9,7 +9,7 @@ import sys
 import time
 
 HERE = Path(__file__).resolve().parent
-APK = HERE / "EPP-Crew-0.2.0.apk"
+APK = HERE / "EPP-Crew-0.3.0.apk"
 PACKAGE = "com.tenthson.crew"
 TUNNEL = "tcp:8793"
 
@@ -76,12 +76,12 @@ def attach(binary):
 
 
 def install(device):
-    print("Installing EPP Crew 0.2.0. Confirm the installation on the phone if requested.", flush=True)
+    print("Installing EPP Crew 0.3.0. Confirm the installation on the phone if requested.", flush=True)
     output = device("install", "-r", str(APK), timeout=150)
     if "Success" not in output.splitlines():
         raise RuntimeError("Installation did not complete. " + output)
     package = device("shell", "dumpsys", "package", PACKAGE)
-    if "versionName=0.2.0" not in package or "versionCode=2 " not in package:
+    if "versionName=0.3.0" not in package or "versionCode=3 " not in package:
         raise RuntimeError("Could not confirm the installed version.")
     launch = device("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity", timeout=40)
     if "Status: ok" not in launch:
@@ -89,7 +89,7 @@ def install(device):
     time.sleep(2)
     if not device("shell", "pidof", PACKAGE):
         raise RuntimeError("The application stopped after launch.")
-    print("Verified EPP Crew 0.2.0 installed and running.")
+    print("Verified EPP Crew 0.3.0 installed and running.")
 
 
 def tunnel(device, gui=None):
@@ -99,15 +99,15 @@ def tunnel(device, gui=None):
     existing = mapping()
     if existing and existing != [TUNNEL]:
         raise RuntimeError("USB port 8793 already points elsewhere. Its forwarding rule was left unchanged. "
-                           "Use Wi-Fi / LAN in Show operations or resolve the conflict before retrying.")
+                           "Use Wi-Fi / LAN in Crew or resolve the conflict before retrying.")
     if not existing:
         device("reverse", "--no-rebind", TUNNEL, TUNNEL)
     if mapping() != [TUNNEL]:
         raise RuntimeError("Could not confirm USB forwarding on port 8793.")
     if gui is None:
-        # Operations owns the server. Forwarding must outlive this installer.
+        # Planner owns the server. Forwarding must outlive this installer.
         print("USB forwarding ready. Keep the phone connected. In the Windows planner choose "
-              "Show operations > Crew server > USB > Start server, then Pair phone.")
+              "Crew > USB > Start server, then Pair phone.")
         return
     try:
         print("Scan the practice QR code with EPP Crew, tap Connect and keep this window open.")

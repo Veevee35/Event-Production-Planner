@@ -110,15 +110,15 @@ def check(app, local, bridge, decode_qr):
     pair = api(desk, "crewHost69", op="pair", name="Operator", channels=channels, whisper=True)
     png = base64.b64decode(pair["qr"], validate=True)
     assert pair["id"] and png.startswith(b"\x89PNG")
-    reader = desk
+    reader = json.loads(pair["pairing"])
+    assert reader["crew"] == 1 and reader["origin"] == desk["phone"] and reader["key"] != desk["key"]
     if decode_qr:
         import cv2
         import numpy
         image = cv2.imdecode(numpy.frombuffer(png, numpy.uint8), cv2.IMREAD_GRAYSCALE)
         value, _, _ = cv2.QRCodeDetector().detectAndDecode(image)
         assert value, "Failed to decode phone pairing QR"
-        reader = json.loads(value)
-        assert reader["crew"] == 1 and reader["origin"] == desk["phone"] and reader["key"] != desk["key"]
+        assert reader == json.loads(value), "Copied invitation and scanned QR disagree"
 
     def capture():
         frame = planner("video", "pull", **{key: video[key] for key in ("project", "session", "router")})
@@ -146,8 +146,19 @@ def check(app, local, bridge, decode_qr):
     assert again["key"] != desk["key"]
     account = next(person for person in api(again, "intercom")["accounts"] if person["id"] == pair["id"])
     assert account["channels"] == channels and account["whisper"]
-    if decode_qr:
-        assert not api(reader, "rehearsal69", op="read")["live"]
+    restored = api(again, "crewHost69", op="recall", id=pair["id"])
+    assert restored == pair, "The printed invitation changed across a restart"
+    assert api(reader, "login")["user"]["id"] == pair["id"]
+    assert not api(reader, "rehearsal69", op="read")["live"]
+    replacement = api(again, "crewHost69", op="reissue", id=pair["id"], days=2)
+    assert replacement["id"] == pair["id"] and replacement["pairing"] != pair["pairing"]
+    assert api(json.loads(replacement["pairing"]), "login")["user"]["id"] == pair["id"]
+    try:
+        api(reader, "login")
+    except RuntimeError as error:
+        assert "HTTP 401" in str(error)
+    else:
+        raise AssertionError("The old invitation survived reissue")
     # Leave this disposable host running to exercise parent shutdown.
 
 
@@ -197,7 +208,7 @@ def main():
     wait(port_free)
     assert not list(crew.glob("*.json")) and not list(crew.glob("*.stop"))
     assert not re.search("Fatal error|Assertion failed|ensure condition", log.read_text("utf8", errors="replace"), re.I)
-    print("TSAV_CREW_HOST_PASS pairedRead=%d restart=1 scoped=1 parentExit=1 ticketCleanup=1" % args.qr)
+    print("TSAV_CREW_HOST_PASS pairedRead=1 scanned=%d restart=1 recall=1 reissue=1 scoped=1 parentExit=1 ticketCleanup=1" % args.qr)
 
 
 if __name__ == "__main__":

@@ -648,6 +648,7 @@ void UTSAVPlanningSubsystem::Deinitialize()
 {
     CrewVideoLease.Reset();
     CrewHost.Reset();
+    CrewRelay.Reset();
     DeskMicrophone.Reset();
     TSAVUnits::OnChanged().RemoveAll(this);
     CloseWindow();
@@ -692,7 +693,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     if(Path==TEXT("/api/station"))
     {
         const auto Memory=FPlatformMemory::GetStats();
-        Out->SetStringField(TEXT("build"),TEXT("6.5.0"));
+        Out->SetStringField(TEXT("build"),TEXT("6.10.0"));
         Out->SetStringField(TEXT("gpu"),FPlatformMisc::GetPrimaryGPUBrand());
         Out->SetStringField(TEXT("processor"),FPlatformMisc::GetCPUBrand());
         Out->SetNumberField(TEXT("cpu"),FPlatformTime::GetCPUTime().CPUTimePct);
@@ -708,8 +709,8 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     }
     else if(Path==TEXT("/api/crew-host") && (HasPlannerViews() || ScheduleView.IsValid()))
     {
-        if(Body.Len()>4096){Code=400;return false;}
-        if(!FTSAVCrewHost::Handle(CrewHost,Parse(Body),Out,Code))return false;
+        if(Body.Len()>32768){Code=400;return false;}
+        if(!FTSAVCrewHost::Handle(CrewHost,CrewRelay,Parse(Body),Out,Code))return false;
     }
     else if(Path==TEXT("/api/crew-video") && (HasPlannerViews() || ScheduleView.IsValid()))
     {
@@ -826,7 +827,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
         if(!Request || !Request->TryGetStringField(TEXT("session"),Expected) || Expected!=Session){Code=409;return false;}
         if(!ControlWindow(Request)){Code=400;return false;}
     }
-    else if((Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && (HasPlannerViews() || ScheduleView.IsValid()))
+    else if((Path==TEXT("/api/crew-copy") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder")) && (HasPlannerViews() || ScheduleView.IsValid()))
     {
         if(!HandleFiles(Path,Body,Out,Code))return false;
     }
@@ -940,7 +941,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/crew-host") || Path==TEXT("/api/crew-video") || Path==TEXT("/api/broadcast65") || Path==TEXT("/api/build65") || Path==TEXT("/api/studio65") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/crew-host") || Path==TEXT("/api/crew-copy") || Path==TEXT("/api/desk/title") || Path==TEXT("/api/crew-video") || Path==TEXT("/api/broadcast65") || Path==TEXT("/api/build65") || Path==TEXT("/api/studio65") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)

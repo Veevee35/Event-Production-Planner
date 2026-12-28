@@ -27,6 +27,75 @@ const base=path.resolve(__dirname,'..'),out=process.argv[2];
  await page.goto(origin+'/index.html');
  await page.evaluate(()=>crew.device({bound:true,alerts:true,bluetooth:true,mic:true,battery:72}));
  await shot('pair');
+ const usb={crew:1,origin:'http://127.0.0.1:8793',key:'x'.repeat(43)};
+ const wifi={...usb,origin:'https://192.168.1.2:8793',cert:'YWJj'.repeat(180),show:'set'};
+ const invite=JSON.stringify(wifi).match(/.{1,38}/g).join('\r\n> ').replace('YWJj','YWJj ');
+ const paste=async text=>{
+   await tap('#pastePair');
+   assert.equal(await page.evaluate(()=>window.commands.at(-1).type),'pastePair');
+   await page.evaluate(msg=>crew.pasted(msg),text);
+ };
+ const joins=()=>page.evaluate(()=>window.commands.filter(c=>c.type==='join'));
+ const verifyPair=async data=>{
+   await page.locator('#paired').waitFor({state:'visible'});
+   assert.equal(await page.textContent('#pairHost'),data.origin);
+   assert.equal(await page.inputValue('#key'),'');
+   assert.ok(!(await page.textContent('body')).includes(data.key));
+   assert.ok(!(await page.textContent('body')).includes(wifi.cert));
+   assert.ok(await page.locator('#entryMethods').isHidden());
+   await fit();
+ };
+ // Reading the clipboard must be initiated by the operator. A pending paste
+ // cannot connect or repopulate a different session after the app closes.
+ assert.equal(await page.evaluate(()=>window.commands.some(c=>c.type==='pastePair')),false);
+ await page.evaluate(text=>crew.pasted(text),JSON.stringify(usb));
+ assert.ok(await page.locator('#paired').isHidden());
+ await tap('#pastePair');
+ await page.evaluate(text=>{crew.visibility(false);crew.visibility(true);crew.pasted(text)},JSON.stringify(usb));
+ assert.ok(await page.locator('#paired').isHidden());
+ for (const text of ['',JSON.stringify(usb)+JSON.stringify(wifi),'{"crew":1}', 'x'.repeat(33000),...[
+   {crew:2},{origin:'http://192.168.1.2:8793'},{origin:'http://127.0.0.1:8080'},
+   {origin:'https://crew.example/private'},{origin:'https://user@crew.example'},
+   {cert:'bad!'},{cert:'x'.repeat(4100)},{key:[usb.key]},{key:'short'},{show:17}
+ ].map(overrides=>JSON.stringify({...wifi,...overrides}))]){
+   await paste(text);
+   assert.ok(await page.locator('#paired').isHidden());
+   assert.match(await page.textContent('#problem'),/one complete invitation/);
+ }
+ await paste('Your personal invitation\n'+invite+'\nEnd of invitation');
+ await verifyPair(wifi);
+ assert.deepEqual(await joins(),[]);
+ await shot('pair-confirm');
+ await tap('#connect');
+ assert.deepEqual(await joins(),[{type:'join',origin:wifi.origin,key:wifi.key,cert:wifi.cert,show:'set'}]);
+ assert.equal(await page.textContent('#pairHost'),'');
+ await paste(JSON.stringify(usb));await verifyPair(usb);
+ await tap('#clearPair');
+ assert.equal(await page.textContent('#pairHost'),'');
+ assert.ok(await page.locator('#key').isEnabled());
+ // Manual paste fallback also accepts a whole email. No text ever goes
+ // into a visible input or out through the native bridge before Connect.
+ await page.evaluate(text=>{
+   const data=new DataTransfer();data.setData('text/plain',text);
+   document.querySelector('#key').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}));
+ },JSON.stringify(usb));
+ await verifyPair(usb);await page.evaluate(()=>crew.back());
+ assert.ok(await page.locator('#paired').isHidden());
+ // Exercise the same review path via a synthetic camera frame.
+ await page.evaluate(raw=>{
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+   const ctx=canvas.getContext('2d');
+   navigator.mediaDevices.getUserMedia=async()=>{
+     const stream=canvas.captureStream(12);
+     requestAnimationFrame(()=>ctx.fillRect(0,0,32,32));return stream;
+   };
+   window.jsQR=()=>({data:raw});
+ },JSON.stringify(usb));
+ await tap('#scan');await verifyPair(usb);
+ assert.equal(await page.evaluate(()=>document.querySelector('#camera').srcObject),null);
+ assert.equal((await joins()).length,1);
+ await tap('#connect');
+ assert.deepEqual((await joins()).at(-1),{type:'join',origin:usb.origin,key:usb.key,cert:'',show:''});
  await page.fill('#address','http://10.0.0.2:8791');await page.fill('#key','x'.repeat(43));await tap('#connect');
  assert.match(await page.textContent('#problem'),/HTTPS/);
  await page.fill('#address','https://crew.example:8791'); await tap('#connect');

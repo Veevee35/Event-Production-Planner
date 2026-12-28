@@ -11,21 +11,30 @@
   <main id="beltpack">
     <header>
       <div><h1>Crew beltpack</h1><p id="bp-name"></p></div>
+      <button id="bp-chat" title="Dock and open crew chat" disabled>Chat</button>
       <button id="bp-dock">Dock</button>
     </header>
     <div id="bp-tally" role="status" hidden></div>
     <div id="bp-lamp" role="alert" hidden></div>
     <div id="bp-state" role="status">Connecting to Crew channels…</div>
-    <div class="bp-row bp-titles"><b>Channel</b><b>Listen</b><b>Talk</b></div>
-    <div id="bp-channels"></div>
+    <div class="bp-scroll">
+      <div class="bp-row bp-titles"><b>Channel</b><b>Listen</b><b>Talk</b></div>
+      <div id="bp-channels"></div>
+      <section id="bp-whisper" hidden>
+        <b>Whisper</b>
+        <p id="bp-hint"></p>
+        <div id="bp-peers"></div>
+      </section>
+    </div>
     <footer>
       <div class="bp-actions">
+        <button id="bp-mic" disabled>Enable mic</button>
         <button id="bp-mute" disabled>Mute sound</button>
-        <button id="bp-live" disabled>Open mic</button>
+        <button id="bp-live" title="Keep the mic open on selected channels until pressed again" disabled>Latch mic</button>
         <button id="bp-hold" disabled>Hold to talk</button>
         <button id="bp-priority" hidden disabled>Hold priority</button>
       </div>
-      <p id="bp-note">Enable your mic in Crew channels before talking.</p>
+      <p id="bp-note">Listening only until you enable the mic.</p>
     </footer>
   </main>
 </body>

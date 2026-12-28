@@ -173,17 +173,27 @@ body:has(#crew-radio){padding-bottom:72px}
 #beltpack h1{font-size:18px}
 #beltpack header{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #beltpack header div{min-width:0}
+#beltpack :is(#bp-state,#bp-lamp,#bp-tally){max-height:4em;overflow:auto;overflow-wrap:anywhere}
+#beltpack #bp-note{overflow-wrap:anywhere}
 #bp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8cfe3}
 #bp-state{padding:8px 12px;background:#153346;border-radius:7px;font-size:14px;color:#91f3de;font-weight:700}
 #bp-state.bp-hot{background:#ffb269;color:#321904}
-#bp-channels{flex:1;overflow:auto;min-height:55px}
+#beltpack .bp-scroll{flex:1;overflow:auto;min-height:55px;scrollbar-color:#426280 transparent}
+#beltpack .bp-scroll .bp-titles{position:sticky;top:0;background:#0a1523;padding-block:3px}
+#bp-whisper{margin-top:4px;padding:8px 3px;border-top:1px solid #426280}
+#bp-whisper b{color:#9ee4ff}
+#beltpack #bp-hint{font-size:13px;color:#b8cfe3;margin:2px 0 6px}
+#bp-peers{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:5px}
+#bp-peers button{overflow-wrap:anywhere}
+#beltpack #bp-priority{grid-column:1/-1}
 #beltpack button{border:1px solid #426280;border-radius:8px;font:inherit;font-size:14px;min-height:42px;font-weight:600;color:inherit;background:#172b44;cursor:pointer;touch-action:none;user-select:none}
 #beltpack button:disabled{opacity:.45;cursor:default}
 #beltpack button:not(:disabled):hover{border-color:#6ce8cc}
 #beltpack button:focus-visible{outline:2px solid white}
 #beltpack button[aria-pressed=true]{background:#ffb269;border-color:#ffb269;color:#321904}
 #beltpack .bp-listen[aria-pressed=true]{background:#69e5cf;color:#062e2a;border-color:#69e5cf}
-#bp-dock{padding-inline:14px}
+#bp-chat,#bp-dock{padding-inline:12px}
+#bp-chat{margin-left:auto}
 #beltpack .bp-row{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;gap:5px;align-items:center;padding:5px 2px 5px 9px;border-radius:7px;overflow-wrap:anywhere}
 #beltpack .bp-titles{text-align:center;color:#b2ccdf;padding-block:0;font-size:13px}
 #beltpack .bp-titles b:first-child{text-align:left}
@@ -193,7 +203,7 @@ body:has(#crew-radio){padding-bottom:72px}
 #beltpack .bp-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #beltpack #bp-note{margin-top:6px;color:#b8cfe3;font-size:13px;max-height:4em;overflow:auto}
 #beltpack #bp-priority{border-color:#e69b65}
-@media(max-height:600px){
+@media(max-height:700px){
   #beltpack{padding:8px;gap:4px}
   #beltpack .bp-row{padding-block:2px}
   #beltpack .bp-row button{min-height:36px}

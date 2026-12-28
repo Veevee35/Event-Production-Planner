@@ -189,6 +189,8 @@ function accepted(id,tag){
   if(s)s.tag=tag;
 }
 function setChannels(id,show){
+  const guest=root.TSAVRehearsal69?.visitor();
+  if(guest){root.TSAVChannels?.set(guest.station,guest.show);return}
   const connected=sessions.get(id)||null;
   const active=root.TSAVRehearsal69?.selection(connected,show)||connected;
   root.TSAVChannels?.set(active,show);
@@ -344,6 +346,10 @@ function monitor(session,element,e){
 function requestAtHome(session,req){return requestAt(session,req,session.origin)}
 function render(ctx,work){
   const {esc:e,show:s,db}=ctx,session=sessions.get(ctx.session?.id);
+  if(ctx.page==='crew69'||ctx.page==='join69'){
+    root.TSAVRehearsal69.mount(ctx,work,session,requestAtHome);
+    return;
+  }
   const btn=(id,title,primary=false)=>'<button type="button" data-sv="'+e(id)+'" class="'+(primary?'primary':'')+'">'+e(title)+'</button>';
   const close=()=>document.getElementById('modal').close();
   const details=(a,b)=>'<div class="op-line"><div>'+a+'</div><div class="row">'+b+'</div></div>';
@@ -361,11 +367,11 @@ function render(ctx,work){
       '<label>Access key<input type="password" required name="key" autocomplete="off" spellcheck="false"></label>'+
       '<label class="row"><input type="checkbox" name="seed"> For a new empty server, copy all local Operations data to it</label>'+
       '<button class="primary">Sign in</button><output role="alert"></output></form>')+
-      box('Shared planning','<p>For local comms and rehearsal, use Crew server above. For a separate multi-user workspace, connect to your organization’s Production server.</p>'+
+      box('Shared planning','<p>Select Crew at the top for intercom and 3D rehearsal. For a separate multi-user workspace, connect to your organization’s Production server.</p>'+
       '<p>Administrators and planners can see all bookings, including finances and pay. Technicians, warehouse users and clients use a phone or browser with a booking-specific key. Reconnect after restarting Planner.</p>'+
       '<p>During an interruption you can keep editing. The desk retries automatically. Sign in with the same server address and key to recover a saved offline draft after restarting.</p><p>Keep the local copy as a backup. Room files, linked media and mail credentials stay on their source PC.</p>')+'</div></div>';
     work.onclick=event=>{if(event.target.closest('[data-sv=file]'))ctx.go('team')};
-    root.TSAVRehearsal69?.mount(ctx,work,null,requestAtHome);
+
     const form=work.querySelector('form.sv-login');
     if(form)form.onsubmit=async event=>{
       event.preventDefault();
@@ -407,7 +413,7 @@ function render(ctx,work){
     '<p class="sv-status" role="status">Checking for replies…</p><section class="sv-inbox"></section></div>';
   root.TSAVStations?.gatewayLabel?.(session,work.querySelector('.gateway65'));
   if(admin)root.TSAVStations?.mount?.(work.querySelector('.review65'),req=>api(session,req),e);
-  root.TSAVRehearsal69?.mount(ctx,work,session,requestAtHome);
+
   monitor(session,work.querySelector('.sv-health'),e);
   const panel=work.querySelector('.sv-inbox'),status=work.querySelector('.sv-status');
   let result;

@@ -1255,6 +1255,8 @@ namespace TSAVWelcome
 					[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)[Action(TEXT("Event calendar"),[this]{Schedule(false);})]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)[Action(TEXT("Crew"),[this]{Schedule(false,TEXT("crew69"));})]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)[Action(TEXT("Join crew server"),[this]{Schedule(false,TEXT("join69"));})]
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)[Action(TEXT("Show inventory"),[this]{Schedule(true);})]
 						+SHorizontalBox::Slot().FillWidth(1)[SNullWidget::NullWidget]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)[Label(TEXT("APP UNITS"),10,Muted,true)]
@@ -2234,11 +2236,11 @@ namespace TSAVWelcome
 				.ButtonColorAndOpacity_Lambda([Feet] { return TSAVUnits::Feet()==Feet ? FLinearColor(.008f,.175f,.18f) : FLinearColor(.055f,.09f,.135f); })
 				.OnClicked_Lambda([this,Feet]{ ChangeUnits(Feet); return FReply::Handled(); })[Label(Name,11,FLinearColor::White,true)];
 		}
-		void Schedule(bool Inventory)
+		void Schedule(bool Inventory, FName Focus=NAME_None)
 		{
 			if (Owner.IsValid() && Owner->GetGameInstance())
 				if(auto* Planner=Owner->GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
-					Status->SetText(FText::FromString(Planner->OpenSchedule(Inventory)));
+					Status->SetText(FText::FromString(Planner->OpenSchedule(Inventory,Focus)));
 		}
 		TSharedRef<SWidget> Action(const FString& Name,TFunction<void()> Call)
 		{

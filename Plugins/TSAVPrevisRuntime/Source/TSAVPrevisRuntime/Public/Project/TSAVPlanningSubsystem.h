@@ -50,6 +50,7 @@ private:
     friend struct FTSAVCrewVideo;
     TSharedPtr<struct FTSAVCrewVideoLease> CrewVideoLease;
     TSharedPtr<struct FTSAVCrewHost> CrewHost;
+    TSharedPtr<struct FTSAVCrewHost> CrewRelay;
     int32 CrewVideoSequence=0;
     void PumpDeskMicrophone();
     bool ControlDeskMicrophone(const TSharedPtr<FJsonObject>& Request,TSharedRef<FJsonObject> Out);

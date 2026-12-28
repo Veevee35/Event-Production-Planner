@@ -16,10 +16,20 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "Serialization/JsonSerializer.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 
 namespace TSAVSchedule
 {
     using FObject = TSharedPtr<FJsonObject>;
+    static FText Title(const FString& Page)
+    {
+        if(Page==TEXT("crew69"))return FText::FromString(TEXT("Crew   |   Event Production Planner"));
+        if(Page==TEXT("join69"))return FText::FromString(TEXT("Join crew server   |   Event Production Planner"));
+        return FText::FromString(TEXT("Event calendar and inventory   |   Event Production Planner"));
+    }
+
     static bool Reviewing()
     {
 #if !UE_BUILD_SHIPPING
@@ -233,6 +243,15 @@ void UTSAVPlanningSubsystem::CloseBeltpack()
 bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code)
 {
     if (!ScheduleView.IsValid())return false;
+    if(Path==TEXT("/api/desk/title"))
+    {
+        const auto Request=TSAVSchedule::Read(Body);
+        const auto Window=ScheduleWindow.Pin();
+        FString Page;
+        if(!Window || !Request || !Request->TryGetStringField(TEXT("section"),Page)){Code=400;return false;}
+        Window->SetTitle(TSAVSchedule::Title(Page));
+        return true;
+    }
     // This window has no desk token, account key, mic or socket. Its random
     // per-opening fragment pairs its controls with the current Operations UI.
     if(Path==TEXT("/api/desk/beltpack"))
@@ -256,11 +275,20 @@ bool UTSAVPlanningSubsystem::HandleSchedule(const FString& Path,const FString& B
             })
             .OnBeforePopup_Lambda([](FString,FString){return true;});
         auto W=SNew(SWindow).Title(FText::FromString(TEXT("Crew beltpack   |   Event Production Planner")))
-            .ClientSize(FVector2f(385,515)).MinWidth(315).MinHeight(310).AutoCenter(EAutoCenter::PreferredWorkArea)
+            .IsTopmostWindow(true).ClientSize(FVector2f(425,640)).MinWidth(315).MinHeight(310).AutoCenter(EAutoCenter::PreferredWorkArea)
             .SizingRule(ESizingRule::UserSized).SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
         W->SetContent(View);
         BeltpackWindow=W;
         FSlateApplication::Get().AddWindow(W,true);
+#if PLATFORM_WINDOWS
+        // Unreal omits WS_EX_TOPMOST when creating windows with OS borders.
+        // Raise just this window without moving it, resizing it or taking focus.
+        if(const auto Native=W->GetNativeWindow())
+        {
+            if(const auto Handle=static_cast<HWND>(Native->GetOSWindowHandle()))
+                ::SetWindowPos(Handle,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+        }
+#endif
         Out->SetBoolField(TEXT("opened"),true);
         return true;
     }
@@ -288,10 +316,13 @@ FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
 {
     if (!FSlateApplication::IsInitialized() || !IWebBrowserModule::Get().IsWebModuleAvailable())
         return TEXT("Calendar unavailable. Keep the complete Engine folder beside the application.");
-    const FString Ready=TEXT("Calendar and inventory open in a separate window.");
-    const FString Section=Focus==TEXT("search65")?TEXT("search65"):Focus==TEXT("impact")?TEXT("impact"):Focus==TEXT("network")?TEXT("network"):Focus==TEXT("trace")?TEXT("trace"):Inventory?TEXT("inventory"):TEXT("calendar");
+    const bool bCrew=Focus==TEXT("crew69") || Focus==TEXT("join69");
+    const FString Ready=bCrew?TEXT("Crew is open in a separate window."):TEXT("Calendar and inventory open in a separate window.");
+    const FString Section=Focus==TEXT("crew69")?TEXT("crew69"):Focus==TEXT("join69")?TEXT("join69"):
+        Focus==TEXT("search65")?TEXT("search65"):Focus==TEXT("impact")?TEXT("impact"):Focus==TEXT("network")?TEXT("network"):Focus==TEXT("trace")?TEXT("trace"):Inventory?TEXT("inventory"):TEXT("calendar");
     if (auto Window=ScheduleWindow.Pin())
     {
+        Window->SetTitle(TSAVSchedule::Title(Section));
         Window->ShowWindow();
         if (Window->IsWindowMinimized())Window->Restore();
         Window->BringToFront(true);
@@ -317,7 +348,7 @@ FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
         })
 #endif
         ;
-    auto Window=SNew(SWindow).Title(FText::FromString(TEXT("Event calendar and inventory   |   Event Production Planner")))
+    auto Window=SNew(SWindow).Title(TSAVSchedule::Title(Section))
         .ClientSize(FVector2f(1320,850)).MinWidth(680).MinHeight(480).AutoCenter(EAutoCenter::PreferredWorkArea)
         .SizingRule(ESizingRule::UserSized).SupportsMinimize(true).SupportsMaximize(true).UseOSWindowBorder(true);
     Window->SetContent(View);
@@ -325,6 +356,7 @@ FString UTSAVPlanningSubsystem::OpenSchedule(bool Inventory, FName Focus)
     Window->SetRequestDestroyWindowOverride(FRequestDestroyWindowOverride::CreateWeakLambda(this,[this](const TSharedRef<SWindow>& W)
     {
         CloseBeltpack();
+        CrewRelay.Reset();
         DeskMicrophone.Reset();
         if(auto Browser=ScheduleView.Pin()) Browser->ExecuteJavascript(TEXT("window.dispatchEvent(new Event('tsavclosechannels'))"));
         W->HideWindow();

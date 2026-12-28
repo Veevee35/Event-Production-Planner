@@ -1,12 +1,12 @@
-"""Package the signed Android phone test and a disposable 6.9.0 server. Never copy signing material."""
+"""Package the signed Android phone test and a disposable 6.10.0 server. Never copy signing material."""
 import argparse
 import hashlib
 from pathlib import Path
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-APK = "EPP-Crew-0.2.0.apk"
-KIT = "EPP-Crew-Test-Kit-0.2.0.zip"
+APK = "EPP-Crew-0.3.0.apk"
+KIT = "EPP-Crew-Test-Kit-0.3.0.zip"
 WHEEL = "segno-1.6.6-py3-none-any.whl"
 
 
@@ -24,7 +24,7 @@ def bundle(work, server, out):
         raise ValueError("Incorrect APK filename")
     contents = {
         APK: checked(work / APK, digest), APK + ".sha256": checksum,
-        "PlannerServer.zip": checked(server, "1e6c6c29386ec72716425f4f0bbbc57a71eb6f0c76f56d34053efd28fd21e606"),
+        "PlannerServer.zip": checked(server, "88ab0930ec09e6548a78a9e49b4451e800cdce76a9adecd1d81f2fa5eb68a3a0"),
         "lib/" + WHEEL: checked(work / "lib" / WHEEL, "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7"),
     }
     for name in ("README.md", "Practice.py", "Start-Practice.cmd", "Install-S24.py", "Install-S24.cmd"):

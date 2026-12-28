@@ -118,6 +118,25 @@ public final class MainActivity extends Activity implements CrewService.Observer
             return true;
         }
     }
+    // Only invoked by Paste pairing info in the bundled, foreground login page.
+    // Never resolve content URIs or hand surrounding emails to the WebView.
+    private void pastePairing() {
+        String invite = "";
+        if (hasWindowFocus() && (service==null || !service.connected())) {
+            try {
+                ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                if (clip!=null && clip.getItemCount()==1) {
+                    CharSequence raw = clip.getItemAt(0).getText();
+                    if (raw!=null && raw.length()<=32768) {
+                        String text = raw.toString();
+                        int first = text.indexOf('{'), last = text.lastIndexOf('}');
+                        if (first>=0 && last>first) invite = text.substring(first,last+1);
+                    }
+                }
+            } catch (RuntimeException unavailable) { /* use the in-app paste fallback */ }
+        }
+        js("crew.pasted("+JSONObject.quote(invite)+")");
+    }
     private final class Bridge {
         @JavascriptInterface public void send(String text) {
             if (text==null || text.length()>16384) return;
@@ -131,6 +150,7 @@ public final class MainActivity extends Activity implements CrewService.Observer
                     if (!resumed) return;
                     switch (type) {
                         case "refresh": refresh(); return;
+                        case "pastePair": pastePairing(); return;
                         case "hide": moveTaskToBack(true); return;
                         case "keep":
                             if (cmd.optBoolean("on")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -158,7 +178,7 @@ public final class MainActivity extends Activity implements CrewService.Observer
                     if (service==null) { message("Audio service is starting. Try again."); return; }
                     if ("join".equals(type)) {
                         try { service.join(cmd); }
-                        catch (Exception invalid) { service.leave(); message("Pairing failed. Check the practice code, certificate and time."); }
+                        catch (Exception invalid) { service.leave(); message("Pairing failed. Check the invitation, certificate and phone time."); }
                     } else service.dispatch(cmd);
                 } catch (Exception invalid) {
                     if (service!=null) service.silence();

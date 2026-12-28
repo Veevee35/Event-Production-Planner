@@ -399,7 +399,7 @@ function create(session,show,name){
   const quickKeys=new Map(),quickIncoming=new Map(),directKey=find('.rc-direct-key');
   const receiveWhispers=find('.rc-receive-whispers');
   let quick=null,quickSupported=false,canWhisper=true,quickSeq=0,lastTap=null;
-  let crew64=null,pack=null,consoleMode=false,localTest=null,board=null,txDrops=0,studio=null;
+  let crew64=null,pack=null,packPending=null,micRequest=0,consoleMode=false,localTest=null,board=null,txDrops=0,studio=null;
   const strips=new Map(),monitors=new Set(),nativeInputs=new Map();
   const priorityKey=find('.rc-priority'),monitorOn=find('.rc-monitor-on'),
     inputDevice=find('.rc-in'),outputDevice=find('.rc-out'),buffer=find('.rc-buffer');
@@ -455,7 +455,7 @@ function create(session,show,name){
     if(!voice)info.push('Join voice to listen. Your mic starts off.');
     else if(!info.length){
       info.push(!targets.size?'Select at least one Talk channel to speak.':!voice.mic?'Enable your mic to speak.':
-        'Open mic stays live when minimized. Hold to talk for a momentary call.');
+        'A latched mic stays live when minimized. Hold to talk for a momentary call.');
     }
     if(voice&&(muted||!rx.size))info.push(muted?'Sound muted.':'No channels monitored.');
     floor.textContent=info.join(' ');
@@ -1644,6 +1644,7 @@ function create(session,show,name){
     }
   }
   function closeMic(){
+    ++micRequest;
     stopTest();release();
     voice?.mic?.stop();
     if(voice)voice.mic=null;
@@ -1674,13 +1675,15 @@ function create(session,show,name){
     if(!muted)voice.ctx.resume().catch(()=>{});
     update();
   };
-  async function enableMic(){
-    const current=voice;
+  async function enableMic(nativeOnly=false){
+    const current=voice,request=++micRequest;
+    const valid=()=>current===voice&&request===micRequest;
     openingMic=true;alert.textContent='';update();
     const failed=()=>{
-      if(voice===current){
+      if(valid()){
         closeMic();
         alert.textContent='Mic unavailable. Check input permissions and the selected device. You can still listen.';
+        statusPack();
       }
     };
     try{
@@ -1688,11 +1691,11 @@ function create(session,show,name){
       const device=inputDevice.value,native=nativeInputs.get(device);
       const echo=find('.rc-echo').checked,noise=find('.rc-noise').checked,agc=find('.rc-agc').checked;
       try{
-        if(native)throw Error('Windows input selected');
+        if(native||nativeOnly)throw Error('Windows input selected');
         const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,
           echoCancellation:echo,noiseSuppression:noise,autoGainControl:agc,...(device?{deviceId:{exact:device}}:{})}});
         const stop=()=>stream.getTracks().forEach(track=>track.stop());
-        if(current!==voice){stop();return}
+        if(!valid()){stop();return}
         try{
           const track=stream.getAudioTracks()[0];
           track.enabled=false;
@@ -1702,14 +1705,14 @@ function create(session,show,name){
           source={set enabled(on){track.enabled=on},stop(){track.onended=null;node.disconnect();stop()}};
         }catch(error){stop();throw error}
       }catch(error){
-        if(current!==voice||!window.TSAVNativeMic||(device&&!native))throw error;
+        if(!valid()||!window.TSAVNativeMic||(device&&!native))throw error;
         current.push({nativeOptions:{echo,noise,agc}});
         source=await window.TSAVNativeMic.open(pcm=>{
           const id=tx||localTest?.id;
-          if(voice===current&&id)current.push({nativePCM:pcm,token:id});
+          if(valid()&&id)current.push({nativePCM:pcm,token:id});
         },failed,native);
       }
-      if(current!==voice||!openingMic){source.stop();return}
+      if(!valid()||!openingMic){source.stop();return}
       voice.mic=source;openingMic=false;update();
     }catch{failed()}
   }
@@ -1767,6 +1770,8 @@ function create(session,show,name){
         speaking:members.filter(m=>m.talk.includes(c)).map(m=>m.id===user.id?'You':m.name),
         muted:strips.get(c)?.mute||strips.get(c)?.gain===0})),
       muted,enabled:!!voice?.mic,selected:targets.size,held,latched,priority,canPriority,tx:!!tx,
+      openingMic,notice:alert.textContent,quickReady:!!quickReady(),quick:quick?.peer,quickStatus:quickMessage(),
+      peers:Array.from(quickKeys,([id,key])=>({id,name:key.textContent})),
       signal:signalLabel(),status:floor.textContent,tally:studio?.light(),warning:studio?.warning(),
       post:find('.rc-post64').hidden?'':find('.rc-post64').textContent,
       pins:find('.rc-badge64').hidden?'':find('.rc-badge64').textContent+' · Check Crew'
@@ -1776,39 +1781,89 @@ function create(session,show,name){
     const current=pack;
     if(!current)return;
     pack=null;
+    current.done(false);
     clearInterval(current.timer);
     current.bus.postMessage({type:'closed'});
     current.bus.close();
     current.popup?.close();
     if(current.native)void window.TSAVNativeMic.beltpack('close',current.pair).catch(()=>{});
-    if(silenceMic)release();
+    if(silenceMic){
+      if(openingMic||!current.hadMic)closeMic();
+      else release();
+    }
     update();
+    if(current.opened)window.dispatchEvent(new Event('tsavpackchange'));
   }
-  find('.rc-pack').onclick=async()=>{
-    if(pack){closePack(true);toggle(true);return}
-    if(!voice||privateVoice()||!ready||!window.BroadcastChannel)return;
+  function showPanel(){
+    toggle(true);
+    if(!joined)open();
+  }
+  function popout(){
+    if(packPending)return packPending;
+    packPending=togglePack().finally(()=>{packPending=null});
+    return packPending;
+  }
+  find('.rc-pack').onclick=()=>popout().catch(error=>{alert.textContent=error.message});
+  async function togglePack(){
+    if(pack){closePack(true);showPanel();return false}
+    if(!window.BroadcastChannel)throw Error('Floating comms require a browser with BroadcastChannel support.');
+    if(!joined)open();
+    // Wait for this connection only. A late reply after log-out or show change
+    // must never open a second window or re-enable audio.
+    const connection=ws,deadline=performance.now()+10000;
+    while(joined&&connection===ws&&(!ready||starting)&&performance.now()<deadline)
+      await new Promise(resolve=>setTimeout(resolve,50));
+    if(!ready||ws!==connection||!root.isConnected)throw Error(state.textContent||'Could not connect to Crew channels.');
+    if(!channels.length)throw Error('Ask a planner to assign you a voice channel first.');
+    if(privateVoice()||localTest)throw Error('End the private call or microphone test before opening floating comms.');
+    if(!voice)await startVoice(true);
+    if(!voice||starting||privateVoice()||!ready||ws!==connection)
+      throw Error(alert.textContent||'Voice unavailable. Check the output device in Crew channels.');
     release();
     const pair=crypto.randomUUID().replace(/-/g,'');
     const bus=new BroadcastChannel('planner-radio-'+pair);
-    const current=pack={pair,bus,native:!!window.TSAVNativeMic,last:performance.now(),opened:false};
-    const fail=()=>{
-      if(pack!==current)return;
-      closePack(true);
-      alert.textContent='Could not open the beltpack. Allow pop-ups for this host and try again.';
+    let done;
+    const opening=new Promise(resolve=>{done=resolve});
+    const current=pack={pair,bus,done,hadMic:!!voice.mic,native:!!window.TSAVNativeMic,last:performance.now(),opened:false};
+    const fail=()=>{if(pack===current)closePack(true)};
+    const releasePress=()=>{
+      if(!current.pressed)return;
+      current.pressed=false;
+      if(held||quick?.button===current&&!quick.latch)releaseHold();
     };
     bus.onmessage=({data})=>{
       if(current!==pack||!data)return;
-      if(data.type==='ready'){current.opened=true;current.last=performance.now();toggle(false);statusPack();return}
-      if(data.type==='close'){closePack(true);toggle(true);return}
-      if(data.type==='pulse'){
-        current.last=performance.now();
-        if(held&&current.pressed&&!data.pressed){current.pressed=false;releaseHold()}
+      if(data.type==='ready'&&!current.opened){
+        current.opened=true;current.last=performance.now();toggle(false);
+        done(true);window.dispatchEvent(new Event('tsavpackchange'));return;
+      }
+      if(data.type==='close'||data.type==='chat'){
+        closePack(true);toggle(true);
+        if(data.type==='chat'){
+          if(managing)manage.click();
+          tab(false);input.focus();input.scrollIntoView({block:'center'});
+        }
         return;
       }
-      if(data.type==='release'){current.pressed=false;releaseHold();return}
+      if(data.type==='pulse'){
+        current.last=performance.now();
+        if(!data.pressed)releasePress();
+        return;
+      }
+      if(data.type==='release'||data.type==='blur'){
+        releasePress();
+        if(data.type==='blur'&&quick?.button===current)endQuick();
+        return;
+      }
       if(!current.opened||!ready||!voice||privateVoice()||data.version!==version)return;
       if(data.type==='mute')mute.click();
-      else if(data.type==='live')live.click();
+      else if(data.type==='mic'&&!openingMic){
+        if(voice.mic)closeMic();
+        else void enableMic(current.native);
+      }else if(data.type==='whisper'){
+        beginQuick(current,data.peer,!!data.latch);
+        current.pressed=quick?.button===current&&!quick.latch;
+      }else if(data.type==='live')live.click();
       else if(data.type==='hold'&&(!data.priority||canPriority)){
         if(activeMic())return;
         current.pressed=true;
@@ -1832,15 +1887,17 @@ function create(session,show,name){
     },400);
     try{
       if(current.native){
-        const reply=await window.TSAVNativeMic.beltpack('open',pair);
-        if(!reply.opened)fail();
+        window.TSAVNativeMic.beltpack('open',pair).then(reply=>{if(!reply.opened)fail()}).catch(fail);
       }else{
-        current.popup=window.open('/beltpack.html#'+pair,'_blank','popup,width=385,height=515,resizable');
+        current.popup=window.open('/beltpack.html#'+pair,'_blank','popup,width=425,height=640,resizable');
         if(!current.popup)fail();
       }
     }catch{fail()}
     update();
-  };
+    if(!(await opening))throw Error(current.native?'Could not open floating comms. Reopen Crew channels and try again.':
+      'Could not open the beltpack. Allow pop-ups for this host and try again.');
+    return true;
+  }
   // A preset contains route names or account IDs only. Access keys, message text,
   // microphone state and call history are never written to the browser store.
   function storeName(kind){return 'tsav.intercom.'+JSON.stringify([origin,show,user.id,kind])}
@@ -3225,7 +3282,7 @@ function create(session,show,name){
   return {
     matches:(s,b)=>show===b.id&&s.key===key&&(s.origin||location.origin)===origin,
     rename,
-    show,studio,
+    show,studio,showPanel,popout,isPopped:()=>!!pack?.opened,
     muteMic(){
       if(!voice||(!voice.mic&&!openingMic&&!tx&&!activeMic()&&!studio.ifbSend()))return false;
       closeMic();return true;
@@ -3243,6 +3300,15 @@ function create(session,show,name){
 }
 window.TSAVChannels={
   set,
+  isPopped:()=>!!active?.isPopped(),
+  showPanel(){
+    if(!active)throw Error('Connect to a crew server and select a show first.');
+    active.showPanel();
+  },
+  async popout(){
+    if(!active)throw Error('Connect to a crew server and select a show first.');
+    return active.popout();
+  },
   muteMic:id=>!!active&&active.show===id&&active.muteMic(),
   snapshot:id=>active&&active.show===id?active.studio.snapshot():null,
   open:(mode,id)=>active&&active.show===id?active.studio.open(mode):false,

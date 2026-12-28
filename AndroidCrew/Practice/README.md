@@ -1,21 +1,27 @@
 # Connect EPP Crew to the Windows planner
 
-Use **Show operations > Crew server** to run the desk and phone from the same booking. Choose a test booking for your first run. The built-in host stores crew data for that booking on this PC. For a temporary room with sample cues, use [standalone practice](#standalone-practice).
+In Event Production Planner 6.10.0, open **Crew** in the 3D viewer. Use EPP Crew 0.3.0 on Android. Choose a test booking for your first run. The built-in host stores crew data for that booking on this PC. For a temporary room with sample cues, use [standalone practice](#standalone-practice).
 
 ## Connect a Galaxy S24 Ultra by USB
 
 1. Extract the entire kit on a Windows PC with Python 3.10 or newer and Android SDK Platform Tools. Connect one unlocked Galaxy S24 Ultra with a USB data cable. Enable USB debugging and approve this PC on the phone.
 2. Double-click **Install-S24.cmd**. It checks the APK checksum and phone model, installs or updates EPP Crew, verifies launch and forwards the phone's TCP port 8793 to the PC. It leaves microphone and camera permissions for you to grant in the app. The installer can exit once forwarding is ready. Keep the cable connected.
-3. Open a booking in the Windows planner. In **Show operations > Crew server**, select **USB** under **Phone connection** and click **Start server**. The phone address should be `http://127.0.0.1:8793`.
+3. Open **Crew** in the 3D viewer and select a local booking. Select **USB** under **Phone connection** and click **Start server**. The phone address should be `http://127.0.0.1:8793`.
 4. Select **Pair phone**. Give the operator a name and access duration, select at least one channel and check **Allow this person to start Whispers** if needed. Choose **Create pairing code**. Each operator needs a separate account.
-5. On the phone, tap **Scan pairing code** and allow camera access. Scan directly from the trusted PC, check the server address and tap **Connect**. Close the QR dialog to hide the key. Use **Crew access** to change channels, update Whisper permission or revoke access.
+5. On the phone, tap **Scan pairing code** and allow camera access. Scan the QR on the trusted PC or a printed card from your crew lead. Alternatively, [paste the email invitation](#use-a-personal-email-invitation). Check the server address and tap **Connect**. Close the QR dialog on the PC and keep each code private.
 6. In the planner, open **Crew channels** and join voice on a channel shared with the phone. Use a headset at each station. Test the microphone, messages and monitoring below.
 
-If **Crew server** is missing, use a Windows build that contains the integrated host or run standalone practice. If the planner is connected to an existing production server, use that server's booking and assigned personal key. Local hosting and phone pairing are for local bookings.
+On Windows 6.9.0 the server is under **Event calendar > Crew server**. Use Windows 6.10.0 for reusable printed cards and email invitations. If the planner is connected to an existing production server, use that server's booking and assigned personal key. Local hosting and phone pairing are for local bookings.
+
+## Use a personal email invitation
+
+1. On the PC, use **Copy info** in the operator’s pairing window. Paste it into a private email to that person. Anyone with this code can join as that operator until it expires or you revoke access.
+2. On the phone, copy the whole invitation, including the block between braces. Copy only one invitation at a time. In EPP Crew, tap **Paste pairing info**. If the clipboard is unavailable, paste the invitation directly into **Crew access key**.
+3. Confirm the address with your crew lead before you tap **Connect**. Use **Clear pairing info** if it’s wrong. Clear your clipboard after connecting. Sending an invitation by email still requires a connection to the show network or a working USB tunnel.
 
 ## Connect over Wi-Fi or a private LAN
 
-Install the APK on the phone, then put both devices on the same trusted private network. In **Crew server**, select the PC's **Wi-Fi / LAN** address instead of USB and start the server. Follow steps 4 through 6. The QR code includes a certificate for this particular host. No system certificate installation is needed. A new server start creates a new certificate, so use a fresh pairing code and revoke obsolete accounts.
+Install the APK on the phone, then put both devices on the same trusted private network. In **Crew**, select the PC's **Wi-Fi / LAN** address instead of USB and start the server. Follow steps 4 through 6. The QR code includes a certificate for this particular host. No system certificate installation is needed. Reserve a stable PC address before printing cards. Print the full QR and its white border at high quality. Fill most of the scanner with the entire code and avoid glare. After restarting the built-in server on the same PC, Windows account, booking and address, rescan your card or paste the same invitation until access expires or is revoked. If the address changes, ask the lead for updated pairing details.
 
 If a phone cannot join, check the network, selected PC address and whether network isolation or a firewall blocks TCP 8793. USB forwarding is unnecessary for Wi-Fi. Do not share a QR code or a crew key with another operator.
 
@@ -24,11 +30,11 @@ If a phone cannot join, check the network, selected PC address and whether netwo
 - On the beltpack, switch **Listen** on and arm **Talk** for a shared channel. Allow microphone access, then hold to talk while the desk speaks back. Release and verify that the microphone is off. **Latch** keeps the microphone open until muted.
 - Open **Whisper** on the beltpack. Hold the button beside one person's name. Only that person should hear your mic while everyone you monitor stays audible. Double-tap the same button to latch, then tap it once to mute. Check **Receive whispers** on both stations and **Allow Whisper** for the sender if the button is missing. A separate **Private call** pauses channel audio.
 - Use **Messages** to send a channel message and a direct message. In **Cues**, select the department being called. Use **Show caller** on the PC to issue a standby, then acknowledge it on the phone.
-- For 3D pictures, open the matching design, select a **Camera switcher** in **Crew server** and click **Link rehearsal**. Keep Show operations open. In EPP Crew, select **Monitor**. Leave external source addresses empty to use the linked Program, Preview and Multiview. These silent, low-frame-rate pictures are for checking the rehearsal. See the Video folder for external source options.
+- For 3D pictures, open the matching design, select a **Camera switcher** in **Crew** and turn on **Rehearsal mode**. Keep the Crew window and room open. In EPP Crew, select **Monitor**. Leave external source addresses empty to use the linked Program, Preview and Multiview. These silent, low-frame-rate pictures are for checking the rehearsal. See the Video folder for external source options.
 
 ## Finish or reconnect
 
-Choose **Stop rehearsal** to end pictures and **Stop server** to disconnect the hosted crew. Stopping the built-in server retains the booking's crew database. Use **Crew access** before shutdown to revoke accounts you no longer need.
+Turn off **Rehearsal mode** to end pictures. Choose **Stop server** to disconnect the hosted crew. Stopping the built-in server retains the booking's crew database. Use **Crew access** to change channel assignments and Whisper permission or revoke accounts you no longer need. Revoke a lost or misdirected code immediately.
 
 USB setup uses ADB server port 5038. Set `EPP_ADB_PORT` before running setup if you already use a different ADB server. The installer reuses a matching rule and leaves conflicting rules unchanged. If USB forwarding disappears after reconnecting, rerun **Install-S24.cmd** or restore the rule from a terminal with the one authorized phone connected.
 

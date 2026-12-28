@@ -294,7 +294,7 @@ function mount(host,options={}) {
           tally.program=label(channelTally.program);tally.preview=label(channelTally.preview);readout();
           ctx.clearRect(0,0,canvas.width,canvas.height);
           reset();full(false);
-          message('Waiting for '+title,'In Show operations, choose Crew server and Link rehearsal.','Set source');
+          message('Waiting for '+title,'In the 3D viewer, open Crew and turn on Rehearsal mode.','Set source');
           $('status').textContent='Waiting for rehearsal';
         };
         const pull=()=>{

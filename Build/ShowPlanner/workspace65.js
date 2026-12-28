@@ -149,7 +149,7 @@ function home(){
  }
  draw()
 }
-function alias(k){return view==='planner'?({overview:'inventory',cable:'cables',pa:'audio',analysis:'checks'}[k]||k):(k==='inventory'?'stock':k)}
+function alias(k){return view==='planner'?({overview:'inventory',cable:'cables',pa:'audio',analysis:'checks'}[k]||k):(k==='inventory'?'stock':k==='join69'?'crew69':k)}
 function endGuide(){spot?.classList.remove('w65spot');spot=null;coach?.remove();coach=null}
 function library(){
  const list=root.TSAVGuide65,dir=root.TSAVLibrary66;
@@ -231,7 +231,7 @@ function mount(c,v,k,t){
  ctx=c;active=k;view=v;
  if(bar)return;
  tools=t||Object.fromEntries([...d.querySelectorAll('.ops-pages button[id]')].map(b=>[b.id==='openTeam'?'team':b.id,b.textContent.trim()]));
- if(v==='desk')tools.team='Team sync';
+ if(v==='desk')Object.assign(tools,{team:'Team sync',crew69:'Crew',join69:'Join crew server'});
  if(v==='planner')prefs.mode='Design';
  bar=d.createElement('div');bar.className='workbar65';
  d.querySelector(v==='planner'?'#mast':'.ops-bar').after(bar);

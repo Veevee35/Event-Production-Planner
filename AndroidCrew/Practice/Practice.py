@@ -36,8 +36,8 @@ def load_server(directory):
         if not kit.is_file():
             raise RuntimeError("Extract the complete Crew practice kit before starting.")
         if hashlib.sha256(kit.read_bytes()).hexdigest() != (
-                "1e6c6c29386ec72716425f4f0bbbc57a71eb6f0c76f56d34053efd28fd21e606"):
-            raise RuntimeError("Expected the original PlannerServer.zip from Planner 6.9.0.")
+                "88ab0930ec09e6548a78a9e49b4451e800cdce76a9adecd1d81f2fa5eb68a3a0"):
+            raise RuntimeError("Expected the original PlannerServer.zip from Planner 6.10.0.")
         root = Path(directory) / "server"
         with zipfile.ZipFile(kit) as archive:
             archive.extractall(root)

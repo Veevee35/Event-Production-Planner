@@ -135,6 +135,38 @@ async function run(host,browser){
     }
     return page;
   }
+  // Exercise the same entry point as Crew, before opening radio or connecting a microphone.
+  const operator=await grant('Floating operator','technician');
+  const desk=await browser.newPage();
+  desk.setDefaultTimeout(8000);
+  desk.on('pageerror',err=>errors.push(err.message));
+  await probe(desk);
+  await desk.goto(origin);
+  await desk.fill('#key',operator.key);
+  await desk.click('#login button');
+  await desk.waitForSelector('.rc-launch');
+  const floating=desk.waitForEvent('popup');
+  assert.equal(await desk.evaluate(()=>{
+    window.packChanges=[];
+    window.addEventListener('tsavpackchange',()=>packChanges.push(TSAVChannels.isPopped()));
+    return TSAVChannels.popout();
+  }),true);
+  const pack=await floating;
+  await waitText(pack,'#bp-state','Mic off');
+  await waitRoute(desk,['Production'],[]);
+  assert.equal(await desk.evaluate(()=>!!window.testInput),false);
+  await pack.click('#bp-chat');
+  await desk.waitForSelector('.rc-text');
+  assert.deepEqual(await desk.evaluate(()=>packChanges),[true,false]);
+  await desk.click('.rc-join');
+  await desk.evaluate(()=>TSAVChannels.showPanel());
+  await waitText(desk,'.rc-state','Connected');
+  await desk.evaluate(()=>{window.open=()=>null});
+  await assert.rejects(desk.evaluate(()=>TSAVChannels.popout()),/Allow pop-ups/);
+  assert.equal(await desk.evaluate(()=>TSAVChannels.isPopped()),false);
+  assert.equal(await desk.evaluate(()=>!!window.testInput),false);
+  await desk.close();
+  console.log('Passed floating comms from disconnected radio, listen-only startup, return to chat and reconnect.');
   const lead=await join(a,1100),crew=await join(b,360);
   await lead.waitForFunction(()=>window.members?.length===2);
   assert.equal(await crew.isVisible('.rc-manage'),false);
@@ -176,6 +208,8 @@ async function run(host,browser){
   await lead.keyboard.up('Space');
   await waitRoute(lead,['Production'],[]);
   await packChecks(lead,crew,a,api);
+  // Count only streams for the group isolation check below, excluding the closed Whisper.
+  await crew.evaluate(()=>{window.totals={}});
   const stage=await join(c,720);
   await stage.click('.rc-listen');
   await stage.click('.rc-mic');
@@ -295,6 +329,23 @@ async function packChecks(page,crew,account,api){
   await page.click('.rc-pack');
   const bp=await popup;
   await bp.waitForSelector('.bp-talk',{state:'visible'});
+  await bp.click('#bp-mic');
+  await waitText(bp,'#bp-mic','Enable mic');
+  await bp.click('#bp-mic');
+  await waitText(bp,'#bp-mic','Disable mic');
+  const whisper=bp.getByRole('button',{name:'Whisper to Warehouse',exact:true});
+  const sent=await page.evaluate(()=>sentCrew);
+  await whisper.dblclick();
+  await waitText(bp,'#bp-state','Latched');
+  await crew.waitForFunction(()=>window.quickIn&&totals[quickIn.stream]>=5);
+  assert.equal(await page.evaluate(()=>sentCrew),sent,'Private floating comms reached channel audio');
+  await bp.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await waitMicOff(page);
+  await crew.waitForFunction(()=>!window.quickIn);
+  await bp.click('#bp-mute');
+  await waitText(bp,'#bp-mute','Unmute');
+  await bp.click('#bp-mute');
+  await waitText(bp,'#bp-mute','Mute sound');
   await bp.click('[aria-label="Listen Audio"]');
   await waitRoute(page,['Production','Audio'],[]);
   await bp.click('[aria-label="Talk Audio"]');
@@ -591,16 +642,31 @@ async function manage(page,crew,account,api){
 // Serve the actual Operations scripts. Substitute only the local Unreal HTTP
 // bridge and its capture callbacks. The shared database and voice relay are real.
 async function desktop(browser,origin,key,crew,errors,account,api){
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  const page=await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
   await probe(page);
   const events=[];
-  let opened=0;
+  let opened=0,companion;
   const bridge=http.createServer(async(request,response)=>{
     const url=new URL(request.url,'http://127.0.0.1');
     response.setHeader('Content-Type','application/json');
     if(url.pathname==='/api/station')return response.end(JSON.stringify({build:'6.3.0'}));
+    if(url.pathname==='/api/studio65')return response.end(JSON.stringify({ok:true,data:''}));
+    if(url.pathname==='/api/desk/beltpack'){
+      let raw='';
+      for await(const chunk of request)raw+=chunk;
+      const {action,pair}=JSON.parse(raw);
+      assert.match(pair,/^[a-f0-9]{32}$/);
+      if(action==='open'){
+        companion=await context.newPage();
+        companion.on('pageerror',err=>errors.push(err.message));
+        companion.setDefaultTimeout(8000);
+        await companion.goto(base+'/beltpack.html#'+pair);
+      }else await companion.close();
+      return response.end(JSON.stringify({opened:action==='open'}));
+    }
     if(url.pathname==='/api/microphone'){
       let raw='';
       for await(const chunk of request)raw+=chunk;
@@ -701,13 +767,28 @@ async function desktop(browser,origin,key,crew,errors,account,api){
   await Promise.all([waitCall(page,'ended'),waitCall(crew,'ended'),waitMicOff(crew)]);
   await page.evaluate(()=>TSAVNativeMic.receive('stream2',1,[btoa('Z'.repeat(640))]));
   assert.deepEqual(await page.evaluate(()=>[sentCrew,sentPrivate]),[3,3]);
+  // A fresh detached Windows session must not request a device until Enable mic.
+  const beforePack=opened;
+  await page.evaluate(()=>TSAVChannels.popout());
+  await waitText(companion,'#bp-state','Mic off');
+  assert.equal(opened,beforePack);
+  await companion.click('#bp-mic');
+  await waitText(companion,'#bp-mic','Disable mic');
+  assert.equal(opened,beforePack+1);
+  await companion.click('#bp-live');
+  await waitText(companion,'#bp-state','MIC LIVE');
+  await companion.click('#bp-dock');
+  await page.waitForSelector('#rc-panel');
+  await waitText(page,'.rc-mic','Enable mic');
+  await crew.waitForFunction(()=>members.every(m=>m.name!=='Desk'||!m.talk.length));
   await page.click('.rc-collapse');
   await page.click('[data-sv=leave]');
   await page.waitForSelector('#crew-radio',{state:'detached'});
   assert.equal(events[0].action,'open');
   assert.ok(events.some(e=>e.action==='state'&&e.press===1));
   assert.equal(events.at(-1).action,'close');
-  console.log('Passed Operations-to-field chat and simulated Windows crew and Whisper audio without duplicate or stale PCM.');
+  await context.close();
+  console.log('Passed Operations-to-field chat, simulated Windows crew and Whisper, and native floating mic opt-in/shutdown.');
 }
 (async()=>{
   const browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});

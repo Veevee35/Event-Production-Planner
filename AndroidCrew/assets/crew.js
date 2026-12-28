@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id);
 const icons={
   qr:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 20h2m5-6v.1',
+  paste:'M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 12h8M8 16h6',
   play:'M7 4l12 8L7 20z',mic:'M9 5a3 3 0 1 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   headset:'M3 15v-3a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-5M3 11h4v6H3zM17 11h4v6h-4z',
   chat:'M4 4h16v12H9l-5 4zM8 8h8M8 12h5',monitor:'M2 4h20v13H2zM12 17v3M8 20h8',
@@ -54,7 +55,7 @@ function reset(){
   native({type:'keep',on:false});lastReason=lastRead=target='';tab='belt';
   for(const d of document.querySelectorAll('dialog[open]'))d.close();
   for(const id of ['indicators','thread','recipient','buses','team','returns','targets','private','rundown','device','shows','department']) $(id).replaceChildren();
-  cache.clear();$('text').value='';$('key').value='';clearPair();
+  cache.clear();$('text').value='';clearPair();
   $('live').hidden=true;$('entry').hidden=false;
 }
 function show(name) {
@@ -358,18 +359,73 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const r=e.target;if(r.dataset.gain!==undefined)command({type:'gain',channel:r.dataset.gain,value:r.value/100});
 });
-function clearPair(){pair=null;put('paired','');$('paired').hidden=true;$('address').readOnly=$('key').readOnly=false}
-$('paired').onclick=()=>{clearPair();$('key').value=''};
+let awaitingPaste=false;
+function clearPair(){
+  pair=null;awaitingPaste=false;
+  put('pairHost','');put('pairTrust','');
+  $('paired').hidden=$('clearPair').hidden=true;
+  $('entryMethods').hidden=$('address').disabled=$('key').disabled=false;
+  $('key').value='';
+}
+$('clearPair').onclick=()=>{clearPair();problem('')};
+function reviewPair(text,fromEmail){
+  clearPair();problem('');
+  try{
+    if(typeof text!=='string'||text.length>32768)throw Error();
+    if(fromEmail){
+      // Keep just the code. Undo plain-text wrapping and quoted reply prefixes
+      // inside long keys and certificate lines without changing valid JSON.
+      const first=text.indexOf('{'),last=text.lastIndexOf('}');
+      if(first<0||last<=first)throw Error();
+      text=text.slice(first,last+1).replace(/[ \t]*(?:\r\n?|\n|\u2028|\u2029)(?:[ \t]*>)*[ \t]*/g,'');
+    }
+    if(text.length>8192)throw Error();
+    let {crew,origin,key,show='',cert=''}=JSON.parse(text);
+    if(fromEmail){
+      // Some mail apps turn a soft wrap into a space when copying text.
+      const compact=value=>typeof value==='string'?value.replace(/[\t \u00a0\u200b]/g,''):value;
+      key=compact(key);cert=compact(cert);
+    }
+    if(crew!==1||typeof origin!=='string'||origin.length>255||
+      !(origin.startsWith('https://')||origin==='http://127.0.0.1:8793')||
+      new URL(origin).origin!==origin||typeof key!=='string'||!/^[a-zA-Z0-9_-]{43}$/.test(key)||
+      typeof show!=='string'||show.length>2000||typeof cert!=='string'||cert.length>4096)throw Error();
+    if(cert&&(!/^https:\/\/[0-9.]+:[0-9]{1,5}$/.test(origin)||!/^[a-zA-Z0-9+/]+={0,2}$/.test(cert)||!atob(cert)))throw Error();
+    pair={origin,key,show,cert};
+    // Only the host enters the visible form. Explicit Connect is required.
+    put('pairHost',origin);
+    put('pairTrust',cert?'This invitation includes a certificate for this server.':
+      origin.startsWith('https:')?'HTTPS connection':'USB connection to this computer');
+    $('entryMethods').hidden=$('address').disabled=$('key').disabled=true;
+    $('paired').hidden=$('clearPair').hidden=false;
+    $('connect').scrollIntoView({block:'nearest'});
+  }catch{
+    problem(fromEmail?'Copy one complete invitation from your crew lead and try again. You can also paste it into Crew access key.':
+      'Scan an EPP Crew pairing code from your crew lead.');
+  }
+}
+$('pastePair').onclick=()=>{
+  clearPair();problem('');awaitingPaste=true;
+  native({type:'pastePair'});
+};
+$('key').addEventListener('paste',e=>{
+  const text=e.clipboardData?.getData('text/plain')||'';
+  if(text.includes('{')){
+    e.preventDefault();reviewPair(text,true);
+  }
+});
 $('login').onsubmit=e=>{
   e.preventDefault();problem('');
+  if(pair){
+    native({type:'join',...pair});clearPair();return;
+  }
   const origin=$('address').value.trim().replace(/\/$/,''),key=$('key').value.trim();
   let u;try{u=new URL(origin)}catch{}
   if(!u||u.username||u.password||u.search||u.hash||u.pathname!=='/'||
     (u.protocol!=='https:'&&!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(origin)))
     return problem('Use the HTTPS server address and port without a path.');
   if(!/^[a-zA-Z0-9_-]{43}$/.test(key))return problem('Check your private 43-character access key.');
-  const props=pair&&pair.origin===origin&&pair.key===key?pair:{};
-  native({type:'join',origin,key,show:props.show||'',cert:props.cert||''});$('key').value='';clearPair();
+  native({type:'join',origin,key,show:'',cert:''});clearPair();
 };
 $('demo').onclick=()=>{reset();problem('');demo=CrewDemo(receive);demo.publish()};
 let stream,scanId=0;
@@ -382,7 +438,7 @@ function stopScan(){
 $('scanner').addEventListener('cancel',stopScan);
 $('cancelCamera').onclick=stopScan;
 $('scan').onclick=async()=>{
-  stopScan();clearPair();$('key').value='';problem('');
+  stopScan();clearPair();problem('');
   const id=scanId,video=$('camera');
   $('scanner').showModal();
   try{
@@ -399,34 +455,28 @@ $('scan').onclick=async()=>{
       const code=jsQR(ctx.getImageData(0,0,size,size).data,size,size,{inversionAttempts:'dontInvert'});
       if(!code){setTimeout(scan,175);return}
       stopScan();
-      try{
-        const data=JSON.parse(code.data);
-        if(data.crew!==1||typeof data.origin!=='string'||!/^[a-zA-Z0-9_-]{43}$/.test(data.key)||
-          !(data.origin.startsWith('https://')||data.origin==='http://127.0.0.1:8793')||
-          new URL(data.origin).origin!==data.origin||data.origin.length>255||String(data.cert||'').length>4096)throw Error();
-        pair=data;
-        $('address').value=data.origin;$('key').value=data.key;
-        $('address').readOnly=$('key').readOnly=true;
-        put('paired',(data.cert?'Practice certificate · ':'')+'Confirm this server, then tap Connect. Tap here to clear.');
-        $('paired').hidden=false;
-      }catch{problem('Scan an EPP Crew pairing code from a trusted computer.')}
+      reviewPair(code.data,false);
     };
     scan();
   }catch{if(scanId===id){stopScan();problem('Camera unavailable. Check camera permission or enter the details manually.')}}
 };
 window.crew={
+  pasted(text){
+    if(awaitingPaste&&!hidden&&!state.ready&&!$('login').hidden)reviewPair(text,true);
+  },
   receive,notice,device(d){device=d;refresh()},
   disconnected(){if(!demo)receive({status:'error',reason:'Connection closed. Join again.'})},
   visibility(visible){
     hidden=!visible;
     if(!visible){
-      lastTap=null;
+      awaitingPaste=false;lastTap=null;
       if(pressed!==null||whisperPress||(!background&&(state.live||state.pending)))silence();
       if(stream)stopScan();
       if(mounted)CrewMonitor.show(null);
     }else if(tab==='monitor'&&mounted)CrewMonitor.show('program');
   },
   back(){
+    if(pair){clearPair();return}
     if($('scanner').open){stopScan();return}
     if($('legal').open){$('legal').close();return}
     if($('options').open){$('options').close();return}

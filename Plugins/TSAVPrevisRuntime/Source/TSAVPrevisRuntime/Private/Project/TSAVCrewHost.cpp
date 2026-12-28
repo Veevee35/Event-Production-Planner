@@ -58,7 +58,7 @@ void FTSAVCrewHost::Clear()
     Cert.Reset();
 }
 
-void FTSAVCrewHost::Start(const FString& Address)
+void FTSAVCrewHost::Start(const FString& Address,const FString& Invite)
 {
 #if PLATFORM_WINDOWS
     Error.Reset();
@@ -79,13 +79,33 @@ void FTSAVCrewHost::Start(const FString& Address)
     }
     const FString Ticket=FGuid::NewGuid().ToString(EGuidFormats::Digits);
     Base=Folder/Ticket;
-    const FTCHARToUTF8 Bytes(*Booking);
-    const auto Room=FMD5::HashBytes(reinterpret_cast<const uint8*>(Bytes.Get()),Bytes.Length());
-    const FString Args=FString::Printf(TEXT("--parent %u --bind %s --ticket %s --room %s"),
-        FPlatformProcess::GetCurrentProcessId(),*Bind,*Ticket,*Room);
+    FString Args;
+    if(!Invite.IsEmpty())
+    {
+        // Pass only the pinned public certificate and the host address. Never
+        // send the user's key to a file, the relay command line or the log.
+        if(!FFileHelper::SaveStringToFile(Invite,*(Base+TEXT(".invite")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
+                                          &IFileManager::Get(),FILEWRITE_NoReplaceExisting))
+        {
+            Error=TEXT("Cannot prepare the Crew connection.");
+            return;
+        }
+        Args=FString::Printf(TEXT("--join --parent %u --ticket %s"),FPlatformProcess::GetCurrentProcessId(),*Ticket);
+    }
+    else
+    {
+        const FTCHARToUTF8 Bytes(*Booking);
+        const auto Room=FMD5::HashBytes(reinterpret_cast<const uint8*>(Bytes.Get()),Bytes.Length());
+        Args=FString::Printf(TEXT("--parent %u --bind %s --ticket %s --room %s"),
+            FPlatformProcess::GetCurrentProcessId(),*Bind,*Ticket,*Room);
+    }
     Process=FPlatformProcess::CreateProc(*Tool,*Args,false,true,true,nullptr,0,*FPaths::GetPath(Tool),nullptr);
     Started=FPlatformTime::Seconds();
-    if(!Process.IsValid())Error=TEXT("Unable to start the local Crew helper.");
+    if(!Process.IsValid())
+    {
+        if(!Invite.IsEmpty())IFileManager::Get().Delete(*(Base+TEXT(".invite")),false);
+        Error=TEXT("Unable to start the local Crew helper.");
+    }
 #else
     Error=TEXT("Start the Crew helper from Windows.");
 #endif
@@ -110,7 +130,11 @@ FTSAVCrewHost::~FTSAVCrewHost()
 {
     Stop();
     if(Process.IsValid())FPlatformProcess::CloseProc(Process);
-    if(!Base.IsEmpty())IFileManager::Get().Delete(*(Base+TEXT(".json")),false);
+    if(!Base.IsEmpty())
+    {
+        IFileManager::Get().Delete(*(Base+TEXT(".json")),false);
+        if(!RelayOrigin.IsEmpty())IFileManager::Get().Delete(*(Base+TEXT(".invite")),false);
+    }
 }
 
 void FTSAVCrewHost::Poll()
@@ -130,7 +154,7 @@ void FTSAVCrewHost::Poll()
             Data->TryGetStringField(TEXT("phone"),Phone);
             Data->TryGetStringField(TEXT("key"),Key);
             Data->TryGetStringField(TEXT("cert"),Cert);
-            const FString Expected=Bind==TEXT("127.0.0.1")?TEXT("http://127.0.0.1:8793"):
+            const FString Expected=!RelayOrigin.IsEmpty()?RelayOrigin:Bind==TEXT("127.0.0.1")?TEXT("http://127.0.0.1:8793"):
                 FString::Printf(TEXT("https://%s:8793"),*Bind);
             if(Error.IsEmpty() && (!TSAVCrewHost::LocalOrigin(Origin) || Phone!=Expected || Key.IsEmpty()))
                 Error=TEXT("The Crew helper returned unexpected connection details.");
@@ -147,6 +171,7 @@ void FTSAVCrewHost::Poll()
         Process=FProcHandle();
         IFileManager::Get().Delete(*Reply,false);
         IFileManager::Get().Delete(*(Base+TEXT(".stop")),false);
+        if(!RelayOrigin.IsEmpty())IFileManager::Get().Delete(*(Base+TEXT(".invite")),false);
         Base.Reset();
         Clear();
         bStopping=false;
@@ -158,13 +183,36 @@ void FTSAVCrewHost::Poll()
     }
 }
 
-bool FTSAVCrewHost::Handle(TSharedPtr<FTSAVCrewHost>& Slot,const TSharedPtr<FJsonObject>& Request,
+bool FTSAVCrewHost::Handle(TSharedPtr<FTSAVCrewHost>& Host,TSharedPtr<FTSAVCrewHost>& Relay,const TSharedPtr<FJsonObject>& Request,
                            const TSharedRef<FJsonObject>& Out,int32& Code)
 {
     FString Op,Address,BookingId;
-    if(!Request || !Request->TryGetStringField(TEXT("op"),Op) ||
-       (Op!=TEXT("start") && Op!=TEXT("status") && Op!=TEXT("stop"))){Code=400;return false;}
-    const auto List=TSAVCrewHost::Addresses();
+    if(!Request || !Request->TryGetStringField(TEXT("op"),Op)){Code=400;return false;}
+    const bool bRelay=Op==TEXT("join") || Op==TEXT("joined") || Op==TEXT("leave");
+    if(!bRelay && Op!=TEXT("start") && Op!=TEXT("status") && Op!=TEXT("stop")){Code=400;return false;}
+    auto& Slot=bRelay?Relay:Host;
+    if(Op==TEXT("leave"))Slot.Reset();
+    if(Op==TEXT("join"))
+    {
+        FString Invite,Remote,Pin;
+        TSharedPtr<FJsonObject> Info;
+        if(!Request->TryGetStringField(TEXT("invite"),Invite) || Invite.Len()>16384 ||
+           !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Invite),Info) || !Info || Info->Values.Num()!=2 ||
+           !Info->TryGetStringField(TEXT("origin"),Remote) || !Info->TryGetStringField(TEXT("cert"),Pin) ||
+           !Remote.StartsWith(TEXT("https://"),ESearchCase::CaseSensitive) || !Remote.EndsWith(TEXT(":8793")) ||
+           !TSAVCrewHost::Private(Remote.Mid(8,Remote.Len()-13)) || Pin.IsEmpty())
+        {Code=400;return false;}
+        // Serialize only the validated fields, excluding trailing JSON or duplicate keys.
+        TSharedRef<FJsonObject> Endpoint=MakeShared<FJsonObject>();
+        Endpoint->SetStringField(TEXT("origin"),Remote);
+        Endpoint->SetStringField(TEXT("cert"),Pin);
+        Invite.Reset();
+        FJsonSerializer::Serialize(Endpoint,TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Invite));
+        Slot=MakeShared<FTSAVCrewHost>();
+        Slot->RelayOrigin=Remote;
+        Slot->Start(FString(),Invite);
+    }
+    const auto List=bRelay?TArray<FString>():TSAVCrewHost::Addresses();
     TArray<TSharedPtr<FJsonValue>> Rows;
     for(const FString& IP:List)Rows.Add(MakeShared<FJsonValueString>(IP));
     Out->SetArrayField(TEXT("addresses"),Rows);

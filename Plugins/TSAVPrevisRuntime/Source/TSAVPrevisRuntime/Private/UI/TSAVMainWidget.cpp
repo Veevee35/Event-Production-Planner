@@ -601,6 +601,7 @@ void UTSAVMainWidget::BuildLayout()
 	AddTool(Views,TEXT("Save image"),ETSAVMenuAction::ExportImage);
 	AddTool(Views,TEXT("Timeline"),ETSAVMenuAction::OpenTimeline,true);
 	AddTool(Views,TEXT("Show planner"),ETSAVMenuAction::ShowPlanner,true);
+	AddTool(Views,TEXT("Crew"),ETSAVMenuAction::CrewDesk,true);
 
 	UBorder* RightPanel = WidgetTree->ConstructWidget<UBorder>();
 	RightPanel->SetBrushColor(PanelColor);
@@ -861,6 +862,8 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		AddMenuEntry(FText::FromString(TEXT("FOH desk and riser")),ETSAVMenuAction::AddFOH);
 		AddMenuEntry(FText::FromString(TEXT("Open show planner")),ETSAVMenuAction::ShowPlanner);
 		AddMenuEntry(FText::FromString(TEXT("Event calendar")),ETSAVMenuAction::EventCalendar);
+		AddMenuEntry(FText::FromString(TEXT("Crew")),ETSAVMenuAction::CrewDesk);
+		AddMenuEntry(FText::FromString(TEXT("Join crew server")),ETSAVMenuAction::JoinCrew);
 		AddMenuEntry(FText::FromString(TEXT("Show inventory and conflicts")),ETSAVMenuAction::Warehouse);
 		AddMenuEntry(FText::FromString(TEXT("Crew packets and labels")),ETSAVMenuAction::CrewPackets);
 		AddMenuEntry(FText::FromString(TEXT("Design checks")),ETSAVMenuAction::DesignChecks);
@@ -1332,6 +1335,11 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 	case ETSAVMenuAction::FocusMarks:
 	case ETSAVMenuAction::OutputReview:
 		ShowProduction(Action);
+		break;
+	case ETSAVMenuAction::CrewDesk:
+	case ETSAVMenuAction::JoinCrew:
+		if (auto* P=GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>())
+			ReportExport(P->OpenSchedule(false,Action==ETSAVMenuAction::JoinCrew?TEXT("join69"):TEXT("crew69")));
 		break;
 	case ETSAVMenuAction::EventCalendar:
 	case ETSAVMenuAction::Warehouse:

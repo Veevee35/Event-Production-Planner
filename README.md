@@ -2,7 +2,7 @@
 
 Plan and preview live events in 3D on Windows.
 
-**Windows 6.9.0** adds a built-in **Crew server** in Show Operations. [Pair an Android beltpack over USB or private Wi-Fi](Docs/Standalone.md#pair-a-phone-and-rehearse-a-camera-cut), hold a name to Whisper privately while hearing your usual channels, and follow the 3D switcher on the phone. The [EPP Crew Android test app](AndroidCrew/README.md) is a separate install. See the [release notes](Releases/v6.9.0.md).
+**Windows 6.10.0** puts **Crew** next to **Show planner** in the 3D viewer. [Start a crew server](Docs/Standalone.md#pair-a-phone-and-rehearse-a-camera-cut), email personal invitations with **Copy info** or print reusable QR cards. Turn on **Rehearsal mode** to follow Program, Preview and Multiview on a phone. The [EPP Crew Android test app](AndroidCrew/README.md) is a separate install. See the [release notes](Releases/v6.10.0.md).
 
 **Windows 6.0.1** updates seated and standing guests and refreshes the [Windows tutorial screenshots](https://veevee35.github.io/Event-Production-Planner/seating.html).
 

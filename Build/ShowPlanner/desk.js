@@ -140,7 +140,7 @@ if(typeof module!=='undefined'){module.exports={legacyDevices,validate,readGear,
 const $=id=>document.getElementById(id),modal=$('modal'),work=$('work');
 const [token,initial]=location.hash.slice(1).split('!');
 root.TSAVNativeMic?.init(call);
-let section=['inventory','network','trace','impact'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
+let section=['inventory','network','trace','impact','crew69','join69'].includes(initial)?initial:'calendar',projects=[],tag='',scheduleStamp,pending,writing,failed,timer;
 let session=null,base,ticket,checking=false,connecting=false;
 let probing=false,queuedVersion=0;
 function interrupted(){
@@ -179,7 +179,7 @@ async function retryOffline(){
 const departments=[...document.querySelectorAll('[data-tabs]')];
 const pages={...Object.fromEntries(['builder65','critical65','book65','optimize65','predict65'].map(k=>[k,root.TSAVPlanning65])),...Object.fromEntries(['ndi65','graphics65','director65','stream65','outputs65'].map(k=>[k,root.TSAVBroadcast65])),...(root.TSAVTour64?Object.fromEntries(['tour64','venues64','rider64','margin64','package64'].map(k=>[k,root.TSAVTour64])):{}),...(root.TSAVWorkflow63?Object.fromEntries(['flip63','standards63','lifecycle63','scores63'].map(k=>[k,root.TSAVWorkflow63])):{}),...(root.TSAVLive?{caller:root.TSAVLive}:{}),
   ...(root.TSAVDelivery?{strike:root.TSAVDelivery}:{}),...(root.TSAVPurchasing?{purchasing:root.TSAVPurchasing}:{}),
-  ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
+  ...(root.TSAVProductionTools?Object.fromEntries(['swaps','tiles','loadin','forecast','analytics'].map(k=>[k,root.TSAVProductionTools])):{}),impact:TSAVImpact,contacts:TSAVOffice,invoices:TSAVOffice,server:TSAVServer,crew69:TSAVServer,join69:TSAVServer,transfers:TSAVLogistics,docks:TSAVLogistics,handoff:TSAVLogistics,holds:TSAVLogistics,counts:TSAVLogistics,supplies:TSAVLogistics,rates:TSAVLogistics,claims:TSAVLogistics,
   looms:TSAVFieldTools,printers:TSAVFieldTools,access:TSAVFieldTools,racks:TSAVFieldTools,outage:TSAVFieldTools,returns:TSAVFieldTools,comms:TSAVFieldTools,lipsync:TSAVFieldTools,
   sheets:TSAVSheets,seals:TSAVSeals,network:TSAVNetwork,trace:TSAVTrace,team:TSAVTeam,messages:TSAVTeam,kits:TSAVWarehouse,orders:TSAVWarehouse,picking:TSAVWarehouse,maintenance:TSAVWarehouse,
   proposals:TSAVBusiness,timecards:TSAVBusiness,changes:TSAVBusiness,report:TSAVBusiness,calendar:TSAVCalendar,inventory:TSAVBooking,assets:TSAVAssets,rentals:TSAVAssets,roster:TSAVRoster,
@@ -375,10 +375,13 @@ function select(id){
   ctx.show=ctx.db.shows.find(s=>s.id===id)||null;
   render();
 }
-if($('crew69'))$('crew69').onclick=()=>go('server');
+$('operations69').onclick=()=>go('calendar');
 function go(key){
   if(!tag||session&&writing||connecting||document.querySelector('dialog[open]'))return;
-  section=Object.hasOwn(pages,key)?key:'calendar';render();
+  const before=section;
+  section=Object.hasOwn(pages,key)?key:'calendar';
+  if(['crew69','join69'].some(k=>k===section||k===before))void call('desk/title',{section}).catch(()=>{});
+  render();
   window.scrollTo(0,0);
 }
 function showList(){
@@ -418,6 +421,9 @@ function render(){
     if(heartbeatSession)stopBeat=root.TSAVServer?.station?.(heartbeatSession,'Operations',()=>({revision:Number(tag),pending:pending?1:0,scope:'Workspace',sync:failed?'Error':pending||writing?'Pending':$('sync').textContent.slice(0,96)}),()=>call('station'));
   }
   root.TSAVServer?.setChannels?.(session?.id,show);
+  document.body.classList.toggle('crew-focus',section==='crew69'||section==='join69');
+  document.body.classList.toggle('crew-guest',section==='join69'||section==='crew69'&&!!root.TSAVRehearsal69?.visitor());
+  document.querySelector('.ops-brand strong').textContent=section==='crew69'?'Crew':section==='join69'?'Join crew server':'Show operations';
   $('desk').hidden=false;
   for(const group of departments){
     const tabs=group.dataset.tabs.split(' '),active=tabs.includes(section);

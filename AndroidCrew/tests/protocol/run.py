@@ -1,4 +1,4 @@
-"""Exercise the APK session code against an isolated 6.8 server. No phone, keys or real shows needed."""
+"""Exercise the APK session code against an isolated Planner server. No phone, keys or real shows needed."""
 import argparse
 import hashlib
 import json

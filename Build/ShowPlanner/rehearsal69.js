@@ -3,16 +3,16 @@
 'use strict';
 const roomId=s=>s?.id||'';
 const same=(a,b)=>a&&b&&String(a).replace(/-/g,'').toLowerCase()===String(b).replace(/-/g,'').toLowerCase();
-let local=null,stream=null,view=null,selected='',notice='',stopPending=null;
+let guest=null,local=null,stream=null,view=null,selected='',notice='',stopPending=null;
 function label(){
   const b=document.getElementById('crew69');
   if(!b)return;
-  b.textContent=stream?'● Rehearsal live':local?'● Crew online':'Crew server';
-  b.classList.toggle('sv-on',!!(stream||local));
+  b.textContent=stream?'Crew • Live':local||guest?'Crew • Online':'Crew';
+  b.classList.toggle('sv-on',!!(stream||local||guest));
 }
 function update(text){
   notice=text;
-  if(view?.panel.isConnected)view.status.textContent=text;
+  if(view?.panel.isConnected&&view.status)view.status.textContent=text;
   label();
 }
 async function halt(message='Rehearsal stopped.'){
@@ -21,7 +21,7 @@ async function halt(message='Rehearsal stopped.'){
   stream=null;
   clearTimeout(current.timer);
   update(message);
-  if(view?.panel.isConnected)view.video.textContent='Link rehearsal';
+  switchState(view);
   const jobs=[current.ctx.call('crew-video',{op:'stop'})];
   if(current.lease)jobs.push(current.send({op:'stop',lease:current.lease}));
   stopPending=Promise.allSettled(jobs);
@@ -54,10 +54,10 @@ async function publish(v){
       !same(room.project,v.room?.project)||room.router!==v.router.value)
     throw Error('The project changed. Refresh the switcher before sharing.');
   const id=show.id,session=room.session,project=room.project,router=room.router;
-  const s={ctx,id,source,saved:String(show.identity||''),send:data=>v.api(source,{action:'rehearsal69',show:id,...data})};
+  const s={ctx,id,router,source,saved:String(show.identity||''),send:data=>v.api(source,{action:'rehearsal69',show:id,...data})};
   stream=s;
   update('Linking '+show.name+'…');
-  video.textContent='Stop rehearsal';
+  switchState(v);
   let seq=0, last=performance.now(),frames=0;
   async function step(){
     if(stream!==s)return;
@@ -84,35 +84,170 @@ async function publish(v){
     void step();
   }catch(err){if(stream===s)await halt('Cannot start video. '+err.message)}
 }
+function switchState(v){
+  if(!v?.video)return;
+  v.video.setAttribute('aria-checked',String(!!stream));
+  v.video.textContent=stream?'On':'Off';
+  v.router.disabled=!!stream||!v.ready;
+  v.video.disabled=!stream&&!v.ready;
+}
+function parseInvite(text){
+  const fail=()=>{throw Error('Paste one complete invitation from Copy info.')};
+  if(!text||text.length>16384)fail();
+  const blocks=text.replace(/\r?\n[ \t>]*|[\u200b\ufeff]/g,'').match(/\{[^{}]+\}/g);
+  if(blocks?.length!==1)fail();
+  let data;
+  try{data=JSON.parse(blocks[0])}catch{fail()}
+  if(data.crew!==1||typeof data.key!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(data.key))fail();
+  const {origin,cert,key}=data;
+  if(origin==='http://127.0.0.1:8793'&&!cert)return {origin,key};
+  const m=typeof origin==='string'&&/^https:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8793$/.exec(origin);
+  if(!m||typeof cert!=='string'||!/^[a-zA-Z0-9+/]{100,8192}={0,2}$/.test(cert))fail();
+  const ip=m[1].split('.').map(Number),[a,b]=ip;
+  if(ip.join('.')!==m[1]||ip.some(n=>n>255)||!(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))fail();
+  return {origin,cert,key};
+}
+let joining=null;
+async function disconnect(){
+  const prev=guest;
+  if(!prev)return;
+  guest=null;
+  root.TSAVChannels.set(null,null);label();
+  if(prev.relay)await prev.ctx.call('crew-host',{op:'leave'});
+}
+root.addEventListener('tsavclosechannels',()=>{
+  if(joining)joining.cancel=true;
+  if(view?.panel.isConnected){
+    const input=view.panel.querySelector('[data-crew=invite]');
+    if(input)input.value='';
+    document.querySelector('dialog[open] .sv-pair')?.closest('dialog')?.close();
+  }
+  const ctx=guest?.ctx;
+  if(ctx)void disconnect().catch(()=>{}).finally(()=>ctx.go(ctx.page));
+  void halt();
+});
+function packLabel(){
+  const btn=view?.panel.querySelector('[data-crew=pop]');
+  if(btn)btn.textContent=root.TSAVChannels?.isPopped?.()?'Dock comms':'Pop out comms';
+}
+root.addEventListener('tsavpackchange',packLabel);
+async function enter(v,invite,current){
+  if(joining||guest||local||stream)throw Error('Disconnect first.');
+  const attempt=joining={};
+  function check(){if(attempt.cancel||!current())throw Error('Connection cancelled.')}
+  const native=(op,extra)=>v.ctx.call('crew-host',{op,...extra});
+  const {origin,cert,key}=invite;
+  let relay=false;
+  try{
+    const host=await native('status');check();
+    if(host.state==='running'||host.state==='starting')throw Error('Stop the server on the Crew page before joining another one.');
+    let url=origin;
+    if(cert){
+      relay=true;
+      let bridge=await native('join',{invite:JSON.stringify({origin,cert})});
+      const deadline=performance.now()+30000;
+      while(bridge.state==='starting'&&performance.now()<deadline){
+        await new Promise(resolve=>setTimeout(resolve,300));check();
+        bridge=await native('joined');
+      }
+      check();
+      if(bridge.state!=='running'||!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(bridge.origin))throw Error(bridge.error||'Could not connect to the crew server.');
+      url=bridge.origin;
+    }
+    const station={origin:url,key};
+    const {user}=await v.api(station,{action:'login'});check();
+    if(!['technician','warehouse'].includes(user?.role)||!user.assignment)throw Error('Use a crew invitation with an assigned show.');
+    const {packet}=await v.api(station,{action:'packet'});check();
+    // The server scopes field packets to the login assignment and omits the booking ID.
+    if(typeof packet?.data?.show!=='string'||!packet.data.show)throw Error('The server has no matching crew booking. Ask your lead to open it.');
+    const show={id:user.assignment,name:packet.data.show};
+    station.user=user;station.id='guest:'+user.id;
+    root.TSAVChannels.set(station,show);
+    guest={ctx:v.ctx,origin,relay,station,show};
+  }catch(err){
+    if(relay)await native('leave').catch(()=>{});
+    throw err;
+  }finally{joining=null}
+  label();v.ctx.go('join69');
+  root.TSAVChannels.showPanel();
+}
 function mount(ctx,work,network,api){
   const show=ctx.show,e=ctx.esc,section=document.createElement('article');
-  section.className='op-card crew69';
+  section.className='crew69';
   work.prepend(section);
   const v=view={ctx,show,api,panel:section,source:network||linked(show)};
   const find=id=>section.querySelector('[data-crew="'+id+'"]');
   const button=(id,title,cls='')=>'<button type="button" class="'+cls+'" data-crew="'+id+'">'+e(title)+'</button>';
   const option=(id,name)=>'<option value="'+e(id)+'">'+e(name)+'</option>';
-  section.innerHTML='<div class="op-line"><div><h2>Crew server</h2><p>'+e(show?.name||'Choose a booking in Show operations')+
-    '</p></div><div class="row">'+button('refresh','Refresh')+button('stop','Stop server')+'</div></div>'+
-    '<div class="row" data-crew="local"><label>Phone connection <select data-crew="bind"></select></label>'+button('start','Start server','primary')+'</div>'+
-    '<p data-crew="connection"></p><div data-crew="actions" hidden>'+
-    '<div class="row">'+button('pair','Pair phone','primary')+button('manage','Crew access')+button('caller','Show caller')+'</div>'+
-    '<div data-crew="people"></div><div class="sv-link"><div><h3>3D rehearsal</h3><p data-crew="project"></p></div>'+
-    '<label>Camera switcher <select data-crew="router"></select></label>'+button('video','Link rehearsal','primary')+'</div>'+
-    '<p>Open Monitor in EPP Crew for Program, Preview and Multiview. Keep Show operations open during rehearsal.</p></div>'+
-    '<output role="status" data-crew="status"></output><p role="alert" data-crew="error"></p>';
-  v.router=find('router');v.video=find('video');v.status=find('status');
   const current=()=>section.isConnected&&v===view&&roomId(ctx.show)===roomId(show);
   const alert=err=>{if(current())find('error').textContent=err?.message||''};
   function action(id,fn){
     const b=find(id);
+    if(!b)return;
     b.onclick=async ev=>{
       ev.stopPropagation();
       if(b.disabled||!current())return;
       b.disabled=true;alert(null);
-      try{await fn()}catch(err){alert(err)}finally{b.disabled=false}
+      try{await fn()}catch(err){alert(err)}finally{
+        b.disabled=false;
+        if(b===v.video)switchState(v);
+        if(id==='join'&&current())find('invite').oninput();
+      }
     };
   }
+  const error='<p role="alert" data-crew="error"></p>';
+  const comms='<div class="row">'+button('open','Open comms')+button('pop','Pop out comms','primary')+'</div>';
+  function wireComms(){
+    packLabel();
+    action('open',()=>root.TSAVChannels.showPanel());
+    action('pop',()=>root.TSAVChannels.popout());
+  }
+  if(guest||ctx.page==='join69'){
+    section.classList.add('sv-entry');
+    const conflict=local||stream||network;
+    section.innerHTML='<div class="op-card sv-box"><span class="eyebrow">Crew</span>'+
+      (guest?'<h2>'+e(guest.show.name)+'</h2><p>Signed in as '+e(guest.station.user.name)+' · '+e(guest.origin)+'</p>'+
+        comms+'<p>Choose your listen and talk channels in comms. Enable the mic when you’re ready.</p>'+button('leave','Disconnect'):
+        '<h2>Join crew server</h2>'+(conflict?'<p>Stop hosting or disconnect from the production server before joining another crew.</p>'+button('back','Go to '+(network?'Production server':'Crew')):
+        '<p>Use the same network as the host. Paste the full invitation from your crew lead, including the code.</p>'+
+        '<label>Private invitation<input type="password" maxlength="16384" data-crew="invite" autocomplete="off" placeholder="Paste pairing info"></label>'+
+        '<p data-crew="target" role="status"></p><div class="row">'+button('join','Connect','primary')+'</div>'))+error+'</div>';
+    wireComms();
+    action('back',()=>ctx.go(network?'server':'crew69'));
+    action('leave',async()=>{try{await disconnect()}finally{ctx.go(ctx.page)}});
+    const input=find('invite');
+    if(input){
+      const target=find('target'),btn=find('join');
+      input.oninput=()=>{
+        btn.disabled=true;
+        try{const info=parseInvite(input.value);target.textContent='Confirm this address with your lead · '+info.origin;btn.disabled=false}
+        catch(err){target.textContent=input.value?err.message:''}
+      };
+      input.oninput();
+      input.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();btn.click()}};
+      action('join',async()=>{
+        const invite=parseInvite(input.value);
+        target.textContent='Connecting to '+invite.origin+'…';input.value='';input.disabled=true;
+        try{await enter(v,invite,current)}
+        finally{input.disabled=false;target.textContent=''}
+      });
+    }
+    return;
+  }
+  section.innerHTML='<div class="sv-layout"><div class="op-card sv-box"><div class="op-line"><div><span class="eyebrow">Crew server</span>'+
+    '<h2>'+e(show?.name||'Select a show')+'</h2></div><div class="row">'+button('refresh','Refresh')+button('stop','Stop server')+'</div></div>'+
+    '<div class="row" data-crew="local"><label>Server address <select data-crew="bind"></select></label>'+button('start','Start server','primary')+'</div>'+
+    '<p data-crew="connection"></p><div data-crew="actions" hidden><div class="row">'+button('pair','Pair phone','primary')+button('manage','Crew access')+'</div>'+
+    '<p>Print a QR card or copy a private email invitation for each phone or Windows desk.</p></div></div>'+
+    '<div class="op-card sv-box"><div class="op-line"><div><span class="eyebrow">3D viewer</span><h2>Rehearsal mode</h2></div>'+
+    '<button type="button" data-crew="video" role="switch" aria-label="Rehearsal mode" aria-checked="false" disabled>Off</button></div>'+
+    '<p>Send Program, Preview and Multiview to Monitor in EPP Crew. Turning this off leaves comms connected.</p>'+
+    '<label>Camera switcher <select data-crew="router" disabled></select></label>'+
+    '<p data-crew="project">Start the crew server to share your open 3D room.</p><output data-crew="status"></output></div></div>'+
+    '<div class="op-card sv-box" data-crew="radio" hidden><div class="op-line"><div><span class="eyebrow">Intercom</span><h2>Your comms</h2></div>'+comms+'</div>'+
+    '<p>Open channels and chat here, or keep just your radio controls in a floating window.</p></div>'+error;
+  wireComms();
+  v.router=find('router');v.video=find('video');v.status=find('status');
   const native=(op,more={})=>ctx.call('crew-host',{op,...more});
   const send=data=>api(v.source,data);
   v.send=send;
@@ -123,7 +258,7 @@ function mount(ctx,work,network,api){
     station.user=(await api(station,{action:'login'})).user;
     await api(station,{action:'crewHost69',op:'open',name:show.name,venue:show.venue||'',project:show.identity||'',show:show.id});
     if(!current())return;
-    local=v.source=station;
+    notice='';local=v.source=station;
     root.TSAVChannels?.set(station,show);label();
   }
   async function render(){
@@ -142,21 +277,23 @@ function mount(ctx,work,network,api){
     if(!current())return;
     find('connection').textContent=network?'Connected to '+network.origin:
       busy?'Starting the built-in crew service…':running&&show?.id!==h.booking?'Another booking is being hosted. Stop its server first.':
-      running?'Hosting '+show.name+' • '+h.phone+' • Join Crew channels below for the desk intercom.':
+      running?'Hosting '+show.name+' • '+h.phone:
       !show?'Create or select a show to host its crew.':
       'Choose a private network shared with the phones, or USB for one authorized device with port 8793 forwarded. Only the booking name, venue and crew service are shared.';
-    find('actions').hidden=!show||!v.source;
+    find('radio').hidden=find('actions').hidden=!show||!v.source;
+    v.ready=false;switchState(v);
+    if(!v.source){v.router.replaceChildren();find('project').textContent='Start the crew server to share your open 3D room.'}
     v.status.textContent=notice;
     if(busy){setTimeout(()=>{if(current())render().catch(alert)},450);return}
     if(!show||!v.source)return;
     find('pair').hidden=!!network;
-    const room=v.room=await ctx.call('crew-video',{op:'status'});
+    const room=v.room=await ctx.call('crew-video',{op:'status',router:stream?.router});
     if(!current())return;
     v.router.innerHTML=(room.routers||[]).map(item=>option(item.id,item.name)).join('');
-    if(room.router)v.router.value=room.router;
-    v.video.textContent=stream?'Stop rehearsal':'Link rehearsal';
+    if(room.router)v.router.value=stream?.router||room.router;
+
     const mismatch=show.identity&&!same(room.project,show.identity);
-    v.video.disabled=!stream&&(mismatch||room.status!=='Ready');
+    v.ready=!mismatch&&room.status==='Ready'&&!!v.router.value;switchState(v);
     find('project').textContent=(room.projectName||'Open room')+' → '+show.name+' • '+
       (mismatch?'Open the saved design linked to this booking.':room.status==='Ready'?
        (show.identity?'Linked design verified':'Share the currently open 3D room with this booking'):room.status);
@@ -167,6 +304,54 @@ function mount(ctx,work,network,api){
       (selected.includes(name)?'checked':'')+'>'+e(name)+'</label>').join('')+'</div>';
   }
   const checked=(node,plan)=>Array.from(node.querySelectorAll('[data-ch]:checked'),el=>plan.channels[Number(el.dataset.ch)]);
+  function card(result){
+    if(!current())return;
+    const {name,expires,pairing}=result,origin=JSON.parse(pairing).origin;
+    const expiry=new Date(expires*1000).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const clean=t=>String(t).replace(/[{}\r\n]/g,' ');
+    const info=['EPP Crew · '+clean(show.name),'For '+clean(name)+' · Expires '+expiry,
+      'Server '+origin+' · Connect on the same private network. Keep this code private.',
+      'Copy this invitation. On Android choose Paste pairing info. On Windows choose Join crew server and paste.',
+      'Check the address and choose Connect.','',pairing].join('\n');
+    const form=ctx.openDialog('Crew pass · '+name,
+      '<p>'+e(show.name)+' · '+e(origin)+' · Expires '+e(expiry)+'</p>'+
+      '<div class="row">'+button('copy','Copy info','primary')+button('card','Save QR card')+'</div>'+
+      '<p role="status">Copy the invitation for a private email, or save a PNG to print.</p>'+
+      '<img class="sv-pair" alt="Private phone pairing code" src="data:image/png;base64,'+e(result.qr)+'">'+
+      '<p>Scan in EPP Crew. Keep this pass private. Restart the same show on the same PC, Windows account and server address to reuse it.</p>');
+    const modal=form.closest('dialog');
+    modal?.addEventListener('close',()=>form.replaceChildren(),{once:true});
+    const status=form.querySelector('[role=status]');
+    form.onclick=async ev=>{
+      const btn=ev.target.closest('[data-crew]');
+      if(!btn||!current())return;
+      btn.disabled=true;
+      try{
+        if(btn.dataset.crew==='copy'){
+          const copied=await ctx.call('crew-copy',{text:info});
+          if(!copied?.ok)throw Error('Windows clipboard is busy. Try Copy info again.');
+          status.textContent='Invitation copied. Paste into a private email to '+name+'.';
+        }else if(btn.dataset.crew==='card'){
+          const image=form.querySelector('img');
+          await image.decode();
+          const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
+          const side=image.naturalWidth*Math.max(1,Math.ceil(1000/image.naturalWidth));
+          canvas.width=side+120;canvas.height=side+380;
+          g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height);
+          g.fillStyle='#0c2846';g.textAlign='center';
+          function line(text,y,size){g.font='bold '+size+'px sans-serif';g.fillText(text,canvas.width/2,y,side)}
+          line('EPP CREW   /   '+show.name,80,44);line(name,150,56);
+          g.imageSmoothingEnabled=false;g.drawImage(image,60,180,side,side);
+          line('Expires '+expiry,side+235,40);line(origin,side+282,34);
+          line('Scan in EPP Crew  •  Keep private',side+332,31);
+          const png=canvas.toDataURL('image/png').split(',')[1];
+          const saved=await ctx.call('export',{name:'Crew-'+name.replace(/[^A-Za-z0-9_-]/g,'_')+'.png',text:png});
+          status.textContent='Saved to '+saved.file;
+        }
+      }catch(err){status.textContent=err.message}
+      finally{btn.disabled=false}
+    };
+  }
   action('pair',async()=>{
     const data=await plan();
     if(!current())return;
@@ -181,12 +366,7 @@ function mount(ctx,work,network,api){
         const result=await send({action:'crewHost69',show:show.id,op:'pair',name:values.crewName,
           days:Number(values.days),channels:checked(form,data),whisper:!!values.whisper});
         if(!current())return;
-        const shown=ctx.openDialog('Scan in EPP Crew',
-          '<p>'+e(values.crewName)+' • '+e(show.name)+' • '+e(v.source.phone)+'</p>'+
-          '<img class="sv-pair" alt="Private phone pairing code" src="data:image/png;base64,'+e(result.qr)+'">'+
-          '<p>Tap Scan pairing code, confirm the server and tap Connect. Close this window to hide the key.</p>');
-        const modal=shown.closest('dialog');
-        modal?.addEventListener('close',()=>shown.replaceChildren(),{once:true});
+        if(form.isConnected&&form.closest('dialog')?.open)card(result);
       });
   });
   action('manage',async()=>{
@@ -197,7 +377,7 @@ function mount(ctx,work,network,api){
       '<p>Hold a name to Whisper. Double-click or double-tap to latch. Disabling Whisper prevents starting a private transmission. The person can still receive one.</p>'+
       (list.length?list.map((person,i)=>'<fieldset data-person="'+i+'"><legend>'+e(person.name)+' • '+e(person.role)+'</legend>'+
       channels(data.channels,person.channels)+'<label class="row"><input type="checkbox" data-whisper '+(person.whisper?'checked':'')+
-      '> Allow Whisper</label><div class="row">'+button('save','Apply')+(!network?button('revoke','Revoke access'):'')+
+      '> Allow Whisper</label><div class="row">'+button('save','Apply')+(!network?button('recall','Show code')+button('reissue','Replace code')+button('revoke','Revoke access'):'')+
       '<span role="status"></span></div></fieldset>').join(''):'<p>No other crew yet. Pair a phone or create a crew key.</p>'));
     let version=data.version;
     form.querySelectorAll('[data-person]').forEach(field=>{
@@ -207,6 +387,22 @@ function mount(ctx,work,network,api){
         if(b.dataset.crew==='revoke'&&b.textContent!=='Confirm revoke'){b.textContent='Confirm revoke';return}
         field.disabled=true;
         try{
+          if(b.dataset.crew==='recall'){
+            const result=await send({action:'crewHost69',op:'recall',show:show.id,id:person.id});
+            if(field.isConnected&&field.closest('dialog')?.open)card(result);
+            return;
+          }
+          if(b.dataset.crew==='reissue'){
+            const replace=ctx.openDialog('Replace code · '+person.name,
+              '<p>This invalidates the previous pass, including printed copies.</p>'+
+              '<label>Access in days<input name="days" type="number" required min="1" max="365" value="1"></label>',
+              'Replace code',async values=>{
+                if(!current())throw Error('Booking changed.');
+                const result=await send({action:'crewHost69',op:'reissue',show:show.id,id:person.id,days:Number(values.days)});
+                if(replace.isConnected&&replace.closest('dialog')?.open)card(result);
+              });
+            return;
+          }
           if(b.dataset.crew==='revoke'){
             await send({action:'revoke',id:person.id});field.remove();return;
           }
@@ -218,10 +414,10 @@ function mount(ctx,work,network,api){
       };
     });
   });
-  action('caller',()=>ctx.go('caller'));
   action('refresh',render);
   action('video',()=>publish(v));
   action('start',async()=>{
+    if(joining||guest)throw Error('Disconnect first.');
     if(!ctx.idle())throw Error('Wait for the booking to finish saving.');
     const reply=await native('start',{booking:show.id,bind:find('bind').value});
     if(reply.error)throw Error(reply.error);
@@ -231,12 +427,11 @@ function mount(ctx,work,network,api){
     await halt();
     await native('stop');
     if(!network){root.TSAVChannels?.set(null,null);local=v.source=null}
-    find('people').replaceChildren();
     update('Crew server stopped.');
     await render();
   });
-  for(const key of ['stop','local','actions'])find(key).hidden=true;
-  render().catch(err=>{if(current())alert(Error('Open Show operations inside the Windows app to host a crew. '+err.message))});
+  for(const key of ['stop','local','actions','radio'])find(key).hidden=true;
+  render().catch(err=>{if(current())alert(Error('Open Crew inside the Windows app to host a crew. '+err.message))});
 }
-root.TSAVRehearsal69={mount,selection,linked};
+root.TSAVRehearsal69={mount,selection,linked,visitor:()=>guest};
 })(window);

@@ -34,6 +34,8 @@ async function publicDownloads(){
 publicDownloads().catch(()=>{});
 const id=document.body.dataset.lesson;
 const byId=new Map(lessons.map(l=>[l.id,l]));
+const sectionNumber=t=>/^\d+\.\d+$/.test(t);
+const lessonLabel=l=>l.num+" · "+l.title;
 const routeFor=(slug,lesson)=>lessonPaths.find(([,ids,key])=>key===slug&&ids.includes(lesson));
 const route=routeFor(new URLSearchParams(location.search).get("path"),id);
 const pathUrl=(id,key)=>byId.get(id).url+"?path="+key;
@@ -48,9 +50,9 @@ if(route){
  const banner=$("#pathbar"),outline=document.createElement("details"),title=document.createElement("summary");
  title.textContent=name+" · "+(position+1)+"\u00a0of\u00a0"+ids.length;
  outline.append(title);
- for(const [i,item] of ids.entries()){
+ for(const item of ids){
   const a=document.createElement("a");
-  a.href=pathUrl(item,key);a.textContent=(i+1)+". "+byId.get(item).title;
+  a.href=pathUrl(item,key);a.textContent=lessonLabel(byId.get(item));
   if(item===id)a.setAttribute("aria-current","step");
   outline.append(a);
  }
@@ -61,7 +63,7 @@ if(route){
   const item=ids[position+(i?1:-1)],span=$("span",link),small=$("small",link);
   link.href=item?pathUrl(item,key):index.href;
   small.textContent=item?(i?"Next in path":"Previous in path"):(i?"End of path":"Back to");
-  span.replaceChildren(small,item?byId.get(item).title:"Guided paths");
+  span.replaceChildren(small,item?lessonLabel(byId.get(item)):"Guided paths");
  });
 }
 const storageKey="event-planner-tutorial.v1";
@@ -83,7 +85,7 @@ function refresh(){
   all(".row").forEach(a=>{
     const marked=done.includes(a.dataset.id);
     a.classList.toggle("done",marked);
-    if(marked)a.setAttribute("aria-label",a.querySelector("b").textContent+", complete");
+    if(marked)a.setAttribute("aria-label",lessonLabel(byId.get(a.dataset.id))+", complete");
     else a.removeAttribute("aria-label");
   });
   const button=$(".complete");
@@ -100,7 +102,7 @@ function refresh(){
     start.hidden=last<0;
     if(next){
       start.href=path?pathUrl(next,path[2]):byId.get(next).url;
-      $("span",start).textContent="Continue · "+byId.get(next).title;
+      $("span",start).textContent="Continue · "+lessonLabel(byId.get(next));
     }else{
       start.href=path?"tools.html#workflows":"practice.html";
       $("span",start).textContent=path?"Path complete · Choose another":"Try the practice files";
@@ -127,14 +129,14 @@ $("#mobile").onclick=e=>{
 all(".slides button").forEach((b,i)=>b.addEventListener("click",()=>{
   all(".slides button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
   all(".heroimg").forEach((el,j)=>{el.hidden=i!==j});
-  $("#viewName").textContent=b.getAttribute("aria-label");
+  all(".story figcaption>div").forEach((el,j)=>{el.hidden=i!==j});
 }));
 const search=$("#search"), query=$("#query"), hits=$("#hits");
 function results(){
   const terms=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found=lessons.map(l=>{
     const title=l.title.toLowerCase(),group=l.group.toLowerCase(),body=l.words.toLowerCase();
-    const points=terms.map(t=>title.includes(t)?10:group.includes(t)?4:body.includes(t)?1:0);
+    const points=terms.map(t=>sectionNumber(t)?(l.num===t?50:0):title.includes(t)?10:group.includes(t)?4:body.includes(t)?1:0);
     return {l,score:points.includes(0)?-1:points.reduce((a,b)=>a+b,0)};
   }).filter(r=>r.score>=0).sort((a,b)=>b.score-a.score);
   hits.replaceChildren();
@@ -143,7 +145,7 @@ function results(){
   hits.append(summary);
   for(const {l} of found){
     const a=document.createElement("a"), b=document.createElement("b"), small=document.createElement("small");
-    a.href=l.url;b.textContent=l.title;small.textContent=l.group;a.append(b,small);
+    a.href=l.url;b.textContent=lessonLabel(l);small.textContent=l.group;a.append(b,small);
     hits.append(a);
   }
   hits.scrollTop=0;
@@ -244,7 +246,7 @@ if(filterTools)filterTools.addEventListener("input",()=>{
       for(const row of all("a",section)){
         const lesson=byId.get(row.getAttribute("href").split(".")[0]);
         const value=[group,row.textContent,lesson?.title].join(" ").toLowerCase();
-        row.hidden=!terms.every(w=>value.includes(w));
+        row.hidden=!terms.every(w=>sectionNumber(w)?lesson?.num===w:value.includes(w));
         if(!row.hidden)visible++;
       }
       if(terms.length){

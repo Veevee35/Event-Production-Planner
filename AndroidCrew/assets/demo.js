@@ -1,9 +1,10 @@
 // Self-contained rehearsal. Never calls the native audio or transport layer.
 window.CrewDemo = (receive) => {
   const channels=['Production','Audio','Lighting','Video','Stage','Camera'];
-  const team=[['jd','Jordan','Director'],['sk','Sam','Stage'],['ar','Ari','Video']].map(([id,name,role])=>({id,name,role}));
+  const team=[['jd','Jordan','Director'],['sk','Sam','Stage'],['ar','Ari','Video']].map(([id,name,role])=>({id,name,role,quickWhisper:id!=='ar'}));
   const s={ready:true,status:'connected',showName:'Opening rehearsal',show:'demo',user:{id:'me',name:'You',role:'Camera'},
     channels,listen:['Production','Camera'],talk:['Production'],live:false,canPriority:true,
+    quickSupported:true,canWhisper:true,receiveWhispers:true,incoming:[],outgoing:null,
     roster:[...team,{id:'f',name:'Desk return',feed:{label:'Program',live:true,channel:'Production'}}],
     contacts:team,whisper:null,audio:true,programs:[],programGain:.7,volumes:{},route:'Simulation',
     channel:'Production',messages:[],peer:'',thread:[],department:'Camera',tally:{program:'CAM 1',preview:'CAM 2'},
@@ -21,8 +22,21 @@ window.CrewDemo = (receive) => {
   function send(c){
     const t=c.type;
     switch(t){
-      case 'mic':s.live=c.on;s.priority=c.priority;break;
-      case 'talk':case 'listen':if(t==='talk')s.live=false;adjust(t,c.channel,c.on);break;
+      case 'mic':{
+        s.live=false;s.outgoing=null;s.priority=false;
+        if(!c.on)break;
+        if(c.whisperTo){
+          const p=team.find(p=>p.id===c.whisperTo);
+          if(!p?.quickWhisper||!s.canWhisper||!s.receiveWhispers||s.whisper)break;
+          s.outgoing={peer:p.id,name:p.name,latch:c.latch};
+        }else s.priority=c.priority;
+        s.live=true;break;
+      }
+      case 'receiveWhispers':
+        s.receiveWhispers=c.on;
+        if(!c.on&&s.outgoing){s.live=false;s.outgoing=null}
+        break;
+      case 'talk':case 'listen':if(t==='talk'){s.live=false;s.outgoing=null}adjust(t,c.channel,c.on);break;
       case 'gain':if(c.channel)s.volumes[c.channel]=c.value;else s.programGain=c.value;break;
       case 'chat':s.channel=c.channel;break;
       case 'thread':s.peer=c.peer;break;
@@ -31,7 +45,7 @@ window.CrewDemo = (receive) => {
         chat.set(id,[...(chat.get(id)||[]),msg('me','You',c.text)]);break;
       }
       case 'whisper':
-        s.live=false;
+        s.live=false;s.outgoing=null;
         s.whisper=c.op==='invite'?{peer:c.peer,name:team.find(p=>p.id===c.peer)?.name,state:'active',call:1}:null;
         break;
       case 'ifb':s.acceptIfb=c.on;break;

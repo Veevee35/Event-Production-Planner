@@ -61,7 +61,7 @@ def build(d):
         run(jdk/"keytool.exe","-genkeypair","-alias","crew-dev","-keystore",store,"-storetype","PKCS12",
             "-storepass:env","CREW_KEY_PASS","-keyalg","RSA","-keysize","3072","-validity","7300",
             "-dname","CN=EPP Crew Local Test,O=Tenth Son Consulting")
-    apk=d/"EPP-Crew-0.1.0.apk"
+    apk=d/"EPP-Crew-0.2.0.apk"
     signer=[jdk/"java.exe","-jar",bt/"lib/apksigner.jar"]
     run(*signer,"sign","--ks",store,"--ks-key-alias","crew-dev","--ks-pass","env:CREW_KEY_PASS",
         "--v4-signing-enabled","false","--out",apk,d/"aligned.apk")

@@ -326,14 +326,15 @@ function close(host){
  handle();mounted.delete(host);
 }
 function render(ctx,host){
- const id=ctx.session?.id,user=root.TSAVServer?.sessionUser?.(id),show=ctx.show;
+ const id=ctx.session?.id,show=ctx.show,station=root.TSAVRehearsal69?.linked(show);
+ const user=station?.user||root.TSAVServer?.sessionUser?.(id);
  if(!show||!user){
   host.innerHTML='<div class="lv"><section><h2>Show caller</h2><p>Connect a planner or administrator key to the production server and select a shared booking. Crew members join through their published field guide.</p>'+button('connect','Open production server')+'</section></div>';
   host.querySelector('button').onclick=()=>ctx.go('server');return;
  }
  const p=show.production;
  const gear=[...show.items.map(i=>ctx.db.stock.find(s=>s.key===i.key)?.name),...(p?.cables||[]).map(c=>c.id),...(p?.cases||[]).map(c=>c.name||c.id)].filter(Boolean);
- mount(host,user,req=>root.TSAVServer.live(id,{...req,show:show.id}),gear,ctx);
+ mount(host,user,req=>station?station.live(req):root.TSAVServer.live(id,{...req,show:show.id}),gear,ctx);
 }
 function field(host,user,data,api){
  if(!host)return;

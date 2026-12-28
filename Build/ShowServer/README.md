@@ -2,7 +2,7 @@
 
 Run this optional service on a trusted host or two workers with an independent witness. See Resilience.md in the kit for the dashboard, offline recovery, failover and load tests. It stores operations, users, published field packets, client estimates, reports and review history in SQLite. Local Operations and Windows file shares continue to work independently. Use the same Planner release on each desk.
 
-## Upgrade to 6.8.0
+## Upgrade to 6.9.0
 
 - **Workspace65.md** covers search, roles, personal dashboards, layout recall and guided help.
 - **Comms65.md** explains station tests, audio buffering and processing, alternate gateways, and incident review. Test each gateway against the same live service. Recheck your destinations and rearm the microphone after reconnecting.
@@ -43,7 +43,7 @@ Use the full matching HTTPS name in Planner and on phones, for example `https://
 
 ## Upgrading an existing host
 
-Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.8.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
+Back up the server first. Schedule a break in edits, save or export outstanding changes and close all desks. Stop the old process. Extract the complete 6.9.0 kit into a fresh folder, then run `serve` under the same account with the same database, certificate and bind options. Do not run `init` again. The first start adds synchronization, report and crew tables. Allow extra time for a large photo history. Verify the booking and keys before reopening access. Keep the original backup for rollback. Update each desk and refresh field pages.
 
 ## Accounts and roles
 
@@ -88,10 +88,19 @@ Administrators and planners have **Hold priority**. To delegate it to a stage ma
 
 Use one account key per person. Both people must have crew access to the same booking and share at least one assigned channel. Field staff need a published guide. Clients cannot participate. A shared key gives everyone using it access to the same conversations.
 
-1. Open **Crew channels > Join > Direct**. Choose one person under **To**. Confirm their identity before sending. **Send** works even when that person is offline. Unread counts appear when they return. Selecting a text recipient leaves voice routing alone.
-2. For voice, select an online person and choose **Whisper mode**. You leave crew audio immediately. The other person can **Accept** to leave crew audio and join you, or **Decline** to stay on their channels. The invitation expires after 30 seconds. Choose **Cancel** to withdraw it.
-3. Each person starts muted. Choose **Enable mic** on each device for simultaneous speech. Check the name on the call banner. Only these two accounts take part in the call. Group audio starts off. To monitor selected departments, check **Listen to crew at 25%** and choose **Monitor channels**. Only your headset hears the selected crew at reduced level. The mic goes exclusively to the call partner. Your local mixer still applies. Use **Mute mic** to listen only.
-4. Choose **End**. To return to group voice, select **Crew > Join voice**, review Listen and Talk and enable the mic again. A disconnection or loss of the last shared channel ends the call. Crew transmission never resumes automatically.
+**Whisper on a live show**
+
+1. Both people choose **Crew channels > Join > Join voice** and leave sound on. The sender selects **Enable mic**. Use headphones. Whisper keys appear for compatible voice stations that share a channel. Clear **Receive Whispers** to turn off Whisper at your station while keeping channel audio. Program sources and external bridges cannot use these keys.
+2. Under **Whisper**, hold the person's name to speak. In **Direct**, you can also select the person and hold **Hold to Whisper**. Only that person hears your mic. There is no ring. Both people keep their channel selections and normal monitoring levels. The other person's mic stays under their control. To reply privately, they must use your Whisper key.
+3. Release to mute, or double-click to latch and press once more to mute. Keyboard users can hold Space or press Enter to toggle. Check the live name on the banner. Whisper closes any open crew mic and never reopens it on release. Use the regular Talk controls to speak to crew again. Leaving voice, losing focus or losing the last shared channel stops your Whisper.
+
+Planners and administrators can choose **Manage**, select an account, change **Allow starting Whispers and private calls** and save the assignment. Existing accounts retain permission by default. For a new phone key, tick **Allow this person to start Whispers** during pairing to grant it. Turning it off ends that person's outgoing Whisper or private call and prevents new ones, including group invitations. They can still receive, accept an invitation and send direct text. Changes take effect live per booking. Presets and shift handoffs leave this permission with the account.
+
+**Direct text and ringing calls**
+
+Open **Direct** and choose a person under **To**. Check their identity and select **Send**. Offline recipients see unread messages when they return. Text selection keeps your crew routing unchanged.
+
+For an invited conversation, choose **Private call** (called **Whisper mode** on older clients). You leave crew audio immediately. The other person can **Accept** or **Decline**. Invitations expire after 30 seconds. Each person starts muted. Choose **Enable mic** on each device for two-way speech. Check **Listen to crew at 25%** to hear selected channels at a reduced level during the call. After **End**, choose **Crew > Join voice** to rejoin with your mic off.
 
 Each pair has a separate thread per booking. Only its two participants can open it in the app while eligible. The server keeps the last 100 messages for the pair in SQLite and includes them in backups. Losing access hides the thread. Restoring access to the same accounts can make it available again. The host can read stored messages. Use HTTPS and protect the host and backups. This service has no end-to-end encryption. The server relays voice without recording it.
 

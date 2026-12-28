@@ -103,6 +103,42 @@ final class SessionTest implements CrewSession.Listener {
         lead.session.sendPcm(frame(1));
         phone.session.sendPcm(frame(2));
         phone.hear(1); lead.hear(2);
+        phone.until("Whisper eligible", () -> phone.find("roster",admin).optBoolean("quickWhisper"));
+        phone.send("type","mic","on",true,"whisperTo",admin,"latch",true);
+        phone.until("Whisper only", () -> phone.state.optJSONObject("outgoing")!=null
+                && phone.state.getJSONObject("outgoing").optLong("call")>=0xc0000000L
+                && phone.audio.live && lead.state.getJSONArray("incoming").length()==1
+                && lead.find("roster",id).getJSONArray("talk").length()==0);
+        assert phone.audio.gains.containsValue(0.5f);
+        assert phone.state.getJSONArray("listen").length()==2;
+        lead.session.sendPcm(frame(11)); phone.session.sendPcm(frame(12));
+        phone.hear(11); lead.hear(12);
+        lead.send("type","mic","on",true,"whisperTo",id);
+        phone.until("simultaneous private return", () -> lead.audio.live && lead.state.optJSONObject("outgoing")!=null
+                && phone.state.getJSONArray("incoming").length()==1 && phone.audio.live
+                && phone.find("roster",admin).getJSONArray("talk").length()==0);
+        lead.session.sendPcm(frame(13)); phone.session.sendPcm(frame(14));
+        phone.hear(13); lead.hear(14);
+        phone.send("type","mic","on",false);
+        lead.until("released Whisper", () -> lead.state.getJSONArray("incoming").length()==0);
+        assert !phone.audio.live && phone.state.isNull("outgoing");
+        assert lead.audio.live && phone.state.getJSONArray("incoming").length()==1;
+        lead.send("type","mic","on",false);
+        phone.until("released return", () -> phone.state.getJSONArray("incoming").length()==0);
+        Thread.sleep(900); // Let the server's per-socket message budget refill between gesture bursts.
+        mainThread(() -> {
+            phone.session.command(obj("type","mic","on",true,"whisperTo",admin));
+            phone.session.mute();
+        });
+        phone.send("type","mic","on",true,"whisperTo","missing");
+        assert !phone.audio.live && !phone.state.optBoolean("pending") && phone.state.isNull("outgoing");
+        phone.send("type","receiveWhispers","on",false);
+        lead.until("opt out", () -> !lead.find("roster",id).optBoolean("quickWhisper"));
+        assert !phone.audio.live && lead.state.getJSONArray("incoming").length()==0;
+        phone.send("type","receiveWhispers","on",true);
+        lead.until("opt in", () -> lead.find("roster",id).optBoolean("quickWhisper"));
+        phone.send("type","mic","on",true);
+        phone.until("back on public", () -> phone.audio.live);
         phone.send("type","talk","channel","Stage","on",false);
         assert !phone.audio.live;
         mainThread(lead.session::mute);
@@ -170,9 +206,16 @@ final class SessionTest implements CrewSession.Listener {
         phone.send("type","ack","sequence",phone.state.getJSONObject("current").getString("sequence"));
         phone.until("cue answered", () -> "Ready".equals(phone.state.getJSONObject("current").getString("answer")));
         phone.until("stale tally cleared", () -> phone.state.getJSONObject("tally").getString("program").isEmpty());
+        phone.send("type","mic","on",true,"whisperTo",admin);
+        phone.until("Whisper with program", () -> phone.audio.live && phone.audio.feeds.size()==1 && phone.audio.programGain==.75f);
+        director.ws.send(ByteString.of(frame(15))); phone.hear(15);
+        api("action","intercom","op","assign","id",id,"show","set","version",0,"channels",JSONObject.NULL,"whisper",false);
+        phone.until("revoked Whisper", () -> !phone.audio.live && phone.state.isNull("outgoing") && !phone.state.optBoolean("canWhisper"));
+        phone.send("type","mic","on",true,"whisperTo",admin);
+        assert !phone.audio.live && !phone.state.optBoolean("pending");
         phone.send("type","mic","on",true);
         phone.until("open", () -> phone.audio.live);
-        api("action","intercom","op","assign","id",id,"show","set","version",0,"channels",new JSONArray().put("Stage"));
+        api("action","intercom","op","assign","id",id,"show","set","version",1,"channels",new JSONArray().put("Stage"));
         phone.until("safe reassignment", () -> !phone.audio.live && phone.state.getJSONArray("talk").length()==0);
         mainThread(() -> phone.session.audioStopped("focus"));
         assert !phone.state.getBoolean("audio");
@@ -205,7 +248,7 @@ final class SessionTest implements CrewSession.Listener {
     public static void main(String[] args) {
         try {
             test(new JSONObject(new BufferedReader(new InputStreamReader(System.in)).readLine()));
-            System.out.println("PASS: Android session with 6.8 loopback crew, duplex, priority, chat, DM, Whisper, IFB, program, tally timeout, beacon, cues, reassignment, reconnect, duplicate sign-in and revocation.");
+            System.out.println("PASS: Android loopback session, duplex, priority, chat, DM, simultaneous Whisper, private calls, IFB, program, tally timeout, beacon, cues, reassignment, reconnect, duplicate sign-in and revocation.");
             System.exit(0);
         } catch (Throwable t) {
             t.printStackTrace();

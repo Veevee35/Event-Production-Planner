@@ -37,6 +37,11 @@ body:has(#crew-radio){padding-bottom:72px}
 #crew-radio .rc-people{padding-top:6px;max-height:84px;overflow:auto}
 #crew-radio .rc-voice{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border-block:1px solid var(--rc-border);padding-block:9px}
 #crew-radio .rc-voice button{flex:1}
+#crew-radio .rc-quick-panel{display:grid;gap:5px;border-top:1px solid var(--rc-border);padding-top:8px}
+#crew-radio .rc-quick-panel strong{color:var(--rc-mint)}
+#crew-radio .rc-quick-keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:5px}
+#crew-radio .rc-quick{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#183e48;color:var(--rc-mint);border-color:#39837e;white-space:normal;overflow-wrap:anywhere;min-height:42px}
+#crew-radio .rc-quick[aria-pressed=true]{background:#ffb883;color:#321900;border-color:#ffd8bc}
 #crew-radio .rc-voice .rc-ptt{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #crew-radio .rc-send,#crew-radio .rc-ptt:enabled,#crew-radio:not(.rc-ready) .rc-join{
   background:var(--rc-mint);color:#082427;border-color:transparent}

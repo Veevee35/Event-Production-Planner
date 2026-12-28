@@ -49,7 +49,8 @@ async function probe(page){
         if(encoded&&!new DataView(data.buffer,data.byteOffset).getUint32(0,true))sentCrew++;
         else if(data.byteLength===644||encoded){
           const view=ArrayBuffer.isView(data)?new DataView(data.buffer,data.byteOffset):new DataView(data);
-          if(window.call?.state!=='active'||view.getUint32(0,true)!==call.call)throw Error('Stale private capture');
+          const tag=view.getUint32(0,true);
+          if(tag!==window.quick?.call&&(window.call?.state!=='active'||tag!==call.call))throw Error('Stale private capture');
           sentPrivate++;
         }
         return super.send(data);
@@ -58,6 +59,7 @@ async function probe(page){
         super(...args);
         window.radioSocket=this;
         window.route=window.call=window.thread=null;
+        window.quick=window.quickIn=null;
         this.addEventListener('message',e=>{
           if(e.data instanceof ArrayBuffer){
             if(e.data.byteLength>=5&&e.data.byteLength<=504){compressed++;opusBytes+=e.data.byteLength}
@@ -71,6 +73,14 @@ async function probe(page){
           if(msg.type==='roster')window.members=msg.members;
           if(msg.type==='thread')window.thread=msg.peer;
           if(msg.type==='direct')directCount++;
+          if(msg.type==='quickWhisper'){
+            if(msg.mode==='talk')window.quick=msg;
+            if(msg.mode==='listen')window.quickIn=msg;
+            if(msg.mode==='end'){
+              if(window.quick?.call===msg.call)window.quick=null;
+              if(window.quickIn?.call===msg.call)window.quickIn=null;
+            }
+          }
           if(msg.type==='whisper'){
             window.call=msg;
             if(msg.state==='incoming')inviteCount++;
@@ -192,6 +202,7 @@ async function run(host,browser){
   await waitChannel(lead,'Video');
   await lead.waitForFunction(n=>framesIn>=n+15,received);
   await waitRoute(lead,both,both);
+  await quickChecks(lead,crew,stage,both);
   if(process.env.RADIO_SCREENSHOT)await crew.screenshot({path:process.env.RADIO_SCREENSHOT});
   await lead.selectOption('.rc-channel','Production');
   await waitChannel(lead,'Production');
@@ -315,6 +326,42 @@ async function dm(page,text){
   await page.fill('.rc-dm-text',text);
   await page.click('.rc-dm-send');
   await waitText(page,'.rc-dm-log',text);
+}
+async function quickChecks(lead,crew,stage,both){
+  const key=lead.getByRole('button',{name:'Whisper to Warehouse',exact:true});
+  await key.scrollIntoViewIfNeeded();
+  const box=await key.boundingBox();
+  await lead.mouse.move(box.x+10,box.y+10);await lead.mouse.down();
+  await waitRoute(lead,both,[]);
+  await crew.waitForFunction(()=>window.quickIn&&totals[quickIn.stream]>=5);
+  const group=await lead.evaluate(()=>sentCrew),heard=await frames(lead);
+  const observer=await frames(stage);
+  await lead.waitForFunction(n=>framesIn>n+18,heard);
+  assert.equal(await lead.evaluate(()=>sentCrew),group,'Whisper transmitted public audio');
+  assert.equal(await frames(stage),observer,'Private audio reached the stage');
+  assert.equal(await crew.evaluate(()=>inviteCount),0);
+  await lead.mouse.up();
+  await waitMicOff(lead);
+  await crew.waitForFunction(()=>!window.quickIn);
+  await lead.waitForTimeout(360);
+  await key.dblclick();
+  await waitText(lead,'.rc-guard63','Latched');
+  await crew.waitForFunction(()=>window.quickIn&&totals[quickIn.stream]>=5);
+  await key.click();
+  await waitMicOff(lead);
+  await crew.waitForFunction(()=>!window.quickIn);
+  assert.equal(await lead.evaluate(()=>sentCrew),group);
+  await key.press('Enter');
+  await crew.waitForFunction(()=>window.quickIn&&totals[quickIn.stream]>=5);
+  await crew.uncheck('.rc-receive-whispers');
+  await key.waitFor({state:'hidden'});
+  await waitMicOff(lead);
+  await waitRoute(crew,['Production'],['Production']);
+  await crew.check('.rc-receive-whispers');
+  await key.waitFor();
+  await lead.click('.rc-live');
+  await waitRoute(lead,both,both);
+  console.log('Passed hold, double-click latch, crew monitoring and Whisper isolation without a ring.');
 }
 async function invite(caller,callee){
   await caller.click('.rc-invite');
@@ -509,10 +556,12 @@ async function manage(page,crew,account,api){
   assert.equal(await crew.isChecked('[data-talk="Director IFB"]'),false,'New channels never become live automatically');
   await page.selectOption('.rc-account',account.id);
   await page.uncheck('.rc-auto');
+  await page.uncheck('.rc-allow-whisper');
   for(const c of config.channels)if(c!=='Production')await page.uncheck('.rc-assign input[value="'+c+'"]');
   if(process.env.RADIO_MANAGE_SCREENSHOT)await page.screenshot({path:process.env.RADIO_MANAGE_SCREENSHOT});
   await page.click('.rc-save');
   await waitText(page,'.rc-note','Assignment saved');
+  await waitText(crew,'.rc-quick-note','Receive only');
   await crew.waitForFunction(()=>document.querySelectorAll('.rc-channel option').length===2);
   assert.deepEqual(await crew.locator('.rc-channel option').allTextContents(),['Production',name]);
   await crew.click('.rc-listen-all');

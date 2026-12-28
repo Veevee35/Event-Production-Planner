@@ -20,3 +20,15 @@
 .sv-health-users table{width:100%;min-width:520px;text-align:left;font-variant-numeric:tabular-nums}
 .sv-health-users th,.sv-health-users td{padding:8px;border-bottom:1px solid var(--line)}
 .sv-health-users th{background:var(--surface);position:sticky;top:0}
+
+.crew69{margin:0 0 16px;border-left:4px solid #41b9ff;display:grid;gap:10px}
+.crew69 .row,.sv-channels,.crew69 .sv-link{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.crew69 [hidden]{display:none!important}
+.crew69 h2,.crew69 h3,.crew69 p{margin:0 0 5px}
+.crew69 [role=alert]{color:#ffa793}
+.crew69 output,.sv-on{color:#58e4ba}
+.crew69 .sv-link{border-top:1px solid var(--line);padding:14px 0 6px;margin-top:16px}
+.crew69 .sv-link>div{flex:1 1 290px}
+.sv-channels label{display:flex;align-items:center;gap:8px;min-height:36px}
+.sv-pair{width:min(440px,100%);display:block;image-rendering:pixelated;margin:8px auto}
+#modal fieldset[data-person]{border:1px solid var(--line);border-radius:9px;padding:10px;margin:12px 0}

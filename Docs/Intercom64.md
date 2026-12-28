@@ -9,7 +9,7 @@ For initial channel access, direct messages and Voice setup, see [Intercom.md](I
 1. As a planner or administrator, open **Crew channels > Join > Manage**. Under **Assign crew**, select the operator. Confirm their identity, especially if two people have the same name.
 2. Expand **Role and operator handoff**. Enter a unique post such as **Camera 1**, **A1** or **Stage manager**, then choose **Save post**. Clearing the field and saving releases that label. A post names one person's job on this booking. Account permissions and channel access are managed separately.
 3. Have the operator check **My post**. The detached beltpack also shows the post. For a private conversation, both operators must have a common assigned channel.
-4. In **Direct**, choose the post under **Role**. The corresponding person appears under **To**. Review that name, then start **Whisper mode** or send a direct message. Offline operators can receive text. Voice requires an available online operator.
+4. In **Direct**, choose the post under **Role**. The corresponding person appears under **To**. Review that name, then use **Hold to Whisper** or send a direct message. Offline operators can receive text. Whisper requires both stations to be in voice.
 5. After a change of operator, select the role again. Previous direct messages and unsent drafts stay with their original recipients. Cancel a stale draft if its intended recipient has changed.
 
 The Role selector appears when there is at least one other eligible crew member with a named post. Use the directory refresh if a crew member has recently joined.

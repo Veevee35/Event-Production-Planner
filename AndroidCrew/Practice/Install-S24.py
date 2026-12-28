@@ -1,4 +1,4 @@
-"""Install only on one authorized USB Galaxy S24 Ultra and open a private test room."""
+"""Install on one authorized USB Galaxy S24 Ultra and connect it to the Windows crew host."""
 import hashlib
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import sys
 import time
 
 HERE = Path(__file__).resolve().parent
-APK = HERE / "EPP-Crew-0.1.0.apk"
+APK = HERE / "EPP-Crew-0.2.0.apk"
 PACKAGE = "com.tenthson.crew"
 TUNNEL = "tcp:8793"
 
@@ -76,12 +76,12 @@ def attach(binary):
 
 
 def install(device):
-    print("Installing EPP Crew 0.1.0. Confirm the installation on the phone if requested.", flush=True)
+    print("Installing EPP Crew 0.2.0. Confirm the installation on the phone if requested.", flush=True)
     output = device("install", "-r", str(APK), timeout=150)
     if "Success" not in output.splitlines():
         raise RuntimeError("Installation did not complete. " + output)
     package = device("shell", "dumpsys", "package", PACKAGE)
-    if "versionName=0.1.0" not in package or "versionCode=1 " not in package:
+    if "versionName=0.2.0" not in package or "versionCode=2 " not in package:
         raise RuntimeError("Could not confirm the installed version.")
     launch = device("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity", timeout=40)
     if "Status: ok" not in launch:
@@ -89,37 +89,48 @@ def install(device):
     time.sleep(2)
     if not device("shell", "pidof", PACKAGE):
         raise RuntimeError("The application stopped after launch.")
-    print("Verified EPP Crew 0.1.0 installed and running.")
+    print("Verified EPP Crew 0.2.0 installed and running.")
 
 
-def tunnel(device, gui):
+def tunnel(device, gui=None):
     def mapping():
         return [r.split()[-1] for r in device("reverse", "--list").splitlines()
                 if len(r.split()) >= 2 and r.split()[-2] == TUNNEL]
-    if mapping():
-        raise RuntimeError("USB port 8793 is already in use. Close the earlier room or use Wi-Fi practice.")
-    device("reverse", "--no-rebind", TUNNEL, TUNNEL)
+    existing = mapping()
+    if existing and existing != [TUNNEL]:
+        raise RuntimeError("USB port 8793 already points elsewhere. Its forwarding rule was left unchanged. "
+                           "Use Wi-Fi / LAN in Show operations or resolve the conflict before retrying.")
+    if not existing:
+        device("reverse", "--no-rebind", TUNNEL, TUNNEL)
+    if mapping() != [TUNNEL]:
+        raise RuntimeError("Could not confirm USB forwarding on port 8793.")
+    if gui is None:
+        # Operations owns the server. Forwarding must outlive this installer.
+        print("USB forwarding ready. Keep the phone connected. In the Windows planner choose "
+              "Show operations > Crew server > USB > Start server, then Pair phone.")
+        return
     try:
-        if mapping() != [TUNNEL]:
-            raise RuntimeError("USB practice forwarding did not start.")
         print("Scan the practice QR code with EPP Crew, tap Connect and keep this window open.")
         gui(True)
     finally:
-        if mapping() == [TUNNEL]:
+        if not existing and mapping() == [TUNNEL]:
             device("reverse", "--remove", TUNNEL)
 
 
 def main():
-    import Practice
     verify()
     if sys.argv[1:] == ["--check-kit"]:
         print("Verified APK and found Platform Tools at", find_adb())
         return
-    if sys.argv[1:]:
-        raise RuntimeError("Double-click Install-S24.cmd without arguments.")
+    gui = None
+    if sys.argv[1:] == ["--practice"]:
+        import Practice
+        gui = Practice.gui
+    elif sys.argv[1:]:
+        raise RuntimeError("Use Install-S24.cmd alone, with --practice, or with --check-kit.")
     device = attach(find_adb())
     install(device)
-    tunnel(device, Practice.gui)
+    tunnel(device, gui)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ import live
 import studio
 import resilience
 import reliability65
+import rehearsal69
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = Path.home() / "PlannerServer" / "operations.sqlite3"
@@ -379,6 +380,8 @@ def intercom(path, key, req):
                 "ORDER BY name COLLATE NOCASE,id", (time.time(),show))]
             priority_ids = {row[0] for row in db.execute(
                 'SELECT account FROM channel_priority WHERE booking=?', (show,))}
+            denied = {row[0] for row in db.execute(
+                'SELECT account FROM crew_whisper_denied WHERE booking=?', (show,))}
             if op:
                 need(type(req.get('version')) is int and req['version']==version,
                      'Another planner changed the channels. Refresh and try again.', 409)
@@ -412,6 +415,14 @@ def intercom(path, key, req):
                     ref = text(req.get('id'),80)
                     need(any(a['id']==ref for a in crew), 'Choose a current crew account for this booking.')
                     need('channels' in req, 'Choose the assigned channels.')
+                    if 'whisper' in req:
+                        need(type(req['whisper']) is bool, 'Choose a valid Whisper setting.')
+                        if req['whisper']:
+                            denied.discard(ref)
+                            db.execute('DELETE FROM crew_whisper_denied WHERE booking=? AND account=?', (show,ref))
+                        else:
+                            denied.add(ref)
+                            db.execute('INSERT OR IGNORE INTO crew_whisper_denied VALUES (?,?)', (show,ref))
                     if 'priority' in req:
                         need(type(req['priority']) is bool, 'Choose a valid priority setting.')
                         if req['priority']:
@@ -443,10 +454,10 @@ def intercom(path, key, req):
                 if account['role'] in DESK:
                     priority_ids.add(identity)
                 account.update(channels=assigned.get(identity,names), automatic=identity not in assigned,
-                               priority=identity in priority_ids)
+                               priority=identity in priority_ids, whisper=identity not in denied)
         if op:
             channels.configure(path, show, version, names, assigned, priority_ids,
-                               req.get('target') if op=='handoff' else None)
+                               req.get('target') if op=='handoff' else None, denied)
         return dict(version=version, channels=names, accounts=crew)
 
 
@@ -563,6 +574,8 @@ def channel_api(path, key, req):
             need(channel in names, 'This channel is unavailable.', 403)
         result = dict(user=user,channels=names,version=version,channel=channel)
         if mode in ('join', 'check'):
+            result['whisper'] = not db.execute(
+                'SELECT 1 FROM crew_whisper_denied WHERE booking=? AND account=?',(show,user['id'])).fetchone()
             result['priority'] = user['role'] in DESK or bool(db.execute(
                 'SELECT 1 FROM channel_priority WHERE booking=? AND account=?',(show,user['id'])).fetchone())
         query = ('SELECT m.seq,m.id,m.user,a.name AS author,m.at,m.text FROM channel_message m '
@@ -829,6 +842,7 @@ class ProductionServer(ThreadingHTTPServer):
     channel_api = staticmethod(channel_api)
 
     def __init__(self, *args, **kwargs):
+        self.returns = rehearsal69.Returns()
         self.lane = MediaLane()
         self.slots = threading.BoundedSemaphore(256)
         self.monitor = None
@@ -969,7 +983,16 @@ class Handler(BaseHTTPRequestHandler):
                 if delay>0:
                     time.sleep(delay)
             with (self.server.monitor.timed('http') if getattr(self.server,'monitor',None) else contextlib.nullcontext()):
-                result = request(self.server.database, auth[7:], req)
+                if req.get('action')=='rehearsal69':
+                    with transaction(self.server.database, False) as db:
+                        actor=authenticated(db,auth[7:])
+                        result=self.server.returns.request(db,actor,req,need,text,DESK,FIELD)
+                elif req.get('action')=='crewHost69':
+                    desk=getattr(self.server,'crew_desk',None)
+                    need(desk,'Available only inside Event Production Planner.',403)
+                    result=desk.run(auth[7:],req,self.client_address[0])
+                else:
+                    result = request(self.server.database, auth[7:], req)
             if req.get('action')=='live':
                 self.server.lane.reserve(req,{},time.monotonic())
             if req.get('action')=='health':

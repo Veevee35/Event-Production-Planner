@@ -3,6 +3,8 @@
 #include "Misc/Base64.h"
 #include "TSAVVariants.h"
 #include "TSAVBroadcast65.h"
+#include "TSAVCrewVideo.h"
+#include "TSAVCrewHost.h"
 #include "TSAVStudio65.h"
 #include "Scene/TSAVCrowdGeometry.h"
 #include "TSAVLiveSnapshot.h"
@@ -644,6 +646,8 @@ void UTSAVPlanningSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 }
 void UTSAVPlanningSubsystem::Deinitialize()
 {
+    CrewVideoLease.Reset();
+    CrewHost.Reset();
     DeskMicrophone.Reset();
     TSAVUnits::OnChanged().RemoveAll(this);
     CloseWindow();
@@ -701,6 +705,16 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
             const auto Cycles=RHIGetGPUFrameCycles();
             if(Cycles)Out->SetNumberField(TEXT("gpuMs"),FPlatformTime::ToMilliseconds(Cycles));
         }
+    }
+    else if(Path==TEXT("/api/crew-host") && (HasPlannerViews() || ScheduleView.IsValid()))
+    {
+        if(Body.Len()>4096){Code=400;return false;}
+        if(!FTSAVCrewHost::Handle(CrewHost,Parse(Body),Out,Code))return false;
+    }
+    else if(Path==TEXT("/api/crew-video") && (HasPlannerViews() || ScheduleView.IsValid()))
+    {
+        if(Body.Len()>2048){Code=400;return false;}
+        if(!FTSAVCrewVideo::Handle(this,Parse(Body),Out,Code))return false;
     }
     else if(Path==TEXT("/api/broadcast65") && ScheduleView.IsValid())
     {
@@ -926,7 +940,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
         const bool Allowed=TEXT("http://")+Fields.FindRef(TEXT("host"))==Origin &&
             (!Fields.Contains(TEXT("origin")) || Fields.FindRef(TEXT("origin"))==Origin);
         if(Allowed && Path.StartsWith(TEXT("/api/")) && Fields.FindRef(TEXT("x-tsav"))==Secret &&
-              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/broadcast65") || Path==TEXT("/api/build65") || Path==TEXT("/api/studio65") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
+              ((Path==TEXT("/api/asset") || Path==TEXT("/api/showlock") || Path==TEXT("/api/microphone") || Path==TEXT("/api/collab") || Path==TEXT("/api/desk/beltpack") || Path==TEXT("/api/desk/team") || Path==TEXT("/api/desk/history") || Path==TEXT("/api/desk/save") || Path==TEXT("/api/desk/gear") || Path==TEXT("/api/sightlines") || Path==TEXT("/api/wall") || Path==TEXT("/api/save") || Path==TEXT("/api/variant") || Path==TEXT("/api/coverage") || Path==TEXT("/api/crew-host") || Path==TEXT("/api/crew-video") || Path==TEXT("/api/broadcast65") || Path==TEXT("/api/build65") || Path==TEXT("/api/studio65") || Path==TEXT("/api/package") || Path==TEXT("/api/export") || Path==TEXT("/api/pick") || Path==TEXT("/api/folder") || Path==TEXT("/api/field") || Path==TEXT("/api/window"))?Request[0]==TEXT("POST"):Request[0]==TEXT("GET")))
         {
             FString Body;
             if(Size>0)
@@ -942,7 +956,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
             const FString Name=Path==TEXT("/")?TEXT("index.html"):Path.Mid(1);
             static const TSet<FString> Files={TEXT("index.html"),TEXT("coverage.js"),TEXT("coverage.css"),TEXT("units.js"),TEXT("app.js"),TEXT("app.css"),TEXT("power.js"),TEXT("power.css"),
                 TEXT("truck.js"),TEXT("truck.css"),TEXT("cable.js"),TEXT("led.js"),TEXT("cable.css"),TEXT("inventory.js"),TEXT("pa.js"),TEXT("rigging.js"),TEXT("rigging.css"),
-                TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),
+                TEXT("analysis.js"),TEXT("analysis.css"),TEXT("crew.js"),TEXT("crew-qr.js"),TEXT("crew.css"),TEXT("rehearsal69.js"),
                 TEXT("desk.html"),TEXT("desk.js"),TEXT("desk.css"),TEXT("calendar.js"),TEXT("calendar.css"),TEXT("booking.js"),TEXT("booking.css"),
                 TEXT("beltpack.html"),TEXT("beltpack.js"),TEXT("live-ui.css"),TEXT("live-ui.js"),TEXT("production-tools.css"),TEXT("production-tools.js"),TEXT("collab.css"),TEXT("collab.js"),TEXT("spatial63.js"),TEXT("spatial63.css"),TEXT("workflow63.js"),TEXT("workflow63.css"),TEXT("av64.js"),TEXT("av64.css"),TEXT("hardware64.js"),TEXT("hardware64.css"),TEXT("workspace65.js"),TEXT("workspace65.css"),TEXT("studio65.js"),TEXT("studio65.css"),TEXT("planning65.js"),TEXT("planning65.css"),TEXT("broadcast65.js"),TEXT("broadcast65.css"),TEXT("guide65.js"),TEXT("tour64.js"),TEXT("tour64.css"),TEXT("recovery64.js"),TEXT("stations63.js"),TEXT("av62.js"),TEXT("sheets62.js"),TEXT("showdesk.js"),TEXT("showdesk.css"),TEXT("delivery.js"),TEXT("purchasing.js"),TEXT("delivery.css"),TEXT("engineering-tools.js"),TEXT("engineering-tools.css"),
                 TEXT("channels.js"),TEXT("channel-audio.js"),TEXT("channels.css"),TEXT("desktop-mic.js"),
@@ -979,6 +993,7 @@ void UTSAVPlanningSubsystem::Poll(FClient& C)
 
 bool UTSAVPlanningSubsystem::Tick(float)
 {
+    if(CrewVideoLease)FTSAVCrewVideo::Tick(this);
     if(DeskMicrophone)PumpDeskMicrophone();
     if(!GetWorld() || !GetGameInstance())return true;
     TSAVCrowd::Tick65(GetWorld());

@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const modes = ['program','preview','multiview','camera'];
-let panel;
+let panel,requestNumber=0;
 const label = v => typeof v === 'string' ? v.trim().slice(0,80) : '';
 
 function source(value) {
@@ -141,7 +141,7 @@ function mount(host,options={}) {
     <details class="cm-config">
       <summary>Video sources</summary>
       <form autocomplete="off">
-        <small>Use a trusted HTTPS video server. The crew server carries tally and intercom. Camera shares Program.</small>
+        <small>Rehearsal follows the linked 3D switcher automatically. Enter a trusted HTTPS URL to override a return. Clear it to follow the show again.</small>
         <div class="cm-fields"></div>
         <small>Addresses stay in memory until you sign out. For audio over intercom, leave video audio off.</small>
         <div class="cm-error" role="alert" hidden></div>
@@ -245,7 +245,14 @@ function mount(host,options={}) {
   }
   sound.onclick=()=>{soundOn=!soundOn;audio();};
   slider.oninput=audio;
+  let picture=null, returnTally=null, channelTally={};
   function stop() {
+    picture=null;
+    if(returnTally){
+      returnTally=null;
+      tally.program=label(channelTally.program);tally.preview=label(channelTally.preview);
+      readout();
+    }
     running=false;lastTap=null;reset();full(false);
     if(ctrl)ctrl.abort();
     ctrl=null;
@@ -275,6 +282,57 @@ function mount(host,options={}) {
       $('retry').hidden=!button;
     }
     if (!current && !demo) {
+      if(options.picture){
+        ctrl=new AbortController();
+        const signal=ctrl.signal, canvas=document.createElement('canvas');
+        const ctx=canvas.getContext('2d',{alpha:false});
+        const wide=feed==='multiview';
+        canvas.width=wide?1280:640;canvas.height=wide?720:360;
+        let stamp='',ticket=0,timer,stale,loading=false,expectedGrid=0;
+        const wait=()=>{
+          stamp='';running=false;expand.hidden=true;grid.hidden=true;returnTally=null;
+          tally.program=label(channelTally.program);tally.preview=label(channelTally.preview);readout();
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          reset();full(false);
+          message('Waiting for '+title,'In Show operations, choose Crew server and Link rehearsal.','Set source');
+          $('status').textContent='Waiting for rehearsal';
+        };
+        const pull=()=>{
+          if(signal.aborted||loading)return;
+          ticket=++requestNumber;
+          options.picture({type:'picture',ticket,after:stamp});
+          timer=setTimeout(pull,2200);
+        };
+        const next=ms=>{clearTimeout(timer);if(!signal.aborted)timer=setTimeout(pull,ms)};
+        const alive=()=>{clearTimeout(stale);stale=setTimeout(wait,3000)};
+        picture=async data=>{
+          if(signal.aborted||data.ticket!==ticket||loading)return;
+          clearTimeout(timer);
+          if(!data.live){if(running)wait();next(1100);return}
+          if(!data.jpeg){if(running)alive();next(90);return}
+          loading=true;
+          try{
+            const img=new Image();
+            img.src='data:image/jpeg;base64,'+data.jpeg;
+            await img.decode();
+            if(signal.aborted)return;
+            if(img.naturalWidth!==1280||img.naturalHeight!==1080)throw Error();
+            ctx.drawImage(img,feed==='preview'?640:0,wide?360:0,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+            if(!running){
+              surface.replaceChildren(canvas);running=true;expand.hidden=expanded;blank.hidden=true;
+              grid.hidden=!wide;layout.disabled=true;
+            }
+            if(wide&&expectedGrid!==data.grid){reset();expectedGrid=data.grid;layout.value=String(data.grid)}
+            stamp=data.stamp;returnTally=data;
+            tally.program=label(data.program);tally.preview=label(data.preview);
+            readout();$('status').textContent='3D rehearsal • '+title;
+            alive();next(130);
+          }catch{if(!signal.aborted){wait();next(1100)}}finally{loading=false}
+        };
+        signal.addEventListener('abort',()=>{clearTimeout(timer);clearTimeout(stale)},{once:true});
+        $('retry').onclick=()=>{config.open=true;fields.find(f=>f.kind===feed).url.focus()};
+        wait();pull();return;
+      }
       message(title+' return','Enter a video feed to see the picture.','Set source');
       $('retry').onclick=()=>{config.open=true;fields.find(f=>f.kind===feed).url.focus();};
       return;
@@ -344,7 +402,8 @@ function mount(host,options={}) {
     readout();if(!document.hidden)play();
   }
   function update(state={}) {
-    if(!demo) {
+    channelTally=state;
+    if(!demo&&!returnTally) {
       tally.program=label(state.program);
       tally.preview=label(state.preview);
     }
@@ -386,12 +445,12 @@ function mount(host,options={}) {
   document.addEventListener('visibilitychange',visibility);
   root.hidden=true;
   readout();
-  panel={show,update,back,destroy(){
+  panel={show,update,back,picture:data=>picture?.(data),destroy(){
     stop();document.removeEventListener('visibilitychange',visibility);
     form.reset();feeds={};root.remove();panel=null;
   }};
 }
 
-window.CrewMonitor={mount,show:mode=>panel?.show(mode===undefined?'program':mode),
+window.CrewMonitor={mount,picture:data=>panel?.picture(data),show:mode=>panel?.show(mode===undefined?'program':mode),
   update:state=>panel?.update(state),back:()=>panel?.back()||false,destroy:()=>panel?.destroy()};
 })();

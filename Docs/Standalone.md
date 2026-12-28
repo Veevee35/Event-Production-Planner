@@ -4,7 +4,7 @@
 
 Choose **First event** in the event builder or **Build > First event** in the Windows app. Follow the highlighted controls in **Advanced start** to build the [500-seat opening](FirstEvent66.md). Program a 120 BPM chase in **Light Show** and store the camera cuts in the **Video switcher**. Play the opening to hear the rock track as the host walks to the microphone. For screen IDs and LED port maps open **Video switcher > Screens > Test patterns**.
 
-## Upgrade to 6.8.0
+## Upgrade to 6.9.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -62,12 +62,23 @@ A claim controls publication. It cannot prevent someone from moving a local copy
 - **Trucks & field > Load-in** starts with room tasks. Set access time, crew count and unload minutes per case. Link tasks to cases, work areas, leads and prerequisites. Review the proposed order and truck warnings before adding entries to the calendar.
 - **Financials > Forecast** includes actual and open labor, overtime, bill and rental commitments, inventory rates, expense estimates, remaining costs and reserve. Check amounts without rates. Allocate cost and revenue to departments. **Analytics** uses these figures, recorded parts, staff time, dated reservations and stock profiles to estimate utilization and investment returns. Keep actual receipts and invoices as the source for financial records.
 
+## Pair a phone and rehearse a camera cut
+
+Use **Show Operations > Crew server** on the Windows computer with your local booking selected. The built-in server shares a crew room for that booking. Your full calendar, budgets and 3D project files stay local. For a shared planning database, use the separate Production server described below.
+
+1. Install the separate **EPP Crew** Android test app. Close any standalone practice room. For Wi-Fi, select the PC's **Wi-Fi / LAN** address on the private network shared with the phone. The phone needs a route to TCP 8793. For USB, connect a data cable and authorize USB debugging on the trusted PC. The Galaxy S24 Ultra kit's **Install-S24** installs the app and prepares forwarding. For manual setup, run `adb reverse tcp:8793 tcp:8793` with Android Platform Tools. Select **USB** and leave the cable attached.
+2. Choose **Start server**, confirm the booking and choose **Pair phone**. Enter the person's name and days of access. Choose at least one channel. Tick **Allow this person to start Whispers** to allow private outgoing voice. Choose **Create pairing code**. On Android, use **Scan pairing code**, confirm the address and tap **Connect**. Close the code immediately. It contains a personal key and, for LAN, the certificate for this host session.
+3. On the desk choose **Crew channels > Join > Join voice > Enable mic**. Use headphones and check both sides on Production. Choose **Crew access** to adjust channels or **Allow Whisper**, then **Apply**. Use **Revoke access** for an old key. Issue a separate code for each operator.
+4. Open the correct 3D room and put two different shots on Program and Preview. In **Crew server**, choose **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Only one switcher can publish per booking. Keep Show Operations open.
+5. On Android open **Monitor**. Compare **Program**, **Preview** and **Multiview**. Double-tap a tile to enlarge it. In **Camera**, enter your source label and tap **Set**. Make a **CUT** on the PC. Check that the phone shows the new Program shot and matching tally. Clear custom **Video sources** addresses to follow the rehearsal. Refreshed pictures can lag and have no soundtrack. Use intercom for sound and the desk for timing.
+6. **Stop rehearsal** leaves intercom running. To finish, disconnect the phone, choose **Stop server**, and remove any manual USB rule with `adb reverse --remove tcp:8793`. Pair again after restarting a LAN host. The host creates a fresh certificate at startup. Stopping the host does not erase its booking's crew data.
+
 ## Talk to the crew
 
 Upgrade the separate host too. Back up the Operations database with the server's backup command. Stop the old server, extract the new **ShowServer/PlannerServer.zip** into a fresh folder, then start it with the original database path and HTTPS settings. Existing accounts and bookings carry over. See the enclosed README for setup and rehearsal checks.
 
 1. In **Show Operations > Project & sync > Production server**, sign in and select a booking. Publish a field guide before inviting technicians and warehouse staff. They can join from the booking page on their phones. Clients cannot join.
-2. Open **Crew channels > Join**. Administrators and planners can choose **Manage** to create or remove channels. Under **Assign crew**, choose a person, clear **All current and future channels**, select their channels and choose **Save assignment**. By default every crew account has access to all channels on its booking.
+2. Open **Crew channels > Join**. Administrators and planners can choose **Manage** to create or remove channels. Under **Assign crew**, choose a person, clear **All current and future channels**, select their channels and choose **Save assignment**. An account without a specific assignment follows all channels on its booking.
 3. Select **Join voice**. Use a headset. Check **Listen** for the departments you want to hear and **Talk** for those you want to address. Select **All** or **None** independently in either column. Anyone can talk and hear simultaneous replies on their assigned channels. Each speaker is heard once even if multiple channels overlap.
 4. Select **Enable mic** and grant permission. Choose **Open mic** for hands-free conversation or **Hold to talk** for a short call. Your open mic follows the Talk selections and stays live when you collapse the panel. **Mute mic** stops transmission. **Mute sound** only affects your headphones.
 5. **Text** switches between conversations without changing your audio. Each channel keeps its last 100 messages. Removing a channel also removes its messages. **Leave voice** keeps chat open. After a drop, check the recovered listening routes and reopen the mic deliberately. Restart Whisper separately. Planner does not record audio.
@@ -76,7 +87,11 @@ Upgrade the separate host too. Back up the Operations database with the server's
 
 In the booking, select **Crew channels > Join > Direct** and choose one person under **To**. Both of you need individual keys and at least one shared channel assignment. Choose **Send** to leave a message even if the other person is offline. The server and its backups retain up to 100 messages per pair per booking. Anyone sharing your key can read your messages.
 
-Choose **Whisper mode** for a one-to-one call. You leave crew audio when you call. The other person leaves it only if they **Accept**. Both microphones start off. Choose **Enable mic** on each device to talk and listen at the same time. For quiet background cues, enable **Listen to crew at 25%**. Your microphone still goes only to your partner. Choose **End** and rejoin crew voice manually. Check the Talk selections before opening your mic.
+For **Whisper**, both people join voice and keep **Receive Whispers** on. Enable your mic and hold a name in the desk's Whisper panel. On Android open **Beltpack > Whisper** and hold the button beside the recipient. Double-click or double-tap to latch, then press once to mute. Both people keep their usual channel mix. The recipient can Whisper back or continue speaking to their crew. Releasing leaves the sender's mic off.
+
+In **Manage > Assign crew**, **Allow starting Whispers and private calls** controls outgoing private voice. Existing accounts start enabled. Newly paired phones require an explicit grant. Disabling applies immediately and leaves receiving and direct text available.
+
+Choose **Private call** in Direct for a ringing invitation. You leave crew audio when you call. The other person leaves it only if they **Accept**. Both microphones start off. Choose **Enable mic** on each device to talk and listen at the same time. For quiet background cues, enable **Listen to crew at 25%**. Choose **End** and rejoin crew voice manually.
 
 ## Check the audience in 6.0.1
 

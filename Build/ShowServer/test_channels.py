@@ -144,10 +144,12 @@ class Channels(unittest.TestCase):
     def grant(self, role='planner'):
         return self.api('grant', name='Other', role=role, show='set', days=1)
 
-    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False, opus=False, console=False):
+    def connect(self, key=None, channel='Production', show='set', denied=False, direct=False, opus=False, console=False,
+                quick=False):
         c = Client(self, 'http://127.0.0.1:9921')
         self.assertEqual(c.status, 101)
-        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct, opus=opus, console=console)
+        c.send('join', key=key or self.key, channel=channel, show=show, direct=direct, opus=opus, console=console,
+               quickWhisper=quick)
         if denied:
             c.closed(4003)
         else:
@@ -234,6 +236,110 @@ class Channels(unittest.TestCase):
         for p in peers:
             msg = p.expect('whisper')
             self.assertEqual((msg['state'],msg['call'],msg['reason']), ('ended',call,reason))
+
+    def quick_peers(self, size=3):
+        peers = []
+        for i in range(size):
+            client = self.connect(self.grant()['key'] if i else self.key, direct=True, quick=True)
+            self.assertTrue(client.ready['canWhisper'])
+            for old in peers:
+                old.expect('roster')
+            peers.append(client)
+            client.send('route', listen=['Production','Audio'], talk=[], quickWhisper=True)
+            client.expect('routed')
+            for p in peers:
+                self.assertTrue(p.expect('roster')['members'][-1]['quickWhisper'])
+        return peers
+
+    def quick_link(self, a, b, seq=1, version=0):
+        a.send('quickWhisper', op='start', peer=b.identity, version=version, requestId=seq)
+        talk, listen = a.expect('quickWhisper'), b.expect('quickWhisper')
+        self.assertEqual((talk['mode'],talk['peer'],talk['requestId']), ('talk',b.identity,seq))
+        self.assertEqual((listen['mode'],listen['peer'],listen['requestId']), ('listen',a.identity,seq))
+        self.assertEqual((talk['call'],talk['stream']), (listen['call'],listen['stream']))
+        self.assertNotIn(talk['stream'], (a.stream,b.stream))
+        return talk
+
+    def quick_ended(self, link, *peers):
+        for p in peers:
+            self.assertEqual(p.expect('quickWhisper'), dict(type='quickWhisper', mode='end',
+                             call=link['call'], requestId=link['requestId']))
+
+    def test_quick_whisper_concurrent_monitoring_isolation_and_stale_frames(self):
+        a,b,c = peers = self.quick_peers()
+        c.send('route', listen=['Production'], talk=['Production'], quickWhisper=True)
+        c.expect('routed')
+        for p in peers:
+            p.expect('roster')
+        ab = self.quick_link(a,b)
+        ba = self.quick_link(b,a)
+        x,y,z = [secrets.token_bytes(640) for _ in range(3)]
+        a.whisper(ab['call'],x)
+        b.whisper(ba['call'],y)
+        self.assertEqual(a.receive(), (2,struct.pack('<I',ba['stream'])+y))
+        self.assertEqual(b.receive(), (2,struct.pack('<I',ab['stream'])+x))
+        c.speak(z)
+        for p in (a,b):
+            p.hear(c,z)
+        a.send('route', listen=[], talk=['Production'], quickWhisper=True)
+        self.assertEqual(a.expect('error')['request'],'route')
+        a.speak(x)
+        c.whisper(ab['call'],z)
+        for p in peers:
+            p.barrier()
+        a.send('quickWhisper', op='end', requestId=1)
+        self.quick_ended(ab,a,b)
+        ac = self.quick_link(a,c,seq=2)
+        a.send('quickWhisper',op='end',requestId=1)
+        a.whisper(ab['call'],x)
+        a.whisper(ac['call'],y)
+        self.assertEqual(c.receive(),(2,struct.pack('<I',ac['stream'])+y))
+        b.barrier()
+        a.send('quickWhisper', op='end', call=ac['call'])
+        self.quick_ended(ac,a,c)
+        a.send('route', listen=['Production'], talk=['Production'], quickWhisper=True)
+        a.expect('routed')
+        for p in peers:
+            p.expect('roster')
+        a.whisper(ac['call'],x)
+        a.speak(z)
+        for p in (b,c):
+            p.hear(a,z)
+            p.barrier()
+
+    def test_quick_whisper_live_revocation_receive_only_and_legacy(self):
+        a,b = self.quick_peers(2)
+        link = self.quick_link(a,b)
+        self.config(op='assign',id=a.identity,channels=None,whisper=False)
+        self.quick_ended(link,a,b)
+        self.assertFalse(a.updated()['canWhisper'])
+        self.assertTrue(b.updated()['canWhisper'])
+        self.assertEqual(a.members[0]['listen'], ['Production','Audio'])
+        a.whisper(link['call'],bytes(640))
+        a.send('quickWhisper',op='start',peer=b.identity,requestId=3,version=1)
+        self.assertEqual(a.expect('error')['requestId'],3)
+        a.send('whisper',op='invite',peer=b.identity)
+        self.assertEqual(a.expect('error')['request'],'whisper')
+        b.barrier()
+        inverse = self.quick_link(b,a,version=1)
+        b.whisper(inverse['call'],bytes(640))
+        self.assertEqual(a.receive(),(2,struct.pack('<I',inverse['stream'])+bytes(640)))
+        a.send('route',listen=[],talk=[],quickWhisper=False)
+        self.quick_ended(inverse,a,b)
+        a.expect('routed')
+        for p in (a,b):
+            p.expect('roster')
+        b.send('quickWhisper',op='start',peer=a.identity,requestId=7,version=1)
+        self.assertEqual(b.expect('error')['requestId'],7)
+        a.barrier()
+        old = self.connect(direct=True)
+        a.closed(4004)
+        b.expect('roster')
+        b.expect('roster')
+        self.assertNotIn('canWhisper',old.ready)
+        old.send('whisper',op='invite',peer=b.identity)
+        self.assertEqual(old.expect('error')['request'],'whisper')
+        b.barrier()
 
     def test_whisper_two_way_consent_no_leak_and_no_channel_fallback(self):
         a,b,c = peers = self.crew()

@@ -1,5 +1,6 @@
 """Exercise the USB install guardrails without touching a phone or a real ADB server."""
 import runpy
+import sys
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
@@ -39,7 +40,7 @@ class InstallerTest(unittest.TestCase):
                     self.forward = ""
                 value = self.forward
             elif op[1] == "dumpsys":
-                value = "versionCode=1 minSdk=28\nversionName=0.1.0"
+                value = "versionCode=2 minSdk=28\nversionName=0.2.0"
             elif op[1] == "am":
                 value = "Status: ok"
             elif op[1] == "pidof":
@@ -72,8 +73,41 @@ class InstallerTest(unittest.TestCase):
     def test_existing_port(self):
         self.forward = "UsbFfs tcp:8793 tcp:8000"
         with patch("subprocess.run", self.emulate), self.assertRaises(RuntimeError):
-            module["tunnel"](self.attach(), self.fail)
+            module["tunnel"](self.attach())
         self.assertEqual(self.forward, "UsbFfs tcp:8793 tcp:8000")
+
+    def setup_command(self, *args, practice=None):
+        main = module["main"]
+        with patch.object(sys, "argv", ["Install-S24.py", *args]), \
+                patch.dict(sys.modules, Practice=practice), \
+                patch.dict(main.__globals__, verify=lambda: None, find_adb=lambda: "simulated"), \
+                patch("subprocess.run", self.emulate), patch("time.sleep"):
+            main()
+
+    def test_windows_host_default_keeps_tunnel_and_reuses_it(self):
+        self.setup_command()
+        self.assertEqual(self.forward, "UsbFfs tcp:8793 tcp:8793")
+        self.setup_command()
+        changes = [c[3:] for c in self.calls if c[2:3] == ["reverse"] and c[3] != "--list"]
+        self.assertEqual(changes, [["--no-rebind", "tcp:8793", "tcp:8793"]])
+
+    def test_standalone_owns_only_its_own_forward(self):
+        windows = []
+        def gui(usb):
+            self.assertTrue(usb)
+            windows.append(self.forward)
+        host = SimpleNamespace(gui=gui)
+        self.setup_command("--practice", practice=host)
+        self.assertFalse(self.forward)
+        self.forward = "UsbFfs tcp:8793 tcp:8793"
+        self.setup_command("--practice", practice=host)
+        self.assertEqual(self.forward, "UsbFfs tcp:8793 tcp:8793")
+        self.assertEqual(windows, [self.forward, self.forward])
+
+    def test_bad_option_never_attaches(self):
+        with self.assertRaises(RuntimeError):
+            self.setup_command("--typo")
+        self.assertEqual(self.calls, [])
 
     def test_verified_launch_and_cleanup(self):
         device = self.attach()

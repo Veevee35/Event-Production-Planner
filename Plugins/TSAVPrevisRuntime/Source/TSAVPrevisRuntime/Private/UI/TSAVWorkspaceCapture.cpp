@@ -25,6 +25,9 @@
 #include "UI/TSAVEventWidget.h"
 #include "UI/TSAVProjectBrowserWidget.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "Project/TSAVPlanningSubsystem.h"
+#include "Project/TSAVCrewVideo.h"
+#include "Engine/GameInstance.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SWindow.h"
 #include "UnrealClient.h"
@@ -88,6 +91,11 @@ namespace TSAVWorkspaceCapture
 				UWorld* World=GEngine->GameViewport->GetWorld();
 				if (!World || !World->HasBegunPlay()) return true;
 				auto* Player=Cast<ATSAVPlayerController>(World->GetFirstPlayerController());
+				if (Player && FParse::Param(FCommandLine::Get(),TEXT("TSAVCrewVideoQA")))
+				{
+					if (++Frames<40 || Frames%6!=0) return true;
+					return FTSAVCrewVideo::Review(World->GetGameInstance()->GetSubsystem<UTSAVPlanningSubsystem>(),Step++);
+				}
 				if (!Player || FScreenshotRequest::IsScreenshotRequested() || ++Frames<24) return true;
 				Frames=0;
 				if (FParse::Param(FCommandLine::Get(), TEXT("TSAVSettingsQA")))

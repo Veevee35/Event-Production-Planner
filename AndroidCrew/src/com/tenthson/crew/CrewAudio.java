@@ -344,6 +344,9 @@ final class CrewAudio implements AutoCloseable {
         private float volume = 1f, duck = 1f, limiter = 1f;
 
         synchronized void levels(Map<Long, Float> gain, Set<Long> feeds, long interrupt, float level) {
+            // Retire only the departed source. Ending a Whisper must not
+            // interrupt other speakers or drain the running program return.
+            channels.keySet().retainAll(gain.keySet());
             gains = new HashMap<>(gain);
             program = new HashSet<>(feeds);
             ifb = interrupt;

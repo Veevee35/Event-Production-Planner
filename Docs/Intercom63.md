@@ -29,7 +29,7 @@ Select a cell to change access. An **Auto** row includes future channels until e
 
 The receiving operator joins voice, unmutes sound and enables **Receive director IFB**. The sender needs priority permission and a channel shared with the recipient. Join voice, enable the mic and leave it closed. Select the named recipient. Hold **Hold IFB** while speaking, then release. A hold ends after at most 30 seconds. The operator hears a one-way interruption and their program level drops to 20% of the previous setting until the interruption ends. Other listeners keep their usual program level.
 
-IFB does not open a return mic or silence ordinary crew talk. Use **Whisper** for a two-way private call. End a private call before starting IFB. An external intercom bridge cannot take IFB. Confirm the headset prevents the interruption from feeding back into any open mic.
+IFB does not open a return mic or silence ordinary crew talk. Use **Private call** for a two-way ringing conversation. End a private call before starting IFB. An external intercom bridge cannot take IFB. Confirm the headset prevents the interruption from feeding back into any open mic.
 
 ## Follow camera tally
 
@@ -41,4 +41,4 @@ The detached beltpack mirrors the indication. In **Stream Deck & shortcuts**, as
 
 ## Follow the conversation
 
-Open **Comms activity** for current crew transmissions, elapsed time, your missed incoming Whisper calls and unread direct messages. Set **Warn after** for long transmissions. The warning leaves the mic open. Use **Text** to read or reply, **Call back** for an available caller or **Clear** to dismiss a missed call. **Recent channel activity** lists up to 24 visible channel transitions in this session. It contains no recordings, private call audio or message bodies. Missed calls cover invitations received while connected. The panel clears when you leave the session.
+Open **Comms activity** for current crew transmissions, elapsed time, your missed incoming private calls and unread direct messages. Set **Warn after** for long transmissions. The warning leaves the mic open. Use **Text** to read or reply, **Call back** for an available caller or **Clear** to dismiss a missed call. **Recent channel activity** lists up to 24 visible channel transitions in this session. It contains no recordings, private call audio or message bodies. Missed calls cover invitations received while connected. The panel clears when you leave the session.

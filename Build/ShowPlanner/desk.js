@@ -375,6 +375,7 @@ function select(id){
   ctx.show=ctx.db.shows.find(s=>s.id===id)||null;
   render();
 }
+if($('crew69'))$('crew69').onclick=()=>go('server');
 function go(key){
   if(!tag||session&&writing||connecting||document.querySelector('dialog[open]'))return;
   section=Object.hasOwn(pages,key)?key:'calendar';render();

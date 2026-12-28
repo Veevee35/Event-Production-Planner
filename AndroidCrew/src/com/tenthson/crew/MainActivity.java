@@ -52,6 +52,9 @@ public final class MainActivity extends Activity implements CrewService.Observer
             js("crew.device("+p+")");
         } catch (JSONException ignored) { }
     }
+    @Override public void picture(JSONObject frame) {
+        if (resumed) js("CrewMonitor.picture("+frame.toString()+")");
+    }
     @Override public void update(JSONObject snapshot) {
         js("crew.receive(JSON.parse("+JSONObject.quote(snapshot.toString())+"))");
     }

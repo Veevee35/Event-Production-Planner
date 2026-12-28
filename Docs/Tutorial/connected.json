@@ -1,5 +1,69 @@
 [
   {
+    "id": "crew69",
+    "title": "Pair an Android beltpack with Show Operations",
+    "intro": "Try a two-person rehearsal on a Windows desk and a Galaxy S24 Ultra. The built-in Crew server shares the selected booking's crew room. Your full calendar, room file and budgets stay on the computer.",
+    "image": "Intercom.png",
+    "caption": "Use the desk intercom for the first line check. The Listen column controls what you hear. Talk controls where your mic goes.",
+    "steps": [
+      {
+        "title": "Choose a booking",
+        "body": "Install the separate EPP Crew Android test app. In the Windows desktop app, open **Show Operations**, select a saved local booking and choose **Crew server** on the top bar. A connected Production server uses its own accounts. Sign out of that workspace first if you want to host locally."
+      },
+      {
+        "title": "Choose one connection",
+        "body": "For Wi-Fi, put both devices on the same private network. In **Phone connection**, select the PC's matching **Wi-Fi / LAN** address. For one USB phone, connect a data cable, authorize USB debugging on your trusted PC and run `adb reverse tcp:8793 tcp:8793` from Android Platform Tools. Select **USB** and leave the cable attached. Close any separate practice room using this port."
+      },
+      {
+        "title": "Start the crew room",
+        "body": "Select **Start server**. Check the displayed booking and address. For LAN, the phone must be able to reach the PC on TCP 8793. Keep the service on a private network. Open **Crew channels > Join > Manage** to add a Cameras channel if needed. Return to the crew server panel."
+      },
+      {
+        "title": "Issue one key per phone",
+        "body": "Choose **Pair phone**. Enter Camera 2, set the access period and select Production and Cameras. Check **Allow this person to start Whispers** if the operator should be able to speak privately. Choose **Create pairing code**. Keep the code private. It contains that person's access key."
+      },
+      {
+        "title": "Connect and listen",
+        "body": "On the phone choose **Scan pairing code** and allow camera access. Scan directly from the trusted desk, confirm the address and tap **Connect**. Close the code on the PC. On the desk choose **Join voice** and **Enable mic**. Use headphones. Select Production under Listen and Talk at both ends. Hold to talk and ask for a reply. Grant phone microphone access when prompted."
+      },
+      {
+        "title": "Check permissions and finish",
+        "body": "In **Crew access**, review the operator's channels and **Allow Whisper**, then choose **Apply**. Use **Revoke access** for an old key. Keep the desk open for the next exercise. When done, disconnect the phone, choose **Stop server** and remove a manual USB rule with `adb reverse --remove tcp:8793`. A restarted LAN host issues a new certificate. Pair again from the desk."
+      }
+    ],
+    "check": "Both stations hear a Production call. The phone shows only its assigned channels. A private message reaches the selected account."
+  },
+  {
+    "id": "monitor69",
+    "title": "Follow a 3D camera cut on your phone",
+    "intro": "Give a camera operator a picture of the rehearsal and an on-air indicator. Start with a paired EPP Crew phone and a Windows room with at least two camera inputs.",
+    "image": "Multiview.png",
+    "caption": "Compare the desktop Multiview with the phone. Program is the live shot and Preview is the next shot.",
+    "steps": [
+      {
+        "title": "Prepare two shots",
+        "body": "In the Windows **Video switcher**, put a wide shot on **PGM** and a podium shot on **PVW**. Use distinct source names. Confirm the open room matches the selected booking. If the booking has no linked design, check the room carefully before sharing it."
+      },
+      {
+        "title": "Link the rehearsal",
+        "body": "In **Show Operations > Crew server**, choose **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Wait for the live Program and Preview names. Keep Show Operations open. One switcher can publish to this booking at a time."
+      },
+      {
+        "title": "Follow the desk",
+        "body": "On the phone tap **Monitor**. Check **Program**, **Preview** and **Multiview**. Double-tap a tile to enlarge it and use **Full grid** to return. A manually entered source overrides the linked picture. Clear that address in **Video sources** to follow the desk."
+      },
+      {
+        "title": "Check the camera tally",
+        "body": "Choose **Camera**. Enter the podium input's exact name under **My camera** and tap **Set**, or tap **Use PVW** while that shot is cued. In the Windows switcher choose **CUT**. The operator should see **On air** and the podium shot. Camera view shows Program with your tally. Switching stays on the desk."
+      },
+      {
+        "title": "Stop the pictures",
+        "body": "Choose **Stop rehearsal** to end video while leaving crew audio connected. The phone receives refreshed images for confidence checks. They can lag behind intercom and carry no soundtrack. Use the desk to judge cue timing. If you change projects or switchers, refresh the panel and link again."
+      }
+    ],
+    "check": "The switcher's Program cut reaches the phone and the operator sees the matching tally. A crew mic check still works after video stops."
+  },
+  {
     "id": "server",
     "title": "Start a shared production server",
     "intro": "Try two operators on a practice booking. The server stores Operations in a central SQLite database. Planner still opens your local calendar when it starts.",
@@ -32,7 +96,7 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use matching 6.8.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use matching 6.9.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."
@@ -46,11 +110,11 @@
     "steps": [
       {
         "title": "Create a channel",
-        "body": "Sign in to the server as an administrator or planner. On the shared booking open **Crew channels > Join > Manage**. Add a channel named Cameras. Each booking supports up to 32 channels. The six starting channels can also be removed."
+        "body": "Start the built-in **Crew server** or sign in to a Production server as an administrator or planner. On the booking open **Crew channels > Join > Manage**. Add a channel named Cameras if needed. Each booking supports up to 32 channels. The six starting channels can also be removed."
       },
       {
         "title": "Assign people",
-        "body": "Under **Assign crew**, choose the camera operator. Clear **All current and future channels**, check Production and Cameras, then choose **Save assignment**. Repeat for the other operators. Leave the director on all channels. New accounts default to all channels on their booking. Save an empty selection to remove a person from every channel."
+        "body": "Under **Assign crew**, choose the camera operator. Clear **All current and future channels**, check Production and Cameras, then choose **Save assignment**. Repeat for the other operators. Leave the director on all channels. Phone pairing uses the selected channels. Save an empty selection to remove a person from every channel."
       },
       {
         "title": "Set up the director",
@@ -107,37 +171,37 @@
   },
   {
     "id": "whisper",
-    "title": "Call or text one crew member",
-    "intro": "Give Camera 2 a framing note without interrupting the other operators. Send a direct text or make a Whisper call with optional low-level monitoring of the show.",
+    "title": "Whisper or text one crew member",
+    "intro": "Give Camera 2 a framing note while hearing the director and crew at their usual levels. Whisper sends only your mic to that person. It does not ring or change their microphone.",
     "image": "Whisper.png",
-    "caption": "Check the name under To before sending a direct message or starting a Whisper call.",
+    "caption": "Check the name under To before sending a direct message. The older ringing option shown here is now called Private call.",
     "steps": [
       {
         "title": "Choose one operator",
-        "body": "Use separate crew keys for the same booking. Assign both accounts to at least one common channel. Publish the field guide for phone users. Open **Crew channels > Join > Direct**. Under **To**, choose Camera 2."
+        "body": "Give each operator an individual key and at least one common assigned channel. The built-in crew room handles field access when pairing. On a separate Production server, publish a field guide for field users. On the desk open **Crew channels > Join > Direct**. Under **To**, choose Camera 2."
       },
       {
         "title": "Leave a direct message",
         "body": "Type the framing note and choose **Send**. Camera 2 can read it on return, even if offline when you sent it. Unread counts help identify new replies. The server stores the latest 100 messages for each pair on this booking. The host and its backups hold readable copies. Keep keys separate."
       },
       {
-        "title": "Start a Whisper call",
-        "body": "When Camera 2 is online, choose **Whisper mode**. Your crew audio stops immediately. Camera 2 has 30 seconds to **Accept** or **Decline**. Only accepting takes Camera 2 off crew audio. Check the name on the call banner."
+        "title": "Hold to Whisper",
+        "body": "Both people join voice and leave **Receive Whispers** on. On the desk choose **Crew > Enable mic** and hold Camera 2's name under **Whisper**. On Android open **Beltpack > Whisper**, then hold **Whisper** beside the person. Check the live name before speaking. A previously open crew mic closes. Release to mute."
       },
       {
-        "title": "Talk both ways",
-        "body": "Both microphones start off. Choose **Enable mic** on both devices and allow microphone access. Speak at the same time to check full duplex. Use **Mute mic** to keep listening without transmitting. Both callers start with crew monitoring off."
+        "title": "Latch and reply privately",
+        "body": "Double-click the name on Windows or double-tap the phone's Whisper button. Check **Latched**. Ask a third person to call a cue on Production. You should both hear it normally. Camera 2 must use your Whisper key to answer privately. Their ordinary talk key still addresses the crew. Press the latched key once to mute. Reopen your crew mic deliberately."
       },
       {
-        "title": "Listen for cues privately",
-        "body": "Check **Listen to crew at 25%** and open **Monitor channels**. Select Production. Ask a third operator to call a cue while you keep talking. The cue should be audible in your headset without sending your microphone to the group. Each caller chooses their own monitor."
+        "title": "Control who can initiate",
+        "body": "In **Manage > Assign crew**, change **Allow starting Whispers and private calls** and choose **Save assignment**. Existing accounts start enabled. Newly paired phones need an explicit grant. Removing permission ends the operator's outgoing private session. They can still receive Whispers and exchange direct texts. Disabling **Receive Whispers** turns off Whisper on that station."
       },
       {
-        "title": "Return to the show",
-        "body": "Choose **End**. Switch back to **Crew**, choose **Join voice**, check Listen and Talk and enable your mic when ready. A dropped connection or loss of the last shared assignment also ends the call. You always rejoin crew voice yourself."
+        "title": "Try an invited call separately",
+        "body": "For a ringing conversation use **Direct > Private call** on the desk. The caller leaves crew audio. The other person has 30 seconds to **Accept** or **Decline**. Both mics start muted. The optional **Listen to crew at 25%** applies only to this call. Choose **End** and rejoin crew voice manually."
       }
     ],
-    "check": "A third operator listening on all channels hears neither caller and sees no direct messages. Ending the call leaves both microphones off."
+    "check": "A third operator hears neither private mic and sees no direct message. Both people keep listening to Production during Whisper. Releasing a Whisper leaves your mic off."
   },
   {
     "id": "accesskeys",

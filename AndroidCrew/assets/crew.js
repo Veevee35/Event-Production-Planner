@@ -29,6 +29,7 @@ const press=(a,label,id='',on=null,extra='')=>'<button type="button" class="chip
 const opt=(value,name)=>'<option value="'+esc(value)+'">'+esc(name)+'</option>';
 let state={},device={},demo=null,tab='belt',mix=false,dm=false,mounted=false,hidden=false;
 let screenOn=false,background=false,latched=false,pressed=null,pair=null,lastReason='',lastRead='',target='',toast;
+let people=false,whisperPress=null,lastTap=null;
 const command=c=>demo?demo.send(c):native(c);
 function notice(text){
   clearTimeout(toast);
@@ -49,7 +50,7 @@ function leave(){
 function reset(){
   stopScan();
   if(mounted)CrewMonitor.destroy();
-  mounted=background=latched=mix=dm=screenOn=false;pressed=null;
+  mounted=background=latched=mix=dm=screenOn=people=false;pressed=whisperPress=lastTap=null;
   native({type:'keep',on:false});lastReason=lastRead=target='';tab='belt';
   for(const d of document.querySelectorAll('dialog[open]'))d.close();
   for(const id of ['indicators','thread','recipient','buses','team','returns','targets','private','rundown','device','shows','department']) $(id).replaceChildren();
@@ -58,7 +59,10 @@ function reset(){
 }
 function show(name) {
   if(!state.ready)return;
-  if(name!==tab && (pressed || state.live || state.pending)) silence();
+  if(name!==tab){
+    lastTap=null;
+    if(pressed!==null || whisperPress || state.live || state.pending) silence();
+  }
   tab=name;
   for(const s of $('views').children)s.hidden=s.id!==tab;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false');
@@ -82,9 +86,10 @@ function receive(next) {
     return;
   }
   $('entry').hidden=true;$('live').hidden=false;$('offline').hidden=!demo;
-  if(!state.live&&!state.pending)latched=false;
+  if(state.outgoing)latched=!!state.outgoing.latch;
+  else if(!state.live&&!state.pending)latched=false;
   if(!mounted) {
-    CrewMonitor.mount($('monitor'),{demo:!!demo,onComms:()=>show('belt'),onTally:()=>{if(!demo)native({type:'buzz'})}});
+    CrewMonitor.mount($('monitor'),{demo:!!demo,picture:!demo&&window.Epp?native:null,onComms:()=>show('belt'),onTally:()=>{if(!demo)native({type:'buzz'})}});
     mounted=true;show('belt');
   }
   if(state.reason && state.reason!==lastReason)notice(state.reason);
@@ -101,7 +106,8 @@ function render(){
   if(state.signal)top+='<div class="row"><span>'+esc(state.signal.name)+' called</span>'+press('heard','Heard')+press('missed','Missed')+'</div>';
   if(state.ifb)top+='<div class="row"><span>IFB · '+esc(state.ifb.name)+'</span>'+press('ifb','Stop')+'</div>';
   const call=state.whisper;
-  if(call)top+='<div class="row call"><span>Whisper · '+esc(call.name)+'<small>'+esc(call.state)+'</small></span>'+
+  if(state.incoming?.length)top+='<div class="row"><span>Whisper from '+esc(state.incoming.map(p=>p.name).join(', '))+'</span>'+press('receiveWhispers','Turn off')+'</div>';
+  if(call)top+='<div class="row call"><span>Private call · '+esc(call.name)+'<small>'+esc(call.state)+' · pauses channels</small></span>'+
     (call.state==='incoming'?press('accept','Accept',call.call)+press('decline','Decline',call.call):press('end','End',call.call,null,'danger'))+'</div>';
   if(!state.audio)top+='<div class="row alert"><span>Audio off</span>'+press('audio','Rejoin audio')+'</div>';
   if(state.current?.canAck && tab!=='cues')top+='<div class="row"><span>'+esc(state.current.phase)+' · '+esc(state.current.title)+'</span>'+press('ack','Ready',state.current.sequence)+'</div>';
@@ -111,14 +117,27 @@ function render(){
   if(tab==='belt')belt();
   if(tab==='cues')cues();
   if(tab==='messages')messages();
+  for(const key of document.querySelectorAll('[data-whisper]')){
+    const selected=state.outgoing?.peer===key.dataset.whisper;
+    active(key,selected);
+    key.textContent=selected?(state.pending?'Opening':state.outgoing.latch?'Latched':'Live'):'Whisper';
+  }
   if($('options').open)settings();
 }
 function gain(name,value) {
   const percent=Math.round(100*(value??1));
   return '<label class="gain">Level<input type="range" min="0" max="100" value="'+percent+'" aria-label="'+esc(name||'Program')+' level" data-gain="'+esc(name)+'"><output>'+percent+'%</output></label>';
 }
+function whisperKey(person){
+  if(!state.quickSupported||!state.canWhisper||!state.receiveWhispers||!state.audio||state.whisper||!person?.quickWhisper)return '';
+  return '<button type="button" class="chip" data-whisper="'+esc(person.id)+'" aria-label="Whisper to '+esc(person.name)+'">Whisper</button>';
+}
 function belt(){
-  active($('mix'),mix);
+  active($('mix'),!people&&mix);
+  active($('people'),people);
+  $('team').hidden=!people;
+  $('publicBuses').hidden=people;
+  put('people',people?'Channels':state.quickSupported?'Whisper':'Crew');
   html('targets',press('multiListen',state.listen.length===state.channels.length?'Mute channels':'Listen all')+
     press('multiTalk',state.talk.length===state.channels.length?'Clear talk':'Arm all'));
   html('buses',state.channels.map(name=>{
@@ -126,33 +145,44 @@ function belt(){
     const voices=state.roster.filter(x=>x.id!==state.user.id&&!x.feed&&x.talk?.includes(name)).map(x=>x.name);
     return '<div class="bcard"><div class="bus"><div><strong>'+esc(name)+'</strong><small class="'+(voices.length?'speaking':'')+'">'+
       (voices.length?esc(voices.join(', ')):state.roster.filter(p=>p.listen?.includes(name)).length+' listening')+'</small></div>'+
-      press('listen',hearing?'On':'Off',name,hearing)+press('talk',on?(state.live&&!state.whisper?'Live':'Armed'):'Off',name,on,on&&state.live&&!state.whisper?'hot':'')+
+      press('listen',hearing?'On':'Off',name,hearing)+press('talk',on?(state.live&&!state.whisper&&!state.outgoing?'Live':'Armed'):'Off',name,on,on&&state.live&&!state.whisper&&!state.outgoing?'hot':'')+
       '</div>'+(mix?gain(name,state.volumes[name]):'')+'</div>';
   }).join('')||'<p class="empty">Ask your lead for channel access.</p>');
-  put('beltHelp',state.whisper?'Finish Whisper to change channel routes.':'Arm one or more Talk destinations, then hold to speak. Latch keeps the mic open until you mute it.');
+  put('beltHelp',state.whisper?'Finish the private call to change channel routes.':'Arm one or more Talk destinations, then hold to speak. Latch keeps the mic open until you mute it.');
   const feeds=state.roster.filter(x=>x.feed && x.id!==state.user.id);
   html('returns','<h3>Returns</h3><div class="row"><div><b>Director IFB</b><small>Allow private interruptions</small></div>'+press('ifb',state.acceptIfb?'On':'Off','',state.acceptIfb)+'</div>'+
     feeds.map(f=>'<div class="row"><div><b>'+esc(f.feed.label||'Program')+'</b><small>'+esc(f.name)+(f.feed.live?' · Live':' · Idle')+'</small></div>'+
     press('program',state.programs.includes(f.id)?'Listening':'Listen',f.id,state.programs.includes(f.id))+'</div>').join('')+
     (feeds.length?gain('',state.programGain):'<p class="sub">Program audio appears when the desk shares a feed.</p>'));
   const online=state.roster.filter(p=>p.id!==state.user.id&&!p.feed);
-  html('team','<h3>Online crew · '+online.length+'</h3>'+online.map(p=>'<div class="row"><div><b>'+esc(p.name)+'</b></div>'+press('dm','Text',p.id)+press('invite','Whisper',p.id)+'</div>').join('')+
+  const hint=!state.quickSupported?'This server supports private calls only. Calls pause channel audio.':
+    state.whisper?'Finish your private call to use Whisper.':
+    !state.canWhisper?'Your lead has disabled outgoing Whisper for you.':
+    !state.audio?'Rejoin audio to use Whisper.':
+    !state.receiveWhispers?'Turn on Whisper to talk privately.':
+    'Hold Whisper to talk to one person while hearing your channels. Double-tap to latch. Tap once to mute.';
+  html('team','<p class="help">'+hint+'</p>'+
+    (state.quickSupported&&!state.whisper?'<div class="row"><div><b>Receive whispers</b></div>'+press('receiveWhispers',state.receiveWhispers?'On':'Off','',state.receiveWhispers)+'</div>':'')+
+    '<h3>Online crew · '+online.length+'</h3>'+online.map(p=>'<div class="row"><div><b>'+esc(p.name)+'</b>'+
+      (state.quickSupported&&!p.quickWhisper?'<small>Whisper unavailable</small>':'')+'</div>'+press('dm','Text',p.id)+
+      (state.quickSupported?whisperKey(p):!state.whisper?press('invite','Private call',p.id):'')+'</div>').join('')+
     (!online.length?'<p class="help">Join from another station with a different key to talk.</p>':''));
 }
 function talkbar(){
   const call=state.whisper,privateTalk=call?.state==='active',hot=state.live||state.pending;
-  const locked=!state.audio||!!(call&&!privateTalk)||(!privateTalk&&!state.talk.length);
-  const to=privateTalk?'Whisper · '+call.name:state.talk.join(' + ')||'No Talk channels';
+  const inPeople=tab==='belt'&&people&&!privateTalk;
+  const locked=inPeople||!state.audio||!!(call&&!privateTalk)||(!privateTalk&&!state.talk.length);
+  const to=state.outgoing?'Whisper only · '+state.outgoing.name:privateTalk?'Private call · '+call.name:inPeople&&!hot?'Mic off':state.talk.join(' + ')||'No Talk channels';
   put('destination',(state.live?'LIVE · ':state.pending?'Opening · ':'')+to);
   put('audioRoute',state.route||'');
   $('hold').disabled=locked&&!hot;$('latch').disabled=locked&&!hot;
-  $('priority').hidden=!state.canPriority||!!call;$('priority').disabled=locked;
-  put('talklabel',hot?(latched?'Mute mic':state.pending?'Opening…':'Release to mute'):!demo&&!device.mic?'Enable mic':privateTalk?'Hold to whisper':'Hold to talk');
+  $('priority').hidden=!state.canPriority||!!call||!!state.outgoing||inPeople;$('priority').disabled=locked;
+  put('talklabel',hot?(latched?'Mute mic':state.pending?'Opening…':'Release to mute'):!demo&&!device.mic?'Enable mic':privateTalk?'Hold for call':inPeople?'Choose a person':'Hold to talk');
   put('latchlabel',hot?'Mute':'Latch');
   $('hold').classList.toggle('hot',!!hot);$('latch').classList.toggle('hot',!!hot&&!!latched);
   $('priority').classList.toggle('hot',!!hot&&!!state.priority);
 }
-function silence(){pressed=null;latched=false;command({type:'mic',on:false})}
+function silence(){pressed=whisperPress=lastTap=null;latched=false;command({type:'mic',on:false})}
 function talk(latch,priority=false){
   if(!state.ready||hidden)return;
   if(state.live||state.pending){silence();return}
@@ -171,7 +201,48 @@ for(const b of [$('hold'),$('priority')]){
   b.onkeyup=()=>{if(pressed==='key')silence()};
 }
 $('latch').onclick=()=>talk(true);
-window.addEventListener('blur',()=>{if(pressed!==null)silence()});
+window.addEventListener('blur',()=>{lastTap=null;if(pressed!==null||whisperPress)silence()});
+function leaveWhisper(){
+  lastTap=null;
+  if(whisperPress||state.outgoing)silence();
+}
+function startWhisper(key,pointer){
+  if(!state.ready||hidden||pressed!==null||whisperPress)return;
+  const id=key.dataset.whisper;
+  if(state.outgoing?.peer===id&&state.outgoing.latch){silence();return}
+  if(!demo&&!device.mic){native({type:'permission'});return}
+  const now=performance.now(),latch=lastTap?.id===id&&now-lastTap.end<=350;
+  lastTap=null;
+  whisperPress={id,pointer,start:now,latch};
+  latched=latch;
+  command({type:'mic',on:true,whisperTo:id,latch,background:latch&&background});
+}
+function releaseWhisper(pointer,cancel){
+  const p=whisperPress;
+  if(!p||p.pointer!==pointer)return;
+  whisperPress=null;
+  if(p.latch&&!cancel)return;
+  silence();
+  const now=performance.now();
+  if(!cancel&&now-p.start<=260)lastTap={id:p.id,end:now};
+}
+// Capture on the stable view. Roster updates can replace a held button.
+const views=$('views');
+views.addEventListener('pointerdown',e=>{
+  const key=e.target.closest('[data-whisper]');
+  if(!key||!e.isPrimary||e.button!==0)return;
+  e.preventDefault();views.setPointerCapture(e.pointerId);
+  startWhisper(key,e.pointerId);
+});
+for(const type of ['pointerup','lostpointercapture','pointercancel'])
+  views.addEventListener(type,e=>releaseWhisper(e.pointerId,type!=='pointerup'));
+views.addEventListener('contextmenu',e=>{if(e.target.closest('[data-whisper]'))e.preventDefault()});
+views.addEventListener('keydown',e=>{
+  const key=e.target.closest('[data-whisper]');
+  if(!key||![' ','Enter'].includes(e.key))return;
+  e.preventDefault();if(!e.repeat)startWhisper(key,e.key);
+});
+window.addEventListener('keyup',e=>releaseWhisper(e.key,false));
 function scrollEnd(){requestAnimationFrame(()=>{if(tab==='messages')$('views').scrollTop=$('views').scrollHeight})}
 function messages(){
   const people=state.contacts,peer=people.find(p=>p.id===state.peer);
@@ -183,9 +254,10 @@ function messages(){
   html('recipient',dm?opt('','Choose an individual')+people.map(p=>opt(p.id,p.name+(p.unread?' ('+p.unread+')':''))).join(''):
     state.channels.map(n=>opt(n,n)).join(''));
   $('recipient').value=id||'';
-  const online=dm&&state.roster.some(p=>p.id===id);
+  const online=dm&&state.roster.find(p=>p.id===id);
   html('private',dm&&peer?'<div class="row"><div><b>'+esc(name)+'</b><small>Direct · '+(online?'Online':'Offline')+'</small></div>'+
-    (online&&!state.whisper?press('invite','Whisper',id):'')+'</div>':'');
+    whisperKey(online)+'</div>'+
+    (online&&!state.whisper&&state.canWhisper&&!state.outgoing&&!state.incoming?.length?'<div class="flex"><span class="sub">A private call pauses your channels.</span>'+press('invite','Private call',id)+'</div>':''):'');
   const rows=dm?state.thread:state.messages;
   const moved=html('thread',rows.map(m=>'<div class="message '+(m.user===state.user.id?'mine':'')+'"><small>'+esc(m.author)+' · '+
     esc(new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))+'</small>'+esc(m.text)+'</div>').join('')||
@@ -198,8 +270,8 @@ function messages(){
     lastRead=id+':'+seq;command({type:'read',peer:id});
   }
 }
-$('recipient').onchange=e=>command(dm?{type:'thread',peer:e.target.value}:{type:'chat',channel:e.target.value});
-$('groups').onclick=()=>{dm=false;messages()};
+$('recipient').onchange=e=>{leaveWhisper();command(dm?{type:'thread',peer:e.target.value}:{type:'chat',channel:e.target.value})};
+$('groups').onclick=()=>{leaveWhisper();dm=false;messages()};
 $('direct').onclick=()=>{dm=true;messages()};
 $('composer').onsubmit=e=>{
   e.preventDefault();
@@ -221,7 +293,8 @@ function cues(){
     (state.cues.length?'':'<p class="help">End of rundown</p>'));
 }
 $('department').onchange=e=>{if(e.target.value) command({type:'department',value:e.target.value})};
-$('mix').onclick=()=>{mix=!mix;belt()};
+$('people').onclick=()=>{leaveWhisper();people=!people;views.scrollTop=0;render()};
+$('mix').onclick=()=>{leaveWhisper();mix=people||!mix;people=false;render()};
 function settings(){
   const row=(title,sub,action,label,on)=>'<div class="row"><div><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></div>'+press(action,label,'',on)+'</div>';
   html('device','<p class="help">'+esc([state.user?.name,state.route,device.battery>=0?device.battery+'% battery':''].filter(Boolean).join(' · '))+'</p>'+
@@ -251,16 +324,17 @@ document.addEventListener('click',e=>{
   if(!state.ready)return;
   switch(type){
     case 'listen':case 'talk':
-      if(state.whisper)return notice('Finish Whisper to change routing.');
+      if(state.whisper)return notice('Finish the private call to change routing.');
       command({type,channel:id,on:!state[type].includes(id)});break;
     case 'multiListen':case 'multiTalk':{
-      if(state.whisper)return notice('Finish Whisper to change routing.');
+      if(state.whisper)return notice('Finish the private call to change routing.');
       const mode=type==='multiTalk'?'talk':'listen',on=state[mode].length!==state.channels.length;
       const names=state.channels.filter(v=>state[mode].includes(v)!==on);
       if(demo){for(const channel of names)command({type:mode,channel,on})}
       else command({type:mode+'All',on});
       break;
     }
+    case 'receiveWhispers':leaveWhisper();command({type,on:!state.receiveWhispers});break;
     case 'program':command({type,peer:id,on:!state.programs.includes(id)});break;
     case 'ifb':command({type,on:!state.acceptIfb});break;
     case 'speaker':command({type,on:!state.speaker});break;
@@ -346,7 +420,8 @@ window.crew={
   visibility(visible){
     hidden=!visible;
     if(!visible){
-      if(pressed!==null||(!background&&state.live))silence();
+      lastTap=null;
+      if(pressed!==null||whisperPress||(!background&&(state.live||state.pending)))silence();
       if(stream)stopScan();
       if(mounted)CrewMonitor.show(null);
     }else if(tab==='monitor'&&mounted)CrewMonitor.show('program');

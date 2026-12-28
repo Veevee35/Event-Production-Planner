@@ -15,7 +15,7 @@ import org.json.*;
 
 /** The WebView can go away without interrupting a listen session. No saved credentials. */
 public final class CrewService extends Service {
-    interface Observer { void update(JSONObject snapshot); }
+    interface Observer { void update(JSONObject snapshot); void picture(JSONObject frame); }
     final class Local extends Binder { CrewService get() { return CrewService.this; } }
     private final Local binder = new Local();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -121,14 +121,19 @@ public final class CrewService extends Service {
         audio=engine;
         session=new CrewSession(client,engine,new CrewSession.Listener() {
             @Override public void onAlert(String kind) { if (id == generation) vibrate(); }
+            @Override public void onPicture(JSONObject frame) {
+                if (generation==id && observer!=null) observer.picture(frame);
+            }
             @Override public void onState(JSONObject next) {
                 if (id!=generation) return;
                 state=next;
                 if ("error".equals(state.optString("status"))) { end(); publish(); return; }
                 if (!state.optBoolean("live") && !state.optBoolean("pending")) backgroundTalk=false;
+                JSONObject outgoing = state.optJSONObject("outgoing");
                 String title = !state.optBoolean("ready") ? "Connecting · mic off" :
+                    outgoing != null && state.optBoolean("live") ? "Whisper only · " + outgoing.optString("name") :
                     state.optBoolean("live") ? (state.has("whisper") && !state.isNull("whisper") ?
-                    "Whisper · mic live" : "Crew · mic live") :
+                    "Private call · mic live" : "Crew · mic live") :
                     state.optBoolean("audio") ? "Listening · mic off" : "Text only · mic off";
                 if (!title.equals(banner)) { banner=title; notifications.notify(ID,notification()); }
                 if (state.optBoolean("audio") && !lock.isHeld()) lock.acquire();

@@ -85,8 +85,9 @@ function create(session,show,name){
         </div>
         <div class="rc-row rc-recipient"><small class="rc-presence"></small>
           <button type="button" class="rc-beacon">Call light</button>
-          <button class="rc-invite" type="button">Whisper mode</button>
+          <button class="rc-invite" type="button">Private call</button>
         </div>
+        <button class="rc-quick rc-direct-key" type="button" hidden>Hold to Whisper</button>
         <small class="rc-signal-note" role="status"></small>
         <small class="rc-audio-note"></small>
         <div class="rc-dm-log" role="log" tabindex="0" aria-label="Direct messages" aria-relevant="additions"></div>
@@ -291,6 +292,13 @@ function create(session,show,name){
               <button class="rc-pack" type="button">Detach beltpack</button>
               <button class="rc-priority" type="button" aria-pressed="false" hidden disabled>Hold priority</button>
             </div>
+            <div class="rc-quick-panel" hidden>
+              <div class="rc-row"><strong>Whisper</strong>
+                <label><input type="checkbox" class="rc-receive-whispers" checked> Receive Whispers</label>
+              </div>
+              <small class="rc-quick-note"></small>
+              <div class="rc-quick-keys"></div>
+            </div>
           </div>
           <div class="rc-floor" role="status"></div>
         </div>
@@ -363,6 +371,8 @@ function create(session,show,name){
           <small>Access applies to voice and text. Clear all boxes to remove access. Each person controls their own mic.</small>
           <label><input class="rc-authorize" type="checkbox"> Allow priority talk</label>
           <small>Priority lowers other crew voices for listeners on the selected channels. Planners and administrators always have this permission.</small>
+          <label><input class="rc-allow-whisper" type="checkbox"> Allow starting Whispers and private calls</label>
+          <small>Turning this off stops outgoing private voice. Receiving and direct text stay available.</small>
           <button class="rc-save">Save assignment</button>
           <div class="rc-note" role="status"></div>
         </div>`:''}
@@ -386,6 +396,9 @@ function create(session,show,name){
   let direct=false,privatePage=false,contacts=[],recipient=null,threadReady=false,call=null,onlineKey='';
   let directoryTimer,loadingThread=null;
   let priority=false,canPriority=false,opus=false,monitorAvailable=false,monitor=false;
+  const quickKeys=new Map(),quickIncoming=new Map(),directKey=find('.rc-direct-key');
+  const receiveWhispers=find('.rc-receive-whispers');
+  let quick=null,quickSupported=false,canWhisper=true,quickSeq=0,lastTap=null;
   let crew64=null,pack=null,consoleMode=false,localTest=null,board=null,txDrops=0,studio=null;
   const strips=new Map(),monitors=new Set(),nativeInputs=new Map();
   const priorityKey=find('.rc-priority'),monitorOn=find('.rc-monitor-on'),
@@ -396,7 +409,7 @@ function create(session,show,name){
   function status(message){
     state.textContent=message;
     root.classList.toggle('rc-ready',ready);
-    root.classList.toggle('rc-hot',!!(activeMic()||studio?.ifbSend()));
+    root.classList.toggle('rc-hot',!!(activeMic()||studio?.ifbSend()||quick));
     launch.querySelector('span').textContent=activeMic()?(tx?'Mic live':'Opening mic')+' · '+targets.size+
       (targets.size===1?' channel':' channels'):!joined?'Crew channels':!ready?'Crew offline':
       voice?'Monitoring '+(muted?0:rx.size)+' · Mic off':focused?focused+' · Chat':'Crew channels';
@@ -409,7 +422,7 @@ function create(session,show,name){
     find('.rc-voice').hidden=!!privateVoice();
     if(privateVoice())launch.querySelector('span').textContent='Crew & direct';
     directStatus();
-    find('.rc-stop').hidden=find('.rc-silence').hidden=!activeMic();
+    find('.rc-stop').hidden=find('.rc-silence').hidden=!activeMic()&&!quick;
     room.hidden=!joined||managing||!channels.length||privatePage;
     join.textContent=joined?'Leave':'Join';
     if(manage){
@@ -458,7 +471,7 @@ function create(session,show,name){
     find('.rc-format').textContent=(usingOpus()?'Opus · '+(studio?.rate()||24)+' kb/s target':'PCM · 256 kb/s')+
       (voice?.mic?.native?' · Windows microphone':'')+' · '+(find('.rc-dynamic65').checked?Number(buffer.value)*20+' ms minimum':(studio?.frames()||Number(buffer.value))*20+' ms buffer');
     consoleStatus();
-    studio?.status();crew64?.state();
+    studio?.status();crew64?.state();quickStatus();
     statusPack();
   }
   const connected=()=>channels.length?'Connected':'Connected. No channels assigned.';
@@ -544,6 +557,138 @@ function create(session,show,name){
   // Saved direct messages use account IDs, never labels or the active call.
   const online=id=>members.find(m=>m.id===id);
   const selected=()=>contacts.find(c=>c.id===recipient);
+  // Keep the crew mixer running. Only a matching server acknowledgment
+  // opens the mic, with a new capture token and a private packet header.
+  function quickReady(){
+    return ready&&quickSupported&&canWhisper&&receiveWhispers.checked&&voice?.mic&&!starting&&!muted&&!bridge.checked&&
+      !call&&!localTest&&!studio?.feeding()&&!studio?.ifbSend();
+  }
+  function quickName(m){
+    return m.name+(members.some(n=>n.id!==m.id&&n.name===m.name)?' · '+m.id.slice(-8):'');
+  }
+  function quickMessage(){
+    const lines=[];
+    if(quick)lines.push((quick.call?'Whisper to ':'Opening Whisper to ')+quick.name+
+      (quick.latch?' · Latched · Press again to mute':''));
+    if(quickIncoming.size)lines.push('Whisper from '+Array.from(quickIncoming.values(),m=>m.name).join(', '));
+    return lines.join(' / ');
+  }
+  function quickStatus(){
+    const visible=quickSupported&&voice&&!starting&&!privateVoice()&&!bridge.checked&&!studio?.feeding();
+    find('.rc-quick-panel').hidden=!visible;
+    const peers=visible&&canWhisper?members.filter(m=>m.id!==user.id&&m.quickWhisper):[];
+    for(const [id,key] of quickKeys)if(!peers.some(m=>m.id===id)){
+      key.remove();quickKeys.delete(id);
+    }
+    if(!visible)return;
+    find('.rc-quick-note').textContent=!receiveWhispers.checked?'Whisper is off. Channel audio is unchanged.':
+      !canWhisper?'Receive only. Ask a planner to enable sending.':
+      muted?'Unmute sound to use Whisper.':!peers.length?'Waiting for other crew to join voice.':
+      !voice.mic?'Enable your mic to Whisper.':
+      'Hold a name to talk privately. Double-click to latch. Press again to mute. Channel sound stays on.';
+    for(const m of peers){
+      let key=quickKeys.get(m.id);
+      if(!key){
+        key=document.createElement('button');key.type='button';key.className='rc-quick';
+        bindQuick(key,()=>m.id);
+        quickKeys.set(m.id,key);find('.rc-quick-keys').append(key);
+      }
+      const name=quickName(m);
+      if(key.textContent!==name){
+        key.textContent=name;key.setAttribute('aria-label','Whisper to '+name);
+        key.title='Hold to Whisper. Double-click or press Enter to latch.';
+      }
+      key.disabled=!quickReady();
+      key.setAttribute('aria-pressed',String(quick?.peer===m.id));
+    }
+    if(quick){
+      ptt.disabled=live.disabled=priorityKey.disabled=loop.disabled=true;
+      floor.textContent=launch.querySelector('span').textContent=quickMessage();
+    }
+  }
+  function endQuick(notify=true){
+    if(!quick)return;
+    const {call,requestId}=quick;
+    clearTimeout(quick.timeout);
+    quick=null;silence();
+    if(notify)send({type:'quickWhisper',op:'end',call,requestId});
+    update();
+  }
+  function beginQuick(button,peer,latch){
+    const other=online(peer);
+    if(!quickReady()||!other?.quickWhisper||document.hidden)return;
+    if(quick){
+      const same=quick.peer===peer;
+      endQuick();
+      if(same)return;
+    }
+    if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
+    // Do not auto-reopen a previously latched party line after release.
+    priority=held=latched=false;silence();
+    const requestId=++quickSeq;
+    quick={button,peer,latch,requestId,name:quickName(other),since:performance.now()};
+    quick.timeout=setTimeout(()=>{
+      if(quick?.requestId===requestId&&!quick.call){
+        endQuick();alert.textContent='Whisper timed out. Check the connection and try again.';
+      }
+    },3000);
+    alert.textContent='';
+    if(!routes()||!send({type:'quickWhisper',op:'start',peer,requestId,version}))endQuick(false);
+    update();
+  }
+  function bindQuick(button,peer){
+    button.oncontextmenu=e=>e.preventDefault();
+    button.onpointerdown=e=>{
+      if(e.button!==0||!e.isPrimary)return;
+      button.setPointerCapture(e.pointerId);
+      const latch=lastTap?.button===button&&lastTap.peer===peer()&&performance.now()-lastTap.at<350;
+      lastTap=null;
+      beginQuick(button,peer(),latch);
+    };
+    button.onpointerup=e=>{
+      if(!e.isPrimary||quick?.button!==button||quick.latch)return;
+      if(performance.now()-quick.since<300)lastTap={button,peer:quick.peer,at:performance.now()};
+      endQuick();
+    };
+    button.onpointercancel=()=>{if(quick?.button===button)endQuick()};
+    button.onlostpointercapture=button.onblur=()=>{
+      if(quick?.button===button&&!quick.latch)endQuick();
+    };
+    button.onkeydown=e=>{
+      if(e.code==='Space'||e.key==='Enter'){
+        e.preventDefault();
+        if(!e.repeat)beginQuick(button,peer(),e.key==='Enter');
+      }
+    };
+    button.onkeyup=e=>{if(e.code==='Space'&&quick?.button===button&&!quick.latch)endQuick()};
+  }
+  bindQuick(directKey,()=>recipient);
+  receiveWhispers.onchange=()=>{
+    endQuick();quickIncoming.clear();lastTap=null;
+    routes();update();
+  };
+  function quickEvent(msg){
+    if(msg.mode==='end'){
+      if(quick?.call===msg.call)endQuick(false);
+      if(quickIncoming.delete(msg.call)){refreshMix();update()}
+    }else if(msg.mode==='listen'){
+      if(!voice||!receiveWhispers.checked||muted||bridge.checked||privateVoice()||studio.feeding())return;
+      quickIncoming.set(msg.call,{stream:msg.stream,name:quickName(online(msg.peer)||msg)});
+      refreshMix();update();
+    }else if(msg.mode==='talk'){
+      const matches=quick?.requestId===msg.requestId&&quick?.peer===msg.peer;
+      if(!matches||!quickReady()||document.hidden||activeMic()){
+        send({type:'quickWhisper',op:'end',call:msg.call});
+        if(matches)endQuick(false);
+        return;
+      }
+      clearTimeout(quick.timeout);
+      quick.call=msg.call;quick.opus=msg.opus;
+      tx=++token;voice.mic.enabled=true;
+      if(!voice.mic.native)voice.push({token:tx});
+      update();
+    }
+  }
   function directStatus(){
     const total=contacts.reduce((n,c)=>n+c.unread,0),person=selected();
     for(const [selector,count] of [['.rc-launch b',unread+total],['.rc-unread',total],['.rc-crew b',unread]]){
@@ -551,7 +696,7 @@ function create(session,show,name){
       badge.hidden=!count;badge.textContent=count;
     }
     const other=online(recipient);
-    invite.disabled=!ready||!person||!other?.direct||!!call||bridge.checked;
+    invite.disabled=!ready||!person||!other?.direct||!!call||bridge.checked||!canWhisper||!!quick||!!quickIncoming.size;
     find('.rc-beacon').disabled=!consoleMode||!ready||!person||!other;
     find('.rc-accept').disabled=bridge.checked;
     invite.hidden=!!call;
@@ -559,9 +704,13 @@ function create(session,show,name){
     find('.rc-presence').textContent=!person?'No crew contacts share a channel.':
       !other?'Offline · Leave a message':!other.direct?'Online · Voice update required':'Online · One-to-one';
     find('.rc-audio-note').textContent=privateVoice()?(monitor?'Crew monitor on. Mic goes only to the caller.':'Crew audio is off. Direct texts go to the selected recipient.'):
-      bridge.checked?'Disable external interface mode before starting or accepting Whisper.':
-      activeMic()?'Crew mic live. Starting a whisper leaves crew audio.':
-      'Whisper mode starts a private voice call. Your mic starts off.';
+      bridge.checked?'Disable external interface mode to use private voice.':
+      !canWhisper?'You can receive Whispers. Ask a planner to enable sending.':
+      quickSupported&&other?.quickWhisper?'Whisper keeps channel sound on. Hold to talk or double-click to latch. Private call rings and leaves crew audio.':
+      'Private call rings the other person and leaves crew audio. Your mic starts off.';
+    directKey.hidden=!quickSupported||!canWhisper||!other?.quickWhisper||!voice||!!call||bridge.checked||studio?.feeding();
+    directKey.disabled=!quickReady();
+    directKey.setAttribute('aria-pressed',String(!!quick&&quick.peer===recipient));
     dmInput.disabled=!ready||!threadReady||!person||dmPending.has(recipient);
     find('.rc-dm-send').disabled=dmInput.disabled;
     whisper.hidden=!call;
@@ -606,6 +755,7 @@ function create(session,show,name){
   }
   dmLog.onscroll=markRead;
   function requestThread(id){
+    if(quick&&quick.button===directKey&&quick.peer!==id)endQuick();
     recipient=id;threadReady=false;dmSeen.clear();dmLog.replaceChildren();
     dmInput.value=dmDrafts.get(id)?.text||'';
     contact.value=id||'';
@@ -844,7 +994,7 @@ function create(session,show,name){
     if(privateVoice())return true;
     refreshMix();
     return send({type:'route',listen:muted?[]:routeNames(rx),talk:activeMic()?routeNames(targets):[],priority,
-      ...studio?.route(),requestId:++routeId});
+      ...studio?.route(),quickWhisper:quickSupported&&receiveWhispers.checked&&!muted&&!bridge.checked&&!studio?.feeding(),requestId:++routeId});
   }
   function applyRoute(kind,selected){
     const set=kind==='listen'?rx:targets;
@@ -898,6 +1048,9 @@ function create(session,show,name){
       direct=!!msg.direct;opus=!!msg.opus;monitorAvailable=!!msg.monitor;
     }
     canPriority=!!msg.canPriority;
+    quickSupported=typeof msg.canWhisper==='boolean';
+    canWhisper=msg.canWhisper!==false;
+    if(quick&&!canWhisper)endQuick();
     if(priority&&!canPriority)release();
     if(!direct)privatePage=false;
     channels=msg.channels;
@@ -977,6 +1130,7 @@ function create(session,show,name){
       case 'direct':directMessage(msg.peer,msg.message);break;
       case 'thread':thread(msg);break;
       case 'whisper':whisperEvent(msg);break;
+      case 'quickWhisper':quickEvent(msg);break;
       case 'routed':
         if(msg.requestId!==routeId||!activeMic()||!voice?.mic)break;
         if(priority!==!!msg.priority||!msg.talk.length||msg.talk.length!==targets.size||msg.talk.some(c=>!targets.has(c))){release();break}
@@ -991,6 +1145,7 @@ function create(session,show,name){
       case 'error':
         if(msg.request==='notice64')crew64.reload();
         if(msg.request==='ifb')studio.stopIfb();
+        if(msg.request==='quickWhisper'&&quick?.requestId===msg.requestId)endQuick(false);
         if(msg.request==='beacon')find('.rc-signal-note').textContent=msg.message;
         if(msg.request==='roll')find('.rc-replies').textContent=msg.message;
         if(msg.request==='whisper'){
@@ -1027,6 +1182,9 @@ function create(session,show,name){
       const grant=find('.rc-authorize');
       grant.disabled=!member||['admin','planner'].includes(member.role);
       grant.checked=!!member&&(grant.disabled||!!member.priority);
+      const allow=find('.rc-allow-whisper');
+      allow.parentElement.hidden=typeof member?.whisper!=='boolean';
+      allow.checked=!!member?.whisper;
       assign.replaceChildren();
       for(const c of config.channels){
         const label=document.createElement('label'),box=document.createElement('input');
@@ -1126,11 +1284,13 @@ function create(session,show,name){
     find('.rc-confirm').onclick=()=>{if(config)settings({op:'remove',name:removeName.value})};
     find('.rc-save').onclick=()=>{
       if(config&&account.value)settings({op:'assign',id:account.value,
+        ...(find('.rc-allow-whisper').parentElement.hidden?{}:{whisper:find('.rc-allow-whisper').checked}),
         ...(find('.rc-authorize').disabled?{}:{priority:find('.rc-authorize').checked}),channels:automatic.checked?null:
         Array.from(assign.querySelectorAll('input:checked'),box=>box.value)});
     };
     find('.rc-refresh').onclick=()=>settings();
     manage.onclick=()=>{
+      endQuick();
       managing=!managing;
       if(managing)settings();
       studio.width();
@@ -1152,7 +1312,7 @@ function create(session,show,name){
     watch(12000);
     ws.onopen=async()=>{
       const codec=await window.TSAVRadioCodec?.supported();
-      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,console:true,studio:true,extended64:true,opus:!!codec}));
+      if(current===ws&&current.readyState===WebSocket.OPEN)current.send(JSON.stringify({type:'join',show,key,direct:true,console:true,studio:true,extended64:true,quickWhisper:true,opus:!!codec}));
     };
     ws.onmessage=e=>{if(current===ws)receive(e.data)};
     ws.onclose=e=>{
@@ -1290,7 +1450,10 @@ function create(session,show,name){
           priority:!!speaker.priority});
       }
     }
-    if(!privateCall&&!muted)studio.mix(mix);
+    if(!privateCall&&!muted){
+      studio.mix(mix);
+      for(const link of quickIncoming.values())mix.push({id:link.stream,left:1,right:1,whisper:true});
+    }
     voice.listening=new Set(mix.map(r=>r.id));
     voice.codec?.clear(voice.listening);
     voice.push({mix,buffer:studio.frames(),dynamic:dynamic65.checked,minimum:Number(buffer.value)});
@@ -1350,6 +1513,7 @@ function create(session,show,name){
   find('.rc-codec').onchange=update;
   function usingOpus(){
     if(!opus||find('.rc-codec').value!=='auto'||voice?.pcmOnly)return false;
+    if(quick)return !!quick.opus;
     if(studio?.ifbSend())return studio.ifbSend().opus;
     if(privateVoice()&&call.huddle)return !!call.people?.every(p=>p.opus);
     return privateVoice()?!!online(call.peer)?.opus:members.every(m=>m.opus);
@@ -1394,7 +1558,7 @@ function create(session,show,name){
     readMeter(pcm,bridge.checked?10**(Number(trim.value)/20):1);
     if(usingOpus()){
       try{
-        voice.codec.encode(pcm,id,privateVoice()?call.call:studio.ifbSend()?.call||0,studio.rate()*1000);
+        voice.codec.encode(pcm,id,privateVoice()?call.call:quick?.call||studio.ifbSend()?.call||0,studio.rate()*1000);
         return;
       }catch{codecError(voice)}
     }
@@ -1404,7 +1568,7 @@ function create(session,show,name){
   function writePCM(pcm,id){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
     if(ws.bufferedAmount>=3200){txDrops++;window.TSAVStations?.drop?.(session);return}
-    const exclusive=studio.ifbSend()?.call||(privateVoice()&&call.state==='active'?call.call:0);
+    const exclusive=quick?.call||studio.ifbSend()?.call||(privateVoice()&&call.state==='active'?call.call:0);
     if(exclusive){
       if(pcm.byteLength!==640)return;
       const packet=new Uint8Array(644);
@@ -1417,7 +1581,7 @@ function create(session,show,name){
     if(!tx||tx!==id||!ready||ws?.readyState!==WebSocket.OPEN)return;
     if(ws.bufferedAmount>=3200){txDrops++;window.TSAVStations?.drop?.(session);return}
     const target=new DataView(data.buffer).getUint32(0,true);
-    if(studio.ifbSend()?studio.ifbSend().call===target:
+    if(quick?quick.call===target:studio.ifbSend()?studio.ifbSend().call===target:
         privateVoice()?call.state==='active'&&call.call===target:activeMic()&&target===0)ws.send(data);
   }
   async function startVoice(restoring=false){
@@ -1486,6 +1650,7 @@ function create(session,show,name){
     openingMic=false;update();
   }
   function closeVoice(){
+    quickIncoming.clear();lastTap=null;
     depths65();
     studio?.voiceClosed();
     closePack();
@@ -1504,6 +1669,7 @@ function create(session,show,name){
   }
   listen.onclick=()=>voice?closeVoice():startVoice();
   mute.onclick=()=>{
+    endQuick();quickIncoming.clear();
     muted=!muted;clearAudio();routes();
     if(!muted)voice.ctx.resume().catch(()=>{});
     update();
@@ -1549,6 +1715,7 @@ function create(session,show,name){
   }
   mic.onclick=()=>voice.mic?closeMic():enableMic();
   function press(open=false,urgent=false){
+    if(quick)return;
     if(studio?.ifbSend()||localTest||(urgent&&(!canPriority||studio?.feeding()))||privateVoice()||!voice?.mic||activeMic()||!targets.size||document.hidden)return;
     if(voice.ctx.state!=='running')voice.ctx.resume().catch(()=>{});
     alert.textContent='';
@@ -1563,12 +1730,13 @@ function create(session,show,name){
     voice?.push({token:0});
   }
   function release(){
+    if(quick){endQuick();return}
     if(studio?.ifbSend()){studio.stopIfb();return}
     if(!activeMic()&&!tx)return;
     priority=held=latched=false;silence();
     routes();update();
   }
-  function releaseHold(){if(held||studio?.ifbSend())release()}
+  function releaseHold(){if(held||studio?.ifbSend()||quick)release()}
   live.onclick=()=>latched?release():press(true);
   ptt.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return;
@@ -1905,7 +2073,7 @@ function create(session,show,name){
   }
   loop.onclick=()=>{
     if(localTest){stopTest();return}
-    if(!voice?.mic||call||activeMic()||bridge.checked||document.hidden)return;
+    if(!voice?.mic||call||quick||activeMic()||bridge.checked||document.hidden)return;
     const gain=voice.ctx.createGain();
     gain.gain.value=.25;
     gain.connect(voice.sink||voice.ctx.destination);
@@ -2434,7 +2602,7 @@ function create(session,show,name){
       update();
     }
     function begin(){
-      if(ifbButton.disabled||!voice?.mic||localTest||activeMic()||document.hidden||occupied()||call)return;
+      if(ifbButton.disabled||!voice?.mic||localTest||activeMic()||quick||document.hidden||occupied()||call)return;
       const id=++sequence;
       if(send({type:'ifb',op:'start',requestId:id,peer:ear.value})){
         outgoing={requestId:id,name:online(ear.value)?.name};
@@ -2591,8 +2759,8 @@ function create(session,show,name){
       const limit=Number(at('limit').value)*1000;
       const voices=[...air.values()];
       const long=voices.filter(m=>limit&&now-m.since>=limit);
-      const text=outgoing?'IFB to '+outgoing.name+(tx?' · Live':' · Waiting'):
-        incoming?'IFB from '+incoming.name:long.length?'Open mic · '+long.map(m=>m.name).join(', '):'';
+      const text=quickMessage()||(outgoing?'IFB to '+outgoing.name+(tx?' · Live':' · Waiting'):
+        incoming?'IFB from '+incoming.name:long.length?'Open mic · '+long.map(m=>m.name).join(', '):'');
       if(warning!==text){
         warning=text;guard.hidden=!text;guard.textContent=text;
         statusPack();
@@ -2656,11 +2824,11 @@ function create(session,show,name){
       }
       for(const field of [matrix,find('.rc-buses')])field.toggleAttribute('inert',f||!!outgoing);
       find('.rc-mypreset').hidden=f;
-      source.disabled=!!call||!!incoming||!!outgoing;
+      source.disabled=!!call||!!incoming||!!outgoing||!!quick;
       bus.disabled=label.disabled=f;
       accept.disabled=f||bridge.checked||!!call||!!outgoing;
       ear.disabled=!!outgoing;
-      ifbButton.disabled=!outgoing&&(!ear.value||!!incoming||!!call||f||!voice?.mic||activeMic()||!!localTest||bridge.checked);
+      ifbButton.disabled=!outgoing&&(!ear.value||!!incoming||!!call||f||!voice?.mic||activeMic()||!!localTest||bridge.checked||!!quick);
       ifbButton.textContent=outgoing?'Release IFB':'Hold IFB';
       ifbButton.setAttribute('aria-pressed',String(!!outgoing));
       quality.textContent=adapt.checked?'Automatic · '+['Normal','Moderate','Busy','Constrained'][level]+
@@ -2741,7 +2909,7 @@ function create(session,show,name){
     function selections(){
       const count=at('candidates').querySelectorAll('input:checked').length;
       at('groupcall').textContent='Start group · '+count;
-      at('groupcall').disabled=count<2||count>14||!!call||bridge.checked||studio.busy();
+      at('groupcall').disabled=count<2||count>14||!!call||bridge.checked||studio.busy()||!canWhisper||!!quick||!!quickIncoming.size;
     }
     at('candidates').onchange=selections;
     at('groupcall').onclick=()=>{

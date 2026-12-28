@@ -24,7 +24,7 @@
     <button type="submit" class="wide" id="connect" disabled>Connect</button>
     <p class="error" id="problem" role="alert" hidden></p>
     <button type="button" id="demo" class="link wide"><i data-icon="play"></i>Try offline rehearsal</button>
-    <small class="fine">0.1.0 &nbsp; / &nbsp; Android test build</small>
+    <small class="fine">0.2.0 &nbsp; / &nbsp; Android test build</small>
   </form>
   <div id="connecting" class="sheet" hidden><h2 id="progress"></h2><p class="help" id="why"></p><div id="shows"></div><button class="wide leave">Cancel</button></div>
 </div>
@@ -37,13 +37,15 @@
   <div id="indicators"></div>
   <main id="views">
     <section id="belt">
-      <div class="sectionhead"><h1>Beltpack</h1><button id="mix" class="chip" aria-pressed="false"><i data-icon="sliders"></i>Mix</button></div>
+      <div class="sectionhead"><h1>Beltpack</h1><button id="people" class="chip" aria-pressed="false" aria-controls="team">Whisper</button><button id="mix" class="chip" aria-pressed="false"><i data-icon="sliders"></i>Mix</button></div>
+      <div id="team" hidden></div>
+      <div id="publicBuses">
       <div id="targets"></div>
       <div class="bus legend"><span>Channel</span><span>Listen</span><span>Talk</span></div>
       <div id="buses"></div>
       <p id="beltHelp" class="help"></p>
       <div id="returns"></div>
-      <div id="team"></div>
+      </div>
     </section>
     <section id="messages" hidden>
       <div class="sectionhead"><h1>Messages</h1><span id="count" class="sub"></span></div>

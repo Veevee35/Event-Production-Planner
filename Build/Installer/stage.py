@@ -36,7 +36,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'ShowPlanner/logistics.js','ShowPlanner/logistics.css','ShowPlanner/fieldtools.js','ShowPlanner/fieldtools.css',
 'ShowPlanner/floor.js','ShowPlanner/floor.css',
 'ShowPlanner/engineering.js','ShowPlanner/engineering.css','ShowPlanner/impact.js','ShowPlanner/impact.css',
-'ShowPlanner/office.js','ShowPlanner/office.css','ShowPlanner/server.js','ShowPlanner/server.css','ShowServer/PlannerServer.zip',
+'ShowPlanner/office.js','ShowPlanner/office.css','ShowPlanner/server.js','ShowPlanner/server.css','ShowServer/PlannerServer.zip','ShowServer/PlannerCrew.exe','ShowPlanner/rehearsal69.js',
 'ShowPlanner/changesheets.js','ShowPlanner/changesheets.css','ShowPlanner/seals.js','ShowPlanner/seals.css',
 'ShowPlanner/network.js','ShowPlanner/network.css','ShowPlanner/trace.js','ShowPlanner/trace.css',
 'ShowPlanner/business.js','ShowPlanner/business.css','ShowPlanner/warehouse.js','ShowPlanner/warehouse.css',
@@ -49,7 +49,7 @@ allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSA
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue
-    if rel.parts[0]=='ShowServer' and rel.as_posix()!='ShowServer/PlannerServer.zip':continue
+    if rel.parts[0]=='ShowServer' and rel.as_posix() not in ('ShowServer/PlannerServer.zip','ShowServer/PlannerCrew.exe'):continue
     if path.is_symlink() or not path.resolve().is_relative_to(source): raise RuntimeError(rel)
     if path.suffix.lower() in {'.pdb','.cmd','.bat','.log','.dmp','.tsavmodel','.ps1','.key','.py','.cpp','.crt','.pem'}: raise RuntimeError(rel)
     if path.suffix.lower()=='.tsav' and rel.as_posix() not in required: raise RuntimeError(rel)

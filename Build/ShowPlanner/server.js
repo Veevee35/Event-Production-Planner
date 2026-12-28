@@ -189,7 +189,9 @@ function accepted(id,tag){
   if(s)s.tag=tag;
 }
 function setChannels(id,show){
-  root.TSAVChannels?.set(sessions.get(id)||null,show);
+  const connected=sessions.get(id)||null;
+  const active=root.TSAVRehearsal69?.selection(connected,show)||connected;
+  root.TSAVChannels?.set(active,show);
 }
 async function renew(session,key,current){
   const original=sessions.get(session.id);
@@ -338,6 +340,8 @@ function monitor(session,element,e){
   };
   element.ontoggle=()=>{clearTimeout(timer);if(element.open)void tick()};
 }
+// Picture traffic uses the selected service directly. Never copy frames or pair credentials to a backup.
+function requestAtHome(session,req){return requestAt(session,req,session.origin)}
 function render(ctx,work){
   const {esc:e,show:s,db}=ctx,session=sessions.get(ctx.session?.id);
   const btn=(id,title,primary=false)=>'<button type="button" data-sv="'+e(id)+'" class="'+(primary?'primary':'')+'">'+e(title)+'</button>';
@@ -349,7 +353,7 @@ function render(ctx,work){
   const head='<div class="op-title"><div><h2>Production server</h2><p>Shared bookings, field reports and private client reviews</p></div>';
   if(!session){
     work.innerHTML='<div class="sv">'+head+'</div><div class="op-split">'+
-      box('Connect this desk',ctx.session?'<p>Return from Team sync to your local workspace before signing in.</p>'+btn('file','Team sync'):
+      box('Connect to a shared workspace',ctx.session?'<p>Return from Team sync to your local workspace before signing in.</p>'+btn('file','Team sync'):
       '<p>Use an administrator or planner key. Your local bookings stay on this PC. Check the server address before entering a key.</p>'+
       '<form class="sv-login"><label>Server address<input type="url" required name="origin" value="http://127.0.0.1:8791"></label>'+
       '<label>Backup gateway (optional)<input type="url" name="backup" placeholder="https://standby.example"></label>'+
@@ -357,11 +361,12 @@ function render(ctx,work){
       '<label>Access key<input type="password" required name="key" autocomplete="off" spellcheck="false"></label>'+
       '<label class="row"><input type="checkbox" name="seed"> For a new empty server, copy all local Operations data to it</label>'+
       '<button class="primary">Sign in</button><output role="alert"></output></form>')+
-      box('First connection','<p>Extract PlannerServer.zip from ShowServer in the installation folder. Start the Python server using its README. Use trusted HTTPS for other PCs and phones.</p>'+
+      box('Shared planning','<p>For local comms and rehearsal, use Crew server above. For a separate multi-user workspace, connect to your organization’s Production server.</p>'+
       '<p>Administrators and planners can see all bookings, including finances and pay. Technicians, warehouse users and clients use a phone or browser with a booking-specific key. Reconnect after restarting Planner.</p>'+
       '<p>During an interruption you can keep editing. The desk retries automatically. Sign in with the same server address and key to recover a saved offline draft after restarting.</p><p>Keep the local copy as a backup. Room files, linked media and mail credentials stay on their source PC.</p>')+'</div></div>';
     work.onclick=event=>{if(event.target.closest('[data-sv=file]'))ctx.go('team')};
-    const form=work.querySelector('form');
+    root.TSAVRehearsal69?.mount(ctx,work,null,requestAtHome);
+    const form=work.querySelector('form.sv-login');
     if(form)form.onsubmit=async event=>{
       event.preventDefault();
       const data=new FormData(form),button=form.querySelector('button'),error=form.querySelector('output');
@@ -402,6 +407,7 @@ function render(ctx,work){
     '<p class="sv-status" role="status">Checking for replies…</p><section class="sv-inbox"></section></div>';
   root.TSAVStations?.gatewayLabel?.(session,work.querySelector('.gateway65'));
   if(admin)root.TSAVStations?.mount?.(work.querySelector('.review65'),req=>api(session,req),e);
+  root.TSAVRehearsal69?.mount(ctx,work,session,requestAtHome);
   monitor(session,work.querySelector('.sv-health'),e);
   const panel=work.querySelector('.sv-inbox'),status=work.querySelector('.sv-status');
   let result;

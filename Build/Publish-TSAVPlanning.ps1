@@ -10,6 +10,7 @@ $Server=Join-Path $Windows 'ShowServer'
 New-Item -ItemType Directory -Force -Path $Server | Out-Null
 python -B (Join-Path $Root 'Build/Pack-Server.py') (Join-Path $Server 'PlannerServer.zip')
 if ($LASTEXITCODE) { throw 'Unable to create the optional server kit' }
+& (Join-Path $PSScriptRoot 'Build-CrewHost.ps1') -Output $Server
 New-Item -ItemType Directory -Force -Path $UI | Out-Null
 $Compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $Sdk=Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata" -Directory | Where-Object {$_.Name -like "10.*" -and (Test-Path "$($_.FullName)\Windows.winmd")} | Sort-Object Name -Descending | Select-Object -First 1

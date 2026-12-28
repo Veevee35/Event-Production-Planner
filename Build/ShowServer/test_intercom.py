@@ -63,7 +63,8 @@ class Plans(unittest.TestCase):
         result = self.plan(desk)
         self.assertEqual(set(a['id'] for a in result['accounts']),
                          {self.call('login')['user']['id'],self.planner['id'],tech['id'],shop['id']})
-        self.assertTrue(all(set(a)=={'name','role','id','channels','automatic','priority'} for a in result['accounts']))
+        self.assertTrue(all(set(a)=={'name','role','id','channels','automatic','priority','whisper'} for a in result['accounts']))
+        self.assertTrue(all(a['whisper'] for a in result['accounts']))
         for entry in [tech,shop,other,client]:
             with self.assertRaises(server.Problem) as problem:
                 self.plan(entry['key'],op='add',name='New',version=0)
@@ -107,6 +108,23 @@ class Plans(unittest.TestCase):
         self.assertTrue(self.voice(operator['key'])['priority'])
         self.plan(op='assign',id=operator['id'],channels=None,priority=False,version=2)
         self.assertFalse(self.voice(operator['key'])['priority'])
+
+    def test_whisper_permissions_persist_per_account_and_booking(self):
+        with server.connection(self.path) as db:
+            db.execute('DROP TABLE crew_whisper_denied')
+        server.upgrade(self.path)
+        self.assertTrue(self.voice(self.key)['whisper'])
+        admin = self.call('login')['user']['id']
+        with self.assertRaises(server.Problem):
+            self.plan(op='assign',id=admin,channels=None,version=0,whisper='false')
+        self.plan(self.planner['key'],op='assign',id=admin,channels=None,version=0,whisper=False)
+        self.plan(op='assign',id=admin,channels=['Production'],version=1)
+        server.upgrade(self.path)
+        self.assertFalse(self.voice(self.key)['whisper'])
+        self.assertTrue(self.voice(self.planner['key'])['whisper'])
+        self.assertTrue(next(a for a in self.plan(show='other')['accounts'] if a['id']==admin)['whisper'])
+        self.plan(op='assign',id=admin,channels=None,version=2,whisper=True)
+        self.assertTrue(self.voice(self.key)['whisper'])
 
     def test_upgrade_removal_and_reuse(self):
         self.voice(self.key,'send',channel='Stage',id='line',text='Clear')

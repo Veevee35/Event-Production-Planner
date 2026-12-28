@@ -2,7 +2,19 @@
 
 **Try it offline first.** In the Crew demo, open Monitor. Program and Preview have moving test bars. Choose Camera, select **Use PGM**, then tap **Take preview**. The camera you selected should move from red On air to green Preview. This cut only affects the local demo. Live tally is an independent signal from the booking's director.
 
-## Connect a phone to a show
+## Follow the Windows 3D rehearsal
+
+1. Open or create a booking in **Show operations**. Use **Crew server** to host it and pair each phone, or connect the desk and phones to the same supported production booking. For field users, confirm a field guide is published. See the **Connect EPP Crew** walkthrough in the kit.
+2. Open the design containing the camera switcher. If the booking has a saved design link, open that exact project. For an unlinked booking, check the name of the open room before sharing it.
+3. In **Crew server**, click **Refresh**, select the **Camera switcher** and choose **Link rehearsal**. Keep Show operations and the room open. Confirm that the frame counter advances. One switcher can publish to a booking at a time.
+4. On the phone open **Monitor**. Leave the source boxes blank. **Program** and **Preview** show the switcher outputs. **Camera** shows Program with tally for the camera you select. **Multiview** follows the shared grid. Double-tap a tile to enlarge it and tap **Full grid** to return. Change sources on the Windows switcher to check that pictures and tally follow.
+5. Select **Stop rehearsal** on Windows to stop sharing pictures. Changing the booking or project may also stop the return. Link it again when ready. Audio and text use their own connection.
+
+The linked return uses silent JPEG frames. Program and Preview are each 640 × 360. Multiview is 1280 × 720. The desk targets about six updates per second, with actual timing dependent on rendering and network load. Use it for framing and routing checks. Monitor intercom or the separate program audio return for sound. Do not rely on this preview to judge lip sync or frame-accurate cuts.
+
+If **Waiting for rehearsal** persists, confirm the same booking is selected, verify the switcher is ready, and check for an advancing frame count. The standalone practice room and older servers do not supply a 3D return. An external source overrides the linked feed for that view. Clear the address and tap **Apply sources** to follow the rehearsal again.
+
+## Optional external video sources
 
 1. Join the booking and open **Monitor > Video sources**. Enter the trusted HTTPS URL of each available video return. Use direct streams with a certificate valid on this phone. Keep the crew access key out of video addresses. The phone holds the addresses in memory for this session.
 2. Choose a format or use Auto. A path ending in `/whep` selects receive-only WebRTC. A `.mp4` path selects a looping video file. Other paths use MJPEG. Tap **Apply sources**.
@@ -11,7 +23,7 @@
 5. **Audio off** is the default on each new source. For MP4 or WHEP with embedded audio, use a headset and tap it to enable sound. The level drops to 20% during an IFB interruption. Avoid doubling the same feed through intercom. MJPEG is silent. A separate intercom monitor is available for program confidence audio, with no frame synchronization to MJPEG.
 6. To disconnect a feed, open **Video sources**, remove its address and tap **Apply sources**. **Clear** removes all addresses. Changing tabs or hiding the app stops video to conserve bandwidth. Reload a failed stream after restoring the network. Verify motion visually on MJPEG because a stalled feed can hold its last frame.
 
-The booking server distributes intercom audio, messages and tally. Supply picture separately through a video encoder, an existing stream, or one of the optional tools below. WHEP requires an HTTPS endpoint that accepts a complete SDP offer, answers with a 201 SDP response and permits cross-origin requests from `https://appassets.androidplatform.net`. Use a reachable network path to the WebRTC sender. This receiver has no TURN configuration. MP4 and WHEP playback depend on the device's codecs. There is no transmitter control in Monitor.
+An external return can come from a video encoder, an existing stream, or one of the optional tools below. WHEP requires an HTTPS endpoint that accepts a complete SDP offer, answers with a 201 SDP response and permits cross-origin requests from `https://appassets.androidplatform.net`. Use a reachable network path to the WebRTC sender. This receiver has no TURN configuration. MP4 and WHEP playback depend on the device's codecs. There is no transmitter control in Monitor.
 
 ## Optional motion test on a private LAN
 

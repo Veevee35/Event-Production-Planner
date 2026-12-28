@@ -47,6 +47,10 @@ private:
     TWeakPtr<SWindow> BeltpackWindow;
     void CloseBeltpack();
     TSharedPtr<struct FTSAVDeskMicrophone> DeskMicrophone;
+    friend struct FTSAVCrewVideo;
+    TSharedPtr<struct FTSAVCrewVideoLease> CrewVideoLease;
+    TSharedPtr<struct FTSAVCrewHost> CrewHost;
+    int32 CrewVideoSequence=0;
     void PumpDeskMicrophone();
     bool ControlDeskMicrophone(const TSharedPtr<FJsonObject>& Request,TSharedRef<FJsonObject> Out);
     bool HandleSchedule(const FString& Path,const FString& Body,TSharedRef<FJsonObject> Out,int32& Code);

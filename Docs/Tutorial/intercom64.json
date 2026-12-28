@@ -20,7 +20,7 @@
       },
       {
         "title": "Call or send text",
-        "body": "Confirm the resolved recipient under **To**. Use **Whisper mode** for private audio with an available operator or send a direct message. After a handoff, select the role again and verify the new name."
+        "body": "Confirm the resolved recipient under **To**. With both stations in voice, use **Hold to Whisper** or send a direct message. After a handoff, select the role again and verify the new name."
       }
     ],
     "check": "Confirm that only the current operator receives the new message. Previous private threads remain with the original accounts."

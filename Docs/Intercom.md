@@ -30,7 +30,15 @@ The beltpack has no account key, audio device or independent server session. The
 
 ## Whisper while monitoring a cue
 
-In **Direct**, select an online person with at least one shared channel assignment. Choose **Whisper mode**. The caller leaves group audio. The person receiving the invitation leaves group audio only on **Accept**. Both microphones start off. Each person can choose **Enable mic** when ready.
+On Windows, choose **Crew channels > Join > Join voice** and **Enable mic**. Both people need a shared channel assignment and **Receive Whispers** enabled. Hold a name under **Whisper**. On EPP Crew for Android use **Beltpack > Whisper** and hold the key beside the person. Only the selected person hears you. Both stations keep their usual channel mix. The recipient can use your Whisper key to answer privately. Ordinary talk still goes to crew.
+
+Double-click or double-tap to latch and press once more to mute. On Windows, Space holds the focused key and Enter toggles it. Release, loss of access or disconnection leaves the sending mic off. Check the destination before reopening the crew mic. Program inputs and external bridges cannot Whisper.
+
+Under **Manage > Assign crew**, save **Allow starting Whispers and private calls** for each operator. This covers ringing invitations and temporary group invitations too. Revocation stops private voice initiated by the operator, while still allowing incoming audio and direct text. New phone keys require an explicit grant when pairing. Turning off **Receive Whispers** at a station disables Whisper in both directions there.
+
+## Start a ringing conversation
+
+In **Direct**, select an online person with at least one shared channel assignment. Choose **Private call**. The caller leaves group audio. The person receiving the invitation leaves group audio only on **Accept**. Both microphones start off. Each person can choose **Enable mic** when ready.
 
 Crew monitoring starts off for every private call. Check **Listen to crew at 25%** and open **Monitor channels** to choose departments. Your existing mixer settings apply before the reduction. Ask a third person to call a test cue. Only the caller who enabled monitoring hears the additional cue. Crew channels never receive the private mic. **End** returns both people to text with microphones off. Rejoin voice explicitly. A lost connection or removal of the last shared assignment ends the call.
 

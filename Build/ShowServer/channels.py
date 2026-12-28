@@ -179,6 +179,8 @@ class Whisper:
 
 
 SCHEMA64 = """
+CREATE TABLE IF NOT EXISTS crew_whisper_denied(
+ booking TEXT NOT NULL, account TEXT NOT NULL, PRIMARY KEY(booking,account));
 CREATE TABLE IF NOT EXISTS crew_station64(
  booking TEXT NOT NULL, account TEXT NOT NULL, station TEXT NOT NULL,
  PRIMARY KEY(booking,account), UNIQUE(booking,station));
@@ -196,10 +198,10 @@ CREATE TABLE IF NOT EXISTS crew_receipt64(
 
 def clear64(db, show=None, channel=None, account=None):
     if account is not None:
-        for table in ('crew_shift64','crew_station64'):
+        for table in ('crew_shift64','crew_station64','crew_whisper_denied'):
             db.execute(f'DELETE FROM {table} WHERE account=?', (account,))
     elif channel is None:
-        for table in ('crew_shift64','crew_station64','crew_receipt64','crew_notice64'):
+        for table in ('crew_shift64','crew_station64','crew_receipt64','crew_notice64','crew_whisper_denied'):
             db.execute(f'DELETE FROM {table} WHERE booking=?', (show,))
     else:
         db.execute('DELETE FROM crew_receipt64 WHERE booking=? AND seq IN '
@@ -457,11 +459,39 @@ class Huddle:
                 other.enqueue(packet,now,self)
 
 
+class QuickWhisper:
+    """One outgoing key per station, independent incoming streams, no bus changes."""
+    def __init__(self, sender, target, request):
+        self.sender, self.target, self.request = sender, target, request
+        self.id = 0xc0000000 | (next(_calls) & 0x3fffffff)
+        self.stream = next(_streams) % 0xffffffff or 0xffffffff
+        sender.outgoing = self
+        target.incoming.add(self)
+        for peer, other, mode in ((target, sender, 'listen'), (sender, target, 'talk')):
+            peer.enqueue(event('quickWhisper', mode=mode, call=self.id, stream=self.stream,
+                               requestId=request, peer=other.user['id'], name=other.user['name'], opus=other.opus))
+
+    @staticmethod
+    def allowed(a, b):
+        return (a.can_whisper and a.accept_quick and b.accept_quick and a is not b
+                and not a.allowed.isdisjoint(b.allowed) and not a.talk
+                and not (a.final or b.final or a.call or b.call or a.feed or b.feed or a.bridge or b.bridge)
+                and not (a.ifb and a.ifb.sender is a)
+                and min(a.user['expires'], b.user['expires']) > time.time())
+
+    def end(self):
+        self.sender.outgoing = None
+        self.target.incoming.remove(self)
+        self.target.purge()
+        for peer in (self.sender, self.target):
+            peer.enqueue(event('quickWhisper', mode='end', call=self.id, requestId=self.request))
+
+
 class Foldback:
     """A momentary one-way interrupt. No return capture or normal voice bus."""
     def __init__(self, sender, target, request):
         self.sender, self.target = sender, target
-        self.id = 0x80000000 | (next(_calls) & 0x7fffffff)
+        self.id = 0x80000000 | (next(_calls) & 0x3fffffff)
         self.stream = next(_streams) % 0xffffffff or 0xffffffff
         self.deadline = time.monotonic() + 30
         sender.ifb = target.ifb = self
@@ -504,7 +534,7 @@ class Room:
         for peer in self.users.values():
             visible = peer.allowed
             # Two people with no assignments must each see only themselves.
-            group = (visible or peer, peer.studio)
+            group = (visible or peer, peer.studio, peer.quick)
             if group not in packets:
                 members = [dict(id=i, name=p.user['name'], stream=p.stream, direct=p.direct,
                                 opus=p.opus, priority=p.priority and not visible.isdisjoint(p.talk),
@@ -512,6 +542,9 @@ class Room:
                                 talk=[c for c in p.talk if c in visible])
                            for i, p in self.users.items()
                            if p is peer or not visible.isdisjoint(p.allowed)]
+                if peer.quick:
+                    for member in members:
+                        member['quickWhisper'] = self.users[member['id']].accept_quick
                 if peer.studio:
                     for member in members:
                         station = self.users[member['id']]
@@ -605,7 +638,7 @@ def restore_plan(db, req, show, names, crew, assigned, priority_ids, need):
                 db.execute('DELETE FROM channel_priority WHERE booking=? AND account=?', (show,identity))
 
 
-def configure(path, show, version, channels, assignments, priority_ids=(), replacement=None):
+def configure(path, show, version, channels, assignments, priority_ids=(), replacement=None, denied=()):
     """Apply a committed catalog immediately. Grants never open the mic."""
     scope = path.resolve(), show
     with _lock:
@@ -631,6 +664,7 @@ def configure(path, show, version, channels, assignments, priority_ids=(), repla
             peer.listen = [c for c in peer.listen if c in allowed]
             peer.talk = [c for c in peer.talk if c in allowed]
             peer.can_priority = peer.user['role'] in ('admin', 'planner') or identity in priority_ids
+            peer.can_whisper = identity not in denied
             if peer.priority and (not peer.can_priority or not peer.talk):
                 peer.talk = []
                 peer.priority = False
@@ -643,7 +677,12 @@ def configure(path, show, version, channels, assignments, priority_ids=(), repla
                 peer.talk = []
             if peer.ifb and not peer.ifb.valid():
                 peer.ifb.end()
-            if isinstance(peer.call,Huddle):
+            if peer.outgoing and (replacement in (peer.user['id'],peer.outgoing.target.user['id'])
+                                  or not QuickWhisper.allowed(peer, peer.outgoing.target)):
+                peer.outgoing.end()
+            if peer.call and not peer.call.caller.can_whisper:
+                peer.call.end('Whisper permission changed')
+            elif isinstance(peer.call,Huddle):
                 if not peer.call.valid():
                     peer.call.end('Channel access changed')
             elif peer.call and peer.allowed.isdisjoint(peer.call.other(peer).allowed):
@@ -706,6 +745,9 @@ class Peer:
         self.call = None
         self.extended = False
         self.direct = False
+        self.quick = self.accept_quick = self.can_whisper = False
+        self.outgoing = None
+        self.incoming = set()
         self.priority = self.can_priority = self.opus = False
         self.channel = None
         self.checking = False
@@ -758,6 +800,8 @@ class Peer:
                 return self.call is source and source.active
             if isinstance(source, Foldback):
                 return self.ifb is source
+            if isinstance(source, QuickWhisper):
+                return source in self.incoming
             if isinstance(source, Peer):
                 return self.hears_program(source)
             if isinstance(source, int):
@@ -771,6 +815,8 @@ class Peer:
         self.enqueue(event('error', request=request, message=message, **extra))
 
     def catalog(self, **extra):
+        if self.quick:
+            extra['canWhisper'] = self.can_whisper
         self.enqueue(event('catalog', channels=self.channels, version=self.version,
                            channel=self.channel, listen=self.listen, talk=self.talk,
                            canPriority=self.can_priority, **extra))
@@ -780,6 +826,7 @@ class Peer:
             if self.recorder:
                 self.recorder.note(self.user,'Communications','Intercom disconnected',self.scope[1][:10])
             del self.room.users[self.user['id']]
+            self.stop_quick()
             if self.ifb:
                 self.ifb.end()
             if self.room.tally_owner is self:
@@ -832,6 +879,7 @@ class Peer:
             raise ProtocolError(4003)
         self.scope = self.path, show
         self.direct = req.get('direct') is True
+        self.quick = self.direct and req.get('quickWhisper') is True
         self.console = req.get('console') is True
         self.studio = self.console and req.get('studio') is True
         self.extended = self.studio and req.get('extended64') is True
@@ -846,7 +894,9 @@ class Peer:
                 return
             # Serializing a full history must not stall audio in other rooms.
             self.can_priority = result['user']['role'] in ('admin','planner') or result.get('priority') is True
+            self.can_whisper = result.get('whisper', True) is True
             history = event('ready', direct=True, opus=self.opus, canPriority=self.can_priority,
+                            **({'canWhisper': self.can_whisper} if self.quick else {}),
                             **({'console': True} if self.console else {}),
                             **({'extended64': True} if self.extended else {}),
                             **({'studio': True} if self.studio else {}),
@@ -937,7 +987,9 @@ class Peer:
 
     def leave_buses(self):
         self.priority = False
-        if self.talk or self.listen or self.programs or self.accept_ifb:
+        if self.talk or self.listen or self.programs or self.accept_ifb or self.accept_quick:
+            self.accept_quick = False
+            self.stop_quick()
             self.programs = frozenset()
             self.accept_ifb = False
             self.talk = []
@@ -976,7 +1028,7 @@ class Peer:
                 return self.error('whisper','Choose 2 to 14 other operators and leave any current call or feed.',**context)
             guests = [self.room.users.get(i) for i in ids]
             if (any(not p or p.final or not p.direct or not p.extended or p.user['expires']<=time.time()
-                    or p.feed or p.ifb or p.bridge or p.call for p in guests)
+                    or p.feed or p.ifb or p.bridge or p.call or p.outgoing or p.incoming for p in guests)
                     or not self.allowed.intersection(*(p.allowed for p in guests))):
                 return self.error('whisper','Select available crew with a common assigned channel.',**context)
             Huddle(self,guests)
@@ -1003,6 +1055,29 @@ class Peer:
         return self.call and (self.call.active or self.call.caller is self)
 
 
+    def stop_quick(self):
+        if self.outgoing:
+            self.outgoing.end()
+        for link in list(self.incoming):
+            link.end()
+
+    def quick_control(self, req):
+        request, call = req.get('requestId'), req.get('call')
+        if req.get('op') == 'end':
+            link = self.outgoing
+            if link and (type(call) is int and call == link.id or
+                         call is None and type(request) is int and request == link.request):
+                link.end()
+            return
+        key = req.get('peer')
+        target = self.room.users.get(key) if isinstance(key,str) else None
+        if (req.get('op') != 'start' or type(request) is not int or request < 0
+                or type(req.get('version')) is not int or req['version'] != self.version
+                or self.outgoing or not target or not QuickWhisper.allowed(self, target)):
+            return self.error('quickWhisper', 'Whisper unavailable. Check permission and voice connection.',
+                              requestId=request if type(request) is int else None)
+        QuickWhisper(self, target, request)
+
     def whisper(self, req):
         op, call = req.get('op'), self.call
         context = {'op': op} if op in ('invite', 'accept', 'decline', 'end') else {}
@@ -1010,6 +1085,8 @@ class Peer:
             context['call'] = req['call']
         if call and (call.expired() or self.call is not call):
             return
+        if op == 'invite' and (not self.can_whisper or self.outgoing or self.incoming):
+            return self.error('whisper', 'Check Whisper permission or finish current Whisper.', **context)
         if req.get('huddle') is True or isinstance(call,Huddle):
             return self.huddle(req,context)
         if op=='invite' and 'version' in req and req['version']!=self.version:
@@ -1021,7 +1098,7 @@ class Peer:
             identity = req.get('peer')
             target = self.room.users.get(identity) if isinstance(identity, str) else None
             if (not target or target is self or target.final or not target.direct
-                    or target.feed or target.bridge or target.ifb
+                    or target.feed or target.bridge or target.ifb or target.outgoing or target.incoming
                     or self.allowed.isdisjoint(target.allowed)
                     or min(self.user['expires'], target.user['expires']) <= time.time()):
                 self.error('whisper', 'This crew member is unavailable.', **context)
@@ -1127,7 +1204,7 @@ class Peer:
         key = req.get('peer')
         target = self.room.users.get(key) if isinstance(key, str) else None
         if (req.get('op') != 'start' or type(req.get('requestId')) is not int
-                or not self.can_priority or self.ifb or self.talk or self.call or self.bridge or self.feed
+                or not self.can_priority or self.ifb or self.talk or self.call or self.bridge or self.feed or self.outgoing
                 or not target or target is self or target.ifb or target.call or target.final
                 or target.bridge or target.feed or not target.accept_ifb
                 or self.allowed.isdisjoint(target.allowed) or target.user['expires'] <= time.time()):
@@ -1186,6 +1263,8 @@ class Peer:
                 return
             if kind in ('tally', 'ifb'):
                 return self.studio_control(req)
+            if kind == 'quickWhisper':
+                return self.quick_control(req)
             if kind in ('beacon', 'roll', 'confirmSignal', 'probe'):
                 return self.control(req)
             if kind in DIRECT or kind == 'whisper':
@@ -1213,6 +1292,8 @@ class Peer:
                 raise ProtocolError(1008)
             listen, talk = req.get('listen'), req.get('talk')
             ack = {'requestId': req['requestId']} if type(req.get('requestId')) is int else {}
+            if self.outgoing and talk:
+                return self.error('route', 'Release Whisper before talking to channels.', **ack)
             if 'monitor' in req:
                 # A late monitor command must never turn crew voice back on.
                 if (not isinstance(self.call,Whisper) or not self.call.active or type(req['monitor']) is not int
@@ -1246,6 +1327,10 @@ class Peer:
                 self.leave_buses()
                 return
             previous = self.listen
+            self.accept_quick = (self.quick and req.get('quickWhisper') is True
+                                 and not (self.feed or self.bridge or self.in_private()))
+            if not self.accept_quick:
+                self.stop_quick()
             self.listen, self.talk = listen, talk
             self.priority = priority
             if priority:
@@ -1285,6 +1370,12 @@ class Peer:
                 if len(data) == 644 or compressed and any(data[:4]):
                     # A tagged packet is private or discarded, even if it
                     # arrives after hangup, channel rejoin or a new call.
+                    if self.outgoing:
+                        link = self.outgoing
+                        if (link.id == int.from_bytes(data[:4], 'little')
+                                and QuickWhisper.allowed(self, link.target) and (not compressed or link.target.opus)):
+                            link.target.enqueue(frame(2, struct.pack('<I', link.stream) + data[4:]), now, link)
+                        return
                     if self.ifb:
                         link = self.ifb
                         if link.sender is self and link.id == int.from_bytes(data[:4], 'little'):
@@ -1304,7 +1395,7 @@ class Peer:
                                 and not self.allowed.isdisjoint(other.allowed)):
                             other.enqueue(frame(2, self.header + data[4:]), now, call)
                     return
-                if self.in_private():
+                if self.in_private() or self.outgoing:
                     return
                 if self.talk and not self.final:
                     packet = frame(2, self.header + (data[4:] if compressed else data))

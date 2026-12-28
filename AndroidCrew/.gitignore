@@ -1,0 +1,14 @@
+/out/
+/lib/
+/signing/
+*.apk
+*.p12
+*.jks
+*.keystore
+*.idsig
+*.zip
+*.whl
+*.jar
+*.pem
+*.sqlite3*
+local.properties

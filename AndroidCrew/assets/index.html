@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="theme-color" content="#0a101a">
+<title>EPP Crew</title>
+<link rel="stylesheet" href="crew.css"><link rel="stylesheet" href="monitor.css">
+<script defer src="jsQR.js"></script><script defer src="monitor.js"></script><script defer src="demo.js"></script><script defer src="crew.js"></script>
+</head><body>
+<div id="entry">
+  <div class="hero">
+    <div class="brand"><img src="AppIcon.png" alt=""><div><strong>EPP <span>Crew</span></strong><small>Event Production Planner</small></div></div>
+    <svg id="wave" viewBox="0 0 360 74" width="100%" aria-hidden="true"></svg>
+  </div>
+  <form id="login">
+    <h1>Join your crew</h1>
+    <p class="help">Scan the pairing code on the show computer or use the details from your lead.</p>
+    <button type="button" id="scan" class="primary wide"><i data-icon="qr"></i>Scan pairing code</button>
+    <div class="rule">or enter details</div>
+    <label for="address">Production server</label><input id="address" placeholder="https://planner.example.com:8791" required type="url" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <label for="key">Crew access key</label><input id="key" placeholder="Your private key" type="password" required autocomplete="off" maxlength="100">
+    <div id="paired" class="hint" hidden></div>
+    <button type="submit" class="wide" id="connect" disabled>Connect</button>
+    <p class="error" id="problem" role="alert" hidden></p>
+    <button type="button" id="demo" class="link wide"><i data-icon="play"></i>Try offline rehearsal</button>
+    <small class="fine">0.1.0 &nbsp; / &nbsp; Android test build</small>
+  </form>
+  <div id="connecting" class="sheet" hidden><h2 id="progress"></h2><p class="help" id="why"></p><div id="shows"></div><button class="wide leave">Cancel</button></div>
+</div>
+<div id="live" hidden>
+  <header id="statusbar">
+    <div class="brand"><img src="AppIcon.png" alt=""><div><strong id="title">EPP Crew</strong><small id="identity"></small></div></div>
+    <button id="settings" aria-label="Session and audio"><span id="link"></span><i data-icon="settings"></i></button>
+  </header>
+  <div class="stripe" id="offline" hidden>Rehearsal &nbsp; · &nbsp; Simulated audio and crew</div>
+  <div id="indicators"></div>
+  <main id="views">
+    <section id="belt">
+      <div class="sectionhead"><h1>Beltpack</h1><button id="mix" class="chip" aria-pressed="false"><i data-icon="sliders"></i>Mix</button></div>
+      <div id="targets"></div>
+      <div class="bus legend"><span>Channel</span><span>Listen</span><span>Talk</span></div>
+      <div id="buses"></div>
+      <p id="beltHelp" class="help"></p>
+      <div id="returns"></div>
+      <div id="team"></div>
+    </section>
+    <section id="messages" hidden>
+      <div class="sectionhead"><h1>Messages</h1><span id="count" class="sub"></span></div>
+      <div class="twocol"><button id="groups" class="chip">Channels</button><button id="direct" class="chip">Direct</button></div>
+      <select id="recipient" aria-label="Conversation"></select>
+      <div id="private"></div><div id="thread" aria-live="polite"></div>
+      <form id="composer"><input id="text" maxlength="1000" autocomplete="off" placeholder="Message" aria-label="Message"><button class="primary" id="send" aria-label="Send message"><i data-icon="send"></i></button></form>
+    </section>
+    <section id="monitor" hidden></section>
+    <section id="cues" hidden>
+      <div class="sectionhead"><h1>Show cues</h1></div>
+      <label for="department">Your department</label>
+      <select id="department"></select>
+      <div id="rundown"></div>
+    </section>
+  </main>
+  <footer>
+    <div id="targetbar"><span id="destination"></span><span id="audioRoute"></span></div>
+    <div id="talkbar">
+      <button id="hold"><i data-icon="mic"></i><span id="talklabel">Hold to talk</span></button>
+      <button id="latch"><i data-icon="lock"></i><span id="latchlabel">Latch</span></button>
+      <button id="priority" hidden aria-label="Hold priority talk"><i data-icon="bolt"></i>Priority</button>
+    </div>
+    <nav>
+      <button data-tab="belt"><i data-icon="headset"></i>Beltpack</button>
+      <button data-tab="messages"><i data-icon="chat"></i>Messages<span id="unread" hidden></span></button>
+      <button data-tab="monitor"><i data-icon="monitor"></i>Monitor</button>
+      <button data-tab="cues"><i data-icon="list"></i>Cues</button>
+    </nav>
+  </footer>
+</div>
+<dialog id="options">
+  <div class="sectionhead"><h2>Session &amp; audio</h2><button class="chip" id="done">Done</button></div>
+  <div id="device"></div>
+  <button class="wide" id="licenses">Open-source licenses</button>
+  <button class="wide leave danger" id="disconnect">Disconnect</button>
+</dialog>
+<dialog id="scanner">
+  <h2>Scan pairing code</h2>
+  <div id="finder"><video id="camera" autoplay muted playsinline></video></div>
+  <p class="help">Only scan a code from your trusted show computer. Confirm the server before connecting.</p>
+  <button id="cancelCamera" class="wide">Cancel</button>
+</dialog>
+<dialog id="legal"><button id="closeLegal">Done</button><pre></pre></dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

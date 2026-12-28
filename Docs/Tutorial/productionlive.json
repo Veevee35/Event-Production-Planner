@@ -211,8 +211,8 @@
     "id": "continuity",
     "title": "Rehearse a connection failure",
     "intro": "Practice recovering a desk and switching to the standby before relying on the server at a show.",
-    "image": "Server6.png",
-    "caption": "Use the production server connection for monitoring and recovery.",
+    "image": "Desk-continuity.png",
+    "caption": "In this sample dashboard the secondary is caught up. Check revision, round trip and queued packets again after switching servers.",
     "steps": [
       {
         "title": "Check status",

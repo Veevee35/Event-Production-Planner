@@ -33,8 +33,8 @@
     "id": "assets",
     "title": "Check individual units out and back in",
     "intro": "Track two receivers through a practice checkout. Record a damaged return to see how it affects availability.",
-    "image": "Warehouse6.png",
-    "caption": "Inventory holds the product quantity. Assets & returns identifies which units travel.",
+    "image": "Desk-assets.png",
+    "caption": "Choose an operation and scan a barcode or serial number. Each unit has its own status, location and history.",
     "steps": [
       {
         "title": "Register a barcode",
@@ -63,8 +63,8 @@
     "id": "kits",
     "title": "Build a reusable packed kit",
     "intro": "Create a wireless rack package once and add complete copies to selected bookings.",
-    "image": "Warehouse6.png",
-    "caption": "Use products from the shared warehouse for each component in a kit.",
+    "image": "Desk-kits.png",
+    "caption": "The wireless microphone rack and camera package list their equipment, cables and accessories. Add to show reserves a whole kit.",
     "steps": [
       {
         "title": "Start the package",
@@ -93,8 +93,8 @@
     "id": "seals",
     "title": "Seal and return a packed case",
     "intro": "Verify the contents of a packed kit, print one case label and handle substitutions without losing the unit history.",
-    "image": "Warehouse6.png",
-    "caption": "Use a packed kit or truck case with tagged gear before opening Sealed cases.",
+    "image": "Desk-seals.png",
+    "caption": "A single seal covers four tagged units and the counted stock in the wireless microphone rack. Use Contents to check the pack.",
     "steps": [
       {
         "title": "Choose the case",
@@ -123,8 +123,8 @@
     "id": "maintenance",
     "title": "Record a repair and restore stock",
     "intro": "Keep a returned receiver out of availability until a technician verifies its repair.",
-    "image": "Warehouse6.png",
-    "caption": "Each service ticket follows a registered unit in warehouse inventory.",
+    "image": "Desk-maintenance.png",
+    "caption": "The open repair ticket for light LX-201 lists the assigned technician and the $180 spent on parts.",
     "steps": [
       {
         "title": "Find the receiver",
@@ -149,8 +149,8 @@
     "id": "holds",
     "title": "Manage a tentative equipment request",
     "intro": "Two shows need the same receivers. Hold a quantity while a client decides, then release it or confirm the booking.",
-    "image": "Warehouse6.png",
-    "caption": "The show’s dates and owned draw determine which bookings compete for inventory.",
+    "image": "Desk-holds.png",
+    "caption": "The video team has a tentative hold on two telephoto lenses. Use Renew, Confirm or Release before it expires.",
     "steps": [
       {
         "title": "Prepare a dated pull",
@@ -179,8 +179,8 @@
     "id": "counts",
     "title": "Audit stock with a blind cycle count",
     "intro": "Reconcile shelf quantities against the register while keeping expected counts hidden from the counter.",
-    "image": "Warehouse6.png",
-    "caption": "A count starts with one product that already has an owned quantity in Inventory.",
+    "image": "Desk-counts.png",
+    "caption": "Sam has scanned two tags on the lighting shelf. The expected quantity stays hidden until reconciliation.",
     "steps": [
       {
         "title": "Choose a product",
@@ -209,8 +209,8 @@
     "id": "supplies",
     "title": "Issue consumables and reverse unused quantities",
     "intro": "Track AA batteries bought for $1 each, issue 16 to a show and return four unused batteries.",
-    "image": "Warehouse6.png",
-    "caption": "Track batteries and tape separately from returnable equipment in the Warehouse section.",
+    "image": "Desk-supplies.png",
+    "caption": "The warehouse list shows stock on hand. The show below records the batteries and tape issued to each department.",
     "steps": [
       {
         "title": "Set an opening balance",
@@ -273,8 +273,8 @@
     "id": "picking",
     "title": "Stage a pull in warehouse order",
     "intro": "Use truck departures, aisle and shelf to route a pick, then hand off staged units for checkout.",
-    "image": "Fleet6.png",
-    "caption": "Assign packed cases to departures in Truck runs before starting the picking route.",
+    "image": "Desk-picking.png",
+    "caption": "Follow the shelf locations for Truck 2. The Picked column records how many units are ready at each stop.",
     "steps": [
       {
         "title": "Choose a run",

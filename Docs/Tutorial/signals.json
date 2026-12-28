@@ -37,8 +37,8 @@
     "id": "printers",
     "title": "Calibrate a thermal label printer",
     "intro": "Measure a reference strip and verify a single A and B pair before committing a roll of tape.",
-    "image": "Labels6.png",
-    "caption": "The active booking uses its own copy of the printer settings for cable labels.",
+    "image": "Desk-printers.png",
+    "caption": "The printer profile corrects a 98.5 mm test strip. Use the sample labels to verify both ends of the same cable.",
     "steps": [
       {
         "title": "Create a profile",
@@ -71,8 +71,8 @@
     "id": "labels",
     "title": "Print both ends and record line checks",
     "intro": "Use one identifier on two distinct end labels. Record a test against the current route so a repatch gets another check.",
-    "image": "Labels6.png",
-    "caption": "Filter the patch list before exporting label pairs. The line check accepts either end or a typed cable ID.",
+    "image": "Desk-labels.png",
+    "caption": "Select a cable in the patch list to preview its A and B labels. Each label identifies the other end of the run.",
     "steps": [
       {
         "title": "Choose the booking",
@@ -211,8 +211,8 @@
     "id": "outage",
     "title": "Rehearse a power or signal loss",
     "intro": "Trace how a failed source can interrupt other departments, even when their equipment still has power.",
-    "image": "power.png",
-    "caption": "Saved service and breaker assignments provide the starting point for the Power loss scenario.",
+    "image": "Desk-outage.png",
+    "caption": "Simulating a stage power failure cuts power to the switcher. The processor and LED wall then lose their signal.",
     "steps": [
       {
         "title": "Refresh the design",
@@ -241,8 +241,8 @@
     "id": "returns",
     "title": "Build separate mix-minus returns",
     "intro": "Give each remote guest a return mix that includes the room and other participants while excluding their own delayed voice.",
-    "image": "Audio.png",
-    "caption": "Plan the local audio system first. Use Mix-minus to document the individual sends to each remote destination.",
+    "image": "Desk-returns.png",
+    "caption": "Each row shows what one guest hears. The diagonal switches keep each guest’s own microphone out of their return.",
     "steps": [
       {
         "title": "Define the room bus",
@@ -305,8 +305,8 @@
     "id": "lipsync",
     "title": "Measure lip-sync at each destination",
     "intro": "Use a shared flash and click to compare picture and audio arrival, then document the correction and retest.",
-    "image": "Timeline.png",
-    "caption": "Use the same reference cue on each pass. Record measured arrival times separately for each destination in Lip-sync.",
+    "image": "Desk-lipsync.png",
+    "caption": "The confidence monitor is aligned. The webcast audio arrives 22 ms late and the main screen audio arrives 40 ms early.",
     "steps": [
       {
         "title": "Choose the reference",

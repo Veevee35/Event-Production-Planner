@@ -3,8 +3,9 @@
     "id": "crew69",
     "title": "Invite crew by email or printed QR card",
     "intro": "Start a rehearsal with one Windows host and a second station on Android or Windows. The built-in server shares the selected booking's crew room. Your calendar, 3D file and budgets stay on the PC.",
-    "image": "Intercom.png",
-    "caption": "Use the desk intercom for the first line check. The Listen column controls what you hear. Talk controls where your mic goes.",
+    "image": "Crew-server.png",
+    "caption": "Choose the booking on the Crew page. Choose Pair phone to make an invitation and Copy info to share it by email.",
+    "gallery": [{"image": "Crew-join.png", "caption": "On a second Windows PC, choose Join crew server and paste the invitation from the host."}],
     "steps": [
       {
         "title": "Find Crew",
@@ -49,8 +50,9 @@
     "id": "monitor69",
     "title": "Follow a 3D camera cut on your phone",
     "intro": "Give a camera operator a picture of the rehearsal and an on-air indicator. Start with a paired EPP Crew phone and a Windows room with at least two camera inputs.",
-    "image": "Multiview.png",
-    "caption": "Compare the desktop Multiview with the phone. Program is the live shot and Preview is the next shot.",
+    "image": "Crew-live.png",
+    "caption": "Switch on Rehearsal mode and check the live status for Program and Preview before checking the phone.",
+    "gallery": [{"image": "Multiview.png", "caption": "Compare the desktop Multiview with the phone. Program is the live shot and Preview is the next shot."}],
     "steps": [
       {
         "title": "Prepare two shots",
@@ -79,8 +81,8 @@
     "id": "server",
     "title": "Start a shared production server",
     "intro": "Try two operators on a practice booking. The server stores Operations in a central SQLite database. Planner still opens your local calendar when it starts.",
-    "image": "Server6.png",
-    "caption": "Production server asks for an address and a private access key. The checkbox copies the entire local Operations database to an empty server.",
+    "image": "Desk-server.png",
+    "caption": "Use Production server to connect to a shared workspace. For intercom and 3D rehearsal, open Crew.",
     "steps": [
       {
         "title": "Choose the starting copy",
@@ -219,8 +221,8 @@
     "id": "accesskeys",
     "title": "Give each operator the right access",
     "intro": "Assign one key per person. Use the narrowest role that covers the job and set a short expiration for temporary crews.",
-    "image": "Server6.png",
-    "caption": "An administrator signs into the desktop workspace first. Field and client keys work in a browser at the same server address.",
+    "image": "Desk-accesskeys.png",
+    "caption": "This technician key will cover one booking for three days. Check the role and expiration before creating the key.",
     "steps": [
       {
         "title": "Select the booking",
@@ -249,8 +251,8 @@
     "id": "fieldreports",
     "title": "Send scans, line checks and photos from a phone",
     "intro": "Send one report at a time to the production desk. The desk reviews each report before it changes equipment custody, the patch checklist or a task.",
-    "image": "Calendar.png",
-    "caption": "The selected show determines which calls and truck runs go into a published field guide. Reissue after the work changes.",
+    "image": "Desk-fieldreports.png",
+    "caption": "An equipment scan and a line check have arrived in the desk inbox. Use Review to check each report before applying it.",
     "steps": [
       {
         "title": "Publish a field copy",
@@ -287,8 +289,8 @@
     "id": "clientreview",
     "title": "Request a client decision on a design and estimate",
     "intro": "Publish one proposal tier with a design description and optional rendering. Each client decision belongs to a particular issued copy.",
-    "image": "Server6.png",
-    "caption": "The planner uses Production server from the desktop. The recipient reviews a limited copy through a booking-specific client key.",
+    "image": "Desk-clientreview.png",
+    "caption": "Review the recipient, Plus package and design scope for the 500-seat ballroom before issuing the client copy.",
     "steps": [
       {
         "title": "Prepare the price",
@@ -317,8 +319,8 @@
     "id": "serverbackup",
     "title": "Back up, restore and disconnect a shared workspace",
     "intro": "Keep an independent copy of the central database as well as your room files. Rehearse recovery on a separate host before depending on a backup.",
-    "image": "Server6.png",
-    "caption": "A restarted desk begins with local data. Sign in to the intended server before entering changes.",
+    "image": "Desk-serverbackup.png",
+    "caption": "Export backup saves a copy of the Operations data to this PC. Make a separate full backup on the server host.",
     "steps": [
       {
         "title": "Keep separate backups",

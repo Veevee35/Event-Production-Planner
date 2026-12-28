@@ -6,9 +6,11 @@
 
 Choose **First event** on the Windows start screen and follow the highlights in **Advanced start** to build a 500-seat opening. Program the chase in **Light Show** and store cuts in the **Video switcher**. **Lessons** in Show Planner and Show Operations opens the library. Use **All topics** to browse, **Guided paths** to follow a task or the search field to look inside the lessons. **Guide** still opens help for your current tool.
 
-On the site, start with the opening or browse by topic. **All tools** has paths and a menu index. A path lets you jump between lessons without marking them complete. The resume link on the home page remembers your last lesson and path in that browser. The installed **Start Here** manual includes a shorter task index.
+On the site, select LED check, Preview, Walk-on or Lectern to follow the same opening from setup to the host’s first line. Each view links to its lesson. Lessons start at .1 in each chapter. For example, search for `11.1` to find the first crew lesson. **All tools** has paths and a menu index. A path lets you jump between lessons without marking them complete. The resume link on the home page remembers your last lesson and path in that browser. The installed **Start Here** manual includes a shorter task index.
 
 ## Maintain the lessons
+
+Website numbers follow the chapter order and the position of each lesson in `directory.json`. Keep IDs stable so that bookmarks and progress still work. Choose one representative screenshot per chapter in `artwork.mjs`. Set its visible width and horizontal and vertical center as percentages of the source image. Check the framing at desktop and phone sizes. For new captures use sample shows without personal details, invitation codes or credentials.
 
 **All tools** draws the Show Planner tabs and Operations departments from the application. Keep the native menu index, walkthrough links and any tab aliases in build.mjs in sync. A missing guide target fails the build. The release workflow leaves downloads on the public release list until both assets are available.
 

@@ -3,6 +3,7 @@ import {readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync} from "n
 import {dirname, resolve, join, basename} from "node:path";
 import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
+import {chapterArt,openingViews} from "./artwork.mjs";
 const src=dirname(fileURLToPath(import.meta.url)), root=resolve(src,"../..");
 const read=f=>readFileSync(join(src,f),"utf8").replace(/^\uFEFF/,"");
 const out=resolve(root,"Saved/TutorialSite");
@@ -26,14 +27,14 @@ const {topics,routes}=JSON.parse(read("directory.json"));
 const source=Object.values(data).flat();
 const byId=new Map(source.map(l=>[l.id,l]));
 const lessons=[];
-const pad=n=>String(n).padStart(2,"0");
-const groups=topics.map(({name,cover,key,ids},i)=>{
+const webVersion=version+"-chapters1";
+const groups=topics.map(({name,key,ids},i)=>{
   const items=ids.map(id=>{assert(byId.has(id),"Unknown lesson "+id);return byId.get(id)});
-  const section={name,cover,key,n:pad(i+1),items,aliases:[]};
-  for(const l of section.items){
+  const section={name,key,n:i+1,items,aliases:[]};
+  for(const [j,l] of section.items.entries()){
     assert(/^[a-z][a-z0-9]*$/.test(l.id)&&!lessons.some(m=>m.id===l.id));
     assert(l.steps.length>=4&&l.caption&&l.check&&l.image&&l.title&&l.intro,l.id);
-    l.group=section;l.index=lessons.length;l.num=pad(l.index+1);l.url=l.id+".html";lessons.push(l);
+    l.group=section;l.index=lessons.length;l.num=section.n+"."+(j+1);l.url=l.id+".html";lessons.push(l);
   }
   return section;
 });
@@ -71,7 +72,7 @@ const header=(active)=>`<a class="skip" href="#main">Skip to content</a>
 <header><div class="wrap bar"><a class="brand" href="./"><img src="${media("AppIcon.png")}" width="38" height="38" alt="">Event Production Planner</a>
 <nav id="topnav" aria-label="Site">${[["Tutorial","./"],["All tools","tools.html"],["Practice files","practice.html"],["Shortcuts","shortcuts.html"]].map(([name,path])=>`<a href="${path}" ${active===name?'aria-current="page"':''}>${name}</a>`).join("")}</nav>
 <div class="tools"><button data-search class="find js" aria-label="Search the tutorial">${icon("search")}<span>Search lessons</span><kbd>/</kbd></button><a class="github" href="${repo}" aria-label="GitHub repository" title="GitHub repository">${gh}</a><button id="mobile" aria-label="Navigation" aria-controls="topnav" aria-expanded="false">${icon("menu")}</button></div></div></header>`;
-const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search lessons, commands or equipment" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
+const search=`<dialog id="search"><form method="dialog">${icon("search")}<input type="search" id="query" placeholder="Search by number, topic or command" aria-label="Find a lesson" autocomplete="off"><button aria-label="Close search">${icon("close")}</button></form><div id="hits"></div></dialog>`;
 const zoom=`<dialog id="zoom"><div class="zoomhead"><span></span><button class="size" aria-label="Toggle actual size">${icon("zoom")} Actual size</button><button aria-label="Close image" data-dismiss>${icon("close")}</button></div><div class="zoomframe"><img alt=""></div></dialog>`;
 const releaseBase=repo+"/releases";
 const windowsMsi=releaseBase+"/download/v"+version+"/Event-Production-Planner-"+version+"-Win64.msi";
@@ -84,25 +85,43 @@ function page(file,name,desc,html,active="Tutorial",id=""){
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0a0c12">
-<link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}${media("UplightsRoom.png")}">
-<link rel="stylesheet" href="guide.css?v=${version}"><script>document.documentElement.classList.add('enabled')</script>
-<script defer src="catalog.js?v=${version}"></script><script defer src="guide.js?v=${version}"></script></head>
+<link rel="icon" href="media/AppIcon.png"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${baseURL}${media(byId.get(id)?.image||"Opening66.png")}">
+<link rel="stylesheet" href="guide.css?v=${webVersion}"><script>document.documentElement.classList.add('enabled')</script>
+<script defer src="catalog.js?v=${webVersion}"></script><script defer src="guide.js?v=${webVersion}"></script></head>
 <body data-lesson="${id}">${header(active)}<main id="main">${html}</main>${footer}${search}${zoom}</body></html>\n`);
 }
 const row=(l,current)=>`<a class="row" href="${l.url}" data-id="${l.id}" ${l===current?'aria-current="step"':''}><span>${l.num}</span><b>${esc(l.title)}</b>${icon("next")}</a>`;
 const progress=`<div class="progress js"><span id="counter" aria-live="polite"></span><progress aria-label="Completed lessons" value="0" max="${lessons.length}"></progress></div>`;
-const slideList=[["Opening66.png","Corporate opening"],["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
-const slides=slideList.map(([file,title],i)=>`<img class="heroimg" src="${media(file)}" alt="${title} in a 3D show" ${i?'hidden loading="lazy"':'fetchpriority="high"'}>`).join("");
-const chapters=groups.map(g=>`<details id="${g.key}" class="chapter"><summary class="cover ${g.key}">${g.aliases.map(a=>`<span id="${a}"></span>`).join("")}<img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">${g.items.length} lessons</span><h3>${esc(g.name)}${icon("down")}</h3></summary><div>${g.items.map(l=>row(l)).join("")}</div></details>`).join("");
+const framedImage=([file,alt,width,x,y],attrs)=> {
+ assert(width>0&&width<=100&&x>=width/2&&x<=100-width/2&&y>0&&y<100,file);
+ const frame=`--w:${10000/width}%;--x:${50-x*100/width}%;--y:-${y}%`;
+ return `<img ${attrs} style="${frame}" src="${media(file)}" alt="${esc(alt)}">`;
+};
+assert.deepEqual(Object.keys(chapterArt).sort(),groups.map(g=>g.key).sort());
+assert.equal(new Set(Object.values(chapterArt).map(a=>a[0])).size,groups.length);
+const slides=openingViews.map(({art},i)=>framedImage(art,`class="heroimg" ${i?'hidden':'fetchpriority="high"'}`)).join("");
+const story=`<figure class="story">
+  <div class="slides js" aria-label="Stages of the opening" role="group">${openingViews.map(({title},i)=>`<button aria-pressed="${i===0}">${esc(title)}</button>`).join("")}</div>
+  <div class="visual">${slides}</div>
+  <figcaption aria-live="polite">${openingViews.map(({caption,lesson},i)=>{
+    const l=byId.get(lesson);
+    return `<div ${i?"hidden":""}>${esc(caption)} <a href="${l.url}">Lesson ${l.num} ${icon("right")}</a></div>`;
+  }).join("")}</figcaption></figure>`;
+const chapters=groups.map(g=>`<details id="${g.key}" class="chapter">
+  <summary class="cover">${g.aliases.map(a=>`<span id="${a}"></span>`).join("")}
+    <span class="chapter-art">${framedImage(chapterArt[g.key],'loading="lazy"')}</span>
+    <span class="tag">Chapter ${g.n}<span>${g.items.length} lessons</span></span>
+    <h3>${esc(g.name)}${icon("down")}</h3>
+  </summary><div>${g.items.map(l=>row(l)).join("")}</div></details>`).join("");
 const intro="Build a 500-seat conference in Advanced start, program a lighting chase and cut between two cameras for the host’s walk-on. No 3D experience needed.";
 page("index.html","The complete Windows tutorial",intro,`
-<section class="hero"><div class="visual">${slides}</div>
+<section class="hero">
 <div class="wrap"><div class="headline">
 <div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>First event</div>
 <h1>Build your <br>first show<span>.</span></h1>
 <p>${intro}</p>
 <div class="buttons"><a class="primary" href="opening66.html?path=opening">Start the opening ${icon("right")}</a><a class="download" href="#chapters">Browse lessons ${icon("down")}</a></div></div>
-<div class="slides js"><span aria-live="polite" id="viewName">Corporate opening</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
+${story}</div></section>
 <section class="wrap index" id="chapters">
 <a class="resume" id="start" hidden><span></span>${icon("right")}</a>
 <nav class="quick" aria-label="Suggested lessons and paths">
@@ -140,7 +159,7 @@ function lesson(l){
  const nav=groups.map(g=>`<details ${g===l.group?"open":""}><summary><span>${g.n}</span>${esc(g.name)}${icon("down")}</summary>${g.items.map(m=>row(m,l)).join("")}</details>`).join("");
  const content=`<div class="wrap reader">
  <aside><div class="side"><a href="./#chapters">${icon("left")} All topics</a>${progress}<nav aria-label="Lessons">${nav}</nav></div></aside>
- <article><div id="pathbar" hidden></div><div class="breadcrumbs"><a href="./#${l.group.key}">${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num} of ${lessons.length}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
+ <article><div id="pathbar" hidden></div><div class="breadcrumbs"><a href="./#${l.group.key}">Chapter ${l.group.n} · ${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
  <h1>${esc(l.title)}</h1><p class="intro">${fmt(l.intro)}</p>
  ${notices[l.id]?`<p class="version"><strong>Tip</strong> ${notices[l.id]}</p>`:""}
  <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
@@ -151,9 +170,9 @@ function lesson(l){
  ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
  <div class="check"><h2>${icon("check")} Check your work</h2><p>${fmt(l.check)}</p><button class="complete js" aria-pressed="false">${icon("check")} <span>Mark complete</span></button></div>
  <nav class="end" aria-label="Continue tutorial">
- <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous</small>${esc(prev?.title||"All topics")}</span></a>
- <a href="${next?.url||"practice.html"}"><span><small>Next</small>${esc(next?.title||"Practice files")}</span>${icon("right")}</a></nav></article></div>`;
- page(l.url,l.title,l.intro,content,"Tutorial",l.id);
+ <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous${prev?" · "+prev.num:""}</small>${esc(prev?.title||"All topics")}</span></a>
+ <a href="${next?.url||"practice.html"}"><span><small>Next${next?" · "+next.num:""}</small>${esc(next?.title||"Practice files")}</span>${icon("right")}</a></nav></article></div>`;
+ page(l.url,l.num+" · "+l.title,l.intro,content,"Tutorial",l.id);
 }
 lessons.forEach(lesson);
 const download=(path,label)=>`<a class="primary" href="${path}" download>${icon("download")} ${label}</a>`;
@@ -212,25 +231,25 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
 }
 assert(deskCount>=45);
 section("Shared planning",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
-section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
+section("Shared services & accounts",[["Crew and Join crew server","crew69"],["Rehearsal mode and camera feeds","monitor69"],["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
 // Include specialist tools that have no separate top-level menu entry.
 for(const g of groups){
  const extra=g.items.filter(l=>!l.tools).map(l=>[l.title,l.id]);
  if(extra.length)section(g.name,extra);
 }
-const lessonLink=(id,title,path,step)=>{
+const lessonLink=(id,title,path)=>{
  const l=byId.get(id);
- return `<a href="${l.url}${path?"?path="+path:""}"><span>${step||l.num}</span>${esc(title||l.title)}${icon("next")}</a>`;
+ return `<a href="${l.url}${path?"?path="+path:""}"><span>${l.num}</span>${esc(title||l.title)}${icon("next")}</a>`;
 };
 const menuCards=(name,links,key="")=>`<details ${key?'id="path-'+key+'"':""}><summary><b>${esc(name)}</b><small>${links.length}</small>${icon("down")}</summary>${links.join("")}</details>`;
 page("tools.html","All tools and workflows","Find a control by menu or follow a production task from design through payment.",
  `<article class="wrap resource toolbox"><div class="eyebrow">Windows ${version} / Tool directory</div><h1>All tools</h1>
  <p class="intro">Choose a <a href="#workflows">guided path</a> to work through a task or <a href="#menus">browse by menu</a> to find an individual tool.</p>
- <div class="toolsearch js"><label for="filtertools">Filter the directory</label><input type="search" id="filtertools" placeholder="Try LED, invoice or camera"><span role="status" id="toolcount"></span></div>
- <div id="workflows"><h2>Guided paths</h2><div class="toolgrid">${routes.map(([name,ids,key])=>menuCards(name,ids.map((id,i)=>lessonLink(id,null,key,pad(i+1))),key)).join("")}</div></div>
+ <div class="toolsearch js"><label for="filtertools">Filter the directory</label><input type="search" id="filtertools" placeholder="Try 1.2, LED or camera"><span role="status" id="toolcount"></span></div>
+ <div id="workflows"><h2>Guided paths</h2><div class="toolgrid">${routes.map(([name,ids,key])=>menuCards(name,ids.map(id=>lessonLink(id,null,key)),key)).join("")}</div></div>
  <div id="menus"><h2>Browse by menu</h2><div class="toolgrid" id="toolmenu">${directory.map(d=>menuCards(d.name,d.items.map(([title,id])=>lessonLink(id,title)))).join("")}</div></div></article>`,"All tools");
 console.log(plannerItems.length+" planner tabs, "+deskCount+" Operations tabs, "+routes.length+" walkthrough paths");
-const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[...(l.tools||[]),l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
+const entries=lessons.map(l=>({id:l.id,num:l.num,url:l.url,title:l.title,group:l.group.name,words:[...(l.tools||[]),l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
 emit("catalog.js","const lessons="+JSON.stringify(entries)+";\nconst lessonPaths="+JSON.stringify(routes)+";\n");
 emit(".nojekyll","");
 emit("guide.js",read("guide.js"));

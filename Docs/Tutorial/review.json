@@ -187,8 +187,9 @@
     "id": "crew",
     "title": "Issue crew paperwork and paired labels",
     "intro": "Give every department the same revision of the show. Use a spare example project to rehearse a last-minute patch change.",
-    "image": "cable.png",
-    "caption": "The cable plan supplies the source and destination for both labels. Edit the original route before issuing a revision.",
+    "image": "Sheets6.png",
+    "caption": "Choose the booking and call sheet in Show operations. Check crew assignments before sending the paperwork.",
+    "gallery": [{"image": "Desk-labels.png", "caption": "Both labels show the same cable ID. Compare the source and destination before printing."}],
     "steps": [
       {
         "title": "Prepare the pull",
@@ -215,15 +216,14 @@
         "body": "Choose **Return to draft**, edit the port in Cable paths, then open **Changes**. Issue the revised plan. Use **Export changes & replacement pairs** and collect retired labels. Save the event again."
       }
     ],
-    "check": "Match the run ID on both ends to the patch sheet. Confirm the prior revision still shows the original port.",
-    "gallery": []
+    "check": "Match the run ID on both ends to the patch sheet. Confirm the prior revision still shows the original port."
   },
   {
     "id": "checks",
     "title": "Check sightlines, clearances and loads",
     "intro": "Open Build > Design checks after laying out the room. Use a copy of your event to compare alternatives.",
-    "image": "PACoverage.png",
-    "caption": "Check the audience layout and the position of equipment before reviewing the model.",
+    "image": "SeatView63.png",
+    "caption": "Choose a seat and look toward the stage. Check whether the audience or other equipment blocks the view.",
     "steps": [
       {
         "title": "Look from each seat",

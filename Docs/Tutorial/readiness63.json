@@ -81,8 +81,8 @@
     "id": "gateway63",
     "title": "Rehearse an alternate gateway",
     "intro": "Prepare a second listener and an offline recovery plan for a two-worker server.",
-    "image": "Server6.png",
-    "caption": "Connect the rehearsal desks to the agreed server address and verify the same booking from both desks.",
+    "image": "Desk-gateway63.png",
+    "caption": "The primary and backup addresses must reach the same service. Enter only gateways you trust with your access key.",
     "steps": [
       {
         "title": "Set up the rehearsal cluster",

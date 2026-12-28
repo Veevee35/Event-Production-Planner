@@ -63,8 +63,8 @@
     "id": "rates",
     "title": "Price prep, travel and show days",
     "intro": "Reserve the camera kit from prep through return while charging a different amount for each type of day.",
-    "image": "Budget6.png",
-    "caption": "Use the rate calendar to check the cost carried into Budget for each piece of equipment.",
+    "image": "Desk-rates.png",
+    "caption": "Half-price prep, a full show day and free travel add up to 1.5 billable days for each item.",
     "steps": [
       {
         "title": "Choose a dated pull",
@@ -93,8 +93,8 @@
     "id": "rentals",
     "title": "Cover a shortage with a cross-rental",
     "intro": "Compare two vendor offers for a missing camera kit and verify the rental covers the full reservation.",
-    "image": "Contacts6.png",
-    "caption": "A linked vendor with a price agreement can supply a quote for an open rental request.",
+    "image": "Desk-rentals.png",
+    "caption": "Compare the camera quotes after fees. The $350 camera costs less overall because the vendor charges lower fees.",
     "steps": [
       {
         "title": "Check the shortfall",
@@ -123,8 +123,8 @@
     "id": "orders",
     "title": "Issue a purchase order and receive equipment",
     "intro": "Turn a confirmed rental into a vendor document, then record a delivery that arrives in two parts.",
-    "image": "Invoices6.png",
-    "caption": "Match vendor bills to purchase orders under Invoices so the post-show review can check the balance.",
+    "image": "Desk-orders.png",
+    "caption": "Purchase order PO-1108 covers four LED stage washes. Use Receive to log how many arrive.",
     "steps": [
       {
         "title": "Find the confirmed rental",
@@ -153,8 +153,8 @@
     "id": "proposals",
     "title": "Present three pricing options",
     "intro": "Turn the internal estimate into a client proposal. Compare the base package with an optional screen and a premium lighting package.",
-    "image": "Contacts6.png",
-    "caption": "Use the client record to populate proposal contact details and terms before adding packages.",
+    "image": "Desk-proposals.png",
+    "caption": "Compare Standard, Plus and Signature prices. The package list shows which tiers include each item and which upgrades are optional.",
     "steps": [
       {
         "title": "Prepare the header",
@@ -183,8 +183,8 @@
     "id": "changes",
     "title": "Track a client change without losing the estimate",
     "intro": "Add a breakout room, adjust a crew call and preserve the original quote for the post-show comparison.",
-    "image": "Budget6.png",
-    "caption": "The working budget supplies the baseline before the first approved change.",
+    "image": "Desk-changes.png",
+    "caption": "The second floor camera request adds equipment and an operator. Review its cost and price before approving the change.",
     "steps": [
       {
         "title": "Record the request",
@@ -213,8 +213,8 @@
     "id": "timecards",
     "title": "Record regular hours, breaks and overtime",
     "intro": "Follow a technician through an overnight shift and check the cost against your estimate.",
-    "image": "Report6.png",
-    "caption": "The post-show labor breakdown compares planned hours and costs with completed shifts.",
+    "image": "Desk-timecards.png",
+    "caption": "Each shift separates breaks, regular hours and overtime. The summary totals completed hours and labor costs.",
     "steps": [
       {
         "title": "Set the venue clock",
@@ -243,8 +243,8 @@
     "id": "invoices",
     "title": "Invoice a show and record payments",
     "intro": "Choose one billing method, compare every line against the agreement, then record a deposit and final settlement.",
-    "image": "Invoices6.png",
-    "caption": "Client invoices, recorded payments and outstanding balances follow the selected booking.",
+    "image": "Desk-invoices.png",
+    "caption": "A $6,200 deposit leaves the same amount due on invoice INV-104. The payment appears below the client invoice and vendor bill.",
     "steps": [
       {
         "title": "Choose the client",
@@ -277,8 +277,8 @@
     "id": "bills",
     "title": "Reconcile vendor charges",
     "intro": "Record outside equipment, transportation and hotel costs before closing the job.",
-    "image": "Invoices6.png",
-    "caption": "The vendor bill list identifies the supplier, category, payment status and linked purchase order.",
+    "image": "Desk-bills.png",
+    "caption": "Match the $265 cross-rental charge to purchase order PO-1108 and enter the supplier’s reference before saving.",
     "steps": [
       {
         "title": "Register the supplier",
@@ -307,8 +307,8 @@
     "id": "claims",
     "title": "Resolve loss and damage",
     "intro": "Connect a damaged asset to its service cost, evidence and any recovery from the client.",
-    "image": "Report6.png",
-    "caption": "The post-show report includes service parts, incident costs and recorded recoveries.",
+    "image": "Desk-claims.png",
+    "caption": "The damage claim for LX-201 includes repair parts and shows $120 still outstanding after a partial reimbursement.",
     "steps": [
       {
         "title": "Record the damaged return",

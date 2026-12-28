@@ -182,7 +182,7 @@ body:has(dialog[open]){overflow:hidden}
 .monitors>div{color:var(--mint);border:2px solid;border-radius:8px;overflow:hidden}
 .monitors>div+div{color:#ff827d}
 .monitors b{display:block;padding:9px 12px}
-.feed{aspect-ratio:16 / 9;background:#192532 url(media/Switcher.png?v=6.6.0) no-repeat 31.3% 33.7%;background-size:533.33% auto}
+.feed{aspect-ratio:16 / 9;background:#192532 url(media/Switcher.png?v=6.7.0) no-repeat 31.3% 33.7%;background-size:533.33% auto}
 .feed:not(.detail){background-position:68.7% 33.7%}
 .sources,.numbers{grid-template-columns:1fr 1fr 1fr}
 .sources button,.zones button,.numbers input{background:#242b39;border-radius:7px;padding:10px;font-weight:600;border:1px solid #ffffff20}

@@ -104,6 +104,10 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 {
 	using namespace TSAVShowPanel;
 	World = Args._World;
+	GuideBack=Args._GuideBack;
+	GuideNext=Args._GuideNext;
+	GuideClose=Args._OnClose;
+	GuideStep=GuideNext.IsBound()?0:INDEX_NONE;
 	FilePath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TSAV Shows/Lighting.tsavlight"));
 	for (FName Kind : {TEXT("Group"), TEXT("Preset"), TEXT("Cue"), TEXT("Effect"), TEXT("Recording")}) SlotNumbers.Add(Kind, 1);
 	for (FName Attribute : {TEXT("Pan"), TEXT("Tilt"), TEXT("Dimmer"), TEXT("Red"), TEXT("Green"), TEXT("Blue"), TEXT("Zoom")})
@@ -137,8 +141,9 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 	if (auto* Existing=Show(false); Existing&&!Existing->IsBlind()) Existing->SetSceneEditMode(false);
 	ChildSlot[SNew(SBorder).Padding(14).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.013f,.024f,.041f))[SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[ShowHeader(Args._OnClose)]
+		+ SVerticalBox::Slot().AutoHeight()[GuideHeader()]
 		+ SVerticalBox::Slot().AutoHeight()[TSAVLightingMenu::BlindStatus(World)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[StackBar()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[SNew(SBox).IsEnabled(GuideStep==INDEX_NONE)[StackBar()]]
 		+ SVerticalBox::Slot().FillHeight(1)[SAssignNew(StackEditor,SVerticalBox).Visibility_Lambda([this]{return StackEditIndex==INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})]
 		+ SVerticalBox::Slot().FillHeight(1)[SNew(SBox).Visibility_Lambda([this]{return bAdvanced||StackEditIndex!=INDEX_NONE?EVisibility::Collapsed:EVisibility::Visible;})[SceneStack()]]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[SNew(STextBlock).Visibility_Lambda([this]{return bAdvanced?EVisibility::Visible:EVisibility::Collapsed;})
@@ -257,6 +262,7 @@ void STSAVLightingShowPanel::Construct(const FArguments& Args)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).AutoWrapText(true).Text_Lambda([this] { return FText::FromString(StatusMessage); }).ColorAndOpacity_Lambda([this] { return bStatusOK ? FLinearColor(0.3f,0.9f,0.5f) : FLinearColor(1.0f,0.35f,0.2f); })]
 	]];
 	RefreshFixtures(); RefreshSlots();
+	if (GuideStep!=INDEX_NONE) EnterGuideStep(0);
 }
 
 ATSAVLightingShow* STSAVLightingShowPanel::Show(bool bCreate) const { return ATSAVLightingShow::Find(World.Get(), bCreate); }

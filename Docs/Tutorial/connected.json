@@ -32,7 +32,7 @@
       },
       {
         "title": "Open crew channels",
-        "body": "Use matching 6.6.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
+        "body": "Use matching 6.7.0 server and desktop builds. Choose **Crew channels > Join**. Send a text and check that it arrives at the second desk. Publish a field guide for technicians and warehouse staff to join from their phones. Client keys cannot join."
       }
     ],
     "check": "Both desks show the same schedule. **Sign out** restores the original local workspace. The room file, mail credentials and media still live on their source PC."

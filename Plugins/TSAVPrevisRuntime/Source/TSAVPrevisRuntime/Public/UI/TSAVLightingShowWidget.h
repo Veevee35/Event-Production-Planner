@@ -8,8 +8,9 @@ UCLASS()
 class TSAVPREVISRUNTIME_API UTSAVLightingShowWidget final : public UUserWidget
 {
 	GENERATED_BODY()
-#if !UE_BUILD_SHIPPING
 public:
+	FSimpleDelegate GuideBack,GuideNext;
+#if !UE_BUILD_SHIPPING
 	TWeakPtr<class STSAVLightingShowPanel> Preview;
 #endif
 protected:

@@ -4,7 +4,7 @@
 
 ## Find your way
 
-Choose **First event** on the Windows start screen to rehearse a 500-seat opening. **Lessons** in Show Planner and Show Operations opens the library. Use **All topics** to browse, **Guided paths** to follow a task or the search field to look inside the lessons. **Guide** still opens help for your current tool.
+Choose **First event** on the Windows start screen and follow the highlights in **Advanced start** to build a 500-seat opening. Program the chase in **Light Show** and store cuts in the **Video switcher**. **Lessons** in Show Planner and Show Operations opens the library. Use **All topics** to browse, **Guided paths** to follow a task or the search field to look inside the lessons. **Guide** still opens help for your current tool.
 
 On the site, start with the opening or browse by topic. **All tools** has paths and a menu index. A path lets you jump between lessons without marking them complete. The resume link on the home page remembers your last lesson and path in that browser. The installed **Start Here** manual includes a shorter task index.
 

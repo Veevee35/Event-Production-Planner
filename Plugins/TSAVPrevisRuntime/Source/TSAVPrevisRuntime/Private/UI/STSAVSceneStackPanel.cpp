@@ -70,6 +70,7 @@ void STSAVLightingShowPanel::SetEdit(bool bEdit)
 	{
 		if(S->IsBlind())return;
 		S->SetSceneEditMode(bEdit);
+		if (GuideStep==1) bGuideDone=bEdit;
 	}
 	if(!bEdit && DraftNumber!=INDEX_NONE)SetDraft(INDEX_NONE);
 	if(!bEdit && !bCreatingStack && StackEditIndex!=INDEX_NONE)CloseStackEditor();
@@ -86,10 +87,12 @@ void STSAVLightingShowPanel::SetDraft(int32 Number)
 {
 	const auto* C=Cue(Number);
 	DraftNumber=C?C->Number:INDEX_NONE; bDeleteArmed=false;
-	SceneName=C?C->Name:FString(); SceneNameBox->SetText(FText::FromString(SceneName));
+	SceneName=C?C->Name:FString(); if(SceneNameBox) SceneNameBox->SetText(FText::FromString(SceneName));
 	SceneFade=C?C->FadeSeconds:1.f; SceneDelay=C?C->DelaySeconds:0.f;
 	bAutoFollow=C && C->FollowSeconds>=0; SceneHold=bAutoFollow?C->FollowSeconds:2.f;
 	bCaptureHouseLights=C && C->HouseLights.IsSet();
+	LoadWalkOn();
+	if (DraftScroll && IsWalkOnDraft()) DraftScroll->ScrollToStart();
 }
 void STSAVLightingShowPanel::CaptureDraft(bool bReplace)
 {
@@ -156,8 +159,13 @@ void STSAVLightingShowPanel::DeleteDraft()
 void STSAVLightingShowPanel::PlayScene(int32 Number)
 {
 	auto* S=Show(false);
-	if(S && S->Go(Number))Status(S->IsBlind()?TEXT("Previewing in 3D. Choose Edit beside the scene you want to update."):
+	if(S && S->Go(Number))
+	{
+		if (Number==1) AcceptGuideStep(0);
+		if (Number==3) AcceptGuideStep(5);
+		Status(S->IsBlind()?TEXT("Previewing in 3D. Choose Edit beside the scene you want to update."):
 		TEXT("Adjust lights freely in the room. Replay the scene to restore its saved look."));
+	}
 	else Status(TEXT("Could not play this scene. Check its fixture assignments."),false);
 }
 void STSAVLightingShowPanel::StepScene(bool bNext)
@@ -201,19 +209,19 @@ TSharedRef<SWidget> STSAVLightingShowPanel::ShowHeader(FSimpleDelegate Close)
 	return SNew(SHorizontalBox)
 		+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,20,0)[Label(TEXT("Light show"),18,Bright,true)]
 		+SHorizontalBox::Slot().AutoWidth()[Page(TEXT("Scene stacks"),false)]
-		+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[Page(TEXT("Advanced console"),true)]
-		+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Art-Net output"),[this]{TSAVArtNet::OpenPanel(World.Get());},Card,Mint)]
+		+SHorizontalBox::Slot().AutoWidth().Padding(5,0)[SNew(SBox).IsEnabled(GuideStep==INDEX_NONE)[Page(TEXT("Advanced console"),true)]]
+		+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).IsEnabled(GuideStep==INDEX_NONE)[Action(TEXT("Art-Net output"),[this]{TSAVArtNet::OpenPanel(World.Get());},Card,Mint)]]
 		+SHorizontalBox::Slot().AutoWidth().Padding(5,0)
-		[TSAVLightingMenu::BlindButton(World,FSimpleDelegate::CreateSP(this,&STSAVLightingShowPanel::RefreshSlots))]
+		[SNew(SBox).IsEnabled(GuideStep==INDEX_NONE)[TSAVLightingMenu::BlindButton(World,FSimpleDelegate::CreateSP(this,&STSAVLightingShowPanel::RefreshSlots))]]
 		+SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(10,0)
-		[SNew(SCheckBox).Visibility_Lambda([this]{return LastShow.IsValid()&&LastShow->IsBlind()?EVisibility::Collapsed:EVisibility::Visible;})
+		[GuideTarget(1,SAssignNew(EditModeBox,SCheckBox).IsEnabled_Lambda([this]{return GuideStep==INDEX_NONE || GuideStep==1;}).Visibility_Lambda([this]{return LastShow.IsValid()&&LastShow->IsBlind()?EVisibility::Collapsed:EVisibility::Visible;})
 			.IsChecked_Lambda([this]{return CanEdit()?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
 			.OnCheckStateChanged_Lambda([this](ECheckBoxState V){SetEdit(V==ECheckBoxState::Checked);})
 			.ToolTipText(FText::FromString(TEXT("Allow changes to saved scenes. Uncheck to protect the stack.")))
 			[SNew(STextBlock).Font(Font(11,true)).ColorAndOpacity_Lambda([this]{return CanEdit()?Amber:Muted;})
-			.Text_Lambda([this]{return FText::FromString(CanEdit()?TEXT("Edit mode on"):TEXT("Edit mode"));})]]
+			.Text_Lambda([this]{return FText::FromString(CanEdit()?TEXT("Edit mode on"):TEXT("Edit mode"));})])]
 		+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).Visibility(Close.IsBound()?EVisibility::Visible:EVisibility::Collapsed)
-			[Action(TEXT("Close"),[this,Close]{if(CanEdit())SetEdit(false);Close.ExecuteIfBound();})]];
+			[Action(TEXT("Close"),[this,Close]{if(GuideStep!=INDEX_NONE){FinishGuide(false);return;}if(CanEdit())SetEdit(false);Close.ExecuteIfBound();})]];
 }
 
 TSharedRef<SWidget> STSAVLightingShowPanel::SceneRecorder()
@@ -224,7 +232,17 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneRecorder()
 	auto Form=SNew(SVerticalBox);
 	Form->AddSlot().AutoHeight()[SNew(STextBlock).Font(Font(10,true))
 		.ColorAndOpacity_Lambda([this]{return DraftNumber==INDEX_NONE?Mint:Amber;})
-		.Text_Lambda([this]{return FText::FromString(DraftNumber==INDEX_NONE?FString(TEXT("NEW SCENE")):FString::Printf(TEXT("EDIT SCENE   /   %02d"),DraftNumber));})];
+		.Text_Lambda([this]{return FText::FromString(DraftNumber==INDEX_NONE?FString(GuideStep==INDEX_NONE?TEXT("NEW SCENE"):TEXT("OPENING CUES")):FString::Printf(TEXT("EDIT SCENE   /   %02d"),DraftNumber));})];
+	Form->AddSlot().AutoHeight()[WalkOnEditor()];
+	if (GuideStep!=INDEX_NONE)
+	{
+		Form->AddSlot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Muted).Font(Font(11))
+			.Text_Lambda([this]{return FText::FromString(IsWalkOnDraft() ?
+				TEXT("The color wave follows the rear truss and perimeter. Sweep moves the rear heads only. The front lights hold the host in warm white.") :
+				TEXT("These three looks are linked to the timeline. Play each scene on the left to check it before rehearsal."));})];
+		Form->AddSlot().AutoHeight().Padding(0,15)[Label(TEXT("00 s     Preshow\n04 s     Host entrance\n16 s     Lectern"),11,Mint,true)];
+		return Form;
+	}
 	Form->AddSlot().AutoHeight().Padding(0,6,0,12)[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Muted)
 		.Text_Lambda([this]{
 			if(const auto* S=LastShow.Get(); S&&S->IsBlind()&&DraftNumber!=INDEX_NONE&&DraftNumber==S->GetLiveCue())
@@ -310,7 +328,7 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneStack()
 			.IsChecked_Lambda([this]{const auto* S=LastShow.Get();return S&&S->bLoop?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
 			.OnCheckStateChanged_Lambda([this](ECheckBoxState V){if(auto* S=Show())S->SetSceneLoop(V==ECheckBoxState::Checked);RefreshSlots();})
 			[Label(TEXT("Loop stack"),10,Muted,true)]]
-		+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).Visibility_Lambda([this]{return DraftNumber!=INDEX_NONE?EVisibility::Visible:EVisibility::Collapsed;})
+		+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).Visibility_Lambda([this]{return DraftNumber!=INDEX_NONE && GuideStep==INDEX_NONE?EVisibility::Visible:EVisibility::Collapsed;})
 			[Action(TEXT("+ New scene"),[this]{SetDraft(INDEX_NONE);Status(TEXT("Capture a new look from the lights in the room."));})]]];
 	Left->AddSlot().FillHeight(1)[SAssignNew(StackList,SScrollBox)+SScrollBox::Slot()[SAssignNew(StackRows,SVerticalBox)]];
 	Left->AddSlot().AutoHeight().Padding(0,8,0,0)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
@@ -326,14 +344,14 @@ TSharedRef<SWidget> STSAVLightingShowPanel::SceneStack()
 		+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
 			+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,14,0)[SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(18)[Left]]
 			+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(352)[SNew(SBorder).BorderImage(Solid()).BorderBackgroundColor(Card).Padding(18)
-				[SNew(SScrollBox)+SScrollBox::Slot()[SceneRecorder()]]]]];
+				[SAssignNew(DraftScroll,SScrollBox)+SScrollBox::Slot()[SceneRecorder()]]]]];
 }
 void STSAVLightingShowPanel::RebuildStack()
 {
 	using namespace TSAVSceneUI;
 	if(!StackRows)return;
 	RebuildStackTabs();
-	StackRows->ClearChildren();SceneLinks.Reset();bWasEditing=CanEdit();
+	StackRows->ClearChildren();SceneLinks.Reset();GuideSceneButtons.Reset();WalkEdit.Reset();bWasEditing=CanEdit();
 	const auto* S=Show(false);
 	if(!S||S->GetData().Cues.IsEmpty())
 	{
@@ -370,7 +388,7 @@ void STSAVLightingShowPanel::RebuildStack()
 			C.DelaySeconds>0?*FString::Printf(TEXT("     /     Delay %.2g s"),C.DelaySeconds):TEXT(""));
 		const FString Step=C.FollowSeconds>=0?FString::Printf(TEXT("Auto   + %.3g s"),C.FollowSeconds):FString(TEXT("Manual GO"));
 		auto Row=SNew(SHorizontalBox);
-		Row->AddSlot().FillWidth(1)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
+		auto PlayButton=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
 			.ButtonColorAndOpacity_Lambda([this,N,SelectedCue]{return SelectedCue()?Active:DraftNumber==N?Edge:Ink;})
 			.HAlign(HAlign_Fill).ContentPadding(FMargin(14,11))
 			.ToolTipText_Lambda([Blind,Title=TitleOf(C)]{return FText::FromString((Blind()?TEXT("Preview in 3D   /   "):TEXT("Play scene   /   "))+Title);})
@@ -384,9 +402,20 @@ void STSAVLightingShowPanel::RebuildStack()
 				+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,7,0)[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TitleOf(C))).Font(Font(13,true)).ColorAndOpacity(Bright).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Label(Description,10,Muted)]]
-				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Step,10,C.FollowSeconds>=0?Mint:Muted,true)]]];
-		if(C.bScene)Row->AddSlot().AutoWidth().Padding(6,0,0,0)[Action(TEXT("Copy scene"),[this,N]{CopyScene(N);})];
-		if(bWasEditing)Row->AddSlot().AutoWidth().Padding(6,0,0,0)[Action(TEXT("Edit"),[this,N]{SetDraft(N);Status(TEXT("Editing the stored scene. Press its name to recall it first if needed."));})];
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Step,10,C.FollowSeconds>=0?Mint:Muted,true)]];
+		GuideSceneButtons.Add(N,PlayButton);
+		Row->AddSlot().FillWidth(1)[GuideTarget(N==1?0:N==3?5:-2,PlayButton)];
+		if(C.bScene && GuideStep==INDEX_NONE)Row->AddSlot().AutoWidth().Padding(6,0,0,0)[Action(TEXT("Copy scene"),[this,N]{CopyScene(N);})];
+		if(bWasEditing && (GuideStep==INDEX_NONE || N==2))
+		{
+			auto EditButton=Action(TEXT("Edit"),[this,N]{
+				SetDraft(N);
+				if (N==2 && IsWalkOnDraft()) AcceptGuideStep(2);
+				Status(TEXT("Editing the stored scene. Press its name to recall it first if needed."));
+			});
+			if (N==2) WalkEdit=EditButton;
+			Row->AddSlot().AutoWidth().Padding(6,0,0,0)[GuideTarget(N==2?2:-2,EditButton)];
+		}
 		SceneLinks.Add(N,Row);
 		StackRows->AddSlot().AutoHeight().Padding(0,0,0,7)[Row];
 	}

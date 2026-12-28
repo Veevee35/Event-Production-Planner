@@ -220,6 +220,9 @@ public:
 	bool EditScene(int32 Number, const FString& Name, float Fade, float Follow, float Delay=0);
 	bool MoveScene(int32 Number, int32 Direction);
 	bool StoreEffect(const FTSAVLightingEffect& Effect);
+	/** Replace waves without sampling live output or changing the scene or timeline identity. */
+	bool SetSceneWaves(FGuid SceneId, const TArray<FTSAVLightingEffect>& Waves);
+	const FTSAVFixtureLook* OutputLook(FGuid Fixture) const {return LastOutput.Find(Fixture);}
 	bool DeleteSlot(FName Kind, int32 Number);
 	bool Go(int32 Number);
 	bool Next();
@@ -284,6 +287,10 @@ protected:
 	virtual void PostEditUndo() override;
 #endif
 private:
+	// Temporary volumetric gain for the tutorial's backlights. Never sent to DMX.
+	TMap<TWeakObjectPtr<class USpotLightComponent>,float> WalkOnScattering;
+	void ClearWalkOnAir();
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	struct FBlindSession;
 	TSharedPtr<FBlindSession> Blind;
 	void SendBlindNetwork() const;

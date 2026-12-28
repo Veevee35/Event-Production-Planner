@@ -120,6 +120,11 @@ function Invoke-TsavPackageTest {
             default {'Workspace.png'}
         }
         if ($Image -and -not (Get-ChildItem -LiteralPath $TestRoot -Recurse -File -Filter $Image)) { throw "Missing $Image. See $TestLog" }
+        if ($Name -eq 'FirstEvent') {
+            foreach ($View in 'Advanced67','Guests67','Stage67','Review67','Chase67','LightShow67','Switcher67','Entrance67','Crossing67','Podium66') {
+                if (-not (Test-Path -LiteralPath "$TestRoot\Saved\$View.png")) { throw "Missing $View. See $TestLog" }
+            }
+        }
         if ($Name -in 'VideoMotion','SharpVideo') {
             Test-TsavVideoMotion "$TestRoot\Saved" ($Name -eq 'SharpVideo')
         }

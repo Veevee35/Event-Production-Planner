@@ -4,7 +4,7 @@
 
 TSharedRef<SWidget> UTSAVLightingShowWidget::RebuildWidget()
 {
-	auto Panel=SNew(STSAVLightingShowPanel).World(GetWorld()).OnClose(FSimpleDelegate::CreateWeakLambda(this, [this] { RemoveFromParent(); }));
+	auto Panel=SNew(STSAVLightingShowPanel).World(GetWorld()).GuideBack(GuideBack).GuideNext(GuideNext).OnClose(FSimpleDelegate::CreateWeakLambda(this, [this] { RemoveFromParent(); }));
 #if !UE_BUILD_SHIPPING
 	Preview=Panel;
 #endif

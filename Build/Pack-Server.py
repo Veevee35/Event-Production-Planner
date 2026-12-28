@@ -12,7 +12,7 @@ files.extend(root.parent / 'Docs' / f for f in ('FirstEvent66.md','Workspace65.m
 companions = ('companion64/companion/manifest.json','companion64/companion/HELP.md','companion64/package.json','companion64/index.js')
 entries = {f.name:f for f in files}
 entries.update({name:root / 'ShowServer' / name for name in companions})
-for image in ('Opening66','Patterns66','Ids66','Processor66','Podium66','Standby64','Inspector64','Resolve64','Distributed64','Tour64','Venues64','Rider64','Margin64','Package64'):
+for image in ('Advanced67','Guests67','Stage67','Review67','Chase67','LightShow67','Switcher67','Opening66','Patterns66','Ids66','Processor66','Podium66','Standby64','Inspector64','Resolve64','Distributed64','Tour64','Venues64','Rider64','Margin64','Package64'):
     name='Guide/'+image+'.png'
     entries[name]=root.parent/'Docs'/name
 with zipfile.ZipFile(kit, 'w') as archive:

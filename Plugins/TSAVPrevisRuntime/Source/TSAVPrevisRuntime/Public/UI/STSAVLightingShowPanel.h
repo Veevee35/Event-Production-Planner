@@ -19,11 +19,14 @@ public:
 	SLATE_BEGIN_ARGS(STSAVLightingShowPanel) {}
 		SLATE_ARGUMENT(UWorld*, World)
 		SLATE_EVENT(FSimpleDelegate, OnClose)
+		SLATE_EVENT(FSimpleDelegate, GuideBack)
+		SLATE_EVENT(FSimpleDelegate, GuideNext)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
 	virtual ~STSAVLightingShowPanel() override;
 #if !UE_BUILD_SHIPPING
 	bool PrepareStackPreview(int32 Step);
+	bool CheckLightingGuide(int32 Step);
 #endif
 	void SelectFixtures(const TArray<ATSAVDMXFixture*>& Fixtures);
 	virtual void Tick(const FGeometry& Geometry, double CurrentTime, float DeltaTime) override;
@@ -40,6 +43,24 @@ private:
 	TSharedRef<SWidget> ShowHeader(FSimpleDelegate Close);
 	TSharedRef<SWidget> SceneStack();
 	TSharedRef<SWidget> SceneRecorder();
+	TSharedRef<SWidget> GuideHeader();
+	TSharedRef<SWidget> WalkOnEditor();
+	TSharedRef<SWidget> GuideTarget(int32 Step, TSharedRef<SWidget> Control);
+	void EnterGuideStep(int32 Step);
+	void AcceptGuideStep(int32 Step);
+	void FinishGuide(bool bForward);
+	void LoadWalkOn();
+	void WriteWalkOn();
+	bool IsWalkOnDraft() const;
+	FSimpleDelegate GuideBack,GuideNext,GuideClose;
+	int32 GuideStep=INDEX_NONE;
+	bool bGuideDone=false, bWarmChase=false, bSweep=true;
+	float WalkBPM=120.f;
+	TSharedPtr<SScrollBox> DraftScroll;
+	TSharedPtr<class SCheckBox> EditModeBox;
+	TWeakPtr<class SButton> ChaseChoice, ChaseSave, WalkEdit;
+	TMap<int32,TWeakPtr<class SButton>> GuideSceneButtons;
+	TArray<FGuid> ChaseStrip;
 	TSharedRef<SWidget> StackBar();
 	void RebuildStackTabs();
 	void SwitchStack(int32 Index);

@@ -1,5 +1,8 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVFirstEvent66.h"
+#include "UI/TSAVEventWidget.h"
+#include "UI/TSAVLightGuide67.h"
+#include "UI/TSAVSwitcherWidget.h"
 #include "UI/TSAVDialogStyle.h"
 #include "UI/TSAVMainWidget.h"
 #include "UI/TSAVMenuButton.h"
@@ -51,6 +54,7 @@ namespace TSAVFirstEvent66
         bool Running=false, Testing=false, Compact=false, Started=false;
         bool Problem=false, HidCables=false, Paused=false;
         FString Note;
+        bool InDesk=false;
 
         UWorld* Room() const { return Player.IsValid() ? Player->GetWorld() : nullptr; }
         UTSAVProjectSubsystem* Project() const
@@ -133,9 +137,20 @@ namespace TSAVFirstEvent66
             Close();
             CastChecked<UTSAVMainWidget>(All[0])->LightingAction(Action);
         }
+        bool SameSession() const
+        {
+            return Current.Pin().Get()==this && Room() && Project() && Project()->PlanSession==Session;
+        }
         void Start()
         {
-            if (!Show::IsOpening(Room()) && !Show::Build(Room(),Note))
+            if (!Show::IsOpening(Room()))
+            {
+                auto PC=Player;
+                Close();
+                Open(PC.Get());
+                return;
+            }
+            if (!Show::Recall(Room(),0,false,Note))
             {
                 Problem=true;
                 Render();
@@ -145,6 +160,55 @@ namespace TSAVFirstEvent66
             Started=true;
             SetCables(false);
             Jump(1);
+        }
+        void ReturnTo(int32 Index)
+        {
+            if (!SameSession() || !Show::IsOpening(Room())) return;
+            InDesk=false;
+            Jump(Index);
+            if (Step==5 && !Problem) Show::View(Room(),1);
+        }
+        void Desk(bool Switch)
+        {
+            if (!SameSession() || !Started) return;
+            Cue(0);
+            if (Problem) return;
+            Compact=false;
+            Show::View(Room(),1);
+            // Retain the project session and cable overlay preference, with
+            // no coach hit targets while a native desk has control.
+            InDesk=true;
+            ChildSlot[SNullWidget::NullWidget];
+            TWeakPtr<SCoach> Weak=SharedThis(this);
+            const auto Back=FSimpleDelegate::CreateLambda([Weak,Switch]{
+                if (auto C=Weak.Pin(); C && C->SameSession())
+                {
+                    if (Switch) C->Desk(false);
+                    else C->ReturnTo(4);
+                }
+            });
+            const auto Next=FSimpleDelegate::CreateLambda([Weak,Switch]{
+                if (auto C=Weak.Pin(); C && C->SameSession())
+                {
+                    if (Switch) C->ReturnTo(5);
+                    else C->Desk(true);
+                }
+            });
+            const bool Opened=Switch ?
+                UTSAVSwitcherWidget::StartOpeningGuide(Player.Get(),Next,Back):
+                TSAVLightGuide67::Open(Player.Get(),Back,Next);
+            if (!Opened)
+            {
+                ReturnTo(4);
+                Problem=true;
+                Note=TEXT("Close other panels and retry the guided desk. Check that this show still has its lighting and switcher.");
+            }
+        }
+        void NextStep()
+        {
+            if (Step==Last) Close();
+            else if (Step==4) Desk(false);
+            else Jump(Step+1);
         }
         void Cue(double Seconds,bool Play=false)
         {
@@ -190,6 +254,7 @@ namespace TSAVFirstEvent66
             SCompoundWidget::Tick(Geo,Time,Delta);
             if (!Room() || !Project() || Project()->PlanSession!=Session || (Started && !Show::IsOpening(Room())))
             { Close(); return; }
+            if (InDesk) return;
             if (Running && (!Show::Playing(Room()) || Show::Position(Room())>=20.))
             {
                 Cue(FMath::Min(20.,Show::Position(Room())));
@@ -205,11 +270,11 @@ namespace TSAVFirstEvent66
         void Render()
         {
             static const TCHAR* Titles[]={
-                TEXT("Your first corporate show"),TEXT("Seat 500 guests"),TEXT("Find the host's mark"),TEXT("Check the screens"),
-                TEXT("Light the room"),TEXT("Cue the entrance"),TEXT("Run the opening"),TEXT("Make this show yours")};
+                TEXT("Your first corporate show"),TEXT("Check the 500 seats"),TEXT("Find the host's mark"),TEXT("Check the screens"),
+                TEXT("Set up Light Show"),TEXT("Cue the entrance"),TEXT("Run the opening"),TEXT("Make this show yours")};
             auto Panel=SNew(SVerticalBox);
             auto Header=SNew(SHorizontalBox);
-            Header->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Copy(FString::Printf(TEXT("FIRST EVENT   /   %d OF 8"),Step+1),10,D::Accent,true)];
+            Header->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Copy(FString::Printf(TEXT("SHOW   /   %d OF 8"),Step+1),10,D::Accent,true)];
             Header->AddSlot().AutoWidth().Padding(0,0,5,0)[Button(Compact?TEXT("Expand"):TEXT("Hide"),[this]{Compact=!Compact;Render();})];
             Header->AddSlot().AutoWidth()[Button(TEXT("Exit"),[this]{Close();})];
             Panel->AddSlot().AutoHeight()[Header];
@@ -227,12 +292,12 @@ namespace TSAVFirstEvent66
                 case 0:
                 {
                     const bool Resume=Show::IsOpening(Room());
-                    Add(Copy(TEXT("Build a 500-seat conference and call your first 20 seconds. We'll place the stage, lights, screens and people. You can change them later.")));
-                    Add(Copy(TEXT("Use the numbered steps, Back or Skip. Skipping keeps the defaults. Hide gives you more room to see the show."),11,D::Muted));
+                    Add(Copy(TEXT("Follow the highlighted controls in Advanced Start, program the walk-on in Light Show, then cut the cameras in the switcher.")));
+                    Add(Copy(TEXT("In a saved opening you can revisit the desks or go straight to rehearsal. Start a new project to repeat the room setup."),11,D::Muted));
                     Add(Copy(TEXT("Private rehearsal locks external outputs for this session. Review Outputs before going live."),10,D::WarmAccent,true));
                     FString Why;
                     if (Resume || Show::CanBuild(Room(),Why))
-                        Add(Button(Resume?TEXT("Resume this room"):TEXT("Build 500-seat room"),[this]{Start();},true));
+                        Add(Button(Resume?TEXT("Resume this room"):TEXT("Guide me through Advanced Start"),[this]{Start();},true));
                     else
                     {
                         Add(Copy(Why,11,D::WarmAccent));
@@ -244,7 +309,8 @@ namespace TSAVFirstEvent66
                     Add(Copy(TEXT("Theatre seating means rows of chairs facing the stage. Follow an aisle from the back of the room to the front. Notice where it crosses the other aisles.")));
                     Pair(TEXT("Overhead"),[this]{Show::View(Room(),3);},TEXT("Whole room"),[this]{Show::View(Room(),0);});
                     Add(Button(TEXT("Sit in the audience"),[this]{Show::View(Room(),1);},true));
-                    Add(Copy(TEXT("Look for the two side screens. They help the back rows see the speaker."),11,D::Muted));
+                    Add(Copy(TEXT("Next, check the lectern and screens, then program the walk-on. To go straight to a desk, choose it below."),11,D::Muted));
+                    Pair(TEXT("Light Show"),[this]{Desk(false);},TEXT("Switcher"),[this]{Desk(true);});
                     break;
                 case 2:
                     Add(Copy(TEXT("The lectern and microphone mark the end of the walk. The stage is 40 ft wide and 20 ft deep. The host will enter from your left as you face it.")));
@@ -264,16 +330,19 @@ namespace TSAVFirstEvent66
                     Add(Button(TEXT("Indigo   /   Cool welcome"),[this]{Palette(0);}));
                     Add(Button(TEXT("Amber   /   Warm welcome"),[this]{Palette(1);}));
                     Add(Button(TEXT("Teal   /   Fresh welcome"),[this]{Palette(2);}));
-                    Add(Copy(TEXT("Each button changes the preshow only. The entrance and speaker lights keep their cues."),11,D::Muted));
+                    Add(Copy(TEXT("Open the lighting desk to edit the chase on cue 2 and check that it stops for cue 3. Then take the cameras in the switcher."),11,D::Muted));
+                    Add(Button(TEXT("Guide me in Light Show"),[this]{Desk(false);},true));
+                    Add(Button(TEXT("Go straight to the switcher"),[this]{Desk(true);}));
                     break;
                 case 5:
                 case 6:
-                    Add(Copy(Step==5?TEXT("Start at the entrance. Watch the host cross from the wing and listen for the music to finish at the microphone."):
+                    Add(Copy(Step==5?TEXT("Play from the entrance. Watch the rear lights chase while the front lights hold the host. The effect clears at the lectern."):
                         TEXT("Play the whole 20-second sequence. All three departments follow the same clock. Hide the guide for a clearer view.")));
-                    Add(Copy(TEXT("00 s   Holding graphic and preshow lights\n04 s   Wide camera, entrance lights and music\n16 s   Close camera and speaker lighting"),10,D::Muted,true));
+                    Add(Copy(TEXT("00 s   Holding graphic and preshow lights\n04 s   Wide camera, chase and walk-on music\n16 s   Close camera and speaker lighting"),10,D::Muted,true));
                     Add(Button(Running?TEXT("Pause"):Paused?TEXT("Resume"):Step==5?TEXT("Play entrance"):TEXT("Play opening"),[this]{Transport();},true));
                     Pair(TEXT("Host at 10 s"),[this]{Cue(10);Render();},TEXT("Podium at 16 s"),[this]{Cue(16);Render();});
                     Add(Button(TEXT("Reset to preshow"),[this]{Cue(0);Render();}));
+                    Pair(TEXT("Light Show"),[this]{Desk(false);},TEXT("Switcher"),[this]{Desk(true);});
                     break;
                 case 7:
                     Add(Copy(TEXT("You have a working event. Save it with a name you recognize. Reopen it and choose Build > First event to rehearse again.")));
@@ -294,9 +363,9 @@ namespace TSAVFirstEvent66
             if (!Compact && Step>0)
             {
                 Panel->AddSlot().AutoHeight().Padding(0,6,0,0)[SNew(SHorizontalBox)
-                    +SHorizontalBox::Slot().FillWidth(1)[Button(TEXT("Back"),[this]{Jump(Step-1);})]
+                    +SHorizontalBox::Slot().FillWidth(1)[Button(TEXT("Back"),[this]{if (Step==5) Desk(true); else Jump(Step-1);})]
                     +SHorizontalBox::Slot().FillWidth(1).Padding(5,0)[Button(TEXT("Skip"),[this]{Jump(Step+1);},false,Step<Last)]
-                    +SHorizontalBox::Slot().FillWidth(1.4f)[Button(Step==Last?TEXT("Finish"):TEXT("Next"),[this]{if(Step==Last)Close();else Jump(Step+1);},true)]];
+                    +SHorizontalBox::Slot().FillWidth(1.4f)[Button(Step==Last?TEXT("Finish"):Step==4?TEXT("Light Show"):TEXT("Next"),[this]{NextStep();},true)]];
             }
             ChildSlot.HAlign(HAlign_Right).VAlign(Compact?VAlign_Top:VAlign_Fill).Padding(0,55,10,36)
             [SNew(SBox).WidthOverride(332).MaxDesiredHeight(624)
@@ -307,7 +376,19 @@ namespace TSAVFirstEvent66
     void Open(APlayerController* PC)
     {
         if (!IsValid(PC) || !PC->GetWorld() || !PC->GetWorld()->GetGameViewport()) return;
+        auto* World=PC->GetWorld();
+        if (UTSAVSwitcherWidget::IsOpeningGuideOpen(World) || TSAVLightGuide67::IsOpen(World)) return;
         if (auto Existing=Current.Pin()) Existing->Close();
+        FString Why;
+        if (!Show::IsOpening(World) && Show::CanBuild(World,Why))
+        {
+            TWeakObjectPtr<APlayerController> Weak=PC;
+            if (UTSAVEventWidget::Guide(PC,FSimpleDelegate::CreateLambda([Weak]{
+                if (!Weak.IsValid() || !Show::IsOpening(Weak->GetWorld())) return;
+                Open(Weak.Get());
+                if (auto Coach=Current.Pin()) Coach->Start();
+            }))) return;
+        }
         auto Guide=SNew(SCoach,PC);
         Current=Guide;
         PC->GetWorld()->GetGameViewport()->AddViewportWidgetContent(Guide,165);
@@ -338,48 +419,86 @@ namespace TSAVFirstEvent66
                 ++Step;
                 return true;
             }
+            if (Step<=9)
+            {
+                if (Step%2)
+                {
+                    if (!UTSAVEventWidget::ReviewGuide(Step/2,Error)) return Fail(TEXT("Advanced Start / ")+Error);
+                }
+                else
+                {
+                    const TCHAR* Shots[]={TEXT("Advanced67.png"),TEXT("Guests67.png"),TEXT("Stage67.png"),TEXT("Review67.png")};
+                    Capture(Shots[(Step-2)/2]);
+                }
+                ++Step;
+                return true;
+            }
             auto Coach=Current.Pin();
             if (!Coach) return Fail(TEXT("Coach closed"));
             auto* Doc=Coach->Project();
             const FString File=Base/TEXT("OpeningReview.tsav");
-            switch (Step-1)
+            switch (Step)
             {
-            case 0: Capture(TEXT("Start66.png")); break;
-            case 1: Coach->Start(); break;
-            case 2:
+            case 10:
                 if (!Coach->Started || Show::CanBuild(W,Error)) return Fail(Coach->Note);
                 Coach->Jump(3); Coach->Jump(2); Coach->Jump(3); Coach->Test(false);
                 if (!Coach->Testing) return Fail(Coach->Note);
                 break;
-            case 3: Capture(TEXT("Ids66.png")); break;
-            case 4: Coach->Test(true); if (!Coach->Testing) return Fail(Coach->Note); break;
-            case 5: Capture(TEXT("Patterns66.png")); break;
-            case 6:
-                Coach->Jump(4);
-                for(int32 Index:{1,2,0}) {Coach->Palette(Index); if(Coach->Problem) return Fail(Coach->Note);}
-                Coach->Jump(5); Coach->Jump(6); Coach->Transport();
+            case 11: Capture(TEXT("Ids66.png")); break;
+            case 12: Coach->Test(true); if (!Coach->Testing) return Fail(Coach->Note); break;
+            case 13: Capture(TEXT("Patterns66.png")); break;
+            case 14:
+                Coach->NextStep();
+                for (int32 I:{1,2,0}) {Coach->Palette(I); if (Coach->Problem) return Fail(Coach->Note);}
+                Coach->NextStep();
+                if (!TSAVLightGuide67::IsOpen(W)) return Fail(TEXT("Light Show did not open"));
+                break;
+            case 15: case 16: case 17: case 18: case 19:
+                if (!TSAVLightGuide67::Review(W,Step-15)) return Fail(TEXT("Light Show controls"));
+                break;
+            case 20: Capture(TEXT("Chase67.png")); break;
+            case 21: if (!TSAVLightGuide67::Review(W,5)) return Fail(TEXT("Save lighting cue")); break;
+            case 22: Capture(TEXT("LightShow67.png")); break;
+            case 23: case 24:
+                if (!TSAVLightGuide67::Review(W,Step-17)) return Fail(TEXT("End the chase and open switcher"));
+                break;
+            case 25: case 26:
+                if (!UTSAVSwitcherWidget::GuideCheck(Step-25,Error)) return Fail(TEXT("Switcher / ")+Error);
+                break;
+            case 27: Capture(TEXT("Switcher67.png")); break;
+            case 28:
+                if (!UTSAVSwitcherWidget::GuideCheck(2,Error)) return Fail(TEXT("Store tight / ")+Error);
+                break;
+            case 29:
+                if (Coach->Step!=5 || Coach->InDesk) return Fail(TEXT("Return from switcher"));
+                Coach->NextStep(); Coach->Transport();
                 if (!Coach->Running) return Fail(Coach->Note);
                 break;
-            case 7:
+            case 30:
+                if (Show::Position(W)<6.4) return true;
+                Capture(TEXT("Entrance67.png")); break;
+            case 31:
                 if (Show::Position(W)<9.5) return true;
-                Capture(TEXT("Opening66.png"));
-                break;
-            case 8:
+                Capture(TEXT("Opening66.png")); break;
+            case 32:
+                if (Show::Position(W)<12.5) return true;
+                Capture(TEXT("Crossing67.png")); break;
+            case 33:
                 if (Coach->Running) return true;
                 if (Show::Position(W)<19.9 || Show::Playing(W)) return Fail(TEXT("Rehearsal length"));
                 Coach->Jump(7);
                 break;
-            case 9: Capture(TEXT("Podium66.png")); break;
-            case 10:
+            case 34: Capture(TEXT("Podium66.png")); break;
+            case 35:
                 if (!Show::Check(W,Error)) return Fail(Error);
                 Coach->Close();
                 if (!Doc->SaveProject(File) || !Doc->LoadProject(File)) return Fail(TEXT("Round trip"));
                 Open(W->GetFirstPlayerController());
                 break;
-            case 11:
+            case 36:
                 Coach->Start(); Coach->Jump(7);
                 if (!Coach->Started || !Show::Check(W,Error)) return Fail(Error+Coach->Note);
-                UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_FIRST66_PASS %s"),*Error);
+                UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_FIRST66_PASS Advanced Start, Light Show, switcher / %s"),*Error);
                 FPlatformMisc::RequestExit(false);
                 return false;
             }

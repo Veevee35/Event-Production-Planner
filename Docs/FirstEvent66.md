@@ -1,26 +1,51 @@
-# Your first event • Opening cue sheet
+# Your first event • A 500-seat corporate opening
 
-In the Windows app, choose **First event** on the event builder or **Build > First event**. Start a new project if another show is open. Save the current job first. Choose **Build 500-seat room** to create an editable corporate conference with a 40 × 20 ft stage and three LED walls.
+Save your work and start with an empty project. Choose **First event** on the Windows event builder or **Build > First event**. Stop live outputs first. The exercise uses local previews and locks external outputs for the session. Review output settings before returning to a live show.
 
-The guide uses local previews. Stop any live outputs before starting. It locks external outputs for the session. Review the output settings separately before returning to a live show.
+## Follow the highlights in Advanced start
+
+The amber frame points to the controls to use. **Next** checks your settings. **Back** keeps your edits. **Skip** fills in the example for this step. Choose **Return** if you explored a different tab.
+
+1. Choose **Advanced start**, **Conference** and **Theater**. Enter a name and change **Guests** to **500**. Watch the plan on the right.
+2. Enable **Customize seating blocks**. Use 10 across per block, 10 rows and 5 ft (1.524 m) aisles. Leave room dimensions blank for automatic sizing. Keep lights, side screens and audio on.
+3. Set the stage to 40 × 20 ft (12.192 × 6.096 m) with automatic height. Include the drape. Use a 16 × 8 LED backdrop with 50 cm cabinets. Leave a 106 cm inset for the entrance path. Use Aux 1 for this wall.
+4. Choose your speaker system. Set both side screens to LED and use two cameras. The wide camera follows the entrance. The second frames the lectern.
+5. Use 7 front lights, 6 rear lights and 16 perimeter uplights. Keep F34 truss, choose Rear center for the mix desk and enable **Show seated guests**. Review the layout and click **Build event**.
+
+![The audience size updates the floor plan](Guide/Guests67.png)
 
 ## Walk the room
 
-1. Use **Overhead** to trace the aisles through 500 theatre seats. Choose **Sit in the audience** to see the stage from the floor.
-2. Choose **Preview the host in place**. Check the microphone and end position before watching the entrance.
-3. Choose **Screen IDs**. Look for Program on the two side walls and Aux 1 on the backdrop. Choose **LED port maps** and follow a cable from the first cabinet. Use **Restore show picture**.
-4. Choose **Indigo**, **Amber** or **Teal** to update the preshow lighting. Leaving this step alone keeps the current choice.
-5. Use **Play entrance** for the walk alone. Then use **Play opening** for the full rehearsal.
+1. Use **Overhead** to trace the aisles. Choose **Sit in the audience** to see the stage from the floor.
+2. Choose **Preview the host in place**. Look for the microphone and the host’s final position.
+3. Choose **Screen IDs**. Look for Program on the side walls and Aux 1 on the backdrop. Use **LED port maps** to follow a cable from the first cabinet. Choose **Restore show picture**.
+4. Try **Indigo**, **Amber** or **Teal** for preshow. Choose **Guide me in Light Show**.
 
-**Back**, **Next**, **Skip** and the numbered steps move between teaching views. They keep your chosen color. **Hide** leaves the preview running. **Exit** closes the guide and leaves the project in the room.
+## Program the entrance in Light Show
+
+1. Play **01 Doors open**. Turn on **Edit mode** and click **Edit** beside **02 Walk-on chase**.
+2. Pick **Aqua + violet** or **Gold + pink**. Keep **120 BPM** to match the track. Enable **Sweep** to move the rear beams. **Save chase and play** previews the lighting alone. A wave runs across the rear lights and around the room. The front lights keep the presenter visible.
+3. Play **03 Speaker special**. Check that the movement stops and the speaker is lit. Continue to the switcher.
+
+![Choose colors, tempo and sweep on scene 02](Guide/Chase67.png)
+
+## Route and cut in the video switcher
+
+1. Under **Screens**, send **PGM** (Program) to the left and right walls. Send **AUX 1** to the backdrop. This keeps the background graphic behind the host even as cameras change.
+2. Under **Inputs**, send the stage background to **AUX 1** and **PGM**. Check the red Program monitor and choose **Store at 0 s**.
+3. Select **PVW** (Preview) for Camera 1. Check the wide shot in the green monitor, click **CUT** and verify Program. Choose **Store at 4 s**.
+4. Preview Camera 2. Check the microphone and headroom, click **CUT** and choose **Store at 16 s**.
+5. In the room, use **Play entrance** for the walk alone. Use **Play opening** for the full rehearsal. **Hide** leaves playback running. **Exit** closes the guide and keeps the project.
+
+![Take the wide shot on the switcher](Guide/Switcher67.png)
 
 ## Call the show
 
 | Time | What the host does | Lighting | Side screens | Audio |
 | --- | --- | --- | --- | --- |
 | 0 s | Waits behind the set | Welcome scene | Holding picture | Quiet |
-| 4 s | Enters from audience left | Entrance look | Camera 1 wide | Original walk-on instrumental starts |
-| 10 s | Greets the audience | Entrance look | Camera 1 wide | Music continues |
+| 4 s | Enters from audience left | Walk-on chase | Camera 1 wide | 12-second rock instrumental starts |
+| 10 s | Greets the audience | Walk-on chase | Camera 1 wide | Music continues |
 | 16 s | Stops at the lectern | Speaker look | Camera 2 tight | Music ends |
 | 20 s | Holds the mark | Speaker look | Camera 2 tight | Guide pauses |
 

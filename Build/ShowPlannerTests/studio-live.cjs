@@ -31,7 +31,7 @@ async function test(){
   const answer=await r.json();assert.equal(r.status,200,answer.error);return answer;
  };
  const station=await native('station');
- assert.equal(station.build,'6.6.0');
+ assert.equal(station.build,'6.7.0');
  for(const key of ['cpu','ram','free'])assert(Number.isFinite(station[key])&&station[key]>=0,key);
  assert(station.ram>0&&station.processor&&typeof station.gpu==='string');
  for(const key of ['fps','gpuMs'])if(key in station)assert(Number.isFinite(station[key])&&station[key]>=0,key);

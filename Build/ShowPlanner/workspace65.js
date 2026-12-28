@@ -155,7 +155,7 @@ function library(){
  const list=root.TSAVGuide65,dir=root.TSAVLibrary66;
  if(!dir||!list)return search();
  const el=dialog('Tutorial library','w65find w65library');
- el.innerHTML='<div class="w65first"><small>FIRST EVENT &nbsp; / &nbsp; 500 SEATS</small><h3>Rehearse a corporate opening</h3><p>Choose <b>First event</b> on the Windows start screen. Follow the host from the pre-show look to the podium. No 3D experience needed.</p>'+button('read-opening66','Opening walkthrough')+button('read-patterns66','Test screens & LED ports')+'</div>'+
+ el.innerHTML='<div class="w65first"><small>FIRST EVENT &nbsp; / &nbsp; 500 SEATS</small><h3>Build a corporate opening</h3><p>Choose <b>Build &gt; First event</b> in the Windows app. Follow the highlights in Advanced start, Light Show and the video switcher.</p>'+button('read-opening66','Opening walkthrough')+button('read-patterns66','Test screens & LED ports')+'</div>'+
   '<div class="w65controls">'+button('topics','All topics')+button('paths','Guided paths')+'<input type="search" aria-label="Find lessons" placeholder="Search every lesson" autocomplete="off"></div><p role="status"></p><div class="w65shelf"></div>';
  const field=el.querySelector('input'),shelf=el.querySelector('.w65shelf'),status=el.querySelector('[role=status]');
  const index=new Map(Object.entries(list).map(([id,l])=>[id,[l.hint,l.check,...l.steps.map(s=>s.title+' '+s.body)].join(' ').toLowerCase()]));

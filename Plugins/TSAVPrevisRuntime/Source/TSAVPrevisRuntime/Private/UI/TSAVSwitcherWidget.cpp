@@ -12,6 +12,10 @@
 #include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 #include "Scene/TSAVEventBuilder.h"
+#include "Scene/TSAVBackdropWall.h"
+#include "Project/TSAVOpening66.h"
+#include "Timeline/TSAVTimeline.h"
+#include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
 #include "TSAVMediaSurfaceActor.h"
 #include "TSAVVideoSwitcher.h"
@@ -299,6 +303,113 @@ namespace TSAVSwitch
 		}
 	};
 
+	// Store object identities, never a scene's row numbers. The same panel can
+	// refresh while cameras and outputs are being enumerated in a different order.
+	struct FOpeningLesson
+	{
+		static constexpr int32 Last=8;
+		int32 Step=0;
+		bool Accepted=false;
+		FGuid Shots[3], Cues[3], OldPreview;
+		TWeakObjectPtr<ATSAVMediaSurfaceActor> Walls[3];
+		FSimpleDelegate Complete,Previous;
+		TMap<int32,TWeakPtr<SButton>> FocusKeys;
+		TWeakPtr<SButton> CutKey,NextKey,BackKey,SkipKey;
+		FString Hint;
+
+		static bool CutStep(int32 I){return I==6 || I==8;}
+		bool IsCut() const {return CutStep(Step) && !Accepted;}
+		static int32 BusIndex(int32 I){return I<2 || I==4 ? 1 : I<4 ? 2 : 0;}
+		static int32 ShotIndex(int32 I){return I<=4 ? 0 : I<=6 ? 1 : 2;}
+		static bool StoreStep(int32 I){return I==4 || CutStep(I);}
+		bool HasInput(FGuid Id) const {return Id==Shots[0] || Id==Shots[1] || Id==Shots[2];}
+		bool HasOutput(ATSAVMediaSurfaceActor* Wall) const
+		{
+			return Wall && (Wall==Walls[0].Get() || Wall==Walls[1].Get() || Wall==Walls[2].Get());
+		}
+		bool Matches(int32 I,FGuid Input,ATSAVMediaSurfaceActor* Screen,int32 Bus) const
+		{
+			if (CutStep(I) || BusIndex(I)!=Bus) return false;
+			return I<3 ? Screen && Screen==Walls[I].Get() : Input==Shots[ShotIndex(I)];
+		}
+		TSharedPtr<SButton> Target() const {return CutStep(Step)?CutKey.Pin():FocusKeys.FindRef(Step).Pin();}
+		bool Linked(ATSAVVideoSwitcher* R) const
+		{
+			if (!IsValid(R)) return false;
+			if (Step<3)
+			{
+				auto* Screen=Walls[Step].Get();
+				return Screen && Screen->GetVideoSwitcher()==R && Screen->VideoBusName==Buses[BusIndex(Step)];
+			}
+			return R->GetBusInputId(Buses[CutStep(Step)?1:BusIndex(Step)])==Shots[ShotIndex(Step)];
+		}
+		bool Collect(ATSAVVideoSwitcher* R)
+		{
+			auto* T=R->GetWorld()->GetSubsystem<UTSAVTimeline>();
+			if (!T || T->Playing() || R->IsNDIProgramActive() || !Editable(R)) return false;
+			OldPreview=R->GetBusInputId(Buses[0]);
+			const double Marks[]={0.,4.,16.};
+			for(int32 I=0; I<3; ++I)
+			{
+				const auto* Cue=T->GetCues().FindByPredicate([&](const auto& C){
+					return C.Type==ETSAVCueType::Video && C.SwitcherId==R->SwitcherId &&
+						C.Seconds==Marks[I] && C.Action==TEXT("Program");
+				});
+				if (!Cue || !R->Inputs.ContainsByPredicate([Cue](const FTSAVVideoInput& S){
+					return S.InputId==Cue->InputId && !S.NotesOwnerId.IsValid() && !S.bStillUnavailable;
+				})) return false;
+				Shots[I]=Cue->InputId;
+				Cues[I]=Cue->Id;
+			}
+			if(Shots[0]==Shots[1] || Shots[1]==Shots[2] || Shots[0]==Shots[2]) return false;
+			TArray<ATSAVMediaSurfaceActor*> Sides;
+			for(TActorIterator<ATSAVMediaSurfaceActor> It(R->GetWorld());It;++It)
+			{
+				if(It->GetVideoSwitcher()!=R || It->IsA<ATSAVConfidenceMonitor>()) continue;
+				if (!Editable(*It)) return false;
+				if (It->IsA<ATSAVBackdropWall>())
+				{
+					if (Walls[2].IsValid()) return false;
+					Walls[2]=*It;
+				}
+				else Sides.Add(*It);
+			}
+			if (!Walls[2].IsValid() || Sides.Num()!=2) return false;
+			const bool bForward=Sides[0]->GetActorLocation().Y<Sides[1]->GetActorLocation().Y;
+			Walls[0]=Sides[bForward?0:1];
+			Walls[1]=Sides[bForward?1:0];
+			return true;
+		}
+		FString Heading() const
+		{
+			static const TCHAR* Steps[]={
+				TEXT("Connect the left screen"),TEXT("Connect the right screen"),TEXT("Keep the backdrop independent"),
+				TEXT("Send the graphic to the backdrop"),TEXT("0 s   /   Hold the welcome graphic"),
+				TEXT("Preview the wide shot"),TEXT("4 s   /   Take the wide camera"),
+				TEXT("Preview the lectern"),TEXT("16 s   /   Take the close camera")};
+			return FString::Printf(TEXT("VIDEO SWITCHER     %d / 9       %s"),Step+1,Steps[Step]);
+		}
+		FString Instruction() const
+		{
+			static const TCHAR* Steps[]={
+				TEXT("Under Screens, click PGM on the left wall. Program is the picture the audience sees. Click even if it is already red."),
+				TEXT("Click PGM on the right wall. Both sides will now follow every Program cut together."),
+				TEXT("Click AUX 1 on the stage backdrop. This separate feed keeps the camera off the wall behind the host."),
+				TEXT("Under Inputs, click AUX 1 beside the background graphic. Check the small AUX 1 monitor under CUT."),
+				TEXT("Click PGM beside the same graphic. Check the red Program monitor, then store this first picture at zero seconds."),
+				TEXT("Click PVW on Camera 1. Preview is the green monitor. Check the host's entrance path before switching the audience picture."),
+				TEXT("Press CUT between the monitors. The wide shot goes to both side walls. Store this change at four seconds."),
+				TEXT("Click PVW on Camera 2. Check the speaker's headroom and microphone in green. The audience still sees Camera 1."),
+				TEXT("Press CUT to put Camera 2 on Program. Store the shot at 16 seconds, then rehearse all three changes with the music.")};
+			return Steps[Step];
+		}
+		FString ForwardLabel() const
+		{
+			return Step==4 ? TEXT("Store at 0 s") : Step==6 ? TEXT("Store at 4 s") :
+				Step==8 ? TEXT("Store at 16 s") : TEXT("Next");
+		}
+	};
+	static TWeakObjectPtr<UTSAVSwitcherWidget> GuidedSwitcher;
 	class SPanel final : public SCompoundWidget
 	{
 	public:
@@ -308,18 +419,27 @@ namespace TSAVSwitch
 		{
 			Owner = Args._Owner;
 			Router = Owner->Router;
+			Lesson=Owner->OpeningLesson;
 			if (Owner->Selection) Owner->Selection->Switcher=SharedThis(this);
 			History = Owner->GetGameInstance()->GetSubsystem<UTSAVCommandSubsystem>();
 			auto Root = SNew(SVerticalBox);
 			auto CutButton = Button(TEXT("CUT"),[this] {
-				if (CanCut()) Edit(TEXT("Cut Preview to Program"),[this](ATSAVVideoSwitcher* R){
+				if (CanCut() && (!Lesson || (Ready() && Lesson->IsCut()))) Edit(TEXT("Cut Preview to Program"),[this](ATSAVVideoSwitcher* R){
 					R->Cut();
+					if (Lesson) ConfirmAction();
 					if (Loss.IsValid()) Message=TEXT("Backup taken live. Drill complete.");
 					Loss.Invalidate();
 				});
 			},Live);
 			CutButton->SetToolTipText(FText::FromString(TEXT("Swap Preview and Program")));
-			CutButton->SetEnabled(TAttribute<bool>::CreateLambda([this]{ return CanCut(); }));
+			CutButton->SetEnabled(TAttribute<bool>::CreateLambda([this]{ return (!Lesson || Lesson->IsCut()) && CanCut(); }));
+			if (Lesson)
+			{
+				Lesson->CutKey=CutButton;
+				Root->AddSlot().AutoHeight().Padding(0,0,0,12)[TutorialHeader()];
+			}
+			else
+			{
 			Root->AddSlot().AutoHeight().Padding(0,0,0,12)
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
@@ -347,13 +467,14 @@ namespace TSAVSwitch
 				})]
 				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Close"),[this] { if (Owner.IsValid()) Owner->RemoveFromParent(); })]];
 			Root->AddSlot().AutoHeight().Padding(0,0,0,10)[NDIControls()];
+			}
 			Root->AddSlot().AutoHeight()
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth()[Monitor(0)]
 				+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
 				[SNew(SVerticalBox)
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(60)
-						[CutButton]]
+						[GuideOutline(CutButton,[this]{return Lesson && Lesson->IsCut();})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)
 						[SNew(STextBlock).Font(Font(10)).Justification(ETextJustify::Center).ColorAndOpacity(Muted)
 							.AutoWrapText(true).Text_Lambda([this] {
@@ -384,7 +505,7 @@ namespace TSAVSwitch
 			[SNew(STextBlock).ColorAndOpacity(Muted).Font(Font(10)).AutoWrapText(true)
 				.Text_Lambda([this]{return FText::FromString(!Router.IsValid() ? TEXT("This switcher was removed. Reopen Video switcher from Quick tools.") :
 					Message.IsEmpty() ? TEXT("Choose a bus beside each screen, then press the same key beside an input. CUT swaps PVW and PGM. AUX stays independent.") : Message);})];
-			Patch->AddSlot().AutoHeight()
+			if (!Lesson) Patch->AddSlot().AutoHeight()
 			[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,0)
 					[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(Key)
@@ -414,12 +535,19 @@ namespace TSAVSwitch
 			SCompoundWidget::Tick(Geometry,Time,Delta);
 			if (Loss.IsValid() && (!Router.IsValid() || Router->GetBusInputId(Buses[1])!=Loss || Router->GetStandby(Loss)!=Backup))
 				Loss.Invalidate();
+			if (Lesson && (!Router.IsValid() || !TSAVOpening66::IsOpening(Router->GetWorld())))
+			{
+				Leave(Owner.IsValid() && Owner->GetWorld() && TSAVOpening66::IsOpening(Owner->GetWorld()) ?
+					Lesson->Complete : FSimpleDelegate());
+				return;
+			}
 			if (Time >= NextRefresh) { NextRefresh = Time + .25; Refresh(false); }
 		}
 	private:
 		TWeakObjectPtr<UTSAVSwitcherWidget> Owner;
 		TWeakObjectPtr<ATSAVVideoSwitcher> Router;
 		TWeakObjectPtr<UTSAVCommandSubsystem> History;
+		TSharedPtr<FOpeningLesson> Lesson;
 		TSharedPtr<SScrollBox> Inputs, Outputs;
 		TSharedPtr<SHorizontalBox> CameraKeys;
 		TSharedPtr<SEditableTextBox> SourceName, Address;
@@ -429,6 +557,143 @@ namespace TSAVSwitch
 		int32 ProgramCount = 0, PreviewCount = 0, AuxCount = 0, DirectCount = 0;
 		FString SenderName;
 
+		TSharedRef<SWidget> GuideOutline(TSharedRef<SButton> Control,TFunction<bool()> Focus)
+		{
+			if (!Lesson) return Control;
+			return SNew(SBorder).BorderImage(White()).Padding(3)
+				.BorderBackgroundColor_Lambda([Focus]{
+					return Focus()?FSlateColor(FLinearColor(1.f,.55f,.055f)):FSlateColor(FLinearColor::Transparent);
+				})[Control];
+		}
+		bool Ready() const
+		{
+			return Lesson && Router.IsValid() && Owner.IsValid() && History.IsValid() &&
+				!History->ShowLocked() && Editable(Router.Get()) && !Router->IsNDIProgramActive() &&
+				TSAVOpening66::IsOpening(Router->GetWorld()) && !TSAVOpening66::Playing(Router->GetWorld());
+		}
+		void ConfirmAction()
+		{
+			Lesson->Accepted=Lesson->Linked(Router.Get());
+			Lesson->Hint=Lesson->Accepted ? FString() : TEXT("The route did not take. Check the selected screen or source.");
+		}
+		void MarkTarget()
+		{
+			if (!Lesson || FOpeningLesson::CutStep(Lesson->Step)) return;
+			if (auto Target=Lesson->Target())
+				(Lesson->Step<3?Outputs:Inputs)->ScrollDescendantIntoView(Target,false,EDescendantScrollDestination::IntoView);
+		}
+		void GoToMark(int32 Step)
+		{
+			if (!Ready()) {Lesson->Hint=TEXT("Pause the timeline and unlock the switcher to continue."); return;}
+			auto* R=Router.Get();
+			const int32 Shot=Lesson->ShotIndex(Step);
+			// Freeze the host at a useful framing mark. Keep the previous
+			// picture on Program until the operator actually presses CUT.
+			FString Why;
+			if (!TSAVOpening66::Recall(R->GetWorld(),Shot==2 ? 16. : Shot==1 ? 9.6 : 0.,false,Why))
+			{
+				Lesson->Hint=Why;
+				return;
+			}
+			if (Shot>0)
+			{
+				const bool bCut=Lesson->CutStep(Step);
+				if (!R->SetBusInput(Buses[1],Lesson->Shots[Shot-1]) ||
+					!R->SetBusInput(Buses[0],Lesson->Shots[bCut ? Shot : Shot==1 ? 2 : 0]))
+				{
+					Lesson->Hint=TEXT("A camera is unavailable. Restore the opening sources before continuing.");
+					return;
+				}
+			}
+			else if (Lesson->OldPreview.IsValid()) R->SetBusInput(Buses[0],Lesson->OldPreview);
+			Lesson->Accepted=false;
+			Lesson->Step=Step;
+			Lesson->Hint.Reset();
+			Message.Reset();
+			MarkTarget();
+		}
+		void Leave(FSimpleDelegate After)
+		{
+			if (Ready())
+			{
+				FString Ignored;
+				if (TSAVOpening66::Recall(Router->GetWorld(),0,false,Ignored) && Lesson->OldPreview.IsValid())
+					Router->SetBusInput(Buses[0],Lesson->OldPreview);
+			}
+			GuidedSwitcher.Reset();
+			if (Owner.IsValid()) Owner->RemoveFromParent();
+			After.ExecuteIfBound();
+		}
+		void Forward(bool Skip)
+		{
+			if (!Ready()) {Lesson->Hint=TEXT("Pause the timeline and unlock the switcher to continue."); return;}
+			auto* R=Router.Get();
+			const int32 I=Lesson->Step;
+			if (Skip && !Lesson->Linked(R))
+			{
+				const FName Bus=Buses[Lesson->BusIndex(I)];
+				if (I<3) SetOutput(Lesson->Walls[I].Get(),Bus);
+				else Route(Lesson->Shots[Lesson->ShotIndex(I)],Lesson->CutStep(I)?Buses[1]:Bus);
+			}
+			if ((!Lesson->Accepted && !Skip) || !Lesson->Linked(R))
+			{
+				Lesson->Hint=TEXT("Select the amber control to confirm the route.");
+				return;
+			}
+			if (!Skip && Lesson->StoreStep(I))
+			{
+				auto* T=R->GetWorld()->GetSubsystem<UTSAVTimeline>();
+				const auto* Prior=T ? T->FindCue(Lesson->Cues[Lesson->ShotIndex(I)]) : nullptr;
+				if (!Prior) {Lesson->Hint=TEXT("This opening cue is missing. Check the timeline."); return;}
+				FTSAVTimelineCue Cue=*Prior;
+				Cue.InputId=R->GetBusInputId(Buses[1]);
+				if (!T->SaveCue(Cue)) {Lesson->Hint=TEXT("Pause playback and timecode before storing the shot."); return;}
+			}
+			if (I==FOpeningLesson::Last) Leave(Lesson->Complete);
+			else GoToMark(I+1);
+		}
+		TSharedRef<SWidget> TutorialHeader()
+		{
+			auto Back=Button(TEXT("Back"),[this]{
+				if (Lesson->Step>0) GoToMark(Lesson->Step-1);
+				else Leave(Lesson->Previous.IsBound()?Lesson->Previous:Lesson->Complete);
+			});
+			auto Skip=Button(TEXT("Skip"),[this]{Forward(true);});
+			auto Advance=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ButtonColorAndOpacity(TSAVDialog::Action)
+				.ContentPadding(FMargin(8,9)).HAlign(HAlign_Center)
+				.IsEnabled_Lambda([this]{return Lesson->Accepted && Lesson->Linked(Router.Get());})
+				.OnClicked_Lambda([this]{Forward(false);return FReply::Handled();})
+				[SNew(STextBlock).Font(Font(10,true)).ColorAndOpacity(Text)
+					.Text_Lambda([this]{return FText::FromString(Lesson->ForwardLabel());})];
+			Lesson->BackKey=Back;
+			Lesson->SkipKey=Skip;
+			Lesson->NextKey=Advance;
+			return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Card).Padding(13)
+				[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,10,0)
+				[SNew(SVerticalBox)
+					+SVerticalBox::Slot().AutoHeight()
+					[SNew(STextBlock).Font(Font(13,true)).ColorAndOpacity(Aux)
+						.Text_Lambda([this]{return FText::FromString(Lesson->Heading());})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+					[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Text).WrapTextAt(570)
+						.Text_Lambda([this]{return FText::FromString(Lesson->Instruction());})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,5,0,0)
+					[SNew(STextBlock).Font(Font(10,true)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+						.ColorAndOpacity_Lambda([this]{return FSlateColor(Lesson->Accepted?Next:TSAVDialog::WarmAccent);})
+						.Text_Lambda([this]{
+							if (!Lesson->Hint.IsEmpty()) return FText::FromString(Lesson->Hint);
+							return FText::FromString(Lesson->Accepted ?
+								(Lesson->StoreStep(Lesson->Step)?TEXT("Program ready. Store the shot on the timeline."):TEXT("Route confirmed. Continue with Next.")) :
+								TEXT("Use the amber outline. Skip applies the suggested route."));
+						})]]
+				+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().AutoWidth().Padding(3,0)[Back]
+					+SHorizontalBox::Slot().AutoWidth().Padding(3,0)[Skip]
+					+SHorizontalBox::Slot().AutoWidth().Padding(3,0)[SNew(SBox).WidthOverride(120)[Advance]]
+					+SHorizontalBox::Slot().AutoWidth().Padding(3,0)[Button(TEXT("Exit"),[this]{Leave(Lesson->Complete);})]]];
+		}
 		TSharedRef<SWidget> NDIControls()
 		{
 			SenderName = Router.IsValid() ? Router->GetNDIProgramName() : FString();
@@ -708,7 +973,7 @@ namespace TSAVSwitch
 				if (Source.Kind==ETSAVVideoInputKind::CameraFeed) Cameras.Add(&Source);
 				if (Cameras.Num()==FTSAVEventVideo::MaxFeeds) break;
 			}
-			if (Cameras.Num()<=4) return;
+			if (Lesson || Cameras.Num()<=4) return;
 			CameraKeys->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,12,10,0)[Label(TEXT("Cue preview"),Next,11)];
 			for (const auto* Source : Cameras)
 			{
@@ -804,18 +1069,31 @@ namespace TSAVSwitch
 					return Input.IsValid() ? Router->GetBusInputId(Bus)==Input :
 						Target.IsValid() && Target->GetVideoSwitcher()==Router.Get() && Target->VideoBusName==Bus;
 				};
+				auto Highlight=[this,Input,Target,Index]{
+					return Lesson && !Lesson->Accepted && Lesson->Matches(Lesson->Step,Input,Target.Get(),Index);
+				};
+				auto RouteButton=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.ButtonColorAndOpacity_Lambda([IsActive,Active] { return IsActive()?Active:Key; })
+					.ToolTipText(FText::FromString(Title+TEXT("   /   ")+Bus.ToString()))
+					.OnClicked_Lambda([this,Input,Target,Bus,Highlight]{
+						if (Lesson && (!Ready() || !Highlight()))
+						{
+							Lesson->Hint=Lesson->Accepted ? TEXT("Route confirmed. Advance to the next instruction.") :
+								TEXT("Follow the amber outline to match the opening cue.");
+							return FReply::Handled();
+						}
+						if (Input.IsValid()) Route(Input,Bus);
+						else SetOutput(Target.Get(),Bus);
+						if (Lesson) ConfirmAction();
+						return FReply::Handled();
+					})
+					[SNew(STextBlock).Font(Font(10,true)).Text(FText::FromString(Keys[Index]))
+						.ColorAndOpacity_Lambda([IsActive]{return IsActive()?Ink:Text;})];
+				if (Lesson)
+					for(int32 I=0;I<=FOpeningLesson::Last;++I)
+						if (Lesson->Matches(I,Input,Target.Get(),Index)) Lesson->FocusKeys.Add(I,RouteButton);
 				Line->AddSlot().AutoWidth().Padding(2,0)
-					[SNew(SBox).WidthOverride(55).HeightOverride(34)
-						[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
-							.ButtonColorAndOpacity_Lambda([IsActive,Active] { return IsActive()?Active:Key; })
-							.ToolTipText(FText::FromString(Title+TEXT("   /   ")+Bus.ToString()))
-							.OnClicked_Lambda([this,Input,Target,Bus]{
-								if (Input.IsValid()) Route(Input,Bus);
-								else SetOutput(Target.Get(),Bus);
-								return FReply::Handled();
-							})
-							[SNew(STextBlock).Font(Font(10,true)).Text(FText::FromString(Keys[Index]))
-								.ColorAndOpacity_Lambda([IsActive]{return IsActive()?Ink:Text;})]]];
+					[SNew(SBox).WidthOverride(Lesson?61:55).HeightOverride(Lesson?40:34)[GuideOutline(RouteButton,Highlight)]];
 			}
 			auto Body=SNew(SVerticalBox);
 			Body->AddSlot().AutoHeight()[Line];
@@ -877,7 +1155,8 @@ namespace TSAVSwitch
 			BuildCameraKeys();
 			Inputs->ClearChildren();
 			Outputs->ClearChildren();
-			Outputs->AddSlot().Padding(0,0,3,6)
+			if (Lesson) Lesson->FocusKeys.Reset();
+			if (!Lesson) Outputs->AddSlot().Padding(0,0,3,6)
 				[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)
 				[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
@@ -898,6 +1177,7 @@ namespace TSAVSwitch
 			for (const auto& Source : Router->Inputs)
 			{
 				if (Source.NotesOwnerId.IsValid()) continue;
+				if (Lesson && !Lesson->HasInput(Source.InputId)) continue;
 				bHasPublicInput=true;
 				const FString Title=Source.bStillUnavailable?TEXT("Missing  /  ")+Source.Label.ToString():Source.Label.ToString();
 				auto SourceRow=Row(Title,Source.InputId);
@@ -908,12 +1188,93 @@ namespace TSAVSwitch
 				return A.IsA<ATSAVConfidenceMonitor>() && !B.IsA<ATSAVConfidenceMonitor>();
 			});
 			for (auto* Screen : Screens)
-				Outputs->AddSlot().Padding(0,0,3,4)[Row(NameOf(Screen),FGuid(),Screen)];
+				if (!Lesson || Lesson->HasOutput(Screen)) Outputs->AddSlot().Padding(0,0,3,4)[Row(NameOf(Screen),FGuid(),Screen)];
 			if (!bHasPublicInput) Inputs->AddSlot()[Label(TEXT("Add a camera or enter a stream below."),Muted,10)];
 			if (Screens.IsEmpty()) Outputs->AddSlot()[Label(TEXT("Add an LED wall or projection screen."),Muted,10)];
+			MarkTarget();
 		}
 	};
 }
+
+bool UTSAVSwitcherWidget::IsOpeningGuideOpen(UWorld* World)
+{
+	auto* Guide=TSAVSwitch::GuidedSwitcher.Get();
+	return Guide && Guide->GetWorld()==World && Guide->IsInViewport();
+}
+
+bool UTSAVSwitcherWidget::StartOpeningGuide(APlayerController* PC,FSimpleDelegate OnComplete,FSimpleDelegate OnBack)
+{
+	if (!IsValid(PC)) return false;
+	auto* World=PC->GetWorld();
+	if (!World || IsOpeningGuideOpen(World) || !TSAVOpening66::IsOpening(World)) return false;
+	auto* R=FindRouter(World);
+	auto Lesson=MakeShared<TSAVSwitch::FOpeningLesson>();
+	if (!R || !Lesson->Collect(R)) return false;
+	FString Why;
+	if (!TSAVOpening66::Recall(World,0,false,Why)) return false;
+	auto* Guide=CreateWidget<UTSAVSwitcherWidget>(PC);
+	if (!Guide) return false;
+	Lesson->Complete=MoveTemp(OnComplete);
+	Lesson->Previous=MoveTemp(OnBack);
+	Guide->Router=R;
+	Guide->OpeningLesson=Lesson;
+	TSAVSwitch::GuidedSwitcher=Guide;
+	Guide->AddToViewport(240);
+	return Guide->IsInViewport();
+}
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVSwitcherWidget::GuideCheck(int32 Action,FString& Error)
+{
+	auto* Guide=TSAVSwitch::GuidedSwitcher.Get();
+	if (!Guide || !Guide->IsInViewport() || !Guide->OpeningLesson || !Guide->Router.IsValid())
+	{
+		Error=TEXT("No active opening switcher.");
+		return false;
+	}
+	auto Lesson=Guide->OpeningLesson;
+	auto* R=Guide->Router.Get();
+	auto Fail=[&](const TCHAR* Problem){
+		Error=FString::Printf(TEXT("Video lesson %d. %s %s"),Lesson->Step+1,Problem,*Lesson->Hint);
+		return false;
+	};
+	auto Click=[](const TSharedPtr<SButton>& Button){
+		if (!Button) return false;
+		// This check can drive more than one instruction within a frame.
+		Button->UpdateAllAttributes();
+		if (!Button->IsEnabled()) return false;
+		Button->SimulateClick();
+		return true;
+	};
+	auto DoStep=[&]{
+		const int32 Old=Lesson->Step;
+		if (!Click(Lesson->Target()) || !Lesson->Accepted || !Lesson->Linked(R)) return false;
+		if (!Click(Lesson->NextKey.Pin())) return false;
+		return Old==TSAVSwitch::FOpeningLesson::Last ? !Guide->IsInViewport() : Lesson->Step==Old+1;
+	};
+	switch (Action)
+	{
+	case 0:
+		if (auto Advance=Lesson->NextKey.Pin()) Advance->UpdateAllAttributes();
+		if (Lesson->Step!=0 || Lesson->FocusKeys.Num()!=7 || !Lesson->CutKey.IsValid() ||
+			!Lesson->NextKey.IsValid() || Lesson->NextKey.Pin()->IsEnabled()) return Fail(TEXT("Missing guided keys."));
+		return true;
+	case 1:
+		if (Lesson->Step!=0 || !Click(Lesson->SkipKey.Pin()) || Lesson->Step!=1 ||
+			!Click(Lesson->BackKey.Pin()) || Lesson->Step!=0) return Fail(TEXT("Skip or Back failed."));
+		for(int32 I=0;I<6;++I) if (!DoStep()) return Fail(TEXT("Route or store failed."));
+		if (Lesson->Step!=6 || R->GetBusInputId(TEXT("Preview"))!=Lesson->Shots[1] ||
+			R->GetBusInputId(TEXT("Program"))!=Lesson->Shots[0]) return Fail(TEXT("Wide shot not cued."));
+		return true;
+	case 2:
+		if (Lesson->Step!=6 || !DoStep() || R->GetBusInputId(TEXT("Program"))!=Lesson->Shots[1])
+			return Fail(TEXT("Wide take failed."));
+		if (!DoStep() || !DoStep()) return Fail(TEXT("Lectern take failed."));
+		return true;
+	default: return Fail(TEXT("Unknown check."));
+	}
+}
+#endif
 
 TSharedRef<SWidget> UTSAVSwitcherWidget::RebuildWidget()
 {

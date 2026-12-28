@@ -4,11 +4,13 @@
 
 class UWorld;
 struct FTSAVTimelineData;
+struct FTSAVEventOptions;
 
 namespace TSAVOpening66
 {
     bool CanBuild(UWorld* World,FString& Message);
-    bool Build(UWorld* World,FString& Message);
+    void Defaults(FTSAVEventOptions& Options);
+    bool BuildGuided(UWorld* World,const FTSAVEventOptions& Options,FString& Message);
     bool IsOpening(UWorld* World);
     bool Recall(UWorld* World,double Seconds,bool bPlay,FString& Message);
     double Position(UWorld* World);

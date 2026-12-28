@@ -94,7 +94,7 @@ const progress=`<div class="progress js"><span id="counter" aria-live="polite"><
 const slideList=[["Opening66.png","Corporate opening"],["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
 const slides=slideList.map(([file,title],i)=>`<img class="heroimg" src="${media(file)}" alt="${title} in a 3D show" ${i?'hidden loading="lazy"':'fetchpriority="high"'}>`).join("");
 const chapters=groups.map(g=>`<details id="${g.key}" class="chapter"><summary class="cover ${g.key}">${g.aliases.map(a=>`<span id="${a}"></span>`).join("")}<img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">${g.items.length} lessons</span><h3>${esc(g.name)}${icon("down")}</h3></summary><div>${g.items.map(l=>row(l)).join("")}</div></details>`).join("");
-const intro="Set the lights, cue the screens and bring the host to the podium with music. Start with a 500-seat corporate event. No 3D experience needed.";
+const intro="Build a 500-seat conference in Advanced start, program a lighting chase and cut between two cameras for the host’s walk-on. No 3D experience needed.";
 page("index.html","The complete Windows tutorial",intro,`
 <section class="hero"><div class="visual">${slides}</div>
 <div class="wrap"><div class="headline">
@@ -145,7 +145,7 @@ function lesson(l){
  ${notices[l.id]?`<p class="version"><strong>Tip</strong> ${notices[l.id]}</p>`:""}
  <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
  <div class="ref">${photo(l.image,l.caption,true)}
-  ${l.id==="opening66"?'<figure><figcaption>Walk-on music · 12 seconds · starts at 4 s</figcaption><audio aria-label="Preview the host entrance music" controls preload="none" style="width:100%" src="media/WalkOn66.mp3"></audio><a href="media/WalkOn66.mp3" download>Download the walk-on track (MP3)</a></figure>':""}
+  ${l.id==="opening66"?'<figure><figcaption>Walk-on rock cue · 120 BPM · 12 seconds · starts at 4 s</figcaption><audio aria-label="Preview the host entrance music" controls preload="none" style="width:100%" src="media/WalkOn67.mp3"></audio><a href="media/WalkOn67.mp3" download>Download the walk-on track (MP3)</a></figure>':""}
  ${l.gallery?.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
  ${["cables","scenes"].includes(l.id)?`<a class="sample" href="practice.html#${l.id}">${icon('file')} Open the practice files ${icon('right')}</a>`:""}</div></div>
  ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
@@ -258,6 +258,7 @@ for(const name of ["Scene-Stack-Practice","FOH-Cable-Practice"]){
  assert(!/ndi:\/\/|[a-z]:\\\\|\\Users\\|\.local\b|192\.168/i.test(text),"Check practice media");
  emit(name+".tsav",text);
 }
+emit("media/WalkOn67.mp3",readFileSync(resolve(src,"WalkOn67.mp3")));
 emit("media/WalkOn66.mp3",readFileSync(resolve(src,"WalkOn66.mp3")));
 emit("FOH-Cable-Practice.csv",readFileSync(resolve(src,"../Guide/FOH-Cable-Practice.csv")));
 let links=0;

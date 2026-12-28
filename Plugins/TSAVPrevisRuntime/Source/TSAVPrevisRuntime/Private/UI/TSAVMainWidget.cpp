@@ -2,6 +2,7 @@
 
 #include "UI/TSAVMainWidget.h"
 #include "UI/TSAVFirstEvent66.h"
+#include "UI/TSAVLightGuide67.h"
 #include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVCalculation.h"
 #include "UI/TSAVMathField.h"
@@ -2855,7 +2856,8 @@ void UTSAVMainWidget::FilterScene(const FText&) { RefreshOutliner(); }
 
 bool UTSAVMainWidget::IsModalOpen() const
 {
-	return IsSettingsOpen() || (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
+	return TSAVLightGuide67::IsOpen(GetWorld()) || UTSAVSwitcherWidget::IsOpeningGuideOpen(GetWorld()) ||
+		IsSettingsOpen() || (CurrentTool.IsValid() && CurrentTool->IsInViewport() && CurrentTool->IsVisible()) ||
 		(LEDWallConfiguratorScreen && LEDWallConfiguratorScreen->IsInViewport()) ||
 		(!bFloatingPicker && FixtureBrowserLayer && FixtureBrowserLayer->GetVisibility()==ESlateVisibility::Visible) ||
 		OpenMenu!=ETSAVTopMenu::None || UTSAVProjectBrowserWidget::IsOpen(GetOwningPlayer());

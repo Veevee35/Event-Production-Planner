@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Project/TSAVOpening66.h"
+#include "UI/TSAVLightGuide67.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVEventBuilder.h"
 #include "Timeline/TSAVTimeline.h"
@@ -31,7 +32,7 @@ namespace TSAVOpening66
 
     static FString MusicPath()
     {
-        FString Path=FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir())/TEXT("../../../ShowPlanner/WalkOn66.wav"));
+        FString Path=FPaths::ConvertRelativePathToFull(FString(FPlatformProcess::BaseDir())/TEXT("../../../ShowPlanner/WalkOn67.wav"));
         FPaths::CollapseRelativeDirectories(Path);
         return Path;
     }
@@ -43,8 +44,9 @@ namespace TSAVOpening66
             if (Cue.Id!=WalkOnId || Cue.Type!=ETSAVCueType::Audio) continue;
             FString Original=Cue.Path;
             FPaths::NormalizeFilename(Original);
-            if (!Original.EndsWith(TEXT("/ShowPlanner/WalkOn66.wav"))) continue;
-            const FString Local=MusicPath();
+            const bool Legacy=Original.EndsWith(TEXT("/ShowPlanner/WalkOn66.wav"));
+            if (!Legacy && !Original.EndsWith(TEXT("/ShowPlanner/WalkOn67.wav"))) continue;
+            const FString Local=Legacy ? FPaths::GetPath(MusicPath())/TEXT("WalkOn66.wav") : MusicPath();
             if (FPaths::FileExists(Local)) Cue.Path=Local;
         }
     }
@@ -209,7 +211,7 @@ namespace TSAVOpening66
             Tint(Center,Key,.052f);
             Tint(Rear,FLinearColor(.02f,.7f,1),.14f);
             Tint(House,Blue,.13f);
-            Label=TEXT("Walk-on wash");
+            Label=TEXT("Walk-on chase");
         }
         else
         {
@@ -221,7 +223,7 @@ namespace TSAVOpening66
         }
         const bool Saved=Show->CaptureScene(Number,Label,Number==1 ? 0.f : Number==2 ? .65f : .45f);
         Show->ClearProgrammer();
-        return Saved;
+        return Saved && (Number!=2 || TSAVLightGuide67::Install(Show));
     }
 
     static bool ReadyToEdit(UWorld* World,UTSAVTimeline* TL,FString& Message)
@@ -307,7 +309,7 @@ namespace TSAVOpening66
                 Music.Name=TEXT("Host walk-on");
                 Music.Seconds=Times[I];
                 Music.Duration=Times[2]-Times[1];
-                Music.Volume=.8f;
+                Music.Volume=.96f;
             }
         }
         HostTrack(Data,Layout);
@@ -346,14 +348,9 @@ namespace TSAVOpening66
         return true;
     }
 
-    bool Build(UWorld* World,FString& Message)
+    void Defaults(FTSAVEventOptions& O)
     {
-        if (!CanBuild(World,Message)) return false;
-        if (!MusicReady(MusicPath(),Message)) return false;
-        auto* TL=Transport(World);
-        const auto& Old=TL->GetData();
-
-        FTSAVEventOptions O;
+        O=FTSAVEventOptions();
         O.Preset=ETSAVEventPreset::Conference;
         O.Guests=500;
         O.bAdvanced=O.bSeatedGuests=true;
@@ -374,6 +371,31 @@ namespace TSAVOpening66
         O.Rig.Rear=6;
         O.Rig.bPerimeter=true;
         O.Rig.UplightCount=16;
+    }
+
+    bool BuildGuided(UWorld* World,const FTSAVEventOptions& O,FString& Message)
+    {
+        if (!CanBuild(World,Message)) return false;
+        if (!MusicReady(MusicPath(),Message)) return false;
+        auto* TL=Transport(World);
+        const auto& Old=TL->GetData();
+
+        // The host path is authored relative to the deck, its concealed
+        // entrance lane and a centered lectern. Validate before the undo batch.
+        if (!O.bAdvanced || O.Preset!=ETSAVEventPreset::Conference || O.Guests!=500 || O.Format!=0 ||
+            O.Seating.bManual || !O.bSeatedGuests)
+            return Fail(Message,TEXT("Choose Advanced Start, Conference and 500 seated theatre guests."));
+        if (!FMath::IsNearlyEqual(O.StageWidthCm,1219.2f,1.f) || !FMath::IsNearlyEqual(O.StageDepthCm,609.6f,1.f) ||
+            !O.StageImport.Empty() || !O.RoomImport.Empty())
+            return Fail(Message,TEXT("Use the 40 x 20 ft stage in the generated room for the host's walk."));
+        const auto& B=O.Backdrop;
+        if (!B.bEnabled || !B.OnDeck() || B.Columns!=16 || B.Rows!=8 || B.Output!=TEXT("Aux 1") ||
+            !FMath::IsNearlyEqual(B.SetbackCm,106.f,1.f) || !FMath::IsNearlyEqual(B.PanelWidthCm,50.f,.1f))
+            return Fail(Message,TEXT("Use a 16 x 8 LED backdrop on the stage, 50 cm cabinets, 106 cm inset and Aux 1."));
+        if (!O.bVideo || O.Video.bProjection || O.Video.Placement!=ETSAVWallPlacement::Both || O.Video.Cameras!=2)
+            return Fail(Message,TEXT("Use two cameras and LED walls on both sides for the switcher lesson."));
+        if (!O.bLighting || !O.bAudio || O.Rig.Front!=7 || O.Rig.Rear!=6 || !O.Rig.bPerimeter || O.Rig.UplightCount!=16)
+            return Fail(Message,TEXT("Enable audio and lighting with 7 front, 6 rear and 16 perimeter lights."));
         FTSAVEventLayout Layout;
         FTSAVTimelineData Data=Old;
 

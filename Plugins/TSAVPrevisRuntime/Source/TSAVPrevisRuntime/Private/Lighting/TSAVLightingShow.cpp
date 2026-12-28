@@ -7,6 +7,9 @@
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Components/SceneComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Project/TSAVOpening66.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
 #include "EngineDefines.h"
@@ -421,8 +424,23 @@ bool ATSAVLightingShow::DeleteStack()
 	return true;
 }
 
+void ATSAVLightingShow::ClearWalkOnAir()
+{
+	for (const auto& Pair : WalkOnScattering)
+		if (auto* Spot=Pair.Key.Get()) Spot->SetVolumetricScatteringIntensity(Pair.Value);
+	WalkOnScattering.Reset();
+	if (auto* Air=FindComponentByClass<UExponentialHeightFogComponent>()) Air->SetVisibility(false);
+}
+
+void ATSAVLightingShow::EndPlay(const EEndPlayReason::Type Reason)
+{
+	ClearWalkOnAir();
+	Super::EndPlay(Reason);
+}
+
 void ATSAVLightingShow::ResetPlayers()
 {
+	ClearWalkOnAir();
 	Players.Reset();
 	Players.SetNum(GetStackCount());
 	HouseTransition.Reset();
@@ -720,6 +738,21 @@ bool ATSAVLightingShow::StoreCue(int32 Number, const FString& Name, const TArray
 	Modify(); if (Number==Player().CurrentCue) Stop(); Data = MoveTemp(Candidate); Changed(); return true;
 }
 
+bool ATSAVLightingShow::SetSceneWaves(FGuid SceneId,const TArray<FTSAVLightingEffect>& Waves)
+{
+	if (!bSceneEditMode || !SceneId.IsValid()) return false;
+	FTSAVLightingShowData Candidate=Data;
+	auto* Scene=Candidate.Cues.FindByPredicate([SceneId](const auto& Item){return Item.bScene && Item.SceneId==SceneId;});
+	if (!Scene) return false;
+	Scene->SceneEffects=Waves;
+	FString Reason;
+	if (!Validate(Candidate,Reason)) return false;
+	Modify();
+	Data=MoveTemp(Candidate);
+	Changed();
+	return true;
+}
+
 bool ATSAVLightingShow::StoreEffect(const FTSAVLightingEffect& Effect)
 {
 	FTSAVLightingShowData Candidate = Data;
@@ -927,7 +960,23 @@ void ATSAVLightingShow::EvaluateCue()
 void ATSAVLightingShow::Seek(float Seconds)
 {
 	if (!FMath::IsFinite(Seconds)) return;
-	Player().CueTime = FMath::Max(0.0f, Seconds); EvaluateCue(); Flush();
+	auto& State=Player();
+	State.CueTime = FMath::Max(0.0f, Seconds);
+	// An absolute seek also locates scene-owned movement and color waves.
+	if (State.bSceneActive && State.ActiveEffects.IsEmpty())
+	{
+		const auto* Cue=Stack().Cues.FindByPredicate([&](const auto& Item){return Item.Number==State.CurrentCue;});
+		if (Cue && !Cue->SceneEffects.IsEmpty())
+		{
+			State.EffectTime=FMath::Max(0.f,State.CueTime-Cue->DelaySeconds);
+			if (State.CueTime<Cue->DelaySeconds)
+			{
+				State.bScenePlaced=false;
+				State.RunningSceneEffects.Reset();
+			}
+		}
+	}
+	EvaluateCue(); Flush();
 }
 
 bool ATSAVLightingShow::AdvanceStack(float DeltaSeconds)
@@ -1034,6 +1083,32 @@ void ATSAVLightingShow::Flush()
 {
 	if (!GetWorld()) return;
 	if (!SceneSent.IsEmpty()) KeepLiveEdits();
+	// Render the entrance beams in the tutorial only. The effect follows the
+	// playing scene, including manual GO, timeline seeks and a reopened project.
+	auto* Air=FindComponentByClass<UExponentialHeightFogComponent>();
+	const bool Chase=Players.ContainsByPredicate([](const FStackPlayer& State){
+		return State.RunningSceneEffects.ContainsByPredicate([](const FTSAVLightingEffect& E){
+			return E.Name==TEXT("Entrance / Dimmer");
+		});
+	}) && TSAVOpening66::IsOpening(GetWorld());
+	if (Chase && !Air && FApp::CanEverRender())
+	{
+		Air=NewObject<UExponentialHeightFogComponent>(this,NAME_None,RF_Transient);
+		Air->SetMobility(EComponentMobility::Movable);
+		Air->SetupAttachment(RootComponent);
+		Air->SetFogDensity(.004f);
+		Air->SetFogHeightFalloff(.05f);
+		Air->SetVolumetricFog(true);
+		Air->SetVolumetricFogDistance(12500.f);
+		Air->SetVolumetricFogExtinctionScale(4.f);
+		Air->SetVolumetricFogScatteringDistribution(.22f);
+		Air->RegisterComponent();
+	}
+	if (Air && Air->IsVisible()!=Chase)
+	{
+		if (Chase) Air->SetVisibility(true);
+		else ClearWalkOnAir();
+	}
 	TMap<FGuid, ATSAVDMXFixture*> Fixtures;
 	for (TActorIterator<ATSAVDMXFixture> It(GetWorld()); It; ++It) Fixtures.Add(FixtureId(*It, false), *It);
 	TMap<FGuid,ATSAVBasicLight*> BasicLights;
@@ -1096,6 +1171,18 @@ void ATSAVLightingShow::Flush()
 		FDMXNormalizedAttributeValueMap Input;
 		for (const auto& Attr : Values) Input.Map.Add(FDMXAttributeName(Attr.Key), Attr.Value);
 		Fixture->ApplyAttributeValues(Input,ActivePlayer && ActivePlayer->bSceneActive);
+		if (Chase && Air && ActivePlayer && Fixture->GetActorLocation().Z>140 &&
+			ActivePlayer->RunningSceneEffects.ContainsByPredicate([&](const FTSAVLightingEffect& E){
+				return E.Name==TEXT("Entrance / Dimmer") && E.Fixtures.Contains(Pair.Key);
+			}))
+		{
+			if (USpotLightComponent* Spot=Fixture->GetBeamLightComponent(); Spot)
+			{
+				// The fixture optics restore the base scattering on each update.
+				if (!WalkOnScattering.Contains(Spot)) WalkOnScattering.Add(Spot,Spot->VolumetricScatteringIntensity);
+				Spot->SetVolumetricScatteringIntensity(48.f);
+			}
+		}
 		if (bNetworkOutput && !IsBlind()) SendNetwork(Fixture,Values);
 	}
 	if (bNetworkOutput && IsBlind()) SendBlindNetwork();

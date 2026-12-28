@@ -1,41 +1,105 @@
 [
   {
     "id": "opening66",
-    "title": "Your first event • 500 seats to show open",
-    "intro": "Start with an empty project and rehearse a corporate opening in the Windows app. The guide positions the room, lights, cameras and host for you. No drawing or 3D navigation required.",
-    "image": "Opening66.png",
-    "caption": "The opening rehearsal shows the current cue and the host’s route to the lectern.",
+    "title": "Your first event • Build a 500-seat show",
+    "intro": "Follow the amber highlights in the Windows app. Set up the room in Advanced start, edit the entrance chase in Light Show, then route the cameras and store your cuts in the switcher.",
+    "image": "Advanced67.png",
+    "caption": "Choose Advanced start on the real event builder. The guide shows which controls to use next.",
     "steps": [
       {
-        "title": "Open the coach",
-        "body": "Choose First event on Build your event or use Build > First event. Save any other job before starting a new project. Choose Build 500-seat room. The guide locks external outputs and uses local previews."
+        "title": "Start with a blank room",
+        "body": "Save any current project. Select **Build > First event** in the Windows app or **First event** in the event builder. Follow the amber frame to **Advanced start**. Back keeps your edits. Skip fills in this step. If you explore another tab, choose Return."
       },
       {
-        "title": "Look through the room",
-        "body": "Try the overhead view to check the aisles, then sit in the audience. Look for the lectern on the 40 × 20 ft stage. Use Next, Skip or Back at your own pace. Each step already has a working default."
+        "title": "Set the audience size",
+        "body": "Choose **Conference** and **Theater**. Name your event. Change Guests from 120 to **500** and watch the plan fill. A theatre layout has chairs facing the stage, without tables."
       },
       {
-        "title": "Identify the walls",
-        "body": "Show screen IDs, compare the two side walls with the backdrop, then view their port maps. Restore the show picture when you finish. These checks affect the preview."
+        "title": "Create the aisles",
+        "body": "Turn on **Customize seating blocks**. Use 10 seats across, 10 rows per block and 5 ft (1.524 m) aisles. Leave the venue dimensions blank for automatic sizing. Keep stage lighting, side screens and audio on."
       },
       {
-        "title": "Set the preshow",
-        "body": "Choose a lighting color. At 0 seconds the audience sees a holding graphic. Leave that picture up while people find their seats."
+        "title": "Build a stage with a hidden entrance",
+        "body": "Enter a 40 × 20 ft stage (12.192 × 6.096 m) with automatic height. Include the drape. Include a 16 × 8 LED backdrop on stage with 50 cm cabinets, a 106 cm inset and **Aux 1**. The inset leaves a lane for the host."
       },
       {
-        "title": "Bring on the host",
-        "body": "At 4 seconds, the walk-on track starts, the lights change, the side screens cut to the wide camera and the host steps out. At 16 seconds the music has finished, the lights settle and the close camera takes the speaker at the lectern."
+        "title": "Set the speakers and cameras",
+        "body": "Choose a speaker system or keep the example. Select LED screens on both sides. Use **2** camera positions. The first frames the entrance and the second frames the lectern."
       },
       {
-        "title": "Run and keep it",
-        "body": "Use Play opening to run all 20 seconds together. Return to an earlier mark to study one change. Choose Save a copy and give the show a name. Open the timeline to change the cues in your own project."
+        "title": "Place the lights and crew",
+        "body": "Use 7 front lights, 6 back lights and 16 room perimeter uplights. Keep the F34 truss. Choose Rear center for the mix desk and turn on **Show seated guests**. Check the plan, then press **Build event**. External outputs stay locked for rehearsal."
+      },
+      {
+        "title": "Check the room",
+        "body": "Try Overhead and Sit in the audience. Find the microphone. Show the screen IDs and port maps, then restore the picture. Choose a preshow color before entering **Light Show**."
+      },
+      {
+        "title": "Open the entrance scene",
+        "body": "In the Light Show stack, recall 01. Turn on **Edit mode** and click **Edit** beside 02. You are editing the scene that the timeline recalls when the host walks out."
+      },
+      {
+        "title": "Program the chase",
+        "body": "Choose **Aqua + violet** or **Gold + pink**. Set 120 BPM to match the music. Enable **Sweep** for movement. Click **Save chase and play**. The rear and perimeter fixtures animate while the front lights keep the presenter visible."
+      },
+      {
+        "title": "Land the speaker look",
+        "body": "Recall scene 03 to stop the chase and check the lectern lighting. Continue to the video switcher."
+      },
+      {
+        "title": "Route the three walls",
+        "body": "Under Screens, click **PGM** on each side wall. Program is what the audience sees. Choose **AUX 1** on the backdrop so it can keep a separate picture."
+      },
+      {
+        "title": "Store the holding slide",
+        "body": "Under Inputs, send the background graphic to **AUX 1** and then **PGM**. Verify the backdrop and the red Program monitor. Select **Store at 0 s**."
+      },
+      {
+        "title": "Take the wide camera",
+        "body": "Choose **PVW** on Camera 1 to see it in the green Preview monitor. Press **CUT** and check the red Program monitor. Select **Store at 4 s**."
+      },
+      {
+        "title": "Take the lectern camera",
+        "body": "Preview Camera 2. Check the microphone and the space above the speaker’s head. Press **CUT**, then **Store at 16 s**."
+      },
+      {
+        "title": "Run it and save",
+        "body": "Play the entrance, then select **Play opening** for the full 20 seconds. The chase, music and wide shot start together at 4 seconds. The close-up and speaker lights take over at 16 seconds. Use **Save a copy** to keep the project."
       }
     ],
-    "check": "Play from the top. Can you see the holding slide, hear the entrance, then see the host standing at the lectern on both side screens?",
+    "check": "Play from the top. Do both side screens cut to Camera 1 as the chase starts, then show Camera 2 at the lectern with the chase off and the backdrop unchanged?",
     "gallery": [
       {
+        "image": "Guests67.png",
+        "caption": "Change Guests in the actual event builder."
+      },
+      {
+        "image": "Stage67.png",
+        "caption": "Size the deck for the walk to the lectern."
+      },
+      {
+        "image": "Review67.png",
+        "caption": "Review the room before pressing Build event."
+      },
+      {
+        "image": "Chase67.png",
+        "caption": "Choose the color pair, tempo and movement for scene 02."
+      },
+      {
+        "image": "LightShow67.png",
+        "caption": "Preview the entrance chase before returning to the speaker look."
+      },
+      {
+        "image": "Switcher67.png",
+        "caption": "Preview Camera 1, then cut to Program and store the shot."
+      },
+      {
+        "image": "Opening66.png",
+        "caption": "The full opening plays all departments on one clock."
+      },
+      {
         "image": "Podium66.png",
-        "caption": "Camera 2 takes the lectern at 16 seconds. The backdrop keeps its own picture."
+        "caption": "Camera 2 frames the host at the lectern."
       }
     ]
   },

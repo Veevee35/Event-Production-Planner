@@ -9,7 +9,7 @@ class ATSAVVideoSwitcher;
 class ATSAVMediaSurfaceActor;
 class UTSAVMainWidget;
 class STSAVMultiview;
-namespace TSAVSwitch {class SCameraDesk;}
+namespace TSAVSwitch {class SCameraDesk; struct FOpeningLesson;}
 
 // The camera being operated is distinct from all bus assignments. Share it
 // between Camera control and Multiview even when one is closed.
@@ -31,11 +31,16 @@ public:
 	TWeakObjectPtr<ATSAVVideoSwitcher> Router;
 	TWeakObjectPtr<UTSAVMainWidget> Main;
 	TSharedPtr<FTSAVCameraSelection> Selection;
+	// Opt-in practice uses the real switcher, pinned to the opening's routed sources.
+	TSharedPtr<TSAVSwitch::FOpeningLesson> OpeningLesson;
+	static bool StartOpeningGuide(APlayerController* PC, FSimpleDelegate OnComplete, FSimpleDelegate OnBack=FSimpleDelegate());
+	static bool IsOpeningGuideOpen(UWorld* World);
 	static ATSAVVideoSwitcher* FindRouter(UWorld* World, AActor* Selected = nullptr);
 	static FTransform DeskPlacement(UWorld* World, FTransform Fallback);
 	static bool RouteConfidenceInput(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor, FGuid InputId);
 	static bool LoadConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor, const FString& ImagePath, FString& Error);
 #if !UE_BUILD_SHIPPING
+	static bool GuideCheck(int32 Action,FString& Error);
 	static bool ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, ATSAVMediaSurfaceActor* Monitor);
 #endif
 

@@ -1,5 +1,9 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVEventWidget.h"
+#include "UI/TSAVMainWidget.h"
+#include "UI/TSAVMenuButton.h"
+#include "Project/TSAVOpening66.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "UI/TSAVFirstEvent66.h"
 #include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVMathField.h"
@@ -1160,6 +1164,11 @@ namespace TSAVWelcome
 		TSharedPtr<STextBlock> Count;
 	};
 
+	// Scope requests to one synchronous opening through the regular window manager.
+	static TWeakObjectPtr<APlayerController> GuidePlayer;
+	static FSimpleDelegate PendingGuide;
+	static TWeakPtr<class SEventSetup> ActiveGuide;
+
 	class SEventSetup final : public SCompoundWidget
 	{
 	public:
@@ -1217,6 +1226,11 @@ namespace TSAVWelcome
 				Options.FOH.bEnabled=FParse::Param(FCommandLine::Get(),TEXT("TSAVFOHStage"));
 			}
 #endif
+			if (!bEditing && GuidePlayer.IsValid() && Owner.IsValid() && GuidePlayer.Get()==Owner->GetOwningPlayer())
+			{
+				BeginGuide();
+				ActiveGuide=SharedThis(this);
+			}
 			TSharedRef<SHorizontalBox> Types=SNew(SHorizontalBox);
 			for (int I=0; I<4; ++I)
 			{
@@ -1254,7 +1268,7 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,12)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(1)[Label(bEditing ? TEXT("Edit show") : TEXT("Build your event"),24,FLinearColor::White,true)]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)
-                        [SNew(SButton).Visibility(bEditing ? EVisibility::Collapsed : EVisibility::Visible)
+                        [SNew(SButton).Visibility(bEditing || Guided() ? EVisibility::Collapsed : EVisibility::Visible)
                             .ButtonColorAndOpacity(FLinearColor(.009f,.143f,.305f)).ContentPadding(FMargin(12,7))
                             .OnClicked_Lambda([this]{if(Owner.IsValid()){auto* PC=Owner->GetOwningPlayer(); Close(); TSAVFirstEvent66::Open(PC);}return FReply::Handled();})
                             [Label(TEXT("First event  /  Guided tour"),11,FLinearColor::White,true)]]
@@ -1266,27 +1280,27 @@ namespace TSAVWelcome
 						[SAssignNew(Body,SScrollBox)+SScrollBox::Slot()[SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{ return Page; })
 						+SWidgetSwitcher::Slot()[SNew(SVerticalBox)
 							+SVerticalBox::Slot().AutoHeight()[Label(TEXT("01    Choose a layout"),14,FLinearColor::White,true)]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,6)[Types]
-							+SVerticalBox::Slot().AutoHeight()[Formats]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)[SNew(SHorizontalBox)
+							+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,6)[Spotlight(GFormat,Types)]
+							+SVerticalBox::Slot().AutoHeight()[Spotlight(GFormat,Formats)]
+							+SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)[Spotlight(GGuests,SNew(SHorizontalBox)
 								+SHorizontalBox::Slot().FillWidth(2).Padding(0,0,12,0)[Field(TEXT("Event name"),0,TEXT("Optional"))]
-								+SHorizontalBox::Slot().FillWidth(1)[Field(TEXT("Guests  /  1 to 20,000"),1,TEXT("120"))]]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SeatingControls()]
+								+SHorizontalBox::Slot().FillWidth(1)[Field(TEXT("Guests  /  1 to 20,000"),1,TEXT("120"))])]
+							+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[Spotlight(GSeats,SeatingControls())]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,18,0,8)[Label(TEXT("02    Size the space"),14,FLinearColor::White,true)]
 							+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Muted)
 								.Text_Lambda([this]{return FText::FromString(Options.RoomImport.Empty() ?
 									TEXT("Leave dimensions blank for Auto. Use Stage for decks and Models to import a venue.") :
 									TEXT("Using the venue dimensions from Models. Remove that model to use these settings."));})]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[SNew(SHorizontalBox).IsEnabled_Lambda([this]{ return Options.RoomImport.Empty(); })
+							+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[Spotlight(GVenue,SNew(SHorizontalBox).IsEnabled_Lambda([this]{ return Options.RoomImport.Empty(); })
 								+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Field(TEXT("Venue width"),2)]
 								+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Field(TEXT("Venue depth"),3)]
-								+SHorizontalBox::Slot().FillWidth(.75f).VAlign(VAlign_Center)[Check(TEXT("Outdoor"),&Options.bOutdoor)]]
+								+SHorizontalBox::Slot().FillWidth(.75f).VAlign(VAlign_Center)[Check(TEXT("Outdoor"),&Options.bOutdoor)])]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,18,0,10)[Label(TEXT("03    Include equipment"),14,FLinearColor::White,true)]
-							+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
+							+SVerticalBox::Slot().AutoHeight()[Spotlight(GInclude,SNew(SHorizontalBox)
 								+SHorizontalBox::Slot().FillWidth(1)[Check(TEXT("Stage lighting"),&Options.bLighting)]
 								+SHorizontalBox::Slot().FillWidth(1)[Check(TEXT("Side screens"),&Options.bVideo)]
 								+SHorizontalBox::Slot().FillWidth(1)[Check(TEXT("LED backdrop"),&Options.Backdrop.bEnabled)]
-								+SHorizontalBox::Slot().FillWidth(.55f)[Check(TEXT("Audio"),&Options.bAudio)]]
+								+SHorizontalBox::Slot().FillWidth(.55f)[Check(TEXT("Audio"),&Options.bAudio)])]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)
 								[Check(TEXT("Pre-run cables via stage right  /  XLR, DMX, SDI, Cat6 and power"),&Options.bPreRunCables)]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Turquoise)
@@ -1305,24 +1319,25 @@ namespace TSAVWelcome
 						+SWidgetSwitcher::Slot()[BackdropPage()]]]
 						+SHorizontalBox::Slot().FillWidth(.37f)[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Card).Padding(16)
 							[SNew(SVerticalBox)
+							+SVerticalBox::Slot().AutoHeight()[TutorialCard()]
 							+SVerticalBox::Slot().AutoHeight()[Label(TEXT("LAYOUT PREVIEW    /    STAGE AT TOP"),10,Turquoise,true)]
 							+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SBox).HeightOverride_Lambda([this]{
-								return FOptionalSize(Page==9 && Options.Backdrop.bEnabled ? 138.f : 200.f);})[SAssignNew(Plan,SPlan)]]
+								return FOptionalSize(Guided() ? 150.f : Page==9 && Options.Backdrop.bEnabled ? 138.f : 200.f);})[SAssignNew(Plan,SPlan)]]
 							+SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this]{
-								return Page==9 && Options.Backdrop.bEnabled ? EVisibility::Visible : EVisibility::Collapsed;})
+								return !Guided() && Page==9 && Options.Backdrop.bEnabled ? EVisibility::Visible : EVisibility::Collapsed;})
 								[SAssignNew(BackdropPreview,SBackdropPreview)]]
 							+SVerticalBox::Slot().AutoHeight()[SAssignNew(Summary,STextBlock).ColorAndOpacity(FLinearColor::White).AutoWrapText(true).Font(Font(12))]
-							+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
+							+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,0)[SNew(STextBlock).Visibility_Lambda([this]{return Guided()?EVisibility::Collapsed:EVisibility::Visible;}).Font(Font(10)).ColorAndOpacity(Muted).AutoWrapText(true)
 								.Text_Lambda([this]{return FText::FromString(Options.Backdrop.bEnabled ?
 									TEXT("Amber marks the LED backdrop. Blue marks side screens. Check rigging and sightlines separately.") :
 									TEXT("Teal marks the stage and FOH. Check occupancy, sightlines and structural limits separately."));})]
 							]]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,12,0)[SAssignNew(Status,STextBlock).Font(Font(11)).AutoWrapText(true)]
-						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)[Action(bEditing ? TEXT("Cancel") : TEXT("Start empty"),[this] { Close(); })]
-						+SHorizontalBox::Slot().AutoWidth()[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(22,12)).ButtonColorAndOpacity(Turquoise)
-							.IsEnabled_Lambda([this] { return bValid; }).OnClicked_Lambda([this] { Build(); return FReply::Handled(); })
-							[Label(bEditing ? TEXT("Update show") : TEXT("Build event"),14,Ink,true)]]]
+						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,10,0)[Action(bEditing || Guided() ? TEXT("Cancel") : TEXT("Start empty"),[this] { Close(); })]
+						+SHorizontalBox::Slot().AutoWidth()[Spotlight(GFinish,SAssignNew(BuildButton,SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(22,12)).ButtonColorAndOpacity(Turquoise)
+							.IsEnabled_Lambda([this] { return bValid && (!Guided() || At(GFinish)); }).OnClicked_Lambda([this] { Build(); return FReply::Handled(); })
+							[Label(bEditing ? TEXT("Update show") : TEXT("Build event"),14,Ink,true)])]]
 					]]
 				+SOverlay::Slot()[SAssignNew(MapHost,SBox).Visibility(EVisibility::Collapsed)]
 				]]]];
@@ -1371,6 +1386,7 @@ namespace TSAVWelcome
 			}
 #endif
 		}
+#include "UI/TSAVAdvancedGuide67.inl"
 	private:
 		void SelectPage(int32 Index)
 		{
@@ -1381,10 +1397,16 @@ namespace TSAVWelcome
 		}
 		TSharedRef<SWidget> Mode(bool bAdvanced)
 		{
-			return SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(18,10))
+			auto Btn=SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(18,10))
 				.ButtonColorAndOpacity_Lambda([this,bAdvanced]{ return Options.bAdvanced==bAdvanced ? FLinearColor(.008f,.21f,.21f) : Card; })
-				.OnClicked_Lambda([this,bAdvanced]{ Options.bAdvanced=bAdvanced; SelectPage(0); return FReply::Handled(); })
+				.OnClicked_Lambda([this,bAdvanced]{ ChooseMode(bAdvanced); return FReply::Handled(); })
 				[Label(bAdvanced ? TEXT("Advanced start") : TEXT("Quick start"),12,FLinearColor::White,true)];
+			if (bAdvanced)
+			{
+				AdvancedButton=Btn;
+				return Spotlight(GStart,Btn);
+			}
+			return Btn;
 		}
 		TSharedRef<SWidget> Tabs()
 		{
@@ -1393,8 +1415,8 @@ namespace TSAVWelcome
 				Row->AddSlot().FillWidth(I==9 ? 1.45f : 1.f).Padding(0,0,5,13)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
 					.Visibility_Lambda([this,I]{ return Options.bAdvanced || I==0 || I==5 || I==7 || I==8 || I==4 || I==2 || I==3 || I==9 ? EVisibility::Visible : EVisibility::Collapsed; })
 					.ContentPadding(FMargin(6,10)).HAlign(HAlign_Center)
-					.ButtonColorAndOpacity_Lambda([this,I]{return Page==I ? FLinearColor(.008f,.175f,.18f) : Card;})
-					.OnClicked_Lambda([this,I]{SelectPage(I);return FReply::Handled();})
+					.ButtonColorAndOpacity_Lambda([this,I]{return Guided() && Marker(Step).Tab==I ? FLinearColor(.45f,.14f,.012f) : Page==I ? FLinearColor(.008f,.175f,.18f) : Card;})
+					.OnClicked_Lambda([this,I]{ChooseTab(I);return FReply::Handled();})
 					[Label(Pages[I],11,FLinearColor::White,true)]];
 			return Row;
 		}
@@ -1624,15 +1646,15 @@ namespace TSAVWelcome
 				Refresh();
 			};
 			return SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[Header(TEXT("Loudspeakers and racks"),&Options.bAudio)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[Spotlight(GSound,Header(TEXT("Loudspeakers and racks"),&Options.bAudio))]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SVerticalBox).IsEnabled_Lambda([this]{return Options.bAudio;})
-					+SVerticalBox::Slot().AutoHeight().Padding(0,2,0,9)[Line({
+					+SVerticalBox::Slot().AutoHeight().Padding(0,2,0,9)[Spotlight(GSound,Line({
 						Action(TEXT("Meyer Sound set"),[Set]{Set(false);}),Action(TEXT("L-Acoustics set"),[Set]{Set(true);}),
 						SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle()).ContentPadding(FMargin(9,8))
 							.ButtonColorAndOpacity_Lambda([this]{return Options.Audio.bFlown ? FLinearColor(.008f,.175f,.18f) : FLinearColor(.055f,.09f,.135f);})
 							.OnClicked_Lambda([this]{Options.Audio.bFlown=!Options.Audio.bFlown;Refresh();return FReply::Handled();})
 							[SNew(STextBlock).Font(Font(11,true)).ColorAndOpacity(FLinearColor::White)
-								.Text_Lambda([this]{return FText::FromString(Options.Audio.bFlown ? TEXT("Flown  /  switch to ground") : TEXT("Ground  /  switch to flown"));})]})]
+								.Text_Lambda([this]{return FText::FromString(Options.Audio.bFlown ? TEXT("Flown  /  switch to ground") : TEXT("Ground  /  switch to flown"));})]}))]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[AudioRow(ETSAVAudioKind::Array,TEXT("Main array"),&PA.Main,TEXT("Per side"),&PA.MainPerSide)]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[Line({
 						SNew(SBox).IsEnabled_Lambda([this]{ return Options.Audio.bFlown; })[Number(1,TEXT("Array top"),&PA.TopCm,EMeasure::Distance)],
@@ -1673,15 +1695,15 @@ namespace TSAVWelcome
 						TEXT("Leave width and depth blank to fit the event. Use multiples of 1.2192 m for standard decks.")) :
 						TEXT("Your imported platform replaces the deck system. Remove it in Models to use decks and stairs."));})]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SVerticalBox).IsEnabled_Lambda([this]{return Options.StageImport.Empty();})
-					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Line({
-						Field(TEXT("Stage width"),4),Field(TEXT("Stage depth"),5),Number(5,TEXT("Height, 0 for Auto"),&Options.DeckHeightCm,EMeasure::Detail)})]
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Spotlight(GStage,Line({
+						Field(TEXT("Stage width"),4),Field(TEXT("Stage depth"),5),Number(5,TEXT("Height, 0 for Auto"),&Options.DeckHeightCm,EMeasure::Detail)}))]
 					+SVerticalBox::Slot().AutoHeight()[SAssignNew(StageEditor,SBox)[StageControls()]]
 				];
 		}
 		TSharedRef<SWidget> TrussPage()
 		{
 			return SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Header(TEXT("Global Truss F34"),&Options.bLighting)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Spotlight(GTruss,Header(TEXT("Global Truss F34"),&Options.bLighting))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Label(TEXT("Applies to both lighting positions. Set fixture counts, trim and patch in Lighting. Set either count to 0 for a single position."),11)]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SBox).IsEnabled_Lambda([this]{return Options.bLighting;})
 					[FTSAVF34Panel::Build(Options.Truss,[this]{if (Status && !bConverting) Refresh();},[this]{return float(Dimensions.X)+140.f;})]];
@@ -1793,7 +1815,7 @@ namespace TSAVWelcome
 			else if(!B.ColumnInternalCurveEnabled.IsEmpty() && B.ColumnInternalCurveEnabled[0]) CurveMode=2;
 			const auto WallControls=SNew(SVerticalBox)
 				.Visibility_Lambda([this]{return bShowBackdropRig ? EVisibility::Collapsed : EVisibility::Visible;})
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Header(TEXT("Stage LED backdrop"),&B.bEnabled)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Spotlight(GWall,Header(TEXT("Stage LED backdrop"),&B.bEnabled))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,8,10)[Label(TEXT("On stage keeps the entire wall centered inside the back edge. Aux starts with a still graphic. Change the feed in Video switcher / Inputs."),11)]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SVerticalBox).IsEnabled_Lambda([this]{return Options.Backdrop.bEnabled;})
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Line({
@@ -1801,7 +1823,7 @@ namespace TSAVWelcome
 						Action(TEXT("12 x 6"),[this]{SizeBackdrop(12,6);}),
 						Action(TEXT("16 x 9"),[this]{SizeBackdrop(16,9);}),
 						Action(TEXT("Wide  20 x 5"),[this]{SizeBackdrop(20,5);})})]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Line({
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Spotlight(GWall,Line({
 						Number(9,TEXT("Columns"),&BackdropColumns),Number(9,TEXT("Rows"),&BackdropRows),
 						SNew(SWidgetSwitcher).WidgetIndex_Lambda([this]{return Options.Backdrop.OnDeck() ? 0 : 1;})
 							+SWidgetSwitcher::Slot()[SNew(SVerticalBox)
@@ -1814,11 +1836,11 @@ namespace TSAVWelcome
 									Refresh();
 								})]]
 							+SWidgetSwitcher::Slot()[Number(9,TEXT("Lift above deck"),&B.BottomCm,EMeasure::Distance)],
-						Number(9,TEXT("Extra setback"),&B.SetbackCm,EMeasure::Distance)})]
+						Number(9,TEXT("Extra setback"),&B.SetbackCm,EMeasure::Distance)}))]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Line({
-						Number(9,TEXT("Cabinet width"),&B.PanelWidthCm,EMeasure::PanelCm),Number(9,TEXT("Cabinet height"),&B.PanelHeightCm,EMeasure::PanelCm),
+						Spotlight(GWall,Number(9,TEXT("Cabinet width"),&B.PanelWidthCm,EMeasure::PanelCm)),Number(9,TEXT("Cabinet height"),&B.PanelHeightCm,EMeasure::PanelCm),
 						Number(9,TEXT("Pixels across"),&B.PanelResolutionX),Number(9,TEXT("Pixels down"),&B.PanelResolutionY)})]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Line({
+					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Spotlight(GWall,Line({
 						Menu(TEXT("Support"),{TEXT("On stage"),TEXT("Flown truss"),TEXT("Crank-up towers")},
 							[this]()->FString{return Options.Backdrop.bFlown ? TEXT("Flown truss") : Options.Backdrop.bUseFantekTowers ? TEXT("Crank-up towers") : TEXT("On stage");},
 							[this](int I){Options.Backdrop.bFlown=I==1;Options.Backdrop.bUseFantekTowers=I==2;}),
@@ -1828,7 +1850,7 @@ namespace TSAVWelcome
 							+SVerticalBox::Slot().AutoHeight()[Check(TEXT("Show seams"),&B.bShowPanelSeams)]
 							+SVerticalBox::Slot().AutoHeight()[SNew(SBox)
 								.Visibility_Lambda([this]{return Options.Backdrop.bFlown ? EVisibility::Visible : EVisibility::Collapsed;})
-								[Action(TEXT("Truss & motors  >"),[this]{bShowBackdropRig=true;Body->ScrollToStart();})]]})]
+								[Action(TEXT("Truss & motors  >"),[this]{bShowBackdropRig=true;Body->ScrollToStart();})]]}))]
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).Padding(FMargin(0,0,9,9))
 						.Visibility_Lambda([this]{return Options.Backdrop.bFlown || Options.Backdrop.bUseFantekTowers ? EVisibility::Visible : EVisibility::Collapsed;})
 						[FTSAVF34Panel::TrussColor(B.HeaderRig.bBlack,[this]{Refresh();})]]
@@ -1985,16 +2007,16 @@ namespace TSAVWelcome
 		{
 			auto& Wall=Options.Video;
 			return SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Header(TEXT("Side screens"),&Options.bVideo)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,9)[Spotlight(GSides,Header(TEXT("Side screens"),&Options.bVideo))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[CameraMapControls()]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[ConfidenceControls()]
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Line({
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Spotlight(GSides,Line({
 					ScreenType(false),ScreenType(true),SNew(SBox).IsEnabled_Lambda([this]{return Options.bVideo;})
-						[ListField(TEXT("Screen placement"),{TEXT("Both sides"),TEXT("House left"),TEXT("House right")},&Wall.Placement)]})]
+						[ListField(TEXT("Screen placement"),{TEXT("Both sides"),TEXT("House left"),TEXT("House right")},&Wall.Placement)]}))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Label(TEXT("The gap moves each screen outward from the stage, beyond the PA and stairs. Side screens follow Program. Use LED backdrop for the independent center screen."),11)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Line({
 					SNew(SBox).IsEnabled_Lambda([this]{return Options.bVideo;})[Number(2,TEXT("Extra gap per side"),&Wall.SideOffsetCm,EMeasure::Distance)],
-					SNew(SBox).IsEnabled_Lambda([this]{return Options.HasVideo();})[Number(2,TEXT("Camera positions (1 to 12)"),&Wall.Cameras)],
+					SNew(SBox).IsEnabled_Lambda([this]{return Options.HasVideo();})[Spotlight(GCameras,Number(2,TEXT("Camera positions (1 to 12)"),&Wall.Cameras))],
 					SNew(SBox).VAlign(VAlign_Bottom)[Action(TEXT("LED backdrop  >"),[this]{SelectPage(9);})]})]
 				+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Font(Font(11)).ColorAndOpacity(Turquoise)
 					.Visibility_Lambda([this]{return Options.bAdvanced?EVisibility::Collapsed:EVisibility::Visible;})
@@ -2116,10 +2138,10 @@ namespace TSAVWelcome
 						.Visibility_Lambda([this]{return Options.bAdvanced ? EVisibility::Visible : EVisibility::Collapsed;})
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(2).Padding(0,0,9,0)[FixtureField(TEXT("Front truss"),&Rig.FrontModel)]
-						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,9,0)[Number(3,TEXT("Front lights"),&Rig.Front)]]
+						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,9,0)[Spotlight(GLights,Number(3,TEXT("Front lights"),&Rig.Front))]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(2).Padding(0,0,9,0)[FixtureField(TEXT("Upstage truss"),&Rig.RearModel)]
-						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,9,0)[Number(3,TEXT("Back lights"),&Rig.Rear)]]
+						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,9,0)[Spotlight(GLights,Number(3,TEXT("Back lights"),&Rig.Rear))]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,7)[Line({
 						ListField(TEXT("Starting colors"),{TEXT("Follow event"),TEXT("Daylight"),TEXT("Amber"),TEXT("Indigo"),TEXT("Cyan and pink")},&Rig.Look),
 						Number(3,TEXT("Relative brightness (%)"),&Rig.LevelPercent)})]
@@ -2127,7 +2149,7 @@ namespace TSAVWelcome
 						Number(3,TEXT("Trim from floor"),&Rig.TrimCm,EMeasure::Distance),Number(3,TEXT("Start universe"),&Rig.StartUniverse),
 						Number(3,TEXT("Start address"),&Rig.StartAddress)})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[SNew(SHorizontalBox)
-						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Check(TEXT("Room perimeter uplights"),&Rig.bPerimeter)]
+						+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Spotlight(GPerimeter,Check(TEXT("Room perimeter uplights"),&Rig.bPerimeter))]
 						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,0)[SNew(SButton).ButtonStyle(TSAVDialog::ButtonStyle())
 							.ContentPadding(FMargin(12,7)).ButtonColorAndOpacity(Turquoise)
 							.IsEnabled_Lambda([this]{return Plan && !Plan->Layout.Uplights.IsEmpty();})
@@ -2135,7 +2157,7 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight()[SNew(SBox).IsEnabled_Lambda([this] {return Options.Rig.bPerimeter;})[
 						SNew(SHorizontalBox)
 							+SHorizontalBox::Slot().FillWidth(.48f).Padding(0,0,9,0)[FixtureField(TEXT("Floor fixture"),&Rig.UplightModel,true)]
-							+SHorizontalBox::Slot().FillWidth(.22f).Padding(0,0,9,0)[Number(3,TEXT("Total (1 - 128)"),&Rig.UplightCount)]
+							+SHorizontalBox::Slot().FillWidth(.22f).Padding(0,0,9,0)[Spotlight(GPerimeter,Number(3,TEXT("Total (1 - 128)"),&Rig.UplightCount))]
 							+SHorizontalBox::Slot().FillWidth(.30f).Padding(0,0,9,0)[ListField(TEXT("Uplight color"),{TEXT("Match look"),TEXT("Warm white"),TEXT("Cyan"),TEXT("Violet"),TEXT("Pink"),TEXT("White")},&Rig.UplightColor)]]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,8,9,6)
 						[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Muted).AutoWrapText(true)
@@ -2148,7 +2170,7 @@ namespace TSAVWelcome
 		TSharedRef<SWidget> DrapePage()
 		{
 			return SNew(SVerticalBox)
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Header(TEXT("Pipe and drape"),&Options.bDrape)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Spotlight(GDrape,Header(TEXT("Pipe and drape"),&Options.bDrape))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("Choose Include in event to hang fabric behind the stage. Leave it off for a clear view of the venue."),11)]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SBox).IsEnabled_Lambda([this]{return Options.bDrape;})
 					[FTSAVDrapeUI::Editor(Options.Drape,[this]{if (Status && !bConverting) Refresh();},[this]{return float(Dimensions.X);})]];
@@ -2162,9 +2184,9 @@ namespace TSAVWelcome
 			return SNew(SVerticalBox)
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Label(TEXT("Front of house"),16,FLinearColor::White,true)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,16)[Label(TEXT("Choose a position as you face the stage. Tables form one row with the video switcher in the center. The platform widens as you add tables."),11)]
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Line({
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Spotlight(GDesk,Line({
 					ListField(TEXT("Mix position"),{TEXT("Rear center"),TEXT("House left"),TEXT("House right")},&Options.Desk),
-					Number(4,TEXT("Extra space behind desk"),&Options.ExtraRearCm,EMeasure::Distance)})]
+					Number(4,TEXT("Extra space behind desk"),&Options.ExtraRearCm,EMeasure::Distance)}))]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,8)[SNew(SBox).IsEnabled_Lambda([this]{return Options.HasVideo();})
 					[Check(TEXT("Keep automatic Camera 1 centered when a side desk leaves room"),&Options.bCenterWideShot)]]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,9)[CameraMapControls()]
@@ -2173,7 +2195,7 @@ namespace TSAVWelcome
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[Label(TEXT("Sightlines"),14,FLinearColor::White,true)]
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,12)[SNew(SBox)
 					.IsEnabled_Lambda([this]{return Options.Preset!=ETSAVEventPreset::Concert || Options.Format!=0;})
-					[Check(TEXT("Show seated guests"),&Options.bSeatedGuests)]]
+					[Spotlight(GPeople,Check(TEXT("Show seated guests"),&Options.bSeatedGuests))]]
 				+SVerticalBox::Slot().AutoHeight()[Label(TEXT("Standing layouts always show the audience. Large events use simplified seating and people."),11)];
 		}
 		TSharedRef<SWidget> Units(const FString& Name, bool Feet)
@@ -2456,6 +2478,12 @@ namespace TSAVWelcome
 					Options.FOH.TableCount==1 ? TEXT("") : TEXT("s"),(-Layout.DeskX-Layout.StageDepthCm*.5f)/Factor(),Unit);
 				if (Options.FOH.bEnabled) Detail+=FString::Printf(TEXT("   /   %.1f %s high"),Options.FOH.Top()/Factor(),Unit);
 			}
+			if (Guided() && bValid)
+			{
+				Detail=FString::Printf(TEXT("Guests   %d   /   Rows   %d   /   Lights   %d\nStage   %s x %s\nScreens   %d   /   Cameras   %d"),
+					Options.Guests,Layout.Rows,Layout.Lights,*TSAVUnits::Length(Layout.StageWidthCm),*TSAVUnits::Length(Layout.StageDepthCm),
+					Layout.ScreenCount,Layout.CameraCount);
+			}
 			Summary->SetText(FText::FromString(Detail));
 			if (!bValid) Feedback(Reason,true);
 			else if (Options.Backdrop.bEnabled && Options.Backdrop.OnDeck() && Plan->Stairs.ContainsByPredicate([&Layout](const auto& Flight){
@@ -2587,6 +2615,25 @@ namespace TSAVWelcome
 			FString Message;
 			FTSAVEventLayout Layout;
 			UTSAVProjectSubsystem* Project=Owner->GetGameInstance()->GetSubsystem<UTSAVProjectSubsystem>();
+			if (Guided())
+			{
+				if (!Project || Session!=Project->PlanSession)
+				{ Feedback(TEXT("Project changed. Cancel and reopen First event."),true); return; }
+				for (int32 I=0; I<GFinish; ++I)
+				{
+					if (Done(I)) continue;
+					Visit(I);
+					Feedback(TEXT("Review this setting before you build. Skip uses the example."),true);
+					return;
+				}
+				if (!At(GFinish)) { Visit(GFinish); return; }
+				if (!TSAVOpening66::BuildGuided(Owner->GetWorld(),Options,Message)) { Feedback(Message,true); return; }
+				if (!Read(0).IsEmpty()) Project->SetProjectName(Read(0));
+				const auto Next=ContinueTour;
+				Close();
+				Next.ExecuteIfBound();
+				return;
+			}
 			if (bEditing)
 			{
 				if (!Project || Project->PlanSession!=Session) { Feedback(TEXT("The active project changed. Cancel and reopen Edit Show."),true); return; }
@@ -2648,3 +2695,33 @@ TSharedRef<SWidget> UTSAVEventWidget::RebuildWidget()
 			UTSAVProjectBrowserWidget::Open(GetOwningPlayer(),ETSAVProjectAction::Quit);
 		}), SNew(TSAVWelcome::SEventSetup).Owner(this));
 }
+
+bool UTSAVEventWidget::Guide(APlayerController* PC,FSimpleDelegate OnBuilt)
+{
+	using namespace TSAVWelcome;
+	if (!IsValid(PC) || !PC->GetWorld()) return false;
+	FString Why;
+	if (!TSAVOpening66::CanBuild(PC->GetWorld(),Why)) return false;
+	TArray<UUserWidget*> All;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,All,UTSAVMainWidget::StaticClass(),true);
+	for (auto* Candidate : All)
+	{
+		auto* Main=CastChecked<UTSAVMainWidget>(Candidate);
+		if (Main->GetOwningPlayer()!=PC) continue;
+		TGuardValue<TWeakObjectPtr<APlayerController>> Opening(GuidePlayer,TWeakObjectPtr<APlayerController>(PC));
+		TGuardValue<FSimpleDelegate> Callback(PendingGuide,OnBuilt);
+		ActiveGuide.Reset();
+		Main->LightingAction(ETSAVMenuAction::EditShow);
+		return ActiveGuide.IsValid();
+	}
+	return false;
+}
+
+#if !UE_BUILD_SHIPPING
+bool UTSAVEventWidget::ReviewGuide(int32 Phase,FString& Error)
+{
+	if (auto GuidePanel=TSAVWelcome::ActiveGuide.Pin()) return GuidePanel->Exercise(Phase,Error);
+	Error=TEXT("Missing guided Advanced start builder.");
+	return false;
+}
+#endif

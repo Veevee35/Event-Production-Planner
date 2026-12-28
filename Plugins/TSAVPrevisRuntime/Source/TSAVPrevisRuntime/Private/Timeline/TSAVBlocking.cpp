@@ -182,6 +182,9 @@ void UTSAVTimeline::EvaluateBlocking(bool bLocate)
 		if (Row.Id==ControlledId() && !bLocate) continue;
 		FVector Travel;
 		const auto Pose=TSAVBlocking::At(Row,Cursor,Travel);
+		const bool bOffstage=Row.bOffstageBeforeFirst && Row.Id!=ControlledId() &&
+			!Row.Keys.IsEmpty() && Cursor<Row.Keys[0].Seconds;
+		if (Weak->IsHidden()!=bOffstage) Weak->SetActorHiddenInGame(bOffstage);
 		if (Row.Id==ControlledId()) {CastState->Live=Pose; CastState->Direction=Travel;}
 		Weak->Pose(Pose.Feet,Pose.Yaw,Pose.Stride,Pose.Weight,Row.ColorIndex,Travel);
 	}

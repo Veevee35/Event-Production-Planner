@@ -52,7 +52,7 @@ function read(p){
 }
 function renderBar(){
  const pills=keys().slice(0,3).map(k=>button('go-'+k,tools[k])).join('');
- bar.innerHTML='<div class="w65modes">'+Object.keys(modes).map(k=>'<button type="button" data-w65="mode-'+k+'" aria-pressed="'+(k===prefs.mode)+'">'+k+'</button>').join('')+'</div><div class="w65pins">'+pills+'</div><div class="w65links">'+button('home',prefs.role==='All departments'?'Dashboard':prefs.role)+' '+button('find','Search · Ctrl K')+(view==='planner'?button('studio','Design studio'):'')+button('help','Guide')+'</div>';
+ bar.innerHTML='<div class="w65modes">'+Object.keys(modes).map(k=>'<button type="button" data-w65="mode-'+k+'" aria-pressed="'+(k===prefs.mode)+'">'+k+'</button>').join('')+'</div><div class="w65pins">'+pills+'</div><div class="w65links">'+button('home',prefs.role==='All departments'?'Dashboard':prefs.role)+' '+button('find','Search · Ctrl K')+(view==='planner'?button('studio','Design studio'):'')+button('help','Guide')+button('library','Lessons')+'</div>';
 }
 function close(){
  ro?.disconnect();ro=null;
@@ -151,11 +151,58 @@ function home(){
 }
 function alias(k){return view==='planner'?({overview:'inventory',cable:'cables',pa:'audio',analysis:'checks'}[k]||k):(k==='inventory'?'stock':k)}
 function endGuide(){spot?.classList.remove('w65spot');spot=null;coach?.remove();coach=null}
-function guide(id){
- const guide=root.TSAVGuide65||{},l=guide[id]||guide.workspace;
+function library(){
+ const list=root.TSAVGuide65,dir=root.TSAVLibrary66;
+ if(!dir||!list)return search();
+ const el=dialog('Tutorial library','w65find w65library');
+ el.innerHTML='<div class="w65first"><small>FIRST EVENT &nbsp; / &nbsp; 500 SEATS</small><h3>Rehearse a corporate opening</h3><p>Choose <b>First event</b> on the Windows start screen. Follow the host from the pre-show look to the podium. No 3D experience needed.</p>'+button('read-opening66','Opening walkthrough')+button('read-patterns66','Test screens & LED ports')+'</div>'+
+  '<div class="w65controls">'+button('topics','All topics')+button('paths','Guided paths')+'<input type="search" aria-label="Find lessons" placeholder="Search every lesson" autocomplete="off"></div><p role="status"></p><div class="w65shelf"></div>';
+ const field=el.querySelector('input'),shelf=el.querySelector('.w65shelf'),status=el.querySelector('[role=status]');
+ const index=new Map(Object.entries(list).map(([id,l])=>[id,[l.hint,l.check,...l.steps.map(s=>s.title+' '+s.body)].join(' ').toLowerCase()]));
+ const bestFirst=(a,b)=>b.score-a.score;
+ let paths=false;
+ function draw(){
+  const words=field.value.toLowerCase().trim().replace(/^lessons?\s+/,'').split(/\s+/).filter(Boolean);
+  field.placeholder=paths?'Filter guided paths':'Search every lesson';
+  field.setAttribute('aria-label',field.placeholder);
+  const groups=paths?dir.routes.map(([name,ids,key])=>({name,ids,key})):dir.topics;
+  let found=0;
+  for(const k of ['topics','paths'])el.querySelector('[data-w65='+k+']').setAttribute('aria-pressed',(k==='paths')===paths);
+  shelf.innerHTML=groups.map(({name,ids,key})=>{
+   const rows=ids.map((id,i)=>{
+    const l=list[id],title=l.title.toLowerCase();
+    const text=name.toLowerCase()+' '+index.get(id);
+    if(!words.every(w=>title.includes(w)||text.includes(w)))return null;
+    found++;
+    const score=words.filter(w=>title.includes(w)).length+(words.length&&title.includes(words.join(' '))?2:0);
+    const html=button('read-'+id+(paths?'-'+key:''),(paths?(i+1)+'. ':'')+l.title);
+    return {score,html}
+   }).filter(Boolean);
+   if(!rows.length)return null;
+   if(!paths)rows.sort(bestFirst);
+   const html='<details'+(words.length?' open':'')+'><summary>'+esc(name)+' <small>'+rows.length+'</small></summary>'+rows.map(r=>r.html).join('')+'</details>';
+   return {score:Math.max(...rows.map(r=>r.score)),html}
+  }).filter(Boolean).sort(bestFirst).map(g=>g.html).join('');
+  status.textContent=found?(paths?'Choose a task and start at any lesson.':'Browse '+found+(found===1?' lesson':' lessons')+' by topic.'):'No matches. Try a shorter search.';
+ }
+ el.onclick=e=>{
+  const key=e.target.dataset.w65;
+  if(key==='topics'||key==='paths'){paths=key==='paths';draw()}
+  if(key?.startsWith('read-')){
+   const [,id,path]=key.split('-');
+   guide(id,dir.routes.find(r=>r[2]===path))
+  }
+ };
+ field.oninput=draw;
+ field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();shelf.querySelector('button')?.click()}};
+ draw();field.focus({preventScroll:true})
+}
+function guide(id,path,fromEnd=false){
+ const lessons=root.TSAVGuide65||{},l=lessons[id]||lessons.workspace;
  if(!l)return ctx.toast('The guide did not load. Reopen the application.');
- close();endGuide();let n=0;
- coach=d.createElement('aside');coach.className='w65coach';coach.setAttribute('aria-label','Interactive lesson');
+ close();endGuide();let n=fromEnd?l.steps.length-1:0;
+ const route=path?.[1]||[],position=route.indexOf(id),prior=route[position-1],after=route[position+1];
+ coach=d.createElement('aside');coach.className='w65coach';coach.tabIndex=-1;coach.setAttribute('aria-live','polite');coach.setAttribute('aria-label','Interactive lesson');
  d.body.append(coach);
  function step(){
   spot?.classList.remove('w65spot');
@@ -165,11 +212,19 @@ function guide(id){
   spot=phrases.map(p=>labels.find(x=>match(x.textContent,p))).find(Boolean)||
     labels.find(x=>match(x.textContent,tools[active]||''))||bar;
   spot.classList.add('w65spot');spot.scrollIntoView({block:'nearest'});
-  coach.innerHTML='<div><small>STEP '+(n+1)+' / '+l.steps.length+'</small>'+button('end','Close')+'</div><h3>'+esc(l.title)+'</h3><h4>'+esc(row.title)+'</h4><p>'+esc(row.body).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(new RegExp('\u0060([^\u0060]+)\u0060','g'),'<code>$1</code>')+'</p>'+(n+1===l.steps.length?'<p>'+esc(l.check)+'</p>':'')+'<div>'+button('back','Back')+button('more','All lessons')+button('next',n+1===l.steps.length?'Finish':'Next')+'</div>';
-  coach.querySelector('[data-w65=back]').disabled=!n;
+  coach.innerHTML='<div><small>STEP '+(n+1)+' / '+l.steps.length+'</small>'+button('end','Close')+'</div>'+(path?'<small>'+esc(path[0])+' · '+(position+1)+' / '+route.length+'</small>':'')+'<h3>'+esc(l.title)+'</h3><h4>'+esc(row.title)+'</h4><p>'+esc(row.body).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(new RegExp('\u0060([^\u0060]+)\u0060','g'),'<code>$1</code>')+'</p>'+(n+1===l.steps.length?'<p>'+esc(l.check)+'</p>':'')+'<div>'+button('back','Back')+button('more','All lessons')+button('next',n+1===l.steps.length?(after?'Next lesson':'Finish'):'Next')+'</div>';
+  coach.querySelector('[data-w65=back]').disabled=!n&&!prior;
+  coach.scrollTop=0;coach.focus({preventScroll:true});
   const pos=spot.getBoundingClientRect();coach.classList.toggle('left',pos.right>innerWidth-395&&pos.top>innerHeight-490)
  }
- coach.onclick=e=>{switch(e.target.dataset.w65){case 'end':endGuide();break;case 'more':search();break;case 'next':if(++n===l.steps.length)endGuide();else step();break;case 'back':if(n){n--;step()}}};
+ coach.onclick=e=>{
+  switch(e.target.dataset.w65){
+   case 'end':endGuide();break;
+   case 'more':library();break;
+   case 'next':if(++n<l.steps.length)step();else if(after)guide(after,path);else endGuide();break;
+   case 'back':if(n){n--;step()}else if(prior)guide(prior,path,true);break;
+  }
+ };
  step();
 }
 function mount(c,v,k,t){
@@ -184,7 +239,7 @@ function mount(c,v,k,t){
   const id=e.target.closest('button')?.dataset.w65||'';
   if(id.startsWith('mode-')){prefs.mode=id.slice(5);remember();renderBar();home()}
   if(id.startsWith('go-'))jump(id.slice(3));
-  if(id==='find')search();if(id==='help')guide(alias(active));if(id==='home')home();
+  if(id==='find')search();if(id==='library')library();if(id==='help')guide(alias(active));if(id==='home')home();
   if(id==='studio'){endGuide();root.TSAVStudio65?.open(ctx,guide)}
  };
  renderBar();

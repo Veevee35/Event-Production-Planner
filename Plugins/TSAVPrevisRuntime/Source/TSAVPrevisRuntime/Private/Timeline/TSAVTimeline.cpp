@@ -12,6 +12,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Project/TSAVProjectSubsystem.h"
+#include "Project/TSAVOpening66.h"
 #if !UE_BUILD_SHIPPING
 #include "Blocking/TSAVPerformer.h"
 #endif
@@ -94,6 +95,7 @@ TStatId UTSAVTimeline::GetStatId() const
 
 void UTSAVTimeline::Restore(FTSAVTimelineData NextData)
 {
+	TSAVOpening66::Relink(NextData);
 	CameraRecording.Reset();
 	Data.CameraTracks.Reset();
 	ResetBlocking();

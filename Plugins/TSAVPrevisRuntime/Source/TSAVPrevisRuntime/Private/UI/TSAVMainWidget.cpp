@@ -1,6 +1,7 @@
 // Copyright TSAV. All Rights Reserved.
 
 #include "UI/TSAVMainWidget.h"
+#include "UI/TSAVFirstEvent66.h"
 #include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVCalculation.h"
 #include "UI/TSAVMathField.h"
@@ -852,6 +853,7 @@ void UTSAVMainWidget::ToggleMenu(const ETSAVTopMenu Menu, const float LeftPositi
 		break;
 	case ETSAVTopMenu::Build:
 		AddMenuEntry(FText::FromString(TEXT("Edit show in builder")),ETSAVMenuAction::EditShow);
+		AddMenuEntry(FText::FromString(TEXT("First event   /   500-seat walkthrough")),ETSAVMenuAction::FirstEvent66);
 		AddMenuEntry(FText::FromString(TEXT("Quick tools window")),ETSAVMenuAction::QuickTools);
 		AddMenuEntry(FText::FromString(TEXT("Route cables in 3D")),ETSAVMenuAction::CableTool);
 		AddMenuEntry(FText::FromString(TEXT("Pipe and drape")),ETSAVMenuAction::AddDrape);
@@ -1322,6 +1324,9 @@ void UTSAVMainWidget::ExecuteMenuAction(const ETSAVMenuAction Action)
 		FTSAVSeatingTool::Close(GetOwningPlayer());
 	switch (Action)
 	{
+	case ETSAVMenuAction::FirstEvent66:
+		TSAVFirstEvent66::Open(GetOwningPlayer());
+		break;
 	case ETSAVMenuAction::FindTool:
 	case ETSAVMenuAction::FocusMarks:
 	case ETSAVMenuAction::OutputReview:
@@ -2630,7 +2635,8 @@ void UTSAVMainWidget::RefreshOutliner()
 	if(Objects.IsEmpty())
 	{
 		Heading(TEXT("START A PROJECT"));
-		Go(TEXT("Build a complete event"),ETSAVMenuAction::GuidedEvent,true);
+		Go(TEXT("First event  /  Guided tour"),ETSAVMenuAction::FirstEvent66,true);
+		Go(TEXT("Build a complete event"),ETSAVMenuAction::GuidedEvent);
 		Go(TEXT("Open a saved project"),ETSAVMenuAction::LoadProject);
 	}
 	else

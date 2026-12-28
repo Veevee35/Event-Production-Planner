@@ -73,6 +73,8 @@ struct FTSAVPerformerTrack
 	UPROPERTY() FVector Home=FVector::ZeroVector;
 	UPROPERTY() double Yaw=180;
 	UPROPERTY() int32 ColorIndex=0;
+	/** A wing entrance is visible from the first mark. Manual rehearsal always shows the actor. */
+	UPROPERTY() bool bOffstageBeforeFirst=false;
 	UPROPERTY() TArray<FTSAVBlockingKey> Keys;
 	UPROPERTY() FString ActiveTake=TEXT("Take 1");
 	UPROPERTY() TArray<FTSAVBlockingTake> Alternates;

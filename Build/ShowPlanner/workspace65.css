@@ -26,3 +26,20 @@ dialog.w65find{width:min(700px,93vw)}.w65find input{width:100%;font-size:17px;pa
 .w65coach.left{left:20px;right:auto}.w65coach h4{color:#6be6df;margin:10px 0}.w65coach h3{margin:10px 0}.w65coach b{color:white}
 .w65spot{outline:3px solid #ffae52!important;outline-offset:2px}
 @media(max-width:1150px){.workbar65 .w65pins{display:none}}@media(print){.workbar65,.w65coach{display:none}}
+
+dialog.w65library{width:min(890px,95vw)}
+.w65library .w65first{background:linear-gradient(115deg,#193c52,#10273c);border:1px solid #325574;border-radius:9px;padding:16px 20px;margin-bottom:14px}
+.w65first h3{margin:6px 0;color:#fff;font-size:21px}
+.w65first button{margin:2px 8px 2px 0}
+.w65library button[aria-pressed=true],.w65first button:first-of-type{background:#78e3dc;color:#0d2736;border-color:transparent}
+.w65library .w65controls input{flex:1 1 260px;min-width:0;font-size:14px;padding:10px 12px}
+.w65shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px;align-items:start}
+.w65shelf details{border:1px solid #33526e;background:#172f46;border-radius:7px;padding:0}
+.w65shelf summary,.w65shelf button{font-size:14px;padding:11px 14px;line-height:1.45;color:#eff6fc;cursor:pointer}
+.w65shelf summary{font-weight:650}
+.w65shelf summary small{margin-left:6px}
+.w65shelf button{display:block;width:100%;border:0;border-top:1px solid #284158;background:#112435;text-align:left;white-space:normal}
+.w65shelf summary:hover,.w65shelf button:hover{background:#204360;color:#91f2e5}
+.w65library :focus-visible,.w65coach button:focus-visible{outline:2px solid #91f2e5;outline-offset:-2px}
+.w65coach{box-sizing:border-box}
+@media(max-width:580px){.w65library .w65body,.w65library header{padding:12px}.w65coach,.w65coach.left{left:5vw;right:auto;bottom:10px}}

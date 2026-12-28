@@ -132,6 +132,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Event Production Planner|LED|Media")
 	UTexture* GetDisplayedVideoTexture() const { return DisplayedVideoTexture; }
 
+	/** Local diagnostic plate. Leave media playback, route and saved show state intact. */
+	virtual void SetDiagnosticTexture(UTexture* Texture);
+	bool HasDiagnosticTexture() const { return DiagnosticTexture != nullptr; }
+
 	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|LED|Media Routing")
 	void SetVideoRoute(ATSAVVideoSwitcher* Switcher, FName BusName);
 
@@ -191,6 +195,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture> DisplayedVideoTexture;
+
+	UPROPERTY(Transient, DuplicateTransient)
+	TObjectPtr<UTexture> DiagnosticTexture;
 
 	/** Native hard references keep the runtime LED shader library in cooked builds. */
 	UPROPERTY()

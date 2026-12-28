@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVEventWidget.h"
+#include "UI/TSAVFirstEvent66.h"
 #include "UI/TSAVSeatingTool.h"
 #include "UI/TSAVMathField.h"
 #include "UI/TSAVCalculation.h"
@@ -1252,7 +1253,12 @@ namespace TSAVWelcome
 						})]]
 					+SVerticalBox::Slot().AutoHeight().Padding(0,8,0,12)[SNew(SHorizontalBox)
 						+SHorizontalBox::Slot().FillWidth(1)[Label(bEditing ? TEXT("Edit show") : TEXT("Build your event"),24,FLinearColor::White,true)]
-						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,5,0)[Mode(false)]
+						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,12,0)
+                        [SNew(SButton).Visibility(bEditing ? EVisibility::Collapsed : EVisibility::Visible)
+                            .ButtonColorAndOpacity(FLinearColor(.009f,.143f,.305f)).ContentPadding(FMargin(12,7))
+                            .OnClicked_Lambda([this]{if(Owner.IsValid()){auto* PC=Owner->GetOwningPlayer(); Close(); TSAVFirstEvent66::Open(PC);}return FReply::Handled();})
+                            [Label(TEXT("First event  /  Guided tour"),11,FLinearColor::White,true)]]
+                    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,5,0)[Mode(false)]
 						+SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Mode(true)]]
 					+SVerticalBox::Slot().AutoHeight()[Tabs()]
 					+SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)

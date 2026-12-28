@@ -16,41 +16,20 @@ function emit(name,data){
 const repo="https://github.com/Veevee35/Event-Production-Planner";
 const version=readFileSync(join(root,"Build/Installer/version.txt"),"utf8").trim();
 assert(/^\d+\.\d+\.\d+$/.test(version));
-const courses=[["First steps","Workspace.png","basics"],["Stage & venue","StageBuild.png","stage"],["Lighting","LightGobo.png","lighting"],["Video & cameras","LEDRig.png","video"],["Audio & cabling","AudioGallery.png","production"],["Show planning","truck.png","review"],
-  ["Production desk","Impact6.png","operations"],
-  ["People & logistics","Roster6.png","people"],
-  ["Warehouse & fleet","Warehouse6.png","warehouse"],
-  ["Signal & labels","Network6.png","signals"],
-  ["Engineering","Engineering6.png","engineering"],
-  ["Sales & finance","Budget6.png","finance"],
-  ["Connected teams","Server6.png","connected"],
-  ["Live production","Caller.png","productionlive"],
-  ["Design, review & strike","Drawing62.png","design62"],
-  ["Intercom controls","ConsoleKeys62.png","intercom62"],
-  ["Show calling & rehearsal","Presenter62.png","caller62"],
-  ["Video, lighting & network","AVWall62.png","av62"],
-  ["Purchasing decisions","Purchasing62.png","purchasing62"],
-  ["Readiness & web companion","Stations63.png","readiness63"],
-  ["Broadcast communications","Matrix63.png","intercom63"],
-  ["Spatial studies","SeatView63.png","spatial63"],
-  ["Direct a show","Command63.png","caller63"],
-  ["Company workflows","Turnaround63.png","workflow63"],
-  ["Server reliability","Standby64.png","reliability64"],
-  ["Crew communications","Director64.png","intercom64"],
-  ["Hardware control","Atem64.png","hardware64"],
-  ["A/V systems","Receivers64.png","av64"],
-  ["Tour management","Tour64.png","company64"],
-  ["Workspace","Dashboard65.png","workspace65"],
-  ["Network and intercom","Qualify65.png","comms65"],
-  ["Design studio","Drawing65.png","studio65"],
-  ["Broadcast","Outputs65.png","broadcast65"],
-  ["Advanced planning","Builder65.png","planning65"]];
-const data=Object.fromEntries(courses.map(([, ,key])=>[key,JSON.parse(read(key+".json"))]));
-data.review.unshift(...data.production.splice(3));
+// Keep the lesson files independent of how readers browse them.
+const files=["first66","basics","stage","lighting","video","production","review","operations","people","warehouse",
+ "signals","engineering","finance","connected","productionlive","design62","intercom62","caller62","av62","purchasing62",
+ "readiness63","intercom63","spatial63","caller63","workflow63","reliability64","intercom64","hardware64","av64",
+ "company64","workspace65","comms65","studio65","broadcast65","planning65"];
+const data=Object.fromEntries(files.map(key=>[key,JSON.parse(read(key+".json"))]));
+const {topics,routes}=JSON.parse(read("directory.json"));
+const source=Object.values(data).flat();
+const byId=new Map(source.map(l=>[l.id,l]));
 const lessons=[];
 const pad=n=>String(n).padStart(2,"0");
-const groups=courses.map(([name,cover,key],i)=>{
-  const section={name,cover,key,n:pad(i+1),items:data[key]};
+const groups=topics.map(({name,cover,key,ids},i)=>{
+  const items=ids.map(id=>{assert(byId.has(id),"Unknown lesson "+id);return byId.get(id)});
+  const section={name,cover,key,n:pad(i+1),items,aliases:[]};
   for(const l of section.items){
     assert(/^[a-z][a-z0-9]*$/.test(l.id)&&!lessons.some(m=>m.id===l.id));
     assert(l.steps.length>=4&&l.caption&&l.check&&l.image&&l.title&&l.intro,l.id);
@@ -58,6 +37,14 @@ const groups=courses.map(([name,cover,key],i)=>{
   }
   return section;
 });
+assert.equal(lessons.length,source.length,"List every lesson once in directory.json");
+for(const items of [groups.map(g=>g.key),routes.map(r=>r[2])]){
+  assert.equal(new Set(items).size,items.length);
+  assert(items.every(k=>/^[a-z][a-z0-9]*$/.test(k)));
+}
+for(const [name,ids] of routes)assert(ids.length&&new Set(ids).size===ids.length&&ids.every(id=>byId.has(id)),name);
+// Old chapter bookmarks open the topic containing their first lesson.
+for(const key of files)if(!groups.some(g=>g.key===key))data[key][0].group.aliases.push(key);
 const paths={
   right:"M5 12h14m-6-6 6 6-6 6",left:"M19 12H5m6-6-6 6 6 6",next:"m9 6 6 6-6 6",down:"m6 9 6 6 6-6",
   search:"M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 5.5 5 5",
@@ -104,19 +91,26 @@ function page(file,name,desc,html,active="Tutorial",id=""){
 }
 const row=(l,current)=>`<a class="row" href="${l.url}" data-id="${l.id}" ${l===current?'aria-current="step"':''}><span>${l.num}</span><b>${esc(l.title)}</b>${icon("next")}</a>`;
 const progress=`<div class="progress js"><span id="counter" aria-live="polite"></span><progress aria-label="Completed lessons" value="0" max="${lessons.length}"></progress></div>`;
-const slideList=[["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
+const slideList=[["Opening66.png","Corporate opening"],["UplightsRoom.png","Audience view"],["FrontFills.png","Stage sightline"],["BackdropOpening.png","LED backdrop"]];
 const slides=slideList.map(([file,title],i)=>`<img class="heroimg" src="${media(file)}" alt="${title} in a 3D show" ${i?'hidden loading="lazy"':'fetchpriority="high"'}>`).join("");
-const chapters=groups.map(g=>`<section id="${g.key}" class="chapter"><a class="cover ${g.key}" href="${g.items[0].url}"><img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">Chapter ${g.n}</span><h3>${esc(g.name)}</h3></a><div>${g.items.map(l=>row(l)).join("")}</div></section>`).join("");
-const intro="Build a 120-seat conference in 3D. Trace design changes, prepare the crew, rehearse the show and close the books.";
+const chapters=groups.map(g=>`<details id="${g.key}" class="chapter"><summary class="cover ${g.key}">${g.aliases.map(a=>`<span id="${a}"></span>`).join("")}<img loading="lazy" src="${media(g.cover)}" alt=""><span class="tag">${g.items.length} lessons</span><h3>${esc(g.name)}${icon("down")}</h3></summary><div>${g.items.map(l=>row(l)).join("")}</div></details>`).join("");
+const intro="Set the lights, cue the screens and bring the host to the podium with music. Start with a 500-seat corporate event. No 3D experience needed.";
 page("index.html","The complete Windows tutorial",intro,`
 <section class="hero"><div class="visual">${slides}</div>
 <div class="wrap"><div class="headline">
-<div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>${lessons.length} lessons</div>
+<div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>First event</div>
 <h1>Build your <br>first show<span>.</span></h1>
 <p>${intro}</p>
-<div class="buttons"><a class="primary" id="start" href="start.html"><span>Start tutorial</span>${icon("right")}</a>${installer("download")}</div></div>
-<div class="slides js"><span aria-live="polite" id="viewName">Audience view</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
-<section class="wrap index" id="chapters"><div class="section-title"><h2>Tutorial chapters</h2><a class="directorylink" href="tools.html">Browse all tools ${icon("right")}</a>${progress}</div>
+<div class="buttons"><a class="primary" href="opening66.html?path=opening">Start the opening ${icon("right")}</a><a class="download" href="#chapters">Browse lessons ${icon("down")}</a></div></div>
+<div class="slides js"><span aria-live="polite" id="viewName">Corporate opening</span>${slideList.map(([,title],i)=>`<button aria-label="${title}" aria-pressed="${i===0}"></button>`).join("")}</div></div></section>
+<section class="wrap index" id="chapters">
+<a class="resume" id="start" hidden><span></span>${icon("right")}</a>
+<nav class="quick" aria-label="Suggested lessons and paths">
+<a href="patterns66.html?path=screens"><small>Video check</small>Identify screens &amp; LED ports ${icon("right")}</a>
+<a href="start.html"><small>Build from scratch</small>Plan a 120-seat conference ${icon("right")}</a>
+<a href="tools.html#workflows"><small>${routes.length} guided paths</small>Follow a production task ${icon("right")}</a>
+</nav>
+<div class="section-title"><h2>All lessons by topic</h2><a class="directorylink" href="tools.html#menus">Browse by menu ${icon("right")}</a>${progress}</div>
 <div class="chapters">${chapters}</div>
 <div class="info" id="downloads"><strong>Windows ${version}</strong> &nbsp; <span data-status>Look for v${version} in the public releases. The installer and checksum appear here once both are available.</span> ${installer()}${checksum}</div>
 <div class="info">Written for <strong>Windows ${version}</strong>. Select any lesson image to open it at full size. <a href="practice.html">Practice with a sample show ${icon("right")}</a></div></section>`);
@@ -145,18 +139,19 @@ function lesson(l){
  const prev=lessons[l.index-1],next=lessons[l.index+1];
  const nav=groups.map(g=>`<details ${g===l.group?"open":""}><summary><span>${g.n}</span>${esc(g.name)}${icon("down")}</summary>${g.items.map(m=>row(m,l)).join("")}</details>`).join("");
  const content=`<div class="wrap reader">
- <aside><div class="side"><a href="./#chapters">${icon("left")} All chapters</a>${progress}<nav aria-label="Lessons">${nav}</nav></div></aside>
- <article><div class="breadcrumbs"><a href="./#${l.group.key}">${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num} of ${lessons.length}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
+ <aside><div class="side"><a href="./#chapters">${icon("left")} All topics</a>${progress}<nav aria-label="Lessons">${nav}</nav></div></aside>
+ <article><div id="pathbar" hidden></div><div class="breadcrumbs"><a href="./#${l.group.key}">${esc(l.group.name)}</a> ${icon('next')} Lesson ${l.num} of ${lessons.length}<button onclick="print()" class="js" aria-label="Print lesson">${icon("print")}</button></div>
  <h1>${esc(l.title)}</h1><p class="intro">${fmt(l.intro)}</p>
  ${notices[l.id]?`<p class="version"><strong>Tip</strong> ${notices[l.id]}</p>`:""}
  <div class="walk"><ol>${l.steps.map(s=>`<li><h2>${esc(s.title)}</h2><p>${fmt(s.body)}</p></li>`).join("")}</ol>
  <div class="ref">${photo(l.image,l.caption,true)}
+  ${l.id==="opening66"?'<figure><figcaption>Walk-on music · 12 seconds · starts at 4 s</figcaption><audio aria-label="Preview the host entrance music" controls preload="none" style="width:100%" src="media/WalkOn66.mp3"></audio><a href="media/WalkOn66.mp3" download>Download the walk-on track (MP3)</a></figure>':""}
  ${l.gallery?.length?`<div class="gallery">${l.gallery.map(g=>photo(g.image,g.caption)).join("")}</div>`:""}
  ${["cables","scenes"].includes(l.id)?`<a class="sample" href="practice.html#${l.id}">${icon('file')} Open the practice files ${icon('right')}</a>`:""}</div></div>
  ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
  <div class="check"><h2>${icon("check")} Check your work</h2><p>${fmt(l.check)}</p><button class="complete js" aria-pressed="false">${icon("check")} <span>Mark complete</span></button></div>
  <nav class="end" aria-label="Continue tutorial">
- <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous</small>${esc(prev?.title||"All chapters")}</span></a>
+ <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous</small>${esc(prev?.title||"All topics")}</span></a>
  <a href="${next?.url||"practice.html"}"><span><small>Next</small>${esc(next?.title||"Practice files")}</span>${icon("right")}</a></nav></article></div>`;
  page(l.url,l.title,l.intro,content,"Tutorial",l.id);
 }
@@ -194,10 +189,10 @@ function section(name,items){
   directory.push({name,items});
 }
 section("Start & design",[
- ["Quick start and Advanced start","start"],["Open, save and edit a show","workspace"],["Settings, graphics and keybinds","workspace"],["3D view, navigation and Present","workspace"],["Tabs and separate windows","workspace"],["Import a venue and set boundaries","venue"],["Seating and custom furniture","seating"],["Stage decks, stairs and risers","stage"],["Truss and motors","truss"],["Drape and masking","drape"],["Front of house","foh"],["Screens and projection","screens"],["LED backdrop, processors and mapping","backdrop"],["PA and front fills","audio"],["Event calendar","calendar"],["Show inventory","stock"]
+ ["First event and the 500-seat opening","opening66"],["Quick start and Advanced start","start"],["Open, save and edit a show","workspace"],["Settings, graphics and keybinds","workspace"],["3D view, navigation and Present","workspace"],["Tabs and separate windows","workspace"],["Import a venue and set boundaries","venue"],["Seating and custom furniture","seating"],["Stage decks, stairs and risers","stage"],["Truss and motors","truss"],["Drape and masking","drape"],["Front of house","foh"],["Screens and projection","screens"],["LED backdrop, processors and mapping","backdrop"],["PA and front fills","audio"],["Event calendar","calendar"],["Show inventory","stock"]
 ]);
 section("Operate & rehearse",[
- ["Fixture library and gallery","fixtures"],["Light console, groups and aiming","aim"],["House lights","house"],["Light show and scene stacks","scenes"],["Programming, blind edit and effects","programming"],["DMX patch and Art-Net","exchange"],["Laser preview","lasers"],["Camera control and recording","cameras"],["Video switcher and external sources","switcher"],["Multiview","switcher"],["Camera operators","operators"],["Timeline, MIDI, holds and playback","timeline"],["Blocking and props","blocking"],["Rehearsal and sync reports","rehearse"],["Present and save images","review"]
+ ["Test patterns and LED port maps","patterns66"],["Fixture library and gallery","fixtures"],["Light console, groups and aiming","aim"],["House lights","house"],["Light show and scene stacks","scenes"],["Programming, blind edit and effects","programming"],["DMX patch and Art-Net","exchange"],["Laser preview","lasers"],["Camera control and recording","cameras"],["Video switcher and external sources","switcher"],["Multiview","switcher"],["Camera operators","operators"],["Timeline, MIDI, holds and playback","timeline"],["Blocking and props","blocking"],["Rehearsal and sync reports","rehearse"],["Present and save images","review"]
 ]);
 const plannerTabs=appText("app.js").match(/const tabs=\{([^}]+)\}/)[1];
 const aliases={overview:"inventory",cable:"cables",pa:"audio",analysis:"checks"};
@@ -216,39 +211,27 @@ for (const [,tabs,name] of desk.matchAll(/<button data-tabs="([^"]+)">([^<]+)<\/
   }));
 }
 assert(deskCount>=45);
-for(const g of groups.filter(g=>/6[2-5]$/.test(g.key)))section(g.name,g.items.map(l=>[l.title,l.id]));
-section("New production tools",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
+section("Shared planning",[["Shared 3D layouts","sharedlayout"],["Engineering tools","studies"],["Server monitoring and recovery","continuity"]]);
 section("Shared services & accounts",[["Production server setup","server"],["Full-duplex crew channels, assignments and text","intercom"],["Headset, priority and detached beltpack","beltpack"],["Whisper mode and direct messages","whisper"],["Roles and access keys","accesskeys"],["Field reports and offline queue","fieldreports"],["Client approval portal","clientreview"],["Server backup and recovery","serverbackup"],["Vendor bills and reconciliation","bills"]]);
-const routes=[
- ["Set up an operator station",["role65","dashboard65","layout65","search65","guide65","qualify65","processing65","jitter65"]],
- ["Take a brief through to the production book",["builder65","predict65","drawing65","scenic65","audience65","render65","client65","optimize65","critical65","book65"]],
- ["Rehearse a broadcast before doors",["ndi65","graphics65","director65","outputs65","stream65","gateway65","incident65"]],
- ["Rehearse a caller takeover",["distributed64","inspector64","resolve64","priority64","roles64","huddle64","director64","pins64","handoff64","backup64"]],
- ["Check the video chain",["receivers64","blend64","fiber64","sync64","heat64","atem64","companionkeys64","osc64","timecode64","playbackpair64"]],
- ["Advance a tour",["venues64","tour64","rider64","margin64","package64"]],
- ["Rehearse a connected crew",["station63","matrix63","program63","tally63","rejoin63","soak63","gateway63"]],
- ["Call a multi-room event",["companion63","preflight63","presenters63","command63","rooms63","rules63","activity63"]],
- ["Turn a ballroom",["standards63","scantrace63","seatview63","shotlist63","clashes63","flip63","scores63"]],
- ["Approve and install a room",["designsync","designhistory","drawings","designreview","asbuilt","strike"]],
- ["Prepare for doors",["designmedia","intercomcheck","rundown62","presenter62","replay62","rehearsal62"]],
- ["Plan a show",["start","stage","backdrop","cables","checks","calendar","stock"]],
- ["Revise an approved design",["impact","engineering","budget","changes","sheets","clientreview"]],
- ["Prepare a truck",["assets","kits","picking","access","fleet","docks","ready"]],
- ["Call the crew",["calendar","roster","handoff","messages","sheets","mobile"]],
- ["Run a rehearsal",["programming","switcher","blocking","timeline","rehearse","lipsync"]],
- ["Close out the job",["assets","maintenance","timecards","bills","invoices","report"]]
-];
-const lessonLink=(id,title)=>{const l=lessons.find(x=>x.id===id);assert(l,id);return '<a href="'+l.url+'"><span>'+l.num+'</span>'+esc(title||l.title)+icon("next")+'</a>'};
-const menuCards=(name,links)=>'<section><h3>'+esc(name)+'</h3>'+links.join("")+'</section>';
-page("tools.html","All tools and workflows","Find an Event Production Planner control by menu, or follow a job from design through payment.",
- '<article class="wrap resource toolbox"><div class="eyebrow">Windows '+version+' / Tool directory</div><h1>All tools</h1>'+
- '<p class="intro">Start with a workflow or find the menu you have open. Each link leads to a walkthrough with a final check.</p>'+
- '<div class="toolsearch js"><label for="filtertools">Find a tool</label><input type="search" id="filtertools" placeholder="Try cable, invoice or camera"><span role="status" id="toolcount"></span></div>'+
- '<div id="workflows"><h2>Follow a workflow</h2><div class="toolgrid">'+routes.map(([name,ids])=>menuCards(name,ids.map(id=>lessonLink(id)))).join("")+'</div></div>'+
- '<h2>Browse by menu</h2><div class="toolgrid" id="toolmenu">'+directory.map(d=>menuCards(d.name,d.items.map(([title,id])=>lessonLink(id,title)))).join("")+'</div></article>',"All tools");
+// Include specialist tools that have no separate top-level menu entry.
+for(const g of groups){
+ const extra=g.items.filter(l=>!l.tools).map(l=>[l.title,l.id]);
+ if(extra.length)section(g.name,extra);
+}
+const lessonLink=(id,title,path,step)=>{
+ const l=byId.get(id);
+ return `<a href="${l.url}${path?"?path="+path:""}"><span>${step||l.num}</span>${esc(title||l.title)}${icon("next")}</a>`;
+};
+const menuCards=(name,links,key="")=>`<details ${key?'id="path-'+key+'"':""}><summary><b>${esc(name)}</b><small>${links.length}</small>${icon("down")}</summary>${links.join("")}</details>`;
+page("tools.html","All tools and workflows","Find a control by menu or follow a production task from design through payment.",
+ `<article class="wrap resource toolbox"><div class="eyebrow">Windows ${version} / Tool directory</div><h1>All tools</h1>
+ <p class="intro">Choose a <a href="#workflows">guided path</a> to work through a task or <a href="#menus">browse by menu</a> to find an individual tool.</p>
+ <div class="toolsearch js"><label for="filtertools">Filter the directory</label><input type="search" id="filtertools" placeholder="Try LED, invoice or camera"><span role="status" id="toolcount"></span></div>
+ <div id="workflows"><h2>Guided paths</h2><div class="toolgrid">${routes.map(([name,ids,key])=>menuCards(name,ids.map((id,i)=>lessonLink(id,null,key,pad(i+1))),key)).join("")}</div></div>
+ <div id="menus"><h2>Browse by menu</h2><div class="toolgrid" id="toolmenu">${directory.map(d=>menuCards(d.name,d.items.map(([title,id])=>lessonLink(id,title)))).join("")}</div></div></article>`,"All tools");
 console.log(plannerItems.length+" planner tabs, "+deskCount+" Operations tabs, "+routes.length+" walkthrough paths");
 const entries=lessons.map(l=>({id:l.id,url:l.url,title:l.title,group:l.group.name,words:[...(l.tools||[]),l.intro,...l.steps.map(s=>s.title+" "+s.body),l.check].join(" ").replace(/[*\x60]/g,"")}));
-emit("catalog.js","const lessons="+JSON.stringify(entries)+";\n");
+emit("catalog.js","const lessons="+JSON.stringify(entries)+";\nconst lessonPaths="+JSON.stringify(routes)+";\n");
 emit(".nojekyll","");
 emit("guide.js",read("guide.js"));
 emit("guide.css",read("guide.css").replaceAll("media/Switcher.png",media("Switcher.png")));
@@ -275,6 +258,7 @@ for(const name of ["Scene-Stack-Practice","FOH-Cable-Practice"]){
  assert(!/ndi:\/\/|[a-z]:\\\\|\\Users\\|\.local\b|192\.168/i.test(text),"Check practice media");
  emit(name+".tsav",text);
 }
+emit("media/WalkOn66.mp3",readFileSync(resolve(src,"WalkOn66.mp3")));
 emit("FOH-Cable-Practice.csv",readFileSync(resolve(src,"../Guide/FOH-Cable-Practice.csv")));
 let links=0;
 for(const file of published)if(file.endsWith(".html")){

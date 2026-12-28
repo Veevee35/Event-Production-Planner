@@ -1170,6 +1170,15 @@ bool ATSAVLEDWall::IsPanelEnabled(int32 Column, int32 Row) const
 		GetPanelEdgeStyle(Column, Row) != ETSAVLEDPanelEdgeStyle::Disabled;
 }
 
+void ATSAVLEDWall::SetDiagnosticTexture(UTexture* Texture)
+{
+	// Diagnostic plates address physical cabinets, independent of input video offsets.
+	const bool bRebuildUVs = HasDiagnosticTexture() != (Texture != nullptr)
+		&& bUseCanvasMapping && CabinetPixelOffsets.Num() == Columns * Rows;
+	Super::SetDiagnosticTexture(Texture);
+	if (bRebuildUVs) UpdateGeometry();
+}
+
 void ATSAVLEDWall::RebuildPanelLayout()
 {
 #if WITH_EDITOR
@@ -1882,7 +1891,7 @@ void ATSAVLEDWall::UpdateGeometry()
 
 	FMeshBuffers DisplayMesh(bAudienceOrder);
 	const FIntPoint PixelSize=GetEffectivePanelResolution();
-	const bool bMapped=bUseCanvasMapping && CabinetPixelOffsets.Num()==Columns*Rows;
+	const bool bMapped=!HasDiagnosticTexture() && bUseCanvasMapping && CabinetPixelOffsets.Num()==Columns*Rows;
 	FMeshBuffers FrameMesh(bAudienceOrder);
 	auto* Bases = GroundRails();
 	TArray<FTransform> Rails;

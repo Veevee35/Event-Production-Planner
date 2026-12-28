@@ -26,6 +26,7 @@ exe='LiveEventTest/Binaries/Win64/LiveEventTest-Win64-Shipping.exe'
 required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'LiveEventTest/Content/Paks/LiveEventTest-Windows.ucas','LiveEventTest/Content/Paks/LiveEventTest-Windows.utoc',
 'ShowPlanner/index.html','ShowPlanner/app.js','ShowFixtures/Models.bin','ShowFixtures/Fixtures.json',
+'ShowPlanner/WalkOn66.wav','Guide/Opening66.png','Guide/Patterns66.png','Guide/Ids66.png','Guide/Podium66.png','Guide/Processor66.png',
 'ShowPlanner/desk.html','ShowPlanner/desk.js','ShowPlanner/desk.css','Guide/Calendar.png',
 'ShowPlanner/beltpack.html','ShowPlanner/beltpack.js','ShowPlanner/live-ui.css','ShowPlanner/live-ui.js','ShowPlanner/production-tools.css','ShowPlanner/production-tools.js','ShowPlanner/collab.css','ShowPlanner/collab.js','ShowPlanner/engineering-tools.js','ShowPlanner/engineering-tools.css',
 'ShowPlanner/channels.js','ShowPlanner/channel-audio.js','ShowPlanner/channels.css','ShowPlanner/desktop-mic.js',
@@ -42,7 +43,7 @@ required={launcher,exe,'LiveEventTest/Content/Paks/LiveEventTest-Windows.pak',
 'Start-Here.html','Guide/HouseLights.png','Guide/Scene-Stack-Practice.tsav','Guide/FOH-Cable-Practice.tsav','FixtureReview/Fixtures.html',
 'Engine/Binaries/Win64/EpicWebHelper.exe'}
 allowed={'Engine','LiveEventTest','ShowPlanner','ShowFixtures','ShowServer','TSAVModelTools','Guide','FixtureReview',
-'NOTICES.txt','Workspace65.md','Comms65.md','Studio65.md','Broadcast65.md','Planning65.md','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
+'NOTICES.txt','FirstEvent66.md','Workspace65.md','Comms65.md','Studio65.md','Broadcast65.md','Planning65.md','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','Standalone.md','EngineeringTools.md','Scene-Stack.html','Light-Options.html','Start-Here.html','Audio-catalog.csv',launcher,'LiveEventTest.exe'}
 for path in sorted(source.rglob('*')):
     rel=path.relative_to(source)
     if 'saved' in [v.lower() for v in rel.parts] or path.is_dir() or rel.parts[0] not in allowed: continue

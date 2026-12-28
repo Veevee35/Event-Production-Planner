@@ -104,7 +104,8 @@ function Invoke-TsavPackageTest {
             'GoboCompact' {'GoboCompact.png'}
             'GoboFallback' {'GoboFallback.png'}
             'GoboSVG' {'GoboSVG.png'}
-            'ProgramFeed' { $null }
+            'ProgramFeed' {'TSAVScreens66.png'}
+            'FirstEvent' {'Opening66.png'}
             'VideoMotion' {'Moving.png'}
             'SharpVideo' {'Moving.png'}
             'ArtPanel' {'ArtNet.png'}
@@ -189,7 +190,8 @@ if ($Suite -in 'All','Events') {
     Invoke-TsavPackageTest 'CabinetGeometry' @('Test Completed. Result={Success} Name={CabinetGeometry}') @('"-ExecCmds=Automation RunTests TSAV.LED.CabinetGeometry;Quit"','"-TestExit=Automation Test Queue Empty"')
     Invoke-TsavPackageTest 'Events' @('TSAV_LAYOUTS_PASS tests=120 formats=12 maxGuests=20000', 'TSAV_EVENTS_PASS presets=4 tests=5','TSAV_EDIT_SHOW_PASS','TSAV_ADVANCED_PASS','TSAV_EVENT_OPTIONS_PASS','TSAV_STAGE_CONTENTS_PASS','TSAV_CAMERA_RISERS_PASS','TSAV_CAMERA_SUPPORTS_PASS','TSAV_CAMERA_RISER_EDIT_PASS','TSAV_CONFIDENCE_PASS','TSAV_SEATING_BLOCKS_PASS','TSAV_FOH_TABLES_PASS','TSAV_UPLIGHTS_PASS','TSAV_UPLIGHT_MOVE_PASS','TSAV_UPLIGHT_AIM_PASS','TSAV_UPLIGHT_UNIFORM_PASS','TSAV_PROJECTION_SIDES_PASS','TSAV_FOH_STAIRS_PASS','TSAV_DRAPE_WASH_PASS','TSAV_BACKDROP_PASS','TSAV_BACKDROP_RIG_SUCCESS','TSAV_BACKDROP_ANCHOR_PASS','TSAV_DECK_BACKDROP_PASS','png=1 jpeg=1') @('-ExecCmds=tsav.ValidateEventsAndQuit')
     if ($Render) {
-        Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_EXTERNAL_INPUTS_PASS','TSAV_SPOUT_OFFLINE_PASS','TSAV_NDI_RECEIVE_SUPPORT','TSAV_CONFIDENCE_PASS','TSAV_PRIVATE_PROMPT_PASS','TSAV_CONTENT_PROOF_PASS','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
+        Invoke-TsavPackageTest 'FirstEvent' @('TSAV_FIRST66_PASS') @('-TSAVFirst66QA') -UseGPU
+        Invoke-TsavPackageTest 'ProgramFeed' @('TSAV_NDI_PROGRAM_OFFLINE_PASS','TSAV_EXTERNAL_INPUTS_PASS','TSAV_SPOUT_OFFLINE_PASS','TSAV_NDI_RECEIVE_SUPPORT','TSAV_CONFIDENCE_PASS','TSAV_PRIVATE_PROMPT_PASS','TSAV_CONTENT_PROOF_PASS','TSAV_SCREEN_PATTERNS_PASS patterns=23','TSAV_EVENTS_PASS') @('-ExecCmds=tsav.ValidateEventsAndQuit') -UseGPU
         Invoke-TsavPackageTest 'VideoMotion' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA') -UseGPU
         Invoke-TsavPackageTest 'SharpVideo' @('TSAV_SAMPLE_READY Conference','TSAV_MOTION_PASS') @('-TSAVSample=Conference','-TSAVVideoMotionQA','-TSAVSharpVideoQA') -UseGPU
         Invoke-TsavPackageTest 'EditShow' @('TSAV_SAMPLE_READY Conference','TSAV_STARTUP_WINDOW_PASS builder=3 prompt=3 unsaved=1','TSAV_WINDOW_CLOSE_PASS editor=1 unsaved=1') @('-TSAVSample=Conference','-TSAVScreens','-TSAVTitleQA') -UseGPU

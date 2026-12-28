@@ -389,7 +389,9 @@ struct TSAVPREVISRUNTIME_API FTSAVEventBuilder
 	/** Reads the saved recipe, or reconstructs a pre-5.9.11 event from recognized scene objects. */
 	static bool Read(UWorld* World, FTSAVEventOptions& Options, bool& bInferred);
 	static bool Update(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
-	static bool Build(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message);
+	/** Attach programming to the same build transaction, including its actor snapshots and undo/redo. */
+	using FProgram = TFunction<bool(TArray<AActor*>&,TFunction<void(bool)>&)>;
+	static bool Build(UWorld* World, const FTSAVEventOptions& Options, FTSAVEventLayout& Layout, FString& Message,FProgram Program={});
 };
 
 /** Serializable dimensions, independent of the original wizard or placement of other actors. */

@@ -32,7 +32,7 @@ $ModelDir=Join-Path $Windows 'TSAVModelTools'
 New-Item -Path $ModelDir -ItemType Directory -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root 'Build/TSAVModelTools/TSAVSketchUp.exe') -Destination $ModelDir -Force
 New-Item -Path $UI,$Guide -ItemType Directory -Force | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $Root 'Build/ShowPlanner') -File | Where-Object { $_.Extension -in '.css','.js','.html','.png' } | Copy-Item -Destination $UI -Force
+Get-ChildItem -LiteralPath (Join-Path $Root 'Build/ShowPlanner') -File | Where-Object { $_.Extension -in '.css','.js','.html','.png','.wav' } | Copy-Item -Destination $UI -Force
 # The bootstrapper embeds the relative path to the internal Unreal executable.
 # Preserve its original name as well for existing user shortcuts.
 Copy-Item -LiteralPath (Join-Path $Windows 'LiveEventTest.exe') -Destination (Join-Path $Windows 'Event Production Planner.exe') -Force
@@ -52,7 +52,7 @@ foreach ($Name in 'Scene-Stack-Practice.tsav','FOH-Cable-Practice.tsav') {
 $Csv=Join-Path $Root 'Saved/GeneratedPractice/FOH-Cable-Practice.csv'
 if (!(Test-Path -LiteralPath $Csv)) { $Csv=Join-Path $Root 'Docs/Guide/FOH-Cable-Practice.csv' }
 Copy-Item -LiteralPath $Csv -Destination $Guide -Force
-foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','Workspace65.md','Comms65.md','Studio65.md','Broadcast65.md','Planning65.md','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
+foreach ($Doc in 'Start-Here.html','Scene-Stack.html','Light-Options.html','Audio-catalog.csv','FirstEvent66.md','Workspace65.md','Comms65.md','Studio65.md','Broadcast65.md','Planning65.md','Intercom64.md','Hardware64.md','AV64.md','Company64.md','Reliability64.md','Intercom63.md','Caller63.md','Spatial63.md','Workflow63.md','Readiness63.md','Design62.md','Caller62.md','AV62.md','Intercom62.md','Purchasing62.md','EngineeringTools.md','Standalone.md'){
     Copy-Item -LiteralPath (Join-Path $Root "Docs/$Doc") -Destination $Windows -Force
 }
 if(!(Test-Path -LiteralPath (Join-Path $Windows 'FixtureReview/Fixtures.html'))){

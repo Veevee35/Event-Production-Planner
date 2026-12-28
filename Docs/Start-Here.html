@@ -5,16 +5,46 @@
 <title>Event Production Planner · Build your first event</title>
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{background:#0d1724;color:#f3f7fc;font:16px/1.58 "Segoe UI",system-ui,sans-serif;margin:0}main,header,footer{max-width:1180px;margin:auto;padding:0 4vw}header{display:flex;justify-content:space-between;gap:1em;align-items:center;padding-block:20px;font-weight:700}header span,small,.no{color:#66eadc;font-size:.8rem;letter-spacing:.12em;font-weight:700}nav{display:flex;flex-wrap:wrap;gap:18px}a{color:#93eae1;text-underline-offset:4px}nav a{font-size:.9rem;text-decoration:none}a:hover{text-decoration:underline}section{border-top:1px solid #2c4054;padding:38px 0}h1,h2,h3{line-height:1.1;margin:.45em 0 .65em;letter-spacing:-.03em}h1{font-size:clamp(2.3em,4.6vw,4.65em)}h2{font-size:clamp(1.7em,3.3vw,2.6em)}h3{font-size:1.2em}p,li{color:#c4d2df}strong{color:white}figure{margin:0}img{display:block;width:100%;height:auto;border:1px solid #35465b;border-radius:10px;background:#070c11}figcaption{font-size:.85rem;color:#a6bcce;margin-top:8px}.split{display:grid;grid-template-columns:1fr 1.4fr;gap:34px;align-items:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.intro{padding-bottom:24px}kbd{font-family:inherit;line-height:1;padding:.02em .36em;border-radius:4px;background:#213049;border:1px solid #456080;color:#ebf4ff}li{margin-bottom:.7em}ol{padding-left:1.35em}li::marker{color:#66eadc;font-weight:bold}.action{display:inline-block;text-decoration:none;font-weight:650;background:#64e3d3;color:#071b25;padding:.7em 1.1em;border-radius:6px}.tip{font-size:.93em;padding:14px 19px;background:#17283c;border-left:3px solid #64e3d3}footer{font-size:.88rem;color:#abc2d4;padding-block:18px 42px}@media(max-width:820px){.split,.grid{grid-template-columns:1fr}header{align-items:start;flex-direction:column}section{padding:24px 0}}@media print{body{background:white}body,p,li,strong,a,footer,small,figcaption,header span,.no{color:#152a36}section,figure{break-inside:avoid}nav{display:none}.tip{background:#eef3f4}}
+.shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,288px),1fr));align-items:start;gap:10px}
+.shelf details{background:#14263a;border:1px solid #30495f;border-radius:9px}
+.shelf summary{cursor:pointer;padding:13px 17px;font-weight:650}
+.shelf summary::marker{color:#66eadc}
+.shelf a{display:block;border-top:1px solid #2d455b;padding:9px 17px;font-size:.94rem;text-decoration:none}
+.shelf a:hover,.shelf summary:hover{background:#21374e}
+:focus-visible{outline:2px solid #66eadc;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:820px){nav{gap:10px 16px}header{gap:10px}.split>*{min-width:0;overflow-wrap:anywhere}}
+@media print{.shelf{display:none}}
 </style>
-<header><span>Event Production Planner</span><nav><a href="#layout">Layouts</a><a href="#advanced">Setup</a><a href="#drape">Drape</a><a href="#inspector">Inspector</a><a href="#switcher">Video switcher</a><a href="#light">Lighting</a><a href="Scene-Stack.html">Scenes</a><a href="#artnet">Art-Net</a><a href="#coverage">PA coverage</a><a href="#wire">Cabling</a><a href="#planner">Planner</a><a href="#save">Save &amp; export</a></nav></header>
+<header><span>Event Production Planner</span><nav><a href="#opening">First event</a><a href="#topics">All topics</a><a href="#patterns">Screen check</a><a href="#quick">Quick start</a></nav></header>
 <main>
-<section class="split intro"><div><small>WINDOWS &nbsp; / &nbsp; UE 5.9</small><h1>Build your first event</h1>
+<section class="split intro" id="opening"><div><small>WINDOWS 6.6.0 &nbsp; / &nbsp; FIRST EVENT</small><h1>Open a 500-seat show</h1>
+<p>Start with a corporate event set up for theatre seating. You can rehearse the opening without knowing how to draw a room or program a cue.</p>
+<ol>
+<li>Save any work first. Choose <strong>First event</strong> on the Windows start screen or <strong>Build &gt; First event</strong> in the room. Choose <strong>Build 500-seat room</strong> and find the podium.</li>
+<li>Use <strong>Next</strong> to follow the guide through the pre-show lights and screens, <strong>Skip</strong> to move ahead or <strong>Back</strong> to revisit a step.</li>
+<li>Select <strong>Play opening</strong>. At 4 seconds, listen for music as the host walks out. At 16 seconds, look for a close-up at the podium. Use <strong>Save a copy</strong> to keep the rehearsal.</li>
+</ol>
+<p>Walk-on music · 12 seconds · starts at 4 s</p>
+<audio aria-label="Preview the host entrance music" controls preload="none" style="max-width:100%" src="ShowPlanner/WalkOn66.wav"></audio>
+<p><a href="#patterns" class="action">Check the screens</a> &nbsp; <a href="FirstEvent66.md">Opening cue sheet</a></p></div>
+<figure><a href="Guide/Opening66.png"><img src="Guide/Opening66.png" alt="Corporate event opening in the first event walkthrough"></a><figcaption>Follow the host from the pre-show look to the podium. Select the image to enlarge it.</figcaption></figure></section>
+<section id="topics"><small>REFERENCE</small><h2>Find a task</h2>
+<p>In <strong>Show Planner</strong> or <strong>Show Operations</strong>, choose <strong>Lessons</strong> to search the full library. Pick a topic or open <strong>Guided paths</strong> and start anywhere in a task. For help beside your current tool, choose <strong>Guide</strong>.</p>
+<nav class="shelf" aria-label="Topics">
+<details><summary>Workspace &amp; controls</summary><a href="#quick">Install, update or start a show</a><a href="#settings">Settings and shortcuts</a><a href="#inspector">Inspector and tabs</a><a href="#edit">Navigate the room</a><a href="#save">Save and export</a></details>
+<details><summary>Room &amp; seating</summary><a href="#layout">Layouts</a><a href="#advanced">Advanced setup</a><a href="#site">Venue and floor plan</a><a href="#custom-seating">Custom seating</a><a href="#drape">Drape</a></details>
+<details><summary>Video &amp; cameras</summary><a href="#patterns">Screen tests and LED port maps</a><a href="#backdrop">LED backdrop</a><a href="#projection">Projection</a><a href="#multiview">Multiview</a><a href="#switcher">Video switcher</a><a href="#camera-moves">Camera moves</a></details>
+<details><summary>Lighting &amp; playback</summary><a href="#light">Lighting</a><a href="Light-Options.html">Light options</a><a href="#house">House lights</a><a href="#show">Scene stacks</a><a href="Scene-Stack.html">Scenes</a><a href="#artnet">Art-Net</a><a href="#timeline">Timeline and sync</a><a href="#blocking">Host walk-on</a><a href="#freecam">Audience view</a></details>
+<details><summary>Audio &amp; communications</summary><a href="#audio">Sound system</a><a href="#coverage">PA coverage</a><a href="#wire">Cabling</a><a href="Intercom64.md">Crew routes</a><a href="Comms65.md">Headset and connection checks</a></details>
+<details><summary>Planning &amp; operations</summary><a href="#planner">Planner and load-in</a><a href="#connected65">Show builder and broadcast</a><a href="#connected64">Tour and caller handoff</a><a href="#connected63">Multi-room rehearsal</a><a href="#connected62">Shared design and strike</a></details>
+</nav></section>
+<section class="split" id="quick"><div><small>QUICK START &nbsp; / &nbsp; 120 SEATS</small><h2>Build a smaller conference</h2>
 <p>Extract the whole Windows folder and double-click <strong>Event Production Planner.exe</strong>. Keep the folders beside it together. The app runs without Unreal Editor on a Windows PC with DirectX 12 and Shader Model 6 support.</p>
 <p>For an upgrade, save your show and close the app. Setup stops if the app is still in use. Once it closes, run the installer again.</p>
-<p><a href="#connected65">Explore the new production tools in 6.5.0</a></p>
 <p>Choose <strong>Edit show</strong> to change your current setup. <strong>New event</strong> starts a separate project. Use the top right buttons to minimize, maximize or restore, and close the main window. Drag an edge or corner of the restored window to resize it. <strong>Present</strong> hides the bar until you press <kbd>Esc</kbd>.</p>
 <p>Open <a href="#settings">Settings</a> to customize the viewer or shortcuts. Try <a href="#blocking">Blocking</a> to record a walk-on from a fixed angle.</p>
-<p><a href="#advanced">Advanced start</a> &nbsp; · &nbsp; <a href="#projection">Projection</a> &nbsp; · &nbsp; <a href="Light-Options.html">Light options</a> &nbsp; · &nbsp; <a href="#planner">Show planner</a></p><p>For a first look, keep <strong>Conference</strong> and <strong>120 guests</strong>. Select <strong>Build event</strong>, then <strong>Audience</strong>.</p></div>
+<p><a href="#advanced">Advanced start</a> &nbsp; · &nbsp; <a href="#projection">Projection</a> &nbsp; · &nbsp; <a href="Light-Options.html">Light options</a> &nbsp; · &nbsp; <a href="#planner">Show planner</a></p><p>For this example, keep <strong>Conference</strong> and <strong>120 guests</strong>. Select <strong>Build event</strong>, then <strong>Audience</strong>.</p></div>
 <figure><img src="Guide/Conference.png" alt="Conference layout viewed from the audience with camera feeds on side screens"><figcaption>Conference preview from the audience.</figcaption></figure></section>
 <section class="split"><div><small>PLANNING &nbsp; / &nbsp; WAREHOUSE</small><h2>Reserve gear and schedule the crew</h2>
 <p>The startup title bar supports moving, resizing, minimizing, maximizing and closing the window. Choose <strong>Event calendar</strong> or <strong>Show inventory</strong> without opening a room. In the viewer, open either tool from <strong>Build</strong>.</p>
@@ -29,7 +59,6 @@
 <p>Use <strong>Undo</strong> to remove the generated layout in one step.</p></div>
 <figure><img src="Guide/Welcome.png" alt="Event setup showing room dimensions, equipment choices and layout preview"></figure></section>
 <section class="split"><div><h2>Update a show</h2>
-<p><a href="#connected65">Explore the new production tools in 6.5.0</a></p>
 <p>Choose <strong>Edit show</strong> on the main toolbar. Change the guest count, adjust the stage or switch to <strong>Advanced start</strong> for detailed equipment options. Check the preview and choose <strong>Update show</strong>. Undo reverses the update in one step.</p>
 <p>For older files, review the estimated settings. Use <strong>Save as</strong> to keep the original version. <strong>Cancel</strong> leaves the current layout in place.</p></div>
 <figure><a href="Guide/EditShow.png"><img src="Guide/EditShow.png" alt="Edit show with the current conference and layout preview"></a></figure></section>
@@ -101,6 +130,11 @@
 <p>Choose <strong>Audio</strong> in Quick tools. Search for a manufacturer, product or type. Set the number of units, deployment and reference height. For a ground stack, the bottom is the reference. For a flown array, the reference is the top of the suspension assembly.</p>
 <p>Select an existing stack and choose <strong>Edit audio equipment</strong>. Under <strong>Cabinet angles</strong>, each row gives the angle relative to the cabinet above it. The <strong>Down</strong> column includes the top tilt and all angles above that cabinet. Use <strong>Set all to default</strong> for an even curve. Apply changes or place a separate copy. Older arrays start with their original splay at every joint. Check frame position and individual loads before relying on a saved design. <a href="Audio-catalog.csv">Download the audio product table</a>.</p>
 </div><figure><img src="Guide/AudioGallery.png" alt="Array cabinets, subs, monitors and amplifier rack"><figcaption>Representative models. Check the exact revision and flying hardware before deployment.</figcaption><img loading="lazy" src="Guide/AudioTool.png" alt="Audio catalog with splay and tilt controls"></figure></section>
+<section id="patterns" class="split"><div><small>VIDEO &nbsp; / &nbsp; SIGNAL CHECK</small><h2>Identify the screens</h2>
+<p>Open <strong>Screens &gt; Test patterns</strong> in the video switcher. Choose screen identification and select <strong>Show on all</strong>. Compare the name and source on each wall with your plan. Use a grid to check the edges.</p>
+<p>Select a port map. Read <strong>U</strong> as the processor unit, <strong>P</strong> as its output and <strong>#</strong> as the cabinet number along the cable. Follow the arrows from the gold marker. Use <strong>Restore all</strong> and verify the show picture.</p>
+<p>In <strong>Lessons</strong>, choose <strong>Test screens &amp; LED ports</strong> for the walkthrough.</p></div>
+<figure><a href="Guide/Patterns66.png"><img loading="lazy" src="Guide/Patterns66.png" alt="Screen identification and simulated LED wall port layout"></a><figcaption>The port map shows planned routing. Verify the physical connections separately.</figcaption></figure></section>
 <section id="backdrop"><small>QUICK AND ADVANCED START &nbsp; / &nbsp; VIDEO</small><h2>Build a center LED backdrop</h2>
 <p>Compare a <a href="Guide/BackdropAudience.png">smooth backdrop</a> with a <a href="Guide/BackdropOpening.png">faceted backdrop with an opening</a>. In the second layout, blanking the lower four cabinets in columns 2 and 3 leaves a passage on the audience’s left. Both side screens show the camera feed while the center screen carries a separate graphic.</p>
 <div class="grid"><figure><a href="Guide/Backdrop.png"><img loading="lazy" src="Guide/Backdrop.png" alt="Center wall sizing, pixel map and top view of the curve"></a>
@@ -242,7 +276,7 @@
 <p>Choose <strong>Show &amp; crew &gt; Show builder</strong> to create a practice booking. Check the pull, schedule and costs before issuing the production book. <a href="Planning65.md">Review the plan</a>.</p>
 <p>In <strong>Show Planner &gt; Design studio</strong>, scale a drawing, add scenery and prepare views for the client. <a href="Studio65.md">Prepare a presentation</a>.</p>
 <p>During rehearsal, <a href="Comms65.md">check each crew connection and headset</a>. Open <strong>Show Operations &gt; Broadcast</strong> to <a href="Broadcast65.md">rehearse camera cuts, titles and output framing</a>.</p>
-<p><a href="#connected64">Tour planning and caller handoff in 6.4.0</a></p></div>
+<p><a href="#connected64">Tour planning and caller handoff</a></p></div>
 <figure><a href="Guide/Dashboard65.png"><img loading="lazy" src="Guide/Dashboard65.png" alt="Management dashboard with Show builder, Calendar, Critical path, Crew, Budget and Show predictions"></a><figcaption>Drag a card into the first position or use its lower corner to resize it.</figcaption></figure></section>
 <section class="split" id="connected64"><div><small>VERSION 6.4.0 &nbsp; / &nbsp; SHOW OPERATIONS</small><h2>Prepare a tour and rehearse the handoff</h2>
 <p>Open <strong>Show Operations &gt; Show &amp; crew &gt; Tours</strong> to link your bookings. Check each venue and rider before reviewing costs and transferring a production.</p>

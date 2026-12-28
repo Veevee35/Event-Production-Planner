@@ -317,6 +317,8 @@ public:
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Event Production Planner|LED|Topology")
 	void RebuildPanelLayout();
 
+	virtual void SetDiagnosticTexture(UTexture* Texture) override;
+
 	/** Persist the complete runtime configurator, not only the shared media route. */
 	virtual FString CaptureTSAVState() const override;
 	virtual bool RestoreTSAVState(const FString& State) override;

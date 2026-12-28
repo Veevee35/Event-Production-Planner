@@ -18,6 +18,7 @@
 #include "UI/TSAVDialogStyle.h"
 #include "TSAVSwitcherCamera.h"
 #include "TSAVContentProof.h"
+#include "Video/TSAVScreens66.h"
 #include "TSAVMultiview.h"
 #include "UI/TSAVMainWidget.h"
 #include "Video/TSAVConfidenceMonitor.h"
@@ -775,9 +776,13 @@ namespace TSAVSwitch
 			if (Target.IsValid())
 			{
 				Name->AddSlot().AutoHeight().Padding(0,1,0,0)
-					[SNew(STextBlock).Font(Font(9)).ColorAndOpacity(Muted)
+					[SNew(STextBlock).Font(Font(9)).ColorAndOpacity_Lambda([Target]{
+						return Target.IsValid() && Target->HasDiagnosticTexture()?TSAVDialog::WarmAccent:Muted;
+					})
 						.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 						.Text_Lambda([this,Target]{
+							if (Target.IsValid() && Target->HasDiagnosticTexture())
+								return FText::FromString(TEXT("Test pattern active"));
 							if (!Target.IsValid() || !Router.IsValid() || Target->GetVideoSwitcher()!=Router.Get())
 								return FText::FromString(TEXT("Choose an output"));
 							const auto Bus=Target->VideoBusName;
@@ -873,11 +878,22 @@ namespace TSAVSwitch
 			Inputs->ClearChildren();
 			Outputs->ClearChildren();
 			Outputs->AddSlot().Padding(0,0,3,6)
+				[SNew(SHorizontalBox)
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)
+				[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
+					.Method(EPopupMethod::UseCurrentWindow).ButtonColorAndOpacity(TSAVDialog::Action).ContentPadding(FMargin(10,6))
+					.ToolTipText(FText::FromString(TEXT("Preview screen IDs, test patterns and LED processor port maps.")))
+					.OnGetMenuContent_Lambda([this]{return TSAVScreens66::Open(Router.Get());})
+					.ButtonContent()[Label(TEXT("Test patterns"),Text,10)]]
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,6,0)
 				[SNew(SComboButton).ComboButtonStyle(TSAVDialog::ComboStyle()).ButtonStyle(TSAVDialog::ButtonStyle())
 					.Method(EPopupMethod::UseCurrentWindow).ButtonColorAndOpacity(Key).ContentPadding(FMargin(10,6))
 					.ToolTipText(FText::FromString(TEXT("Preview a loaded still across all configured displays.")))
 					.OnGetMenuContent_Lambda([this]{return TSAVProof::Open(Router.Get());})
-					.ButtonContent()[Label(TEXT("Content proof"),Text,10)]];
+					.ButtonContent()[Label(TEXT("Content proof"),Text,10)]]
+				+SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Restore all"),[this]{
+					if (Router.IsValid()) TSAVScreens66::Restore(Router->GetWorld());
+				},TSAVDialog::Action)]];
 			bool bHasPublicInput=false;
 			for (const auto& Source : Router->Inputs)
 			{
@@ -1069,6 +1085,7 @@ bool UTSAVSwitcherWidget::ValidateConfidenceNotes(ATSAVVideoSwitcher* Switcher, 
 	if (!TSAVSwitch::ConfidenceId(Switcher,Monitor).IsValid()) return false;
 	if (!Switcher->ValidateNDIProgramOffline() || !TSAVProof::Verify()) return false;
 	UE_LOG(LogTemp,Display,TEXT("TSAV_CONTENT_PROOF_PASS full=1 clipped=1 remap=1 diagonal=1"));
+	if (!TSAVScreens66::Verify(Switcher,Monitor)) return false;
 	const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
 		(TEXT("Notes-")+FGuid::NewGuid().ToString(EGuidFormats::Digits)+TEXT(".png")));
 	TArray<FColor> Pixels;

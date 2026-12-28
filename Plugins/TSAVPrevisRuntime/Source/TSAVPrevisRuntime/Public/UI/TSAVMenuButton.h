@@ -112,6 +112,7 @@ enum class ETSAVMenuAction : uint8
 	TruckPack,
 	EventCalendar,
 	Warehouse,
+	FirstEvent66,
 
 };
 

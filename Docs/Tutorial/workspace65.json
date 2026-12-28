@@ -124,7 +124,7 @@
       },
       {
         "title": "Find another topic",
-        "body": "Choose **All lessons** on the card or press **Ctrl+K**. Enter `lesson` and a topic such as `production book`. Select a lesson result to open its first step. Navigate to the relevant tool as needed."
+        "body": "Choose **All lessons** on the card or **Lessons** on the workspace bar. Search for `production book` or open a topic. In **Guided paths**, choose any lesson in a task. Use **Next lesson** after the final check or **Back** on the first step to return to the preceding lesson. You can also press **Ctrl+K** and enter `lesson production book`."
       }
     ],
     "check": "You can start a guide from the active tool, revisit a step and find another lesson by topic."

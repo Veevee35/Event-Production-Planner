@@ -1,12 +1,16 @@
 # Event Production Planner for Windows
 
-## Upgrade to 6.5.0
+## Start your first event
+
+Choose **First event** in the event builder or **Build > First event** in the Windows app. The [guided corporate opening](FirstEvent66.md) includes 500 seats, an original walk-on track, three lighting scenes, camera cuts and a host walking to the microphone. For screen IDs and LED port maps open **Video switcher > Screens > Test patterns**.
+
+## Upgrade to 6.6.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
 Choose **Upgrade** once. Setup replaces the installed program files, including the Unreal runtime. Launch from Start, open a show and look for **Settings** on the top bar.
 
-Open the [illustrated introduction to 6.5.0](Start-Here.html#connected65). In Show Operations or Show Planner, press **Ctrl+K** to find a tool, record or lesson. Choose **Guide** to follow the steps beside the current tool.
+Open the [illustrated introduction](Start-Here.html). In Show Operations or Show Planner, press **Ctrl+K** to find a tool, record or lesson. Choose **Guide** to follow the steps beside the current tool.
 
 ## Start with the new production tools
 

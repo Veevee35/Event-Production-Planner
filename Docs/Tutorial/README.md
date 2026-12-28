@@ -2,11 +2,19 @@
 
 [Read the Windows tutorial](https://veevee35.github.io/Event-Production-Planner/). The site is independent of the Windows installer.
 
+## Find your way
+
+Choose **First event** on the Windows start screen to rehearse a 500-seat opening. **Lessons** in Show Planner and Show Operations opens the library. Use **All topics** to browse, **Guided paths** to follow a task or the search field to look inside the lessons. **Guide** still opens help for your current tool.
+
+On the site, start with the opening or browse by topic. **All tools** has paths and a menu index. A path lets you jump between lessons without marking them complete. The resume link on the home page remembers your last lesson and path in that browser. The installed **Start Here** manual includes a shorter task index.
+
 ## Maintain the lessons
 
 **All tools** draws the Show Planner tabs and Operations departments from the application. Keep the native menu index, walkthrough links and any tab aliases in build.mjs in sync. A missing guide target fails the build. The release workflow leaves downloads on the public release list until both assets are available.
 
 Edit the JSON lessons in this folder. Keep the existing IDs so links and progress saved in the browser keep working. Step text supports bold labels and inline keyboard keys. Add new screenshots to the guide folder or here. Check for real venue, customer, network and account information before committing.
+
+The Windows library and website share `directory.json`. Each lesson ID must belong to exactly one topic. Each guided path lists its name, ordered lesson IDs and a permanent URL slug. Keep published IDs and slugs stable. Register new source files in the `files` array in `build.mjs`. Run `python Build/Pack-Guide65.py` from the repository root after changing a lesson or the directory.
 
 Use the two synthetic sample projects under `practice`. Both contain virtual cameras with VISCA disabled. The cable example matches all 84 route IDs in the guide CSV. Keep these fixtures independent from operator projects and strip discovered sources from any replacement samples.
 
@@ -28,6 +36,8 @@ python -m http.server 8732 --bind 127.0.0.1 --directory Saved/TutorialSite
 ```
 
 Open http://127.0.0.1:8732/ and check the lesson navigation, search, progress, image viewer and the three practice exercises. The build checks all local links, image paths, fragment targets and project structure. It emits static HTML pages and a list of public files in `Saved/TutorialFiles.json`. No external packages or analytics are used.
+
+For a browser check with Playwright and Chromium installed, run `node Build/ShowPlannerTests/tutorial66-browser.cjs` after building the site. After packing the Windows guide, run `node Build/ShowPlannerTests/workspace65-browser.cjs` to check both in-app libraries.
 
 ## Publish
 

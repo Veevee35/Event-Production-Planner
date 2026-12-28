@@ -340,6 +340,13 @@ void ATSAVMediaSurfaceActor::OnDisplayMaterialUpdated(UMaterialInterface* Applie
 {
 }
 
+void ATSAVMediaSurfaceActor::SetDiagnosticTexture(UTexture* Texture)
+{
+	if (DiagnosticTexture == Texture) return;
+	DiagnosticTexture = Texture;
+	ApplyDisplayMaterial(true);
+}
+
 void ATSAVMediaSurfaceActor::ApplyDisplayMaterial(bool bReuseInstance)
 {
 	if (!DisplaySurface)
@@ -369,16 +376,17 @@ void ATSAVMediaSurfaceActor::ApplyDisplayMaterial(bool bReuseInstance)
 	const FIntPoint SurfaceResolution = GetSurfaceResolutionPixels();
 	const float SafeCanvasWidth = static_cast<float>(FMath::Max(CanvasResolution.X, 1));
 	const float SafeCanvasHeight = static_cast<float>(FMath::Max(CanvasResolution.Y, 1));
-	const float ScaleX = bUseCanvasMapping ? SurfaceResolution.X / SafeCanvasWidth : 1.0f;
-	const float ScaleY = bUseCanvasMapping ? SurfaceResolution.Y / SafeCanvasHeight : 1.0f;
-	const float OffsetX = bUseCanvasMapping ? CanvasPosition.X / SafeCanvasWidth : 0.0f;
-	const float OffsetY = bUseCanvasMapping ? CanvasPosition.Y / SafeCanvasHeight : 0.0f;
+	const bool bUseCanvas = bUseCanvasMapping && !HasDiagnosticTexture();
+	const float ScaleX = bUseCanvas ? SurfaceResolution.X / SafeCanvasWidth : 1.0f;
+	const float ScaleY = bUseCanvas ? SurfaceResolution.Y / SafeCanvasHeight : 1.0f;
+	const float OffsetX = bUseCanvas ? CanvasPosition.X / SafeCanvasWidth : 0.0f;
+	const float OffsetY = bUseCanvas ? CanvasPosition.Y / SafeCanvasHeight : 0.0f;
 
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasScaleX"), ScaleX);
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasScaleY"), ScaleY);
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasOffsetX"), OffsetX);
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasOffsetY"), OffsetY);
-	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasVisible"), IsCanvasMappingValid() ? 1.0f : 0.0f);
+	DisplayMaterialInstance->SetScalarParameterValue(TEXT("CanvasVisible"), (HasDiagnosticTexture() || IsCanvasMappingValid()) ? 1.0f : 0.0f);
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("SurfaceResolutionX"), static_cast<float>(SurfaceResolution.X));
 	DisplayMaterialInstance->SetScalarParameterValue(TEXT("SurfaceResolutionY"), static_cast<float>(SurfaceResolution.Y));
 
@@ -395,7 +403,7 @@ void ATSAVMediaSurfaceActor::ApplyDisplayMaterial(bool bReuseInstance)
 	{
 		DisplayMaterialInstance->SetTextureParameterValue(TEXT("SubpixelTexture"), SubpixelTexture);
 	}
-	UTexture* ActiveTexture = ResolveRoutedTexture();
+	UTexture* ActiveTexture = HasDiagnosticTexture() ? DiagnosticTexture.Get() : ResolveRoutedTexture();
 	if (!ActiveTexture)
 	{
 		ActiveTexture = GetMediaTexture();

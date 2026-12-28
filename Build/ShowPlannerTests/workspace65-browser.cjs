@@ -94,7 +94,18 @@ async function run(){
   await p.waitForSelector('.w65coach');assert(await p.locator('.w65spot').count());
   await capture('Guide');await hit('next');await hit('back');
   assert.match(await p.innerText('.w65coach'),/STEP 1/);
-  await hit('more');await p.fill('.w65find input','lesson Generate a show');await p.keyboard.press('Enter');
+  await hit('more');
+  const catalog=await p.evaluate(()=>({lessons:Object.keys(TSAVGuide65),paths:TSAVLibrary66.routes.length,steps:TSAVGuide65.opening66.steps.length}));
+  assert.deepEqual((await p.locator('.w65shelf button').evaluateAll(xs=>xs.map(x=>x.dataset.w65.slice(5)))).sort(),catalog.lessons.sort());
+  assert.match(await dialog.innerText(),/First event/);
+  await hit('paths');assert.equal(await p.locator('.w65shelf details').count(),catalog.paths);
+  await p.locator('.w65shelf summary').first().click();
+  await hit('read-opening66-opening');
+  for(let i=0;i<catalog.steps;i++)await hit('next');
+  assert.match(await p.innerText('.w65coach'),/2 \/ 5/);
+  await hit('back');assert.match(await p.innerText('.w65coach'),/Next lesson/);await hit('end');
+  await hit('library');await p.fill('.w65find input','lesson Generate a show');await p.keyboard.press('Enter');
+  assert.match(await p.innerText('.w65coach'),/Generate a show/);
   await p.waitForSelector('.w65coach');for(let i=0;i<12&&await p.locator('.w65coach').count();i++)await hit('next');
   assert.equal(await p.locator('.w65coach').count(),0);
   await p.keyboard.press('Control+k');await p.fill('.w65find input','no-match-zz');assert.match(await dialog.innerText(),/No matches/);
@@ -109,6 +120,9 @@ async function run(){
   await p.waitForSelector('[data-w65=mode-Engineering][aria-pressed=true]');
   await p.keyboard.press('Control+k');
   await p.fill('.w65find input','Balcony camera');await p.getByText('Room equipment',{exact:true}).click();await room.waitForSelector('[data-tab=inventory][aria-current=page]');
+  await room.click('[data-w65=library]');await room.click('[data-w65=read-patterns66]');
+  assert.equal(await room.innerText('.w65coach h3'),await room.evaluate(()=>TSAVGuide65.patterns66.title));
+  await room.keyboard.press('Escape');
   await room.keyboard.press('Control+k');await room.fill('.w65find input','House fiber trunk');
   await room.keyboard.press('Enter');await room.waitForSelector('[data-tab=cable][aria-current=page]');
   await room.keyboard.press('Control+k');await room.fill('.w65find input','Leadership forum');
@@ -118,6 +132,10 @@ async function run(){
   await hit('close');await hit('mode-Design');
   assert.equal((await names())[0],'Show caller');
   await hit('close');await hit('home');await role('All departments');await hit('close');
+  await p.setViewportSize({width:375,height:740});await hit('library');
+  await p.fill('.w65library input','whisper');
+  assert(await p.locator('.w65shelf [data-w65=read-whisper]').isVisible());
+  assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));await hit('close');
   await p.setViewportSize({width:570,height:850});
   for(const mode of ['Design','Engineering','Management','Deployment','Live']){
    await hit('mode-'+mode);assert(await card.count()>0);

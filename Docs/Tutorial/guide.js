@@ -33,13 +33,44 @@ async function publicDownloads(){
 }
 publicDownloads().catch(()=>{});
 const id=document.body.dataset.lesson;
+const byId=new Map(lessons.map(l=>[l.id,l]));
+const routeFor=(slug,lesson)=>lessonPaths.find(([,ids,key])=>key===slug&&ids.includes(lesson));
+const route=routeFor(new URLSearchParams(location.search).get("path"),id);
+const pathUrl=(id,key)=>byId.get(id).url+"?path="+key;
+function openBookmark(){
+ const target=document.getElementById(location.hash.slice(1))?.closest("details");
+ if(target){target.open=true;target.scrollIntoView({block:"start"})}
+}
+openBookmark();
+addEventListener("hashchange",openBookmark);
+if(route){
+ const [name,ids,key]=route,position=ids.indexOf(id);
+ const banner=$("#pathbar"),outline=document.createElement("details"),title=document.createElement("summary");
+ title.textContent=name+" · "+(position+1)+"\u00a0of\u00a0"+ids.length;
+ outline.append(title);
+ for(const [i,item] of ids.entries()){
+  const a=document.createElement("a");
+  a.href=pathUrl(item,key);a.textContent=(i+1)+". "+byId.get(item).title;
+  if(item===id)a.setAttribute("aria-current","step");
+  outline.append(a);
+ }
+ const index=document.createElement("a");
+ index.href="tools.html#path-"+key;index.textContent="All guided paths";
+ banner.append(outline,index);banner.hidden=false;
+ all(".end a").forEach((link,i)=>{
+  const item=ids[position+(i?1:-1)],span=$("span",link),small=$("small",link);
+  link.href=item?pathUrl(item,key):index.href;
+  small.textContent=item?(i?"Next in path":"Previous in path"):(i?"End of path":"Back to");
+  span.replaceChildren(small,item?byId.get(item).title:"Guided paths");
+ });
+}
 const storageKey="event-planner-tutorial.v1";
 let progress={done:[],last:null};
 const known=s=>lessons.some(l=>l.id===s);
 function read(){
   try{
     const value=JSON.parse(localStorage.getItem(storageKey));
-    if(value&&Array.isArray(value.done))progress={last:value.last,done:[...new Set(value.done.filter(known))]};
+    if(value&&Array.isArray(value.done))progress={last:value.last,path:value.path,done:[...new Set(value.done.filter(known))]};
   }catch{}
 }
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(progress))}catch{}}
@@ -62,18 +93,30 @@ function refresh(){
   }
   const start=$("#start");
   if(start){
-    const next=lessons.find(l=>l.id===progress.last&&!done.includes(l.id))||lessons.find(l=>!done.includes(l.id));
-    start.href=(next||lessons[0]).url;
-    $("span",start).textContent=!next?"Review tutorial":(done.length||known(progress.last))?"Resume tutorial":"Start tutorial";
+    const path=routeFor(progress.path,progress.last);
+    const ids=path?.[1]||lessons.map(l=>l.id);
+    const last=ids.indexOf(progress.last),ordered=[...ids.slice(last),...ids.slice(0,last)];
+    const next=ordered.find(item=>!done.includes(item));
+    start.hidden=last<0;
+    if(next){
+      start.href=path?pathUrl(next,path[2]):byId.get(next).url;
+      $("span",start).textContent="Continue · "+byId.get(next).title;
+    }else{
+      start.href=path?"tools.html#workflows":"practice.html";
+      $("span",start).textContent=path?"Path complete · Choose another":"Try the practice files";
+    }
   }
 }
+function remember(){
+ progress.last=id;progress.path=route?.[2]||null;
+}
 read();
-if(id){progress.last=id;save()}
+if(id){remember();save()}
 refresh();
 addEventListener("pageshow",e=>{if(e.persisted){read();refresh()}});
 addEventListener("storage",e=>{if(e.key===storageKey){read();refresh()}});
 $(".complete")?.addEventListener("click",()=>{
-  read();progress.last=id;
+  read();remember();
   if(progress.done.includes(id))progress.done=progress.done.filter(s=>s!==id);else progress.done.push(id);
   save();refresh();
 });
@@ -192,19 +235,31 @@ if(id==="backdrop"){
 const filterTools=$("#filtertools");
 if(filterTools)filterTools.addEventListener("input",()=>{
   const terms=filterTools.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  $("#workflows").hidden=!!terms.length;
   let count=0;
-  for(const section of all("#toolmenu section")){
-    const group=$("h3",section).textContent.toLowerCase();
-    let visible=0;
-    for(const row of all("a",section)){
-      const lesson=lessons.find(l=>l.url===row.getAttribute("href"));
-      const value=[group,row.textContent,lesson?.title].join(" ").toLowerCase();
-      row.hidden=!terms.every(w=>value.includes(w));
-      if(!row.hidden) visible++;
+  for(const panel of all("#workflows, #menus")){
+    let total=0;
+    for(const section of all("details",panel)){
+      const group=$("summary b",section).textContent.toLowerCase();
+      let visible=0;
+      for(const row of all("a",section)){
+        const lesson=byId.get(row.getAttribute("href").split(".")[0]);
+        const value=[group,row.textContent,lesson?.title].join(" ").toLowerCase();
+        row.hidden=!terms.every(w=>value.includes(w));
+        if(!row.hidden)visible++;
+      }
+      if(terms.length){
+        if(!section.hasAttribute("data-before"))section.dataset.before=section.open;
+        section.open=visible>0;
+      }else if(section.hasAttribute("data-before")){
+        section.open=section.dataset.before==="true";
+        delete section.dataset.before;
+      }
+      $("summary small",section).textContent=visible;
+      section.hidden=!visible;
+      total+=visible;
     }
-    count+=visible;
-    section.hidden=!visible;
+    panel.hidden=!total;
+    count+=total;
   }
-  $("#toolcount").textContent=terms.length?(count?count+" matching "+(count===1?"tool":"tools"):"No matches. Try a shorter name."):"";
+  $("#toolcount").textContent=terms.length?(count?count+" matching "+(count===1?"link":"links"):"No matches. Try a shorter name."):"";
 });

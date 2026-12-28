@@ -2886,7 +2886,7 @@ namespace TSAVEvent
 	}
 }
 
-static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message,bool bUpdate)
+static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message,bool bUpdate,FTSAVEventBuilder::FProgram Program={})
 {
 	using namespace TSAVEvent;
 	if (!FTSAVEventBuilder::Plan(Options, Layout, Message)) return false;
@@ -2945,6 +2945,8 @@ static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEv
 	}
 	FString Setup;
 	if (!Edit.Prepare(Options,Assembly.Added,Setup,Message)) return false;
+	TFunction<void(bool)> ToggleProgram;
+	if (Program && !Program(Assembly.Added,ToggleProgram)) return false;
 	TFunction<void(bool)> ToggleCables;
 	TArray<AActor*> Retiring;
 	Edit.Live.GenerateValueArray(Retiring);
@@ -2956,11 +2958,12 @@ static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEv
 	}
 	else if (Options.bPreRunCables && (!Cable || !Cable->PreRun(Assembly.Added,Options,Layout,ToggleCables)))
 		return Fail(Message, TEXT("Cable plan could not be saved. Check the project or turn off Pre-run cables."));
-	auto Toggle=[Doc=TWeakObjectPtr<UTSAVProjectSubsystem>(Project),Old=Project->EventSetup,Setup,ToggleCables](bool bForward)
+	auto Toggle=[Doc=TWeakObjectPtr<UTSAVProjectSubsystem>(Project),Old=Project->EventSetup,Setup,ToggleCables,ToggleProgram](bool bForward)
 	{
 		if (!Doc.IsValid()) return;
 		if (ToggleCables) ToggleCables(bForward);
 		Doc->EventSetup=bForward ? Setup : Old;
+		if (ToggleProgram) ToggleProgram(bForward);
 		Doc->OnProjectChanged.Broadcast();
 	};
 	Project->EventSetup=Setup;
@@ -2978,9 +2981,9 @@ static bool AssembleEvent(UWorld* World,const FTSAVEventOptions& Options,FTSAVEv
 	return true;
 }
 
-bool FTSAVEventBuilder::Build(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message)
+bool FTSAVEventBuilder::Build(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message,FProgram Program)
 {
-	return AssembleEvent(World,Options,Layout,Message,false);
+	return AssembleEvent(World,Options,Layout,Message,false,MoveTemp(Program));
 }
 
 bool FTSAVEventBuilder::Update(UWorld* World,const FTSAVEventOptions& Options,FTSAVEventLayout& Layout,FString& Message)

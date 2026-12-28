@@ -1,0 +1,42 @@
+{
+  "topics": [
+    {"key": "first66", "name": "Getting started", "cover": "Opening66.png", "ids": ["opening66", "patterns66", "start", "workspace", "guide65"]},
+    {"key": "workspace65", "name": "Your workspace", "cover": "Dashboard65.png", "ids": ["search65", "role65", "dashboard65", "layout65", "history"]},
+    {"key": "stage", "name": "Venue, seating & stage", "cover": "StageBuild.png", "ids": ["venue", "drawing65", "scantrace63", "seating", "floor", "stage", "truss", "drape", "scenic65", "foh", "checks", "seatview63", "clashes63", "studies"]},
+    {"key": "lighting", "name": "Lighting & effects", "cover": "LightGobo.png", "ids": ["fixtures", "aim", "house", "scenes", "programming", "exchange", "consolepatch62", "lasers"]},
+    {"key": "video", "name": "Screens & LED walls", "cover": "Patterns66.png", "ids": ["screens", "backdrop", "ledprocessor62", "receivers64", "tiles", "ledfault63", "blend64", "outputs65"]},
+    {"key": "broadcast65", "name": "Cameras & broadcast", "cover": "Outputs65.png", "ids": ["cameras", "shotlist63", "ledcamera62", "operators", "switcher", "atem64", "ndi65", "graphics65", "director65", "stream65", "sync64", "lipsync"]},
+    {"key": "production", "name": "Audio & signal flow", "cover": "AudioGallery.png", "ids": ["audio", "coverage", "engineering", "obstacles", "returns", "cables", "routing", "looms", "trace", "racks", "printers", "labels", "network", "switchmonitor62", "fiber64", "outage"]},
+    {"key": "engineering", "name": "Rigging & power", "cover": "Engineering6.png", "ids": ["rigging", "reactions", "power", "voltage", "heat64", "evidence"]},
+    {"key": "review", "name": "Playback & rehearsal", "cover": "Presenter62.png", "ids": ["blocking", "timeline", "rehearse", "audience65", "presenter62", "timecode64", "playbackpair64", "companionkeys64", "osc64", "preflight63", "rules63"]},
+    {"key": "productionlive", "name": "Calling a show", "cover": "Caller.png", "ids": ["caller", "rundown62", "command63", "presenters63", "rooms63", "replay62", "rehearsal62", "backup64"]},
+    {"key": "connected", "name": "Crew voice & text", "cover": "Director64.png", "ids": ["intercom", "whisper", "beltpack", "comms", "intercomcheck", "processing65", "intercompresets", "intercomkeys", "intercombridge", "roles64", "huddle64", "director64", "pins64", "handoff64", "matrix63", "program63", "tally63", "activity63", "jitter65", "rejoin63"]},
+    {"key": "readiness63", "name": "Servers & reliability", "cover": "Standby64.png", "ids": ["server", "accesskeys", "team", "station63", "qualify65", "soak63", "distributed64", "continuity", "gateway63", "gateway65", "priority64", "incident65", "inspector64", "resolve64", "serverbackup"]},
+    {"key": "design62", "name": "Design review & handoff", "cover": "Drawing62.png", "ids": ["review", "drawings", "render65", "client65", "clientreview", "designreview", "sharedlayout", "designsync", "designhistory", "designmedia", "asbuilt"]},
+    {"key": "operations", "name": "Planning & touring", "cover": "Builder65.png", "ids": ["builder65", "predict65", "calendar", "standards63", "venues64", "tour64", "rider64", "impact", "critical65", "book65", "flip63", "package64", "scores63"]},
+    {"key": "people", "name": "Crew & logistics", "cover": "Roster6.png", "ids": ["roster", "crew", "handoff", "messages", "sheets", "companion63", "fieldreports", "mobile", "access", "docks", "transfers", "ready", "loadin", "strike"]},
+    {"key": "warehouse", "name": "Equipment & fleet", "cover": "Warehouse6.png", "ids": ["inventory", "stock", "holds", "swaps", "kits", "optimize65", "picking", "seals", "assets", "supplies", "fleet", "truck", "counts", "maintenance", "lifecycle63"]},
+    {"key": "finance", "name": "Sales & finance", "cover": "Budget6.png", "ids": ["contacts", "budget", "rates", "margin64", "proposals", "changes", "purchasing", "rentals", "orders", "timecards", "forecast", "invoices", "bills", "claims", "report", "analytics"]}
+  ],
+  "routes": [
+    ["Rehearse the 500-seat opening", ["opening66", "blocking", "scenes", "timeline", "rehearse"], "opening"],
+    ["Check screens and LED ports", ["patterns66", "screens", "backdrop", "ledprocessor62", "receivers64", "ledfault63"], "screens"],
+    ["Set up an operator station", ["role65", "dashboard65", "layout65", "search65", "guide65", "qualify65", "processing65", "jitter65"], "station"],
+    ["Take a brief through to the production book", ["builder65", "predict65", "drawing65", "scenic65", "audience65", "render65", "client65", "optimize65", "critical65", "book65"], "brief"],
+    ["Rehearse a broadcast before doors", ["ndi65", "graphics65", "director65", "outputs65", "stream65", "gateway65", "incident65"], "broadcast"],
+    ["Rehearse a caller takeover", ["distributed64", "inspector64", "resolve64", "priority64", "roles64", "huddle64", "director64", "pins64", "handoff64", "backup64"], "takeover"],
+    ["Check the video chain", ["receivers64", "blend64", "fiber64", "sync64", "heat64", "atem64", "companionkeys64", "osc64", "timecode64", "playbackpair64"], "chain"],
+    ["Advance a tour", ["venues64", "tour64", "rider64", "margin64", "package64"], "tour"],
+    ["Rehearse a connected crew", ["station63", "matrix63", "program63", "tally63", "rejoin63", "soak63", "gateway63"], "crew"],
+    ["Call a multi-room event", ["companion63", "preflight63", "presenters63", "command63", "rooms63", "rules63", "activity63"], "rooms"],
+    ["Turn a ballroom", ["standards63", "scantrace63", "seatview63", "shotlist63", "clashes63", "flip63", "scores63"], "ballroom"],
+    ["Approve and install a room", ["designsync", "designhistory", "drawings", "designreview", "asbuilt", "strike"], "install"],
+    ["Prepare for doors", ["designmedia", "intercomcheck", "rundown62", "presenter62", "replay62", "rehearsal62"], "doors"],
+    ["Plan a show", ["start", "stage", "backdrop", "cables", "checks", "calendar", "stock"], "plan"],
+    ["Revise an approved design", ["impact", "engineering", "budget", "changes", "sheets", "clientreview"], "revise"],
+    ["Prepare a truck", ["assets", "kits", "picking", "access", "fleet", "docks", "ready"], "truck"],
+    ["Call the crew", ["calendar", "roster", "handoff", "messages", "sheets", "mobile"], "roster"],
+    ["Run a rehearsal", ["programming", "switcher", "blocking", "timeline", "rehearse", "lipsync"], "rehearsal"],
+    ["Close out the job", ["assets", "maintenance", "timecards", "bills", "invoices", "report"], "close"]
+  ]
+}

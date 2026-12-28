@@ -58,4 +58,8 @@ The packaged Windows app can remember one arrangement of native windows and the 
 
 Open **Show & crew > Show builder** and choose **Guide**. The step card appears over the current page. The orange outline points to a matching visible control or the active tool. Read each instruction, perform the action and close any form before advancing. The guide never submits a form for you.
 
-Use **Next** and **Back** to move through the lesson. The final step includes a check to perform before **Finish**. Leave early with **Close** or **Esc**. **All lessons** opens search. Enter `lesson` and a topic, then open a matching result. For instructions about another tool, navigate to the corresponding page before following the steps.
+Use **Next** and **Back** to move through the lesson. The final step includes a check to perform before **Finish**. Leave early with **Close** or **Esc**. **All lessons** opens the tutorial library. You can also choose **Lessons** directly on the workspace bar.
+
+For a first project, choose **First event** on the Windows start screen, then **Build 500-seat room**. You can also enter from **Build > First event**. The guided opening walks you through a 500-seat corporate event. Use **Test screens & LED ports** in the library for the screen identification lesson.
+
+Open **All topics** to browse by department or search the full text. Choose **Guided paths** to follow a production task. Start at any lesson in the list. At the end of a lesson, **Next lesson** continues the path. **Back** on the first step returns to the previous lesson. For instructions about another tool, navigate to the corresponding page before following the steps.

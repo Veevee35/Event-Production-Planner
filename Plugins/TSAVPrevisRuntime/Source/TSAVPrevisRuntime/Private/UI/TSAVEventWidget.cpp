@@ -11,7 +11,6 @@
 #include "Video/TSAVConfidenceMonitor.h"
 #include "UI/TSAVLEDWallConfiguratorWidget.h"
 #include "UI/TSAVPixelMap.h"
-#include "UI/TSAVPanelConnections.h"
 #include "Containers/Ticker.h"
 #include "TSAVDialogStyle.h"
 #include "TSAVWindowButtons.h"
@@ -1761,6 +1760,36 @@ namespace TSAVWelcome
 			if (Best>0) SizeBackdrop(Best,BackdropRows);
 			else Feedback(TEXT("No active cabinet fits this deck. Check cabinet size, openings and inset."),true);
 		}
+		void StageBackdropMap(const FTSAVBackdropSpec& Result)
+		{
+			auto& B=Options.Backdrop;
+			if (B.Columns!=Result.Columns || B.Rows!=Result.Rows) return;
+			B.bUseCanvasMapping=Result.bUseCanvasMapping;
+			B.CanvasPosition=Result.CanvasPosition;
+			B.CanvasResolution=Result.CanvasResolution;
+			// Refresh rebuilds the current curve from BaseShape. Keep that custom shape intact.
+			FTSAVBackdropSpec Next=B;
+			static_cast<FTSAVLEDShape&>(Next)=BaseShape;
+			Next.Resize(B.Columns,B.Rows);
+			Next.CabinetPixelOffsets=Result.CabinetPixelOffsets;
+			Next.CabinetDataLinks=Result.CabinetDataLinks;
+			BaseShape=Next;
+			Refresh();
+		}
+		void EditBackdropMap()
+		{
+			if (!Owner.IsValid() || !Options.Backdrop.bEnabled) return;
+			FString Reason;
+			if (!ReadOptions(Reason)) {Feedback(Reason,true);return;}
+			const auto& B=Options.Backdrop;
+			if (B.PanelResolutionX<1 || B.PanelResolutionX>8192 || B.PanelResolutionY<1 || B.PanelResolutionY>8192)
+			{Feedback(TEXT("Set the panel resolution before mapping."),true);return;}
+			TWeakPtr<SEventSetup> Weak=SharedThis(this);
+			FTSAVPixelMap::Open(Owner->GetWorld(),B,[Weak](const FTSAVBackdropSpec& Result)
+			{
+				if (auto Setup=Weak.Pin()) Setup->StageBackdropMap(Result);
+			},TEXT("LED backdrop"));
+		}
 		void OpenBackdropEditor()
 		{
 			if (!Owner.IsValid()) return;
@@ -1816,7 +1845,11 @@ namespace TSAVWelcome
 			const auto WallControls=SNew(SVerticalBox)
 				.Visibility_Lambda([this]{return bShowBackdropRig ? EVisibility::Collapsed : EVisibility::Visible;})
 				+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Spotlight(GWall,Header(TEXT("Stage LED backdrop"),&B.bEnabled))]
-				+SVerticalBox::Slot().AutoHeight().Padding(0,0,8,10)[Label(TEXT("On stage keeps the entire wall centered inside the back edge. Aux starts with a still graphic. Change the feed in Video switcher / Inputs."),11)]
+				+SVerticalBox::Slot().AutoHeight().Padding(0,0,8,10)[SNew(SHorizontalBox)
+					+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,8,0)
+						[Label(TEXT("On stage centers the wall at the back edge. Change the Aux still in Video switcher / Inputs."),10)]
+					+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).IsEnabled_Lambda([this]{return Options.Backdrop.bEnabled;})
+						[Action(TEXT("Pixel map + ports"),[this]{EditBackdropMap();})]]]
 				+SVerticalBox::Slot().AutoHeight()[SNew(SVerticalBox).IsEnabled_Lambda([this]{return Options.Backdrop.bEnabled;})
 					+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,10)[Line({
 						Action(TEXT("Fit stage width"),[this]{FitBackdropWidth();}),
@@ -1958,18 +1991,17 @@ namespace TSAVWelcome
 					+SVerticalBox::Slot().AutoHeight().Padding(0,6,10,0)[SNew(STextBlock).Font(Font(10)).AutoWrapText(true).ColorAndOpacity(Turquoise)
 						.Text_Lambda([this]{return FText::FromString(Plan ? Plan->Hint(EPin::Confidence) : FString());})]];
 		}
-		void EditSide(bool bLeft,bool bPorts)
+		void EditSide(bool bLeft)
 		{
 			if (!Owner.IsValid()) return;
-			Refresh();
+			FString Reason;
+			if (!ReadOptions(Reason)) {Feedback(Reason,true);return;}
 			const auto& V=Options.Video;
-			const auto& Map=bLeft?V.LeftMap:V.RightMap;
 			const int32 Cols=Options.bAdvanced?V.Columns:16, Rows=Options.bAdvanced?V.Rows:9;
 			const int32 W=Options.bAdvanced?V.PixelsX:80, H=Options.bAdvanced?V.PixelsY:80;
-			if (Cols<1 || Cols>64 || Rows<1 || Rows>64 || W<1 || W>32768 || H<1 || H>32768)
+			if (Cols<1 || Cols>64 || Rows<1 || Rows>64 || W<1 || W>8192 || H<1 || H>8192)
 			{ Feedback(TEXT("Set the cabinet grid and panel resolution before mapping."),true);return; }
-			auto Spec=Map.Draft(Cols,Rows,W,H);
-			if (!Options.bAdvanced && Map.Grid==FIntPoint::ZeroValue) Spec.CanvasResolution=FIntPoint(1280,720);
+			const auto Spec=V.SideDraft(bLeft,Options.bAdvanced);
 			TWeakPtr<SEventSetup> Weak=SharedThis(this);
 			auto Apply=[Weak,bLeft](const FTSAVBackdropSpec& Result)
 			{
@@ -1980,8 +2012,7 @@ namespace TSAVWelcome
 					Setup->Refresh();
 				}
 			};
-			if (bPorts) FTSAVPanelConnections::Open(Owner->GetWorld(),Spec,Apply);
-			else FTSAVPixelMap::Open(Owner->GetWorld(),Spec,Apply);
+			FTSAVPixelMap::Open(Owner->GetWorld(),Spec,MoveTemp(Apply),bLeft ? TEXT("Left LED wall") : TEXT("Right LED wall"));
 		}
 		TSharedRef<SWidget> PatchRow(bool bLeft)
 		{
@@ -2000,8 +2031,7 @@ namespace TSAVWelcome
 								FIntPoint(FMath::Max(1920,V.Columns*V.PixelsX),FMath::Max(1080,V.Rows*V.PixelsY));
 							return FText::FromString(FString::Printf(TEXT("%s   /   %d x %d   +%d, %d"),*Side,Size.X,Size.Y,Map.Position.X,Map.Position.Y));
 						})]
-				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,7,7)[Action(TEXT("Pixel map"),[this,bLeft]{EditSide(bLeft,false);})]
-				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,7)[Action(TEXT("Port wiring"),[this,bLeft]{EditSide(bLeft,true);})];
+				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,7)[Action(TEXT("Pixel map + ports"),[this,bLeft]{EditSide(bLeft);})];
 		}
 		TSharedRef<SWidget> VideoPage()
 		{
@@ -2566,14 +2596,34 @@ namespace TSAVWelcome
 					FMath::IsNearlyEqual(Options.ExtraRearCm,121.92f,.005f);
 			};
 			bool bPassed=CheckPhysical();
+			const auto OriginalBackdrop=Options.Backdrop;
+			auto Patch=OriginalBackdrop;
+			Patch.CabinetDataLinks.Init(FIntPoint::ZeroValue,84);
+			Patch.CabinetDataLinks[0]=FIntPoint(2,1);
+			Patch.CabinetDataLinks[1]=FIntPoint(2,2);
+			Patch.bUseCanvasMapping=false;
+			StageBackdropMap(Patch);
+			bPassed &= !Options.Backdrop.bUseCanvasMapping && Options.Backdrop.CabinetDataLinks==Patch.CabinetDataLinks;
+			Patch.bUseCanvasMapping=true;
+			Patch.CanvasResolution=FIntPoint(1920,1080);
+			Patch.CanvasPosition=FIntPoint(32,12);
+			Patch.CabinetPixelOffsets.Reset();
+			for (int32 I=0;I<84;++I) Patch.CabinetPixelOffsets.Emplace(I%14*128,I/14*128);
+			Swap(Patch.CabinetPixelOffsets[0],Patch.CabinetPixelOffsets[1]);
+			StageBackdropMap(Patch);
 			for (bool bUseFeet:{false,true,false,true})
 			{
 				ChangeUnits(bUseFeet);
-				bPassed=bPassed && CheckPhysical() && TSAVUnits::Feet()==bUseFeet;
+				bPassed=bPassed && CheckPhysical() && TSAVUnits::Feet()==bUseFeet &&
+					Options.Backdrop.bUseCanvasMapping && Options.Backdrop.CanvasPosition==Patch.CanvasPosition &&
+					Options.Backdrop.CanvasResolution==Patch.CanvasResolution &&
+					Options.Backdrop.CabinetPixelOffsets==Patch.CabinetPixelOffsets &&
+					Options.Backdrop.CabinetDataLinks==Patch.CabinetDataLinks;
 				for (const auto& Entry:Numbers)
 					if (Entry.Caption==TEXT("Width"))
 						bPassed=bPassed && FMath::IsNearlyEqual(FCString::Atod(*Entry.Edit->GetText().ToString()),bUseFeet?24.:609.6,.001);
 			}
+			StageBackdropMap(OriginalBackdrop);
 			Fields[2]->SetText(FText::GetEmpty());
 			Fields[4]->SetText(FText::GetEmpty());
 			Options.bAdvanced=false;

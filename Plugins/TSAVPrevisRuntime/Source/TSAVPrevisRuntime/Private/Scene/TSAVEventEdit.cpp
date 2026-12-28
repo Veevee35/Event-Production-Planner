@@ -167,6 +167,27 @@ void FTSAVSideMap::Read(const FTSAVBackdropSpec& Spec)
 	Position=Spec.CanvasPosition;
 	Pixels=Spec.CabinetPixelOffsets;
 	Links=Spec.CabinetDataLinks;
+	PanelPixels=FIntPoint(Spec.PanelResolutionX,Spec.PanelResolutionY);
+	Edges=Spec.PanelEdgeStyles;
+	Pattern=Spec.LinkPattern;
+}
+
+FTSAVBackdropSpec FTSAVEventVideo::SideDraft(bool bLeft,bool bAdvanced) const
+{
+	const auto& Patch=bLeft ? LeftMap : RightMap;
+	FIntPoint Grid=bAdvanced ? FIntPoint(Columns,Rows) : FIntPoint(16,9);
+	FIntPoint Pixels=bAdvanced ? FIntPoint(PixelsX,PixelsY) : FIntPoint(80,80);
+	// A wall may have been resized separately in its full LED editor. Until a
+	// shared field changes, map and stage each screen at its own dimensions.
+	if (Grid==LoadedGrid && Pixels==LoadedPixels && Patch.Grid.X>0 && Patch.Grid.X<=64 &&
+		Patch.Grid.Y>0 && Patch.Grid.Y<=64 && Patch.PanelPixels.X>0 && Patch.PanelPixels.Y>0)
+	{
+		Grid=Patch.Grid;
+		Pixels=Patch.PanelPixels;
+	}
+	auto Spec=Patch.Draft(Grid.X,Grid.Y,Pixels.X,Pixels.Y);
+	if (!bAdvanced && Patch.Grid==FIntPoint::ZeroValue) Spec.CanvasResolution=Spec.Resolution();
+	return Spec;
 }
 
 FTSAVBackdropSpec FTSAVSideMap::Draft(int32 Columns,int32 Rows,int32 Width,int32 Height) const
@@ -177,18 +198,20 @@ FTSAVBackdropSpec FTSAVSideMap::Draft(int32 Columns,int32 Rows,int32 Width,int32
 	Spec.PanelResolutionY=Height;
 	Spec.bUseCanvasMapping=bMapped;
 	Spec.CanvasResolution=Canvas;
-	Spec.CanvasPosition=bMapped?Position:FIntPoint::ZeroValue;
+	Spec.CanvasPosition=Position;
 	Spec.Columns=Columns;
 	Spec.Rows=Rows;
 	if (Grid.X>0 && Grid.X<=64 && Grid.Y>0 && Grid.Y<=64)
 	{
 		Spec.Columns=Grid.X;
 		Spec.Rows=Grid.Y;
-		if (Pixels.Num()==Grid.X*Grid.Y && bMapped) Spec.CabinetPixelOffsets=Pixels;
+		if (Edges.Num()==Grid.X*Grid.Y) Spec.PanelEdgeStyles=Edges;
+		Spec.LinkPattern=Pattern;
+		if (Pixels.Num()==Grid.X*Grid.Y) Spec.CabinetPixelOffsets=Pixels;
 		if (Links.Num()==Grid.X*Grid.Y) Spec.CabinetDataLinks=Links;
 		Spec.Resize(Columns,Rows);
 	}
-	if (!bMapped) Spec.CanvasResolution=Spec.Resolution();
+	if (!bMapped && Spec.CabinetPixelOffsets.IsEmpty() && Position==FIntPoint::ZeroValue) Spec.CanvasResolution=Spec.Resolution();
 	else if (Spec.CabinetPixelOffsets.IsEmpty() && Position==FIntPoint::ZeroValue && Grid==FIntPoint::ZeroValue)
 		Spec.CanvasResolution=FIntPoint(FMath::Max(Canvas.X,Columns*Width), FMath::Max(Canvas.Y,Rows*Height));
 	return Spec;
@@ -361,6 +384,8 @@ void FTSAVEventEdit::ReadLiveSettings()
 			if (bInferred) V.BottomCm=FMath::Max(0.f,float(Wall->GetActorLocation().Z)-Wall->PanelHeightCm*Wall->Rows*.5f);
 		}
 	}
+	V.LoadedGrid=O.bAdvanced ? FIntPoint(V.Columns,V.Rows) : FIntPoint(16,9);
+	V.LoadedPixels=O.bAdvanced ? FIntPoint(V.PixelsX,V.PixelsY) : FIntPoint(80,80);
 	for (int32 I=0;I<FMath::Clamp(V.Cameras,0,FTSAVEventVideo::MaxFeeds);++I)
 	{
 		const FString Base=FString::Printf(TEXT("stand%d"),I);
@@ -414,9 +439,6 @@ namespace TSAVEdit
 		}
 		if (A.bProjection!=B.bProjection) return false;
 		if (A.bProjection) return FTSAVProjectionSpec::StaticStruct()->CompareScriptStruct(&A.Projection,&B.Projection,0);
-		const auto& OldMap=Key==TEXT("left")?A.LeftMap:A.RightMap;
-		const auto& NewMap=Key==TEXT("left")?B.LeftMap:B.RightMap;
-		if (!FTSAVSideMap::StaticStruct()->CompareScriptStruct(&OldMap,&NewMap,0)) return false;
 		if (Old.bAdvanced!=Next.bAdvanced) return false;
 		if (!Next.bAdvanced)
 			return Old.RoomWidthCm==Next.RoomWidthCm && Old.StageWidthCm==Next.StageWidthCm &&
@@ -536,6 +558,26 @@ bool FTSAVEventEdit::Prepare(const FTSAVEventOptions& Options,const TArray<AActo
 		if (auto* Screen=Cast<ATSAVMediaSurfaceActor>(Actor); Screen && UnchangedSurface(Key,Previous.Options,Options))
 		{
 			if (!Screen->RestoreTSAVState(CastChecked<ATSAVMediaSurfaceActor>(Original)->CaptureTSAVState())) return false;
+			// A patch edit does not replace custom curves, openings, display
+			// settings or the input route of the original side wall.
+			if (auto* Wall=Cast<ATSAVLEDWall>(Screen); Wall && (Key==TEXT("left") || Key==TEXT("right")))
+			{
+				const bool bLeft=Key==TEXT("left");
+				const auto& Prior=bLeft ? Previous.Options.Video.LeftMap : Previous.Options.Video.RightMap;
+				const auto& Patch=bLeft ? Options.Video.LeftMap : Options.Video.RightMap;
+				if (!FTSAVSideMap::StaticStruct()->CompareScriptStruct(&Prior,&Patch,0))
+				{
+					const auto Pixels=Wall->GetEffectivePanelResolution();
+					const auto Map=Patch.Draft(Wall->Columns,Wall->Rows,Pixels.X,Pixels.Y);
+					Wall->bUseCanvasMapping=Map.bUseCanvasMapping;
+					Wall->CanvasResolution=Map.CanvasResolution;
+					Wall->CanvasPosition=Map.CanvasPosition;
+					Wall->CabinetPixelOffsets=Map.CabinetPixelOffsets;
+					Wall->CabinetDataLinks=Map.CabinetDataLinks;
+					Wall->RebuildPanelLayout();
+					if (!Wall->IsCanvasMappingValid()) return false;
+				}
+			}
 			RetainRoute.Add(Actor);
 		}
 		if (auto* Speaker=Cast<ATSAVAudioActor>(Actor); Speaker &&

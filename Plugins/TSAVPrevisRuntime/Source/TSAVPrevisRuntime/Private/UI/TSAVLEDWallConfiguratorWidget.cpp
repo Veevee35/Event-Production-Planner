@@ -737,7 +737,7 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	LinkPatternCombo->AddOption(TEXT("Rows: Serpentine"));
 	LinkPatternCombo->SetSelectedIndex(1);
 	LinkPatternCombo->OnSelectionChanged.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::LinkChanged);
-	AddVertical(*Left, *CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "LEDLinkPattern", "Cabinet signal linking"), 9, MutedTextColor), FMargin(0.0f, 5.0f, 0.0f, 2.0f));
+	AddVertical(*Left, *CreateText(*WidgetTree, NSLOCTEXT("TSAVPreVis", "LEDLinkPattern", "Automatic cabinet order"), 9, MutedTextColor), FMargin(0.0f, 5.0f, 0.0f, 2.0f));
 	AddVertical(*Left, *LinkPatternCombo);
 	ShowSeamsCheck = WidgetTree->ConstructWidget<UCheckBox>();
 	ShowSeamsCheck->SetIsChecked(true);
@@ -878,13 +878,10 @@ void UTSAVLEDWallConfiguratorWidget::BuildLayout()
 	AddVertical(*Center, *HeaderControls);
 
 	AddSection(*WidgetTree, *Center, FText::FromString(TEXT("4")), NSLOCTEXT("TSAVPreVis", "LEDCanvasSection", "PROCESSOR CANVAS"),
-		NSLOCTEXT("TSAVPreVis", "LEDCanvasHelp", "Drag cabinets on the processor input or enter pixel coordinates. Set the input size to the source raster for 1:1 playback."));
-	UButton* EditMap = CreateButton(*WidgetTree,FText::FromString(TEXT("Edit pixel map")));
+		NSLOCTEXT("TSAVPreVis", "LEDCanvasHelp", "Move cabinets together on the input. Choose Port mapping to drag a cable path."));
+	UButton* EditMap = CreateButton(*WidgetTree,FText::FromString(TEXT("Pixel map + ports")));
 	EditMap->OnClicked.AddDynamic(this,&UTSAVLEDWallConfiguratorWidget::OpenPixelMap);
-	AddVertical(*Center,*EditMap,FMargin(0,5,0,2));
-	UButton* Wiring = CreateButton(*WidgetTree,FText::FromString(TEXT("Port wiring")));
-	Wiring->OnClicked.AddDynamic(this,&UTSAVLEDWallConfiguratorWidget::OpenConnections);
-	AddVertical(*Center,*Wiring,FMargin(0,2,0,5));
+	AddVertical(*Center,*EditMap,FMargin(0,5));
 	MappingCheck = WidgetTree->ConstructWidget<UCheckBox>();
 	MappingCheck->SetContent(CreateText(*WidgetTree, FText::FromString(TEXT("Use pixel map   /   Off stretches the full input")), 10, PrimaryTextColor, true));
 	MappingCheck->OnCheckStateChanged.AddDynamic(this, &UTSAVLEDWallConfiguratorWidget::MappingChanged);
@@ -1266,11 +1263,8 @@ void UTSAVLEDWallConfiguratorWidget::ApplyFieldsToWall(ATSAVLEDWall& Wall)
 
 	if (bBackdrop)
 	{
-		if (!Wall.bUseCanvasMapping)
-		{
+		if (!Wall.bUseCanvasMapping && Wall.CabinetPixelOffsets.IsEmpty() && Wall.CanvasPosition==FIntPoint::ZeroValue)
 			Wall.CanvasResolution = Wall.GetWallResolutionPixels();
-			Wall.CanvasPosition = FIntPoint::ZeroValue;
-		}
 		Wall.RebuildPanelLayout();
 		return;
 	}
@@ -1406,6 +1400,12 @@ void UTSAVLEDWallConfiguratorWidget::RebuildPanelGrid()
 			FString Tip = FString::Printf(TEXT("Row %d, column %d   |   "), Row + 1, Column + 1);
 			Tip += bEmpty ? FString(TEXT("Opening. Select Restore to fill."))
 				: FString::Printf(TEXT("Link %d   |   Circuit %d   |   %.1f W"), Links[Column], Branch, Watts);
+			if (!bEmpty && CabinetDataLinks.IsValidIndex(Index) && CabinetDataLinks[Index].X>0)
+			{
+				const FIntPoint Link=CabinetDataLinks[Index];
+				Tip += FString::Printf(TEXT("\nPort %d   |   Cabinet %d"),Link.X,Link.Y);
+				if (!bShowCircuits) Caption=FString::Printf(TEXT("P%d.%d\n%s"),Link.X,Link.Y,GetStyleAbbreviation(Style));
+			}
 			if (PanelBends.IsValidIndex(Index) && PanelBends[Index].bEnabled)
 			{
 				const auto& Bend = PanelBends[Index];
@@ -1728,6 +1728,8 @@ FTSAVBackdropSpec UTSAVLEDWallConfiguratorWidget::PixelDraft() const
 	Draft.CanvasResolution={GetIntField(CanvasWidth,1920),GetIntField(CanvasHeight,1080)};
 	Draft.CanvasPosition={GetIntField(CanvasX,0),GetIntField(CanvasY,0)};
 	Draft.bUseCanvasMapping=MappingCheck->IsChecked();
+	Draft.LinkPattern=LinkPatternCombo && LinkPatternCombo->GetSelectedIndex()==0
+		? ETSAVLEDLinkPattern::RowsLeftToRight : ETSAVLEDLinkPattern::RowsSerpentine;
 	return Draft;
 }
 
@@ -1735,20 +1737,30 @@ void UTSAVLEDWallConfiguratorWidget::OpenPixelMap()
 {
 	using namespace TSAVLEDConfigurator::Private;
 	if (!ValidateDraft(false)) return;
+	const FString Screen=bBackdrop ? FString(TEXT("LED backdrop")) : GetFieldText(WallName).TrimStartAndEnd();
 	FTSAVPixelMap::Open(GetWorld(),PixelDraft(),[Weak=TWeakObjectPtr<UTSAVLEDWallConfiguratorWidget>(this)](const FTSAVBackdropSpec& Map)
 	{
-		auto* Editor=Weak.Get();
-		if (!Editor || Editor->LayoutColumns!=Map.Columns || Editor->LayoutRows!=Map.Rows) return;
-		Editor->CabinetPixelOffsets=Map.CabinetPixelOffsets;
-		Editor->SetFieldText(CanvasWidth,FString::FromInt(Map.CanvasResolution.X));
-		Editor->SetFieldText(CanvasHeight,FString::FromInt(Map.CanvasResolution.Y));
-		Editor->SetFieldText(CanvasX,FString::FromInt(Map.CanvasPosition.X));
-		Editor->SetFieldText(CanvasY,FString::FromInt(Map.CanvasPosition.Y));
-		Editor->MappingCheck->SetIsChecked(Map.bUseCanvasMapping);
-		Editor->UpdateControls();
-		Editor->RefreshSummaryAndCanvas();
-		Editor->SetStatus(FText::FromString(TEXT("Pixel map staged. Apply this wall to keep the change.")),true);
-	});
+		if (auto* Editor=Weak.Get()) Editor->StagePixelMap(Map);
+	},Screen.IsEmpty() ? FString(TEXT("LED wall")) : Screen);
+}
+
+void UTSAVLEDWallConfiguratorWidget::StagePixelMap(const FTSAVBackdropSpec& Map)
+{
+	using namespace TSAVLEDConfigurator::Private;
+	if (LayoutColumns!=Map.Columns || LayoutRows!=Map.Rows) return;
+	CabinetPixelOffsets=Map.CabinetPixelOffsets;
+	CabinetDataLinks=Map.CabinetDataLinks;
+	SetFieldText(CanvasWidth,FString::FromInt(Map.CanvasResolution.X));
+	SetFieldText(CanvasHeight,FString::FromInt(Map.CanvasResolution.Y));
+	SetFieldText(CanvasX,FString::FromInt(Map.CanvasPosition.X));
+	SetFieldText(CanvasY,FString::FromInt(Map.CanvasPosition.Y));
+	MappingCheck->SetIsChecked(Map.bUseCanvasMapping);
+	UpdateControls();
+	RefreshSummaryAndCanvas();
+	RebuildPanelGrid();
+	SetStatus(FText::FromString(bBackdrop ? TEXT("Map and ports staged. Choose Use backdrop to return to event setup.") :
+		IsValid(ConfiguredWall) ? TEXT("Map and ports staged. Choose Update wall. Regenerate existing panel runs in Cable paths after rewiring.") :
+		TEXT("Map and ports staged. Choose Create wall to save.")),true);
 }
 
 void UTSAVLEDWallConfiguratorWidget::FitCanvasClicked()
@@ -2719,10 +2731,15 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateBackdropWorkflow()
 	Editor->ApplyClicked();
 	if (Accepted || Editor->bStatusSuccess) return Fail(TEXT("invalid seam step"));
 	Editor->SetFieldText(ColumnSeams,TEXT("0, -5, 0"));
+	auto Patch=Editor->PixelDraft();
+	Patch.CabinetDataLinks.Init(FIntPoint::ZeroValue,144);
+	Patch.CabinetDataLinks[16]=FIntPoint(3,1);
+	Patch.CabinetDataLinks[17]=FIntPoint(3,2);
+	Editor->StagePixelMap(Patch);
 	Editor->ApplyClicked();
 	if (Scratch.IsValid() || Editor->IsInViewport() || Accepted!=1 || !Result.bEnabled || Result.BottomCm!=15 ||
 		Result.SetbackCm!=25 || Result.Output!=TEXT("Aux 2") || Result.Columns!=16 || Result.Rows!=9 ||
-		Result.bUseCanvasMapping || Result.CanvasResolution!=Result.Resolution() ||
+		Result.bUseCanvasMapping || Result.CanvasResolution!=Result.Resolution() || Result.CabinetDataLinks!=Patch.CabinetDataLinks ||
 		Result.PanelEdgeStyles.Num()!=144 || Result.PanelEdgeStyles[18]!=ETSAVLEDPanelEdgeStyle::RoundTopLeft ||
 		!Result.bFlown || Result.bUseFantekTowers || Result.PanelEdgeStyles[19]!=ETSAVLEDPanelEdgeStyle::Disabled ||
 		Result.HeaderRig.Picks!=4 || Result.HeaderRig.EndInsetPercent!=15 || Result.HeaderRig.bBlack ||
@@ -2740,11 +2757,21 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateBackdropWorkflow()
 	Result.CanvasPosition = FIntPoint(100,100);
 	Editor = CreateBackdropEditor(GetOwningPlayer(), Result, Accept);
 	if (!Editor || !Editor->MappingCheck->IsChecked() || Editor->GetIntField(CanvasX,0)!=100 ||
+		Editor->CabinetDataLinks!=Patch.CabinetDataLinks ||
 		Editor->SupportCombo->GetSelectedIndex()!=2 || Editor->PanelBends[18].Yaw!=6 ||
 		Editor->HeaderDraft.Picks!=4 || Editor->HeaderDraft.EndInsetPercent!=15 || Editor->HeaderDraft.bBlack ||
 		Editor->PanelEdgeStyles[19]!=ETSAVLEDPanelEdgeStyle::Disabled)
 		return Fail(TEXT("reopening a mapped processor canvas"));
 	Scratch = Editor->ConfiguredWall.Get();
+	Patch=Editor->PixelDraft();
+	Patch.CabinetPixelOffsets.Reset();
+	for (int32 I=0;I<144;++I) Patch.CabinetPixelOffsets.Emplace(I%16*Patch.PanelResolutionX,I/16*Patch.PanelResolutionY);
+	Swap(Patch.CabinetPixelOffsets[1],Patch.CabinetPixelOffsets[2]);
+	Editor->StagePixelMap(Patch);
+	const auto Reopened=Editor->PixelDraft();
+	if (Reopened.CabinetPixelOffsets!=Patch.CabinetPixelOffsets || Reopened.CabinetDataLinks!=Patch.CabinetDataLinks ||
+		!Reopened.bUseCanvasMapping || Reopened.CanvasPosition!=Patch.CanvasPosition || Reopened.CanvasResolution!=Patch.CanvasResolution)
+		return Fail(TEXT("staging pixel offsets and ports together"));
 	// This path reopens an accepted startup draft without an actor JSON round trip.
 	Editor->HandlePanelCellClicked(3, 1);
 	Editor->RestoreClicked();
@@ -2752,7 +2779,8 @@ bool UTSAVLEDWallConfiguratorWidget::ValidateBackdropWorkflow()
 		return Fail(TEXT("restore rounded cut after reopening the backdrop editor"));
 	Editor->FlattenClicked();
 	Editor->CloseConfigurator();
-	if (Scratch.IsValid() || Accepted!=1 || !UndoBefore.EqualTo(Commands->GetUndoDescription()) ||
+	if (Scratch.IsValid() || Accepted!=1 || !Result.CabinetPixelOffsets.IsEmpty() || Result.CabinetDataLinks!=Patch.CabinetDataLinks ||
+		!UndoBefore.EqualTo(Commands->GetUndoDescription()) ||
 		!RedoBefore.EqualTo(Commands->GetRedoDescription())) return Fail(TEXT("cancel and command history"));
 	UE_LOG(LogTSAVPrevisRuntime, Display, TEXT("TSAV_LED_PANEL_EDIT_PASS"));
 	return true;

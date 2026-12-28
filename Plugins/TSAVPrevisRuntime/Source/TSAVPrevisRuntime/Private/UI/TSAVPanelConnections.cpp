@@ -1,321 +1,406 @@
 // Copyright TSAV. All Rights Reserved.
 #include "UI/TSAVPanelConnections.h"
-#include "UI/TSAVLEDWallConfiguratorWidget.h"
 #include "UI/TSAVDialogStyle.h"
-#include "Scene/TSAVBackdrop.h"
-#include "Cable/TSAVCabinetPatch.h"
-#include "Engine/GameViewportClient.h"
-#include "Engine/World.h"
-#include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
-#include "Widgets/Input/SButton.h"
-#include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SScaleBox.h"
-#include "Widgets/SBoxPanel.h"
-#include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
-#include "Widgets/Text/STextBlock.h"
 
-namespace TSAVWiring
+namespace TSAVPixelMap
 {
 	using namespace TSAVDialog;
-	static const FSlateBrush* Fill(){return FCoreStyle::Get().GetBrush("WhiteBrush");}
-	static FSlateFontInfo Font(int32 Size){return FCoreStyle::GetDefaultFontStyle("Bold",Size);}
-	static FLinearColor Tint(int32 Port)
+	FLinearColor PortColor(int32 Port)
 	{
-		static const FLinearColor Colors[]={{.03f,.29f,.53f},{.04f,.37f,.28f},{.50f,.21f,.04f},{.32f,.17f,.57f},{.51f,.10f,.24f}};
-		return Colors[(Port-1)%UE_ARRAY_COUNT(Colors)];
+		static const FLinearColor Palette[]={{.01f,.225f,.47f},{.01f,.29f,.222f},{.34f,.124f,.55f},{.60f,.195f,.041f},
+			{.51f,.061f,.19f},{.038f,.245f,.37f},{.22f,.30f,.04f},{.163f,.126f,.54f},{.49f,.095f,.36f},{.02f,.34f,.36f}};
+		return Port>0?Palette[(Port-1)%UE_ARRAY_COUNT(Palette)]:Surface;
 	}
-	struct FPatch
-	{
-		FTSAVBackdropSpec Wall;
-		TArray<int32> Active;
-		TArray<TArray<FIntPoint>> History;
-		TArray<FIntPoint> Display;
-		TMap<int32,int32> Count;
-		FString Error;
-		int32 Port=1;
-		int64 Pixels=0;
-		const TSAVNovaStar::FProcessor* Processor=nullptr;
-		int32 Cell(int32 X,int32 Y) const {return Y*Wall.Columns+(Wall.bAudienceOrder?X:Wall.Columns-1-X);}
-		bool Enabled(int32 I) const {return !Wall.PanelEdgeStyles.IsValidIndex(I) || Wall.PanelEdgeStyles[I]!=ETSAVLEDPanelEdgeStyle::Disabled;}
 
-		explicit FPatch(const FTSAVBackdropSpec& Initial):Wall(Initial)
+	// Both views use the same cabinet indices. Positions are source pixels in
+	// the canvas and immutable grid coordinates in the audience view.
+	struct FGesture
+	{
+		enum class ETool {Idle, Box, Move, Wire, Pan};
+		ETool Tool=ETool::Idle;
+		FVector2D First=FVector2D::ZeroVector, Last=FVector2D::ZeroVector;
+		FVector2D InitialPan=FVector2D::ZeroVector;
+		TArray<bool> Previous;
+		int32 OldAnchor=INDEX_NONE;
+		bool Physical=false, Add=false, Dragged=false;
+		FMap::FSnapshot Start;
+		FIntPoint At(const FMap& M,int32 I) const {return Physical?M.Regular(I):M.Points[I];}
+		int32 Hit(const FMap& M,FVector2D P) const
 		{
-			Pixels=int64(Wall.PanelResolutionX)*Wall.PanelResolutionY;
-			Processor=&TSAVNovaStar::Processors[0];
-			if (Pixels>Processor->PixelsPerPort)
-				if (auto* Large=TSAVNovaStar::FindProcessor(TEXT("CX40 Pro"))) Processor=Large;
-			if (Wall.CabinetDataLinks.Num()!=Wall.Columns*Wall.Rows)
-				Wall.CabinetDataLinks.Init(FIntPoint::ZeroValue,Wall.Columns*Wall.Rows);
-			for(int32 Y=0;Y<Wall.Rows;++Y)
-				for(int32 X=0;X<Wall.Columns;++X)
-				{
-					const int32 I=Y*Wall.Columns+((Y%2 && Wall.LinkPattern==ETSAVLEDLinkPattern::RowsSerpentine)?Wall.Columns-1-X:X);
-					if (Enabled(I)) Active.Add(I);
-					else Wall.CabinetDataLinks[I]=FIntPoint::ZeroValue;
-				}
-			Update();
-		}
-		void Update()
-		{
-			TArray<FIntPoint> Requests;
-			for (int32 I:Active) Requests.Add(Wall.CabinetDataLinks[I]);
-			TArray<TSAVCabinetPatch::FStep> Plan;
-			Error=TSAVCabinetPatch::Plan(*Processor,Processor->PixelsPerPort,Pixels,Requests,Plan);
-			Count.Reset();
-			Display.Init(FIntPoint::ZeroValue,Wall.Columns*Wall.Rows);
-			if (Error.IsEmpty())
-				for (const auto& Step:Plan) Display[Active[Step.Index]]=FIntPoint(Step.Port,++Count.FindOrAdd(Step.Port));
-			else for (int32 I:Active)
+			int32 Found=INDEX_NONE;
+			for (int32 I=M.Points.Num()-1;I>=0;--I)
 			{
-				Display[I]=Wall.CabinetDataLinks[I];
-				if (Display[I].X>0) ++Count.FindOrAdd(Display[I].X);
+				if (!M.Active(I)) continue;
+				const auto Delta=P-FVector2D(At(M,I));
+				if (Delta.X<0 || Delta.Y<0 || Delta.X>=M.Pixels.X || Delta.Y>=M.Pixels.Y) continue;
+				if (!M.bPorts && M.Selected[I]) return I;
+				if (Found==INDEX_NONE) Found=I;
 			}
+			return Found;
 		}
-		void Start()
+
+		// Intersect the actual segment with each tile. Sparse mouse events,
+		// diagonal strokes and displaced panels must use travel order, never
+		// array order. Half-open bounds keep shared edges on a single row.
+		void Trace(FMap& M,FVector2D End)
 		{
-			if (History.Num()>=48) History.RemoveAt(0);
-			History.Add(Wall.CabinetDataLinks);
+			const FVector2D D=End-Last;
+			struct FCrossing {int32 Index; double T;};
+			TArray<FCrossing,TInlineAllocator<64>> Hits;
+			auto Span=[](double O,double V,double Lower,double Upper,double& NearT,double& FarT){
+				if (FMath::Abs(V)<1.e-8) return O>=Lower && O<Upper;
+				const double A=(Lower-O)/V,B=(Upper-O)/V;
+				NearT=FMath::Max(NearT,FMath::Min(A,B));
+				FarT=FMath::Min(FarT,FMath::Max(A,B));
+				return NearT+1.e-8<FarT;
+			};
+			for (int32 I:M.Route.Active)
+			{
+				const auto P=At(M,I);
+				double NearT=0.,FarT=1.;
+				if (Span(Last.X,D.X,P.X,double(P.X)+M.Pixels.X,NearT,FarT) &&
+					Span(Last.Y,D.Y,P.Y,double(P.Y)+M.Pixels.Y,NearT,FarT))
+					Hits.Add({I,NearT});
+			}
+			Hits.Sort([](const FCrossing& A,const FCrossing& B){return A.T==B.T?A.Index>B.Index:A.T<B.T;});
+			for (const auto& H:Hits) M.Route.Touch(H.Index);
+			const int32 EndIndex=Hit(M,End);
+			if (EndIndex!=INDEX_NONE) M.Route.Touch(EndIndex);
+			if (!Hits.IsEmpty() || EndIndex!=INDEX_NONE) M.Route.Update();
 		}
-		void Undo()
+		void Begin(FMap& M,FVector2D P,bool Ctrl,bool Shift,bool Erase)
 		{
-			if (!History.IsEmpty()){Wall.CabinetDataLinks=History.Pop();Update();}
+			First=Last=P;
+			M.Route.Notice.Reset();
+			const int32 I=Hit(M,P);
+			Start=M.Snapshot();
+			Previous=M.Selected;
+			OldAnchor=M.Anchor;
+			Dragged=false;
+			if (M.bPorts)
+			{
+				Tool=ETool::Wire;
+				M.Route.BeginStroke(Erase);
+				if (I!=INDEX_NONE) {M.Route.Touch(I); M.Route.Update();}
+				return;
+			}
+			if (!Physical && !Ctrl && !Shift && I!=INDEX_NONE && M.Selected[I])
+			{
+				Tool=ETool::Move;
+				return;
+			}
+			Tool=ETool::Box;
+			Add=Ctrl;
+			if (I!=INDEX_NONE) M.Select(I,Ctrl,Shift);
+			else if (!Ctrl) {M.Selected.Init(false,M.Points.Num()); M.Anchor=INDEX_NONE;}
 		}
-		void Clear(bool All)
+		void Drag(FMap& M,FVector2D P,double Scale)
 		{
-			Start();
-			for(auto& Pin:Wall.CabinetDataLinks) if (All || Pin.X==Port) Pin=FIntPoint::ZeroValue;
-			Update();
-		}
-		void Set(int32 I,bool Erase)
-		{
-			if (!Enabled(I)) return;
-			auto& Pin=Wall.CabinetDataLinks[I];
-			if (Pin.X==(Erase?0:Port)) return;
-			int32 Next=1;
-			for (const auto& Other:Wall.CabinetDataLinks) if (Other.X==Port && Other.Y<=4096) Next=FMath::Max(Next,Other.Y+1);
-			const auto Before=Pin;
-			if (Before.X>0) for (auto& Other:Wall.CabinetDataLinks)
-				if (Other.X==Before.X && Other.Y>Before.Y) --Other.Y;
-			Pin=Erase?FIntPoint::ZeroValue:FIntPoint(Port,Next);
-		}
-		void Snake(bool Vertical,bool Reverse)
-		{
-			Start();
-			const int32 A=Vertical?Wall.Rows:Wall.Columns;
-			const int32 B=Vertical?Wall.Columns:Wall.Rows;
-			int32 N=0;
-			const int32 Capacity=FMath::Max(1,int32(Processor->PixelsPerPort/Pixels));
-			for (int32 J=0;J<B;++J)
-				for (int32 K=0;K<A;++K)
+			if (Tool==ETool::Idle || P==Last) return;
+			const FVector2D D=P-First;
+			if (Tool==ETool::Wire) Trace(M,P);
+			else if (Tool==ETool::Pan) M.Pan=InitialPan+D;
+			else if (Dragged || D.Size()*Scale>=3.)
+			{
+				Dragged=true;
+				if (Tool==ETool::Box)
 				{
-					const int32 L=((J%2!=0)!=Reverse)?A-1-K:K;
-					const int32 I=Vertical?Cell(J,L):Cell(L,J);
-					if (!Enabled(I)) continue;
-					Wall.CabinetDataLinks[I]={Port+N/Capacity,1+N%Capacity};
-					++N;
+					const FVector2D A=First.ComponentMin(P),B=First.ComponentMax(P);
+					for (int32 I=0;I<M.Points.Num();++I)
+					{
+						const FIntPoint Top=At(M,I);
+						const bool Inside=Top.X<=B.X && Top.Y<=B.Y && Top.X+M.Pixels.X>A.X && Top.Y+M.Pixels.Y>A.Y;
+						M.Selected[I]=M.Active(I) && (Add?Previous[I]!=Inside:Inside);
+					}
+					M.Anchor=M.Selected.IndexOfByKey(true);
 				}
-			Update();
+				else if (Tool==ETool::Move)
+				{
+					const auto Grid=M.bSnap?M.Pixels:FIntPoint(1,1);
+					auto Step=[](double V,int32 Pitch){
+						return FMath::RoundToInt(FMath::Clamp(V,-2097152.,2097152.)/Pitch)*Pitch;
+					};
+					M.MoveFrom(Start.Points,FIntPoint(Step(D.X,Grid.X),Step(D.Y,Grid.Y)));
+					if (M.Points==Start.Points) M.bStretch=Start.Stretch;
+				}
+			}
+			Last=P;
+		}
+		void Finish(FMap& M,bool Cancel)
+		{
+			if (Tool==ETool::Idle) return;
+			if (Tool==ETool::Wire)
+			{
+				if (Cancel) M.Route.CancelStroke();
+				else M.Route.EndStroke();
+				M.Route.Update();
+			}
+			if (Cancel)
+			{
+				if (Tool==ETool::Pan) M.Pan=InitialPan;
+				else
+				{
+					M.Selected=Previous; M.Anchor=OldAnchor;
+					M.Points=Start.Points; M.bStretch=Start.Stretch;
+				}
+			}
+			else if ((Tool==ETool::Move && Start.Points!=M.Points) ||
+				(Tool==ETool::Wire && Start.Links!=M.Draft.CabinetDataLinks))
+				M.Record(MoveTemp(Start));
+			Tool=ETool::Idle;
 		}
 	};
 
-	class SGrid final : public SLeafWidget
+	class SLayout final : public SLeafWidget
 	{
-		TSharedPtr<FPatch> Patch;
-		bool Erase=false;
-		FIntPoint Last=FIntPoint(-1,-1);
-		FIntPoint Hit(const FGeometry& G,const FPointerEvent& E) const
+		TSharedPtr<FMap> Model;
+		FGesture Gesture;
+		bool ReadOnly=false;
+		FKey Captured;
+		double Scale(const FGeometry& G,FVector2D& Base) const
 		{
-			const auto XY=G.AbsoluteToLocal(E.GetScreenSpacePosition());
-			return FIntPoint(FMath::FloorToInt(XY.X*Patch->Wall.Columns/G.GetLocalSize().X),
-				FMath::FloorToInt(XY.Y*Patch->Wall.Rows/G.GetLocalSize().Y));
+			const FVector2D Bounds(G.GetLocalSize());
+			const FVector2D Raster(Gesture.Physical?Model->Draft.Resolution():Model->Size);
+			const double Fit=FMath::Max(.000001,FMath::Min((Bounds.X-12.)/Raster.X,(Bounds.Y-12.)/Raster.Y));
+			const double Value=Fit*(Gesture.Physical?1.:Model->Zoom);
+			Base=(Bounds-Raster*Value)*.5+(Gesture.Physical?FVector2D::ZeroVector:Model->Pan);
+			return Value;
 		}
-		void Trace(FIntPoint To)
+		FVector2D Point(const FGeometry& G,const FPointerEvent& Event,double& S) const
 		{
-			auto& P=*Patch;
-			if(To==Last || To.X<0 || To.Y<0 || To.X>=P.Wall.Columns || To.Y>=P.Wall.Rows) return;
-			if(Last.X<0) P.Set(P.Cell(To.X,To.Y),Erase);
-			else
-			{
-				const auto Delta=To-Last;
-				const int32 N=FMath::Max(FMath::Abs(Delta.X),FMath::Abs(Delta.Y));
-				for(int32 K=1;K<=N;++K)
-					P.Set(P.Cell(Last.X+FMath::RoundToInt(Delta.X*float(K)/N),Last.Y+FMath::RoundToInt(Delta.Y*float(K)/N)),Erase);
-			}
-			Last=To;
-			P.Update();
-			Invalidate(EInvalidateWidgetReason::Paint);
+			const FVector2D XY=G.AbsoluteToLocal(Event.GetScreenSpacePosition());
+			FVector2D Base;
+			S=Scale(G,Base);
+			return Gesture.Tool==FGesture::ETool::Pan?XY:(XY-Base)/S;
 		}
 	public:
-		SLATE_BEGIN_ARGS(SGrid){} SLATE_END_ARGS()
-		void Construct(const FArguments&,TSharedPtr<FPatch> In){ Patch=MoveTemp(In); }
-		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(880,395);}
-		virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
+		SLATE_BEGIN_ARGS(SLayout) {} SLATE_END_ARGS()
+		void Construct(const FArguments&,TSharedPtr<FMap> In,bool Physical,bool Preview)
 		{
-			Erase=E.GetEffectingButton()==EKeys::RightMouseButton;
-			Last=FIntPoint(-1,-1);Patch->Start();Trace(Hit(G,E));
-			return FReply::Handled().CaptureMouse(SharedThis(this));
+			Model=MoveTemp(In); Gesture.Physical=Physical; ReadOnly=Preview;
+			SetClipping(EWidgetClipping::ClipToBounds);
+			if (ReadOnly) SetVisibility(EVisibility::HitTestInvisible);
+			else ForceVolatile(true);
 		}
-		virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
+		virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(140,90);}
+		virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& List,
+			int32 Z,const FWidgetStyle&,bool) const override
 		{
-			if (!HasMouseCapture()) return FReply::Unhandled();
-			Trace(Hit(G,E));return FReply::Handled();
-		}
-		virtual FReply OnMouseButtonUp(const FGeometry&,const FPointerEvent&) override { return FReply::Handled().ReleaseMouseCapture(); }
-		virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
-			int32 Layer,const FWidgetStyle&,bool) const override
-		{
-			const auto& P=*Patch;
-			const float W=G.GetLocalSize().X/P.Wall.Columns,H=G.GetLocalSize().Y/P.Wall.Rows;
+			const auto& M=*Model;
+			FVector2D Base;
+			const double S=Scale(G,Base);
+			auto Box=[&](int32 L,FVector2D P,FVector2D Ext,FLinearColor Color){
+				FSlateDrawElement::MakeBox(List,Z+L,G.ToPaintGeometry(FVector2f(Ext),FSlateLayoutTransform(FVector2f(P))),
+					FCoreStyle::Get().GetBrush("WhiteBrush"),ESlateDrawEffect::None,Color);
+			};
+			const FVector2D Size=FVector2D(Gesture.Physical?M.Draft.Resolution():M.Size)*S;
+			const FVector2D Unit(1.,1.);
+			Box(0,Base-Unit,Size+Unit*2.,EdgeColor);
+			Box(1,Base,Size,Chrome);
+			if (!Gesture.Physical && !ReadOnly)
+			{
+				// Scale the input grid independently of the cabinet count.
+				for (int32 X=1;X<16;++X) Box(2,Base+FVector2D(Size.X*X/16,0),{1.,Size.Y},RowFill);
+				for (int32 Y=1;Y<9;++Y) Box(2,Base+FVector2D(0,Size.Y*Y/9),{Size.X,1.},RowFill);
+			}
+			const FVector2D Cell=FVector2D(M.Pixels)*S;
+			const double Pad=FMath::Min(.95,Cell.GetMin()*.065);
+			const bool Wiring=M.bPorts && !ReadOnly;
 			TArray<FVector2f> Path;
-			Path.SetNumZeroed(P.Count.FindRef(P.Port));
-			for (int32 Y=0;Y<P.Wall.Rows;++Y)
-				for (int32 X=0;X<P.Wall.Columns;++X)
+			if (Wiring && M.Route.Error.IsEmpty()) Path.SetNumZeroed(M.Route.Count.FindRef(M.Route.Port));
+			for (int32 I=0;I<M.Points.Num();++I)
+			{
+				if (!M.Active(I)) continue;
+				const auto P=Base+FVector2D(Gesture.At(M,I))*S;
+				const FIntPoint Link=M.Route.Display[I];
+				const bool Focus=Wiring && Link.X==M.Route.Port;
+				if (Focus && Path.IsValidIndex(Link.Y-1))
+					Path[Link.Y-1]=FVector2f(P+Cell*FVector2D(.5,.72));
+				if (P.X+Cell.X<0 || P.X>G.GetLocalSize().X || P.Y+Cell.Y<0 || P.Y>G.GetLocalSize().Y) continue;
+				const bool Picked=!ReadOnly && !Wiring && M.Selected[I];
+				const bool Hover=!ReadOnly && I==M.Hover;
+				const bool Bad=(!M.bStretch && M.Outside(I)) || (!M.Route.Error.IsEmpty() && M.Manual(I));
+				const int32 L=Picked?7:3;
+				const FLinearColor Color=Bad?Danger:Picked?Action:M.Manual(I)?PortColor(Link.X):Surface;
+				const bool Border=Picked||Hover||Focus||Bad;
+				const double Inset=Pad+(Border?FMath::Min(2.25,Cell.GetMin()*.08):0.);
+				if (Border) Box(L,P+Unit*Pad,Cell-Unit*(2.*Pad),Bad?WarmAccent:Hover?Label:Picked?Accent:FLinearColor(.12f,.95f,.83f));
+				Box(L+1,P+Unit*Inset,Cell-Unit*(2.*Inset),Color);
+				if (Cell.X<22 || Cell.Y<14) continue;
+				const bool Detail=Cell.X>=60 && Cell.Y>=47 && !Gesture.Physical;
+				const int32 Row=I/M.Draft.Columns+1;
+				const int32 Col=(M.Draft.bAudienceOrder?I%M.Draft.Columns:M.Draft.Columns-1-I%M.Draft.Columns)+1;
+				auto Caption=[&](const FString& Value,double CenterY,int32 MaxPt,FLinearColor Tint)
 				{
-					const int32 I=P.Cell(X,Y);
-					if (!P.Enabled(I)) continue;
-					const auto Pin=P.Display[I];
-					const auto CellColor=P.Wall.CabinetDataLinks[I].X>0?Tint(Pin.X):Surface;
-					const bool Focus=Pin.X==P.Port;
-					auto Box=[&](int32 At,float Pad,FLinearColor C)
+					const int32 Pt=FMath::Min(MaxPt,int32(FMath::Min((Cell.X-5.)/(.85*Value.Len()),Cell.Y*.45)));
+					if (Pt<6) return;
+					const auto XY=P+FVector2D((Cell.X-Value.Len()*.76*Pt)*.5,Cell.Y*CenterY-Pt*.79);
+					FSlateDrawElement::MakeText(List,Z+L+2,G.ToPaintGeometry(FVector2f(Cell),FSlateLayoutTransform(FVector2f(XY))),
+						Value,FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),Pt),ESlateDrawEffect::None,Tint);
+				};
+				const auto ID=FString::Printf(TEXT("R%d C%d"),Row,Col);
+				const auto Pin=Link.X>0?FString::Printf(TEXT("%d.%d"),Link.X,Link.Y):FString(TEXT("--"));
+				if (Wiring)
+					Caption(Pin,Focus?.32:.5,Detail?14:10,Label);
+				else
+				{
+					Caption(Cell.X>=57?ID:FString::FromInt(I+1),Detail?.36:.5,Detail?12:9,Label);
+					if (Detail) Caption((M.Manual(I)?TEXT("P"):TEXT("A"))+Pin,.67,10,Muted);
+				}
+			}
+			if (!Path.IsEmpty())
+			{
+				const auto Ink=FLinearColor(.72f,1.f,.91f,.95f);
+				const float Radius=FMath::Clamp(float(Cell.GetMin()*.09),1.5f,5.f);
+				if (Path.Num()>1)
+				{
+					FSlateDrawElement::MakeLines(List,Z+11,G.ToPaintGeometry(),Path,ESlateDrawEffect::None,Ink,true,2.f);
+					for (int32 K=1;K<Path.Num();++K)
 					{
-						FSlateDrawElement::MakeBox(Out,At,G.ToPaintGeometry(FVector2f(W-2*Pad,H-2*Pad),
-							FSlateLayoutTransform(FVector2f(W*X+Pad,H*Y+Pad))),Fill(),ESlateDrawEffect::None,C);
-					};
-					if(Focus)Box(Layer,1,Accent);
-					Box(Layer+1,Focus?2:1,CellColor);
-					if (Focus && Path.IsValidIndex(Pin.Y-1)) Path[Pin.Y-1]=FVector2f((X+.5f)*W,(Y+.66f)*H);
-					if (W>=29 && H>=16 && Pin.X>0)
-					{
-						const auto S=FString::Printf(TEXT("%d.%d"),Pin.X,Pin.Y);
-						const int32 Size=FMath::Clamp(int32(FMath::Min(W/S.Len(),H*.31f)),7,13);
-						FSlateDrawElement::MakeText(Out,Layer+3,G.ToPaintGeometry(FVector2f(W,H),FSlateLayoutTransform(
-							FVector2f((X+.5f)*W-Size*S.Len()*.37f,Y*H+H*.28f-Size*.55f))),S,Font(Size),ESlateDrawEffect::None,Label);
+						const auto A=Path[K-1], B=Path[K], D=(B-A).GetSafeNormal();
+						if ((B-A).Size()<18.f) continue;
+						const FVector2f Mid=(A+B)*.5f, Side(-D.Y,D.X);
+						TArray<FVector2f> V={Mid-D*Radius+Side*Radius,Mid+D*Radius,Mid-D*Radius-Side*Radius};
+						FSlateDrawElement::MakeLines(List,Z+12,G.ToPaintGeometry(),V,ESlateDrawEffect::None,Ink,true,2.f);
 					}
 				}
-			if (Path.Num()>1 && P.Error.IsEmpty()) FSlateDrawElement::MakeLines(Out,Layer+2,G.ToPaintGeometry(),
-				Path,ESlateDrawEffect::None,FLinearColor(.9f,.95f,1,.72f),true,2.f);
-			return Layer+3;
-		}
-	};
-
-	class SEditor final : public SCompoundWidget
-	{
-		TSharedPtr<FPatch> Patch;
-		TSharedPtr<SGrid> Grid;
-		TWeakObjectPtr<UGameViewportClient> Host;
-		TFunction<void(const FTSAVBackdropSpec&)> Apply;
-		void Close(bool Save)
-		{
-			auto Keep=SharedThis(this);
-			if(Save)
-			{
-				auto& W=Patch->Wall;
-				if (!Patch->Error.IsEmpty()) return;
-				for(int32 I:Patch->Active) if(W.CabinetDataLinks[I].X>0) W.CabinetDataLinks[I]=Patch->Display[I];
-				if (!W.CabinetDataLinks.ContainsByPredicate([](FIntPoint P){return P.X>0;})) W.CabinetDataLinks.Reset();
-				Apply(W);
+				Box(13,FVector2D(Path[0])-Unit*Radius,Unit*(2.*Radius),WarmAccent);
 			}
-			if(Host.IsValid())Host->RemoveViewportWidgetContent(Keep);
-		}
-		TSharedRef<SButton> Button(const FString& Name,TFunction<void()> Call,bool Primary=false)
-		{
-			return SNew(SButton).ButtonStyle(ButtonStyle()).ButtonColorAndOpacity(Primary?Action:Surface)
-				.ContentPadding(FMargin(14,9)).HAlign(HAlign_Center)
-				.OnClicked_Lambda([this,Call]{auto Keep=SharedThis(this);Call();Grid->Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();})
-				[SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(11)).ColorAndOpacity(Label)];
-		}
-	public:
-		SLATE_BEGIN_ARGS(SEditor){} SLATE_END_ARGS()
-		void Construct(const FArguments&,UGameViewportClient* View,const FTSAVBackdropSpec& Initial,TFunction<void(const FTSAVBackdropSpec&)> OnApply)
-		{
-			Host=View; Apply=MoveTemp(OnApply);
-			Patch=MakeShared<FPatch>(Initial);
-			auto P=Patch;
-			auto Ports=SNew(SHorizontalBox);
-			Ports->AddSlot().AutoWidth()[Button(TEXT("<"),[P]{P->Port=FMath::Max(1,P->Port-10);})];
-			for(int32 I=1;I<=10;++I)
+			if (Gesture.Tool==FGesture::ETool::Box && Gesture.Dragged)
 			{
-				auto Index=[P,I]{return ((P->Port-1)/10)*10+I;};
-				Ports->AddSlot().FillWidth(1).Padding(3,0)
-					[SNew(SButton).ButtonStyle(ButtonStyle()).HAlign(HAlign_Center).VAlign(VAlign_Center)
-						.ButtonColorAndOpacity_Lambda([P,Index]()->FSlateColor{return P->Port==Index()?Tint(P->Port):Surface;})
-						.OnClicked_Lambda([this,P,Index]{P->Port=Index();Grid->Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();})
-						[SNew(STextBlock).ColorAndOpacity(Label).Font(Font(11)).Text_Lambda([Index]{return FText::FromString(FString::Printf(TEXT("P%d"),Index()));})]];
+				const FVector2D A=Base+Gesture.First.ComponentMin(Gesture.Last)*S;
+				const FVector2D B=Base+Gesture.First.ComponentMax(Gesture.Last)*S;
+				Box(14,A,B-A,FLinearColor(.045f,.47f,.95f,.21f));
+				TArray<FVector2f> Edges={FVector2f(A),FVector2f(B.X,A.Y),FVector2f(B),FVector2f(A.X,B.Y),FVector2f(A)};
+				FSlateDrawElement::MakeLines(List,Z+15,G.ToPaintGeometry(),Edges,ESlateDrawEffect::None,Accent,true,1.5f);
 			}
-			Ports->AddSlot().AutoWidth()[Button(TEXT(">"),[P]{P->Port=FMath::Min(4090,P->Port+10);})];
-			auto Actions=SNew(SHorizontalBox);
-			auto Add=[Actions](TSharedRef<SWidget> Widget){Actions->AddSlot().AutoWidth().Padding(0,0,7,0)[Widget];};
-			Add(Button(TEXT("Rows  >"),[P]{P->Snake(false,false);}));
-			Add(Button(TEXT("Rows  <"),[P]{P->Snake(false,true);}));
-			Add(Button(TEXT("Columns down"),[P]{P->Snake(true,false);}));
-			Add(Button(TEXT("Columns up"),[P]{P->Snake(true,true);}));
-			Add(Button(TEXT("Clear port"),[P]{P->Clear(false);}));
-			Add(Button(TEXT("Reset to auto"),[P]{P->Clear(true);}));
-			Add(Button(TEXT("Undo"),[P]{P->Undo();}));
-			auto Save=Button(TEXT("Apply wiring"),[this]{Close(true);},true);
-			Save->SetEnabled(TAttribute<bool>::CreateLambda([P]{return P->Error.IsEmpty();}));
-			ChildSlot[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(FLinearColor(0,0,0,.8f)).Padding(14)
-				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-				[SNew(SBox).WidthOverride(990).HeightOverride(700)
-				[SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Panel).Padding(22)
-				[SNew(SVerticalBox)
-					+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Screen connection   /   Ethernet ports"))).Font(Font(17)).ColorAndOpacity(Label)]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,6,0,14)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted)
-						.Text(FText::FromString(TEXT("Select an output, then click or drag through cabinets in signal order. Right-drag returns cabinets to auto. Labels show port and position.")))]
-					+SVerticalBox::Slot().AutoHeight()[Ports]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(STextBlock).Font(Font(11)).ColorAndOpacity(Accent)
-						.Text_Lambda([P]{
-							const int32 N=P->Count.FindRef(P->Port);
-							return FText::FromString(FString::Printf(TEXT("P%d    /    %d cabinets    /    %lld of %d px     |     %s preview    /    %d active outputs    /    %d x %d px per cabinet"),
-								P->Port,N,N*P->Pixels,P->Processor->PixelsPerPort,P->Processor->Model,P->Count.Num(),P->Wall.PanelResolutionX,P->Wall.PanelResolutionY));
-						})]
-					+SVerticalBox::Slot().FillHeight(1)[SAssignNew(Grid,SGrid,P)]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,10,0,6)[SNew(STextBlock).Font(Font(10)).ColorAndOpacity(Muted)
-						.Text(FText::FromString(TEXT("Gray cabinets route automatically. Row and column presets replace all paths, starting at the selected port. Power follows its own route.")))]
-					+SVerticalBox::Slot().AutoHeight()[Actions]
-					+SVerticalBox::Slot().AutoHeight().Padding(0,14,0,0)[SNew(SHorizontalBox)
-						+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0).VAlign(VAlign_Center)[SNew(STextBlock).AutoWrapText(true).Font(Font(10))
-							.ColorAndOpacity_Lambda([P]()->FSlateColor{return P->Error.IsEmpty()?Muted:FLinearColor(1,.43f,.2f);})
-							.Text_Lambda([P]{return FText::FromString(P->Error.IsEmpty()?FString(TEXT("Output numbers continue across processors. Use Cable paths to check your model and regenerate existing cables.")):P->Error);})]
-						+SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[Button(TEXT("Cancel"),[this]{Close(false);})]
-						+SHorizontalBox::Slot().AutoWidth()[Save]]
-				]]]]];
+			return Z+16;
 		}
-		virtual bool SupportsKeyboardFocus() const override {return true;}
-		virtual FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent&) override {return FReply::Handled();}
+		virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
+		{
+			if (ReadOnly || Gesture.Tool!=FGesture::ETool::Idle) return FReply::Unhandled();
+			const FKey Key=E.GetEffectingButton();
+			if (Key==EKeys::MiddleMouseButton && !Gesture.Physical)
+			{
+				Gesture.First=Gesture.Last=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+				Gesture.InitialPan=Model->Pan; Gesture.Tool=FGesture::ETool::Pan;
+			}
+			else
+			{
+				const bool Erase=Key==EKeys::RightMouseButton;
+				if (Key!=EKeys::LeftMouseButton && !(Erase && Model->bPorts)) return FReply::Handled();
+				double S;
+				Gesture.Begin(*Model,Point(G,E,S),E.IsControlDown(),E.IsShiftDown(),Erase);
+			}
+			Captured=Key;
+			return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this),EFocusCause::Mouse);
+		}
+		virtual bool SupportsKeyboardFocus() const override {return !ReadOnly;}
+		virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E) override
+		{
+			if (ReadOnly) return FReply::Unhandled();
+			double S;
+			const auto P=Point(G,E,S);
+			if (HasMouseCapture()) Gesture.Drag(*Model,P,S);
+			Model->Hover=Gesture.Hit(*Model,P);
+			return FReply::Handled();
+		}
+		virtual void OnMouseLeave(const FPointerEvent& E) override
+		{
+			Model->Hover=INDEX_NONE;
+			SLeafWidget::OnMouseLeave(E);
+		}
+		virtual FReply OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E) override
+		{
+			if (Captured!=E.GetEffectingButton() || !HasMouseCapture()) return FReply::Unhandled();
+			double S;
+			const auto End=Point(G,E,S);
+			Gesture.Drag(*Model,End,S);
+			Gesture.Finish(*Model,false);
+			return FReply::Handled().ReleaseMouseCapture();
+		}
+		virtual void OnMouseCaptureLost(const FCaptureLostEvent& E) override
+		{
+			Gesture.Finish(*Model,true);
+			SLeafWidget::OnMouseCaptureLost(E);
+		}
 		virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E) override
 		{
-			if(E.GetKey()==EKeys::Escape)Close(false);
-			else if(E.IsControlDown() && E.GetKey()==EKeys::Z){Patch->Undo(); Grid->Invalidate(EInvalidateWidgetReason::Paint);}
+			if (!HasMouseCapture()) return FReply::Unhandled();
+			if (E.GetKey()==EKeys::Escape || (E.GetKey()==EKeys::Z && E.IsControlDown()))
+			{
+				Gesture.Finish(*Model,true);
+				return FReply::Handled().ReleaseMouseCapture();
+			}
+			return FReply::Handled();
+		}
+		virtual FReply OnMouseWheel(const FGeometry& G,const FPointerEvent& E) override
+		{
+			if (ReadOnly || Gesture.Physical || HasMouseCapture()) return FReply::Unhandled();
+			const double Old=Model->Zoom;
+			const auto Local=G.AbsoluteToLocal(E.GetScreenSpacePosition())-FVector2D(G.GetLocalSize())*.5;
+			Model->Zoom=FMath::Clamp(Old*FMath::Pow(1.25,double(E.GetWheelDelta())),1.,48.);
+			Model->Pan=Local-(Local-Model->Pan)*(Model->Zoom/Old);
+			if (Model->Zoom==1.) Model->FitView();
 			return FReply::Handled();
 		}
 	};
-}
-
-void FTSAVPanelConnections::Open(UWorld* World,const FTSAVBackdropSpec& Initial,TFunction<void(const FTSAVBackdropSpec&)> OnApply)
-{
-	auto* View=World?World->GetGameViewport():nullptr;
-	if (!View || Initial.Columns<1 || Initial.Rows<1 || Initial.Columns>64 || Initial.Rows>64 ||
-		Initial.PanelResolutionX<1 || Initial.PanelResolutionY<1) return;
-	auto Editor=SNew(TSAVWiring::SEditor,View,Initial,MoveTemp(OnApply));
-	View->AddViewportWidgetContent(Editor,415);
-	FSlateApplication::Get().SetKeyboardFocus(Editor);
-}
-
-void UTSAVLEDWallConfiguratorWidget::OpenConnections()
-{
-	if(!ValidateDraft(false))return;
-	FTSAVPanelConnections::Open(GetWorld(),PixelDraft(),[Weak=TWeakObjectPtr<UTSAVLEDWallConfiguratorWidget>(this)](const FTSAVBackdropSpec& Map)
+	TSharedRef<SWidget> LayoutView(TSharedPtr<FMap> M,bool Physical,bool ReadOnly)
 	{
-		auto* Editor=Weak.Get();
-		if(!Editor || Editor->LayoutColumns!=Map.Columns || Editor->LayoutRows!=Map.Rows)return;
-		Editor->CabinetDataLinks=Map.CabinetDataLinks;
-		Editor->RefreshSummaryAndCanvas();
-		Editor->RebuildPanelGrid();
-		Editor->SetStatus(FText::FromString(TEXT("Port wiring staged. Apply the wall, then regenerate any existing panel runs in Cable paths.")),true);
-	});
+		return SNew(SLayout,MoveTemp(M),Physical,ReadOnly);
+	}
+
+#if !UE_BUILD_SHIPPING
+	bool ReviewGestures(FMap& M)
+	{
+		if (!FRouting::Review() || M.Points.Num()!=40 || M.Invalid()) return false;
+		const auto Original=M.Snapshot();
+		FGesture Gesture;
+		auto Id=[&](int X,int Y){return M.Route.Cell(X,Y);};
+		auto At=[&](int X,int Y){return FVector2D(Gesture.At(M,Id(X,Y)))+FVector2D(M.Pixels)*.5;};
+		auto Stroke=[&](FVector2D A,FVector2D B,bool Erase=false,bool Cancel=false){
+			Gesture.Begin(M,A,false,false,Erase);
+			Gesture.Drag(M,B,.5);
+			Gesture.Finish(M,Cancel);
+		};
+		Stroke(At(4,3),At(2,2));
+		for (int Y=0;Y<5;++Y) for (int X=0;X<8;++X)
+			if (M.Selected[Id(X,Y)]!=(X>=2 && X<=4 && Y>=2 && Y<=3)) return false;
+		const FVector2D Start=At(2,2);
+		Stroke(Start,Start+FVector2D(190,-195));
+		for (int I=0;I<40;++I)
+			if (M.Points[I]!=Original.Points[I]+(M.Selected[I]?FIntPoint(192,-192):FIntPoint::ZeroValue)) return false;
+		if (M.Draft.CabinetDataLinks!=Original.Links) return false;
+		Gesture.Physical=true;
+		M.Route.Port=3; M.bPorts=true;
+		Gesture.Begin(M,At(7,4),false,false,false);
+		Gesture.Drag(M,At(0,4),.5); // Eight cells in one mouse event.
+		Gesture.Drag(M,At(0,3),.5);
+		Gesture.Drag(M,At(0,4),.5);
+		Gesture.Finish(M,false);
+		if (M.Route.Count.FindRef(3)!=9 || M.Route.Display[Id(0,3)]!=FIntPoint(3,9)) return false;
+		for (int X=0;X<8;++X)
+			if (M.Route.Display[Id(X,4)]!=FIntPoint(3,8-X)) return false;
+		Stroke(At(2,4),At(5,4),true,true);
+		if (M.Route.Count.FindRef(3)!=9) return false;
+		Stroke(At(2,4),At(5,4),true);
+		if (M.Route.Count.FindRef(3)!=5) return false;
+		M.Undo(); M.Undo();
+		if (M.Draft.CabinetDataLinks!=Original.Links || M.Points==Original.Points) return false;
+		M.Undo();
+		if (M.Points!=Original.Points || !M.History.IsEmpty()) return false;
+		Gesture.Physical=false;
+		Stroke(At(0,2),At(7,2));
+		if (M.Route.Count.FindRef(3)!=8 || !M.CanApply()) return false;
+		M.Undo();
+		M.Route.Port=1;
+		M.bPorts=false;
+		Gesture.Physical=true;
+		Stroke(At(1,1),At(3,2));
+		return M.Draft.CabinetDataLinks==Original.Links && M.Points==Original.Points;
+	}
+#endif
 }

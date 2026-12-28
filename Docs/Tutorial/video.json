@@ -24,7 +24,11 @@
       },
       {
         "title": "Share one input across the pair",
-        "body": "Choose **Pixel map** for the first wall and match the raster to the source. For two 8 x 5 walls of 128 x 128 cabinets on a UHD feed, select all and set the first wall to X 0, Y 0. Choose **Apply pixel map**. Open the second wall and set X 1024, Y 0. Each wall now reads a different region of the same feed. Use **Port wiring** to assign each wall's signal order."
+        "body": "Choose **Pixel map + ports** beside **Left LED**. Set a 3840 × 2160 input. An 8 × 5 wall of 128 × 128 cabinets reads 1024 × 640 pixels. Select all, enter X 0 and Y 0, then choose **Apply**. Repeat for **Right LED** on the same feed at X 1024 and Y 0. Each wall now reads a different part of the image."
+      },
+      {
+        "title": "Try a group move",
+        "body": "Apply and reopen the right wall. In **Select / move**, start on an unselected panel or empty space and drag a box around two cabinets. Release, then drag a selected cabinet on the processor canvas. Both move together. Choose **Undo** to return them to the grid. Choose **Port mapping** to wire this wall in the same editor."
       },
       {
         "title": "Choose the support",
@@ -57,8 +61,8 @@
   },
   {
     "id": "backdrop",
-    "title": "Shape the center LED backdrop",
-    "intro": "Build a curved wall for the conference graphic. Keep it on its own output so the side screens can cut between cameras while the graphic stays up.",
+    "title": "Shape, map and wire the LED backdrop",
+    "intro": "Build a curved backdrop, move groups of panels on the processor canvas and draw port wiring. Keep the graphic on Aux 1 while the side screens cut between cameras.",
     "image": "BackdropEditor.png",
     "caption": "The selected cabinets are teal. The grid preserves the blank opening, and the curve preview at right shows the overall bend.",
     "steps": [
@@ -83,12 +87,20 @@
         "body": "Select the outer columns and enter **Turn / yaw**, **Tilt / pitch** or **Total curve** in half-degree steps. Choose **Apply to selection** and inspect adjacent cabinet edges. **Edit halves A / B** gives separate bends, and **Use wall angles** clears local overrides."
       },
       {
-        "title": "Check the pixel map",
-        "body": "Choose **Edit pixel map**. Set **Input raster** to your source resolution. Select a cabinet and drag it or enter X and Y from the top left. Ctrl toggles individual cabinets and Shift selects a rectangle. Turn off **Snap by cabinet** for finer moves. Overlap repeats the same input pixels. Use **Wall from the audience** to pick hidden cabinets. Move red cabinets inside the raster and choose **Apply pixel map**. To scale a single image across the wall, use **Stretch full input**."
+        "title": "Map one screen",
+        "body": "In the full LED editor, choose **Pixel map + ports** under **Processor canvas**. You can also open it directly from the **LED backdrop** tab after enabling **Include in event**. Match the input size to your feed. The wall view shows physical cabinets. The canvas shows which source pixels each cabinet displays."
       },
       {
-        "title": "Draw your signal path",
-        "body": "Open **Port wiring**. Select an output and click or drag through cabinets in cable order. Read the port number and position on each cabinet. Right-drag returns cabinets to automatic routing. Row and column presets replace all paths. Check the pixel load, then choose **Apply wiring** and **USE BACKDROP**. For existing runs, regenerate the routes in Cable paths."
+        "title": "Select and move a group",
+        "body": "In **Select / move**, drag from an unselected panel or empty space to box several cabinets in either view. Release, then drag a selected panel on the canvas. Their spacing stays the same. Ctrl toggles a cabinet and Shift extends a range. Turn snapping off for fine moves or enter X and Y from the upper left. Overlap repeats source pixels. Use the wall view to select a covered panel."
+      },
+      {
+        "title": "Draw the first data chain",
+        "body": "Choose **Port mapping** and an output number. Start on the first cabinet and drag across either view in cable order. Try three adjacent cabinets, turn down one row and drag back. Follow the numbers around the turn. Blank spaces are skipped. Right-drag to release cabinets to automatic routing."
+      },
+      {
+        "title": "Check and apply",
+        "body": "Check the pixel load and use another port when needed. Row and column snakes replace the full wiring plan. **Undo** reverses a change. Return to **Select / move** and check that moving panels leaves the port order intact. Keep all active cabinets within the input. Choose **Apply** and, if you opened the full editor, **Use backdrop**. Preview and regenerate existing cable runs after a wiring change."
       },
       {
         "title": "Explore flown support",
@@ -99,15 +111,15 @@
         "body": "After building the room, go to **Show planner > Cable paths > LED walls**. Select the backdrop and a NovaStar processor. Check the panels per power chain and the pixel limit per output. Compare a backstage processor with one at FOH feeding a fiber or multi-Cat trunk. Choose **Preview routing** and check the port loads before selecting **Apply to this wall**."
       }
     ],
-    "check": "A 12 × 6 wall of 128 × 128 pixel cabinets gives a 1536 × 768 canvas. With all 72 panels active, try a 600,000-pixel port limit on a processor that supports it. Each of two ports should feed 36 panels, or 589,824 pixels. Blank two panels and confirm the signal chain skips those positions.",
+    "check": "On a 12 × 6 wall of 128 × 128 cabinets, confirm the native image is 1536 × 768 pixels. A six-cabinet chain uses 98,304 pixels. After moving two cabinets, reopen the map and check that the port and sequence numbers stayed with them. Compare the result with the LED port map test pattern after updating the cable plan.",
     "gallery": [
       {
         "image": "PixelMap.png",
-        "caption": "The blue selection reads a 192 x 192 region at X 1536 and Y 60 on a 1080p input."
+        "caption": "Six cabinets are selected in both views. Drag any of the six on the canvas to move them as a group."
       },
       {
         "image": "PortMap.png",
-        "caption": "Port 1 feeds 16 cabinets in two rows. Gray cabinets are still assigned automatically."
+        "caption": "One screen, two views. Select cabinets on the wall, position them on the processor canvas and draw data chains in Port mapping."
       },
       {
         "image": "Backdrop.png",

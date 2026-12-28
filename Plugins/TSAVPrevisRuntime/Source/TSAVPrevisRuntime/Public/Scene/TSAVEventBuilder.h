@@ -65,6 +65,12 @@ struct TSAVPREVISRUNTIME_API FTSAVSideMap
 	UPROPERTY() FIntPoint Position=FIntPoint::ZeroValue;
 	UPROPERTY() TArray<FIntPoint> Pixels;
 	UPROPERTY() TArray<FIntPoint> Links;
+
+	// Recovered from the corresponding live wall each time Edit show opens.
+	// The actor owns these values. They are not part of the saved patch.
+	FIntPoint PanelPixels=FIntPoint::ZeroValue;
+	TArray<ETSAVLEDPanelEdgeStyle> Edges;
+	ETSAVLEDLinkPattern Pattern=ETSAVLEDLinkPattern::RowsSerpentine;
 	void Read(const FTSAVBackdropSpec& Spec);
 	FTSAVBackdropSpec Draft(int32 Columns,int32 Rows,int32 Width,int32 Height) const;
 };
@@ -81,6 +87,10 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 	UPROPERTY() FTSAVProjectionSpec Projection;
 	UPROPERTY() FTSAVSideMap LeftMap;
 	UPROPERTY() FTSAVSideMap RightMap;
+	// Capture the shared builder fields before editing either live wall.
+	FIntPoint LoadedGrid=FIntPoint::ZeroValue;
+	FIntPoint LoadedPixels=FIntPoint::ZeroValue;
+	FTSAVBackdropSpec SideDraft(bool bLeft,bool bAdvanced) const;
 	FTSAVEventVideo()
 	{
 		Projection.Height=Projection.Width*9.f/16.f;

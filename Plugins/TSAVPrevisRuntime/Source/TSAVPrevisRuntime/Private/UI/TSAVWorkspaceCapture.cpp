@@ -2,7 +2,6 @@
 // Reproducible standalone UI captures for the operator guide and layout review.
 #include "TSAVPrevisRuntime.h"
 #if !UE_BUILD_SHIPPING
-#include "UI/TSAVPanelConnections.h"
 #include "UI/TSAVPixelMap.h"
 #include "UI/TSAVSeatingTool.h"
 #include "Scene/TSAVEventBuilder.h"
@@ -265,9 +264,13 @@ namespace TSAVWorkspaceCapture
 								return false;
 							}
 							UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_PORT_PATCH_PASS explicit=16 auto=24 capacity=1"));
-							if (FParse::Param(FCommandLine::Get(),TEXT("TSAVPortQA")))
-								FTSAVPanelConnections::Open(World,Copy,[](const FTSAVBackdropSpec&){});
-							else FTSAVPixelMap::Open(World,Copy,[](const FTSAVBackdropSpec&){});
+							if (!FTSAVPixelMap::ReviewEditor(World,Copy,FParse::Param(FCommandLine::Get(),TEXT("TSAVPortQA"))))
+							{
+								UE_LOG(LogTSAVPrevisRuntime,Error,TEXT("TSAV_MAP_EDITOR_FAIL"));
+								FPlatformMisc::RequestExit(false);
+								return false;
+							}
+							UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_MAP_EDITOR_PASS selection=1 group=1 trace=1 undo=1"));
 						}
 						else if(bGrid)
 						{

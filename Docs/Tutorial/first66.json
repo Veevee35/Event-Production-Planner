@@ -127,6 +127,10 @@
         "body": "Isolate a port and compare the start cabinet and turns with the planned wiring. The diagram uses the wall’s cable plan or an automatic layout when no plan is saved. It does not read or program a physical processor."
       },
       {
+        "title": "Correct the planned order",
+        "body": "To change a chain, restore the show picture. Open the selected LED wall or backdrop in the LED editor. Choose **Pixel map + ports**, then **Port mapping**. Select a port and drag in cable order. Apply the changes to the map and wall, then regenerate existing runs in **Cable paths** before comparing the test pattern again."
+      },
+      {
         "title": "Return to the show",
         "body": "Export a PNG for the crew if needed. Use Restore here for one screen or Restore all for the room. Verify the expected program image before calling the opening."
       }

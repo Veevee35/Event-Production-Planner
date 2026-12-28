@@ -2848,18 +2848,17 @@ namespace TSAVEvent
 			auto* Wall = Assembly.Add<ATSAVLEDWall>(FVector(0, CenterY, CenterZ),
 				FRotator(0, 180, 0), Name, ETSAVObjectType::LED);
 			if (!Wall) return false;
-			Wall->Columns = Options.bAdvanced ? WallSpec.Columns : 16;
-			Wall->Rows = Options.bAdvanced ? WallSpec.Rows : 9;
+			const auto Map=WallSpec.SideDraft(S<0,Options.bAdvanced);
+			Wall->Columns=Map.Columns;
+			Wall->Rows=Map.Rows;
 			Wall->PanelWidthCm = Options.bAdvanced ? WallSpec.WidthMm*.1f : ScreenW / 16;
 			Wall->PanelHeightCm = Options.bAdvanced ? WallSpec.HeightMm*.1f : ScreenW / 16;
-			Wall->PanelResolutionX = Options.bAdvanced ? WallSpec.PixelsX : 80;
-			Wall->PanelResolutionY = Options.bAdvanced ? WallSpec.PixelsY : 80;
-			const auto Map=(S<0?WallSpec.LeftMap:WallSpec.RightMap).Draft(Wall->Columns,Wall->Rows,
-				Wall->PanelResolutionX,Wall->PanelResolutionY);
+			Wall->PanelResolutionX=Map.PanelResolutionX;
+			Wall->PanelResolutionY=Map.PanelResolutionY;
+			Wall->PanelEdgeStyles=Map.PanelEdgeStyles;
+			Wall->LinkPattern=Map.LinkPattern;
 			Wall->bUseCanvasMapping=Map.bUseCanvasMapping;
 			Wall->CanvasResolution=Map.CanvasResolution;
-			if (!Options.bAdvanced && (S<0?WallSpec.LeftMap:WallSpec.RightMap).Grid==FIntPoint::ZeroValue)
-				Wall->CanvasResolution=Map.Resolution();
 			Wall->CanvasPosition=Map.CanvasPosition;
 			Wall->CabinetPixelOffsets=Map.CabinetPixelOffsets;
 			Wall->CabinetDataLinks=Map.CabinetDataLinks;

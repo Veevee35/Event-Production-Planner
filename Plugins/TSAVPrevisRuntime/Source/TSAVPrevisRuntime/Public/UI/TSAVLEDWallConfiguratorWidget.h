@@ -148,8 +148,7 @@ private:
 
 	FTSAVBackdropSpec PixelDraft() const;
 
-	UFUNCTION()
-	void OpenConnections();
+	void StagePixelMap(const FTSAVBackdropSpec& Map);
 
 	UFUNCTION()
 	void FieldCommitted(const FText& Text, ETextCommit::Type How);

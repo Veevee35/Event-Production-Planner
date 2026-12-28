@@ -1354,7 +1354,18 @@ namespace TSAVEventValidation
 		TActorIterator<ATSAVVideoSwitcher> Switcher(World);
 		if (!Switcher) return Failure(TEXT("Edit routing"));
 		for (TActorIterator<ATSAVLEDWall> It(World);It;++It)
-			if (It->GetActorLocation().Y>0 && !It->IsA<ATSAVBackdropWall>()) It->SetVideoRoute(*Switcher,TEXT("Preview"));
+			if (It->GetActorLocation().Y>0 && !It->IsA<ATSAVBackdropWall>())
+			{
+				// The right wall was customized separately after the initial build.
+				It->Columns=O.Video.Columns-1;
+				It->PanelResolutionX=112;
+				It->PanelEdgeStyles.Init(ETSAVLEDPanelEdgeStyle::Square,It->Columns*It->Rows);
+				It->PanelEdgeStyles[0]=ETSAVLEDPanelEdgeStyle::Disabled;
+				It->LinkPattern=ETSAVLEDLinkPattern::RowsLeftToRight;
+				It->EmissiveStrength=2.f;
+				It->RebuildPanelLayout();
+				It->SetVideoRoute(*Switcher,TEXT("Preview"));
+			}
 		Obj Plan;
 		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Doc->PlanJson),Plan)) return Failure(TEXT("Edit plan"));
 		auto Cables=Child(Child(Plan,TEXT("state")),TEXT("cable"));
@@ -1374,6 +1385,7 @@ namespace TSAVEventValidation
 		const auto Project=Doc->GetProjectId();
 		bool bInferred=false;
 		FTSAVEventOptions Draft;
+		FTSAVBackdropSpec Right;
 		auto Check=[&](int32 Guests,int32 Cameras)
 		{
 			if (!FTSAVEventBuilder::Read(World,Draft,bInferred) || bInferred || Draft.Guests!=Guests || Draft.Video.Cameras!=Cameras ||
@@ -1408,7 +1420,18 @@ namespace TSAVEventValidation
 				if (auto* Camera=Cast<ATSAVCameraActor>(*It)) Feeds.Add(Camera);
 				if (auto* Mixer=Cast<ATSAVVideoSwitcher>(*It)) Router=Mixer;
 				if (auto* Wall=Cast<ATSAVLEDWall>(*It); Wall && Wall->GetActorLocation().Y>0 && !It->IsA<ATSAVBackdropWall>())
+				{
 					if (Wall->VideoBusName!=TEXT("Preview") || !Wall->GetDisplayedVideoTexture()) return Failure(TEXT("Edited side wall route"));
+					if (Wall->Columns!=O.Video.Columns-1 || Wall->PanelResolutionX!=112 || Wall->EmissiveStrength!=2.f ||
+						Wall->LinkPattern!=ETSAVLEDLinkPattern::RowsLeftToRight || Wall->PanelEdgeStyles.IsEmpty() ||
+						Wall->PanelEdgeStyles[0]!=ETSAVLEDPanelEdgeStyle::Disabled)
+						return Failure(TEXT("Edited side wall dimensions, opening, link order or display settings"));
+					if (Guests==155 && (!Wall->bUseCanvasMapping || Wall->CanvasPosition!=Right.CanvasPosition ||
+						Wall->CanvasResolution!=Right.CanvasResolution || Wall->CabinetPixelOffsets!=Right.CabinetPixelOffsets ||
+						Wall->CabinetDataLinks!=Right.CabinetDataLinks))
+						return Failure(TEXT("Edited side map and ports"));
+					if (Guests==120 && Wall->bUseCanvasMapping) return Failure(TEXT("Side map undo"));
+				}
 			}
 			if (Lights!=1 || Props!=1 || Total!=Guests || Feeds.Num()!=Cameras || !Router ||
 				!CheckCameraCabling(Doc->PlanJson,Feeds,Router)) return Failure(TEXT("Edit actor counts or camera cables"));
@@ -1419,6 +1442,21 @@ namespace TSAVEventValidation
 		if (FTSAVEventBuilder::Update(World,Draft,Layout,Error) || Doc->IsDirty() || History->CanUndo() || !Check(120,2))
 			return Failure(TEXT("Edit invalid draft"));
 		Draft.Guests=155; Draft.Video.Cameras=3;
+		Right=Draft.Video.SideDraft(false,Draft.bAdvanced);
+		if (Right.Columns!=O.Video.Columns-1 || Right.PanelResolutionX!=112 || Right.PanelEdgeStyles.IsEmpty() ||
+			Right.PanelEdgeStyles[0]!=ETSAVLEDPanelEdgeStyle::Disabled || Right.LinkPattern!=ETSAVLEDLinkPattern::RowsLeftToRight)
+			return Failure(TEXT("Restore individual side wall in pixel mapper"));
+		Right.bUseCanvasMapping=true;
+		Right.CanvasPosition=FIntPoint(22,11);
+		Right.CanvasResolution=FIntPoint(1920,1080);
+		Right.CabinetDataLinks.Init(FIntPoint::ZeroValue,Right.Columns*Right.Rows);
+		Right.CabinetDataLinks[1]=FIntPoint(2,1);
+		Right.CabinetDataLinks[2]=FIntPoint(2,2);
+		Right.CabinetPixelOffsets.Reset();
+		for (int32 I=0;I<Right.Columns*Right.Rows;++I)
+			Right.CabinetPixelOffsets.Emplace((Right.Columns-1-I%Right.Columns)*Right.PanelResolutionX,I/Right.Columns*Right.PanelResolutionY);
+		Swap(Right.CabinetPixelOffsets[1],Right.CabinetPixelOffsets[2]);
+		Draft.Video.RightMap.Read(Right);
 		if (!FTSAVEventBuilder::Update(World,Draft,Layout,Error)) return Failure(TEXT("Edit apply ")+Error);
 		if (!Check(155,3) || Doc->PlanSession!=Session || !History->Undo() || History->CanUndo() || !Check(120,2) ||
 			!History->Redo() || !Check(155,3) || !Doc->SaveProject() || !Doc->LoadProject(File) || !Check(155,3))
@@ -1427,7 +1465,7 @@ namespace TSAVEventValidation
 		if (!FTSAVEventBuilder::Read(World,Draft,bInferred) || !bInferred || Draft.Guests!=155 || Draft.Video.Cameras!=3)
 			return Failure(TEXT("Legacy show inference"));
 		Doc->NewProject();
-		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_EDIT_SHOW_PASS saved=1 patch=1 gobo=1 props=1 cables=1 undo=1 redo=1 legacy=1"));
+		UE_LOG(LogTSAVPrevisRuntime,Display,TEXT("TSAV_EDIT_SHOW_PASS saved=1 patch=1 gobo=1 props=1 cables=1 undo=1 redo=1 legacy=1 sideMap=1"));
 		return true;
 	}
 

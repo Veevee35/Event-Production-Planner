@@ -25,8 +25,10 @@ void FTSAVBackdropSpec::ApplyTo(ATSAVLEDWall& Wall) const
 	Wall.SubpixelLayout=SubpixelLayout;
 	Wall.SubpixelStrength=SubpixelStrength;
 	Wall.bUseCanvasMapping=bUseCanvasMapping;
-	Wall.CanvasResolution=bUseCanvasMapping ? CanvasResolution : Resolution();
-	Wall.CanvasPosition=bUseCanvasMapping ? CanvasPosition : FIntPoint::ZeroValue;
+	// Stretch bypasses sampling but a later edit can resume the custom layout.
+	const bool bKeepCanvas=bUseCanvasMapping || !CabinetPixelOffsets.IsEmpty() || CanvasPosition!=FIntPoint::ZeroValue;
+	Wall.CanvasResolution=bKeepCanvas ? CanvasResolution : Resolution();
+	Wall.CanvasPosition=CanvasPosition;
 }
 
 void FTSAVBackdropSpec::ReadFrom(const ATSAVLEDWall& Wall)

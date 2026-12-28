@@ -76,4 +76,6 @@ On an LED map, **U** identifies the processor unit, **P** the local port and **#
 
 ![Follow the white arrows from the gold marker at the top right](Guide/Processor66.png)
 
-The diagrams use each wall's saved cable plan or an automatic layout. They simulate routing in the app. They do not read or write a processor's hardware configuration.
+The diagrams use the saved cable plan or an automatic layout. To change a chain, restore the show picture and open the LED wall or backdrop editor. Choose **Pixel map + ports** and then **Port mapping**. Select an output and drag across the cabinets in cable order. Choose **Apply** and **Update wall**, then preview and regenerate existing runs in **Cable paths**. Compare the test pattern with your plan. Configure the physical processor separately.
+
+[View the combined editor](Guide/PortMap.png).

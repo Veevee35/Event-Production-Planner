@@ -7,9 +7,10 @@ struct FTSAVBackdropSpec;
 
 struct FTSAVPixelMap
 {
-	static void Open(UWorld* World, const FTSAVBackdropSpec& Initial, TFunction<void(const FTSAVBackdropSpec&)> OnApply);
+	static void Open(UWorld* World, const FTSAVBackdropSpec& Initial, TFunction<void(const FTSAVBackdropSpec&)> OnApply, const FString& Screen=TEXT("LED wall"));
 	static TSharedRef<class SWidget> Preview(const FTSAVBackdropSpec& Initial);
 #if !UE_BUILD_SHIPPING
+	static bool ReviewEditor(UWorld* World,const FTSAVBackdropSpec& Initial,bool Ports);
 	static bool Review(class ATSAVLEDWall& Wall);
 #endif
 };

@@ -4,7 +4,7 @@
 
 Choose **First event** in the event builder or **Build > First event** in the Windows app. Follow the highlighted controls in **Advanced start** to build the [500-seat opening](FirstEvent66.md). Program a 120 BPM chase in **Light Show** and store the camera cuts in the **Video switcher**. Play the opening to hear the rock track as the host walks to the microphone. For screen IDs and LED port maps open **Video switcher > Screens > Test patterns**.
 
-## Upgrade to 6.7.0
+## Upgrade to 6.8.0
 
 Save your show and close Event Production Planner before running the MSI. Setup stops if the installed application is still in use. Wait for the app to close and run the upgrade again under the same Windows account.
 
@@ -295,13 +295,16 @@ Open **Video switcher > External sources**. Search for an NDI sender on the netw
 
 ## Map an LED wall
 
-1. Set cabinet dimensions, native pixels, rows and columns in **Advanced start > Video**. For each side wall choose **Pixel map**. For a backdrop open **Full LED editor > Edit pixel map**. To change an existing wall, select it and open the LED wall editor.
-2. Match **Input raster** to the feed. Drag cabinets, or enter the selected group's X and Y in pixels from the upper left. Ctrl toggles individual cabinets and Shift selects a rectangle. Disable snapping to move by individual pixels. Overlap repeats a section of the input. Pick obscured cabinets in **Wall from the audience**.
-3. Bring any red cabinets inside the raster. Choose **Apply pixel map**. **Stretch full input** restores full-frame scaling.
-4. Under **Port wiring**, choose an Ethernet port and click or drag through the cabinets in signal order. Right-drag to release a cabinet back to automatic routing. Each label gives the output and its position in that chain. Row and column presets replace existing paths. Power chains are independent.
-5. Choose **Apply wiring**, then apply the wall and save your show. Check the actual processor and per-port loads under **Show planner > Cable paths > LED walls**. Preview and regenerate existing cable runs after wiring changes. This workflow plans the wall and simulates the picture. Configure the hardware separately.
+Open **Pixel map + ports** for one screen at a time. In event setup, use **Video** beside **Left LED** or **Right LED**. For the center screen, open **LED backdrop**, enable **Include in event** and use the same button. In the full LED editor, look under **Processor canvas**.
 
-[Inspect the input map](Guide/PixelMap.png) or [follow the Ethernet chains](Guide/PortMap.png).
+1. Match the canvas resolution to the input. For example, a wall with eight columns and five rows of 128 × 128 cabinets uses 1024 × 640 pixels. To split one UHD feed across two such walls, use 3840 × 2160 for both canvases. Select all cabinets and set X 0, Y 0 on the left wall. Apply, then open the right wall and set X 1024, Y 0.
+2. In **Select / move**, drag from empty space or an unselected panel to box several cabinets in either view. Release, then drag a selected panel on the processor canvas. The group keeps its spacing and wiring. The physical wall stays in place. Ctrl toggles individual cabinets and Shift selects a range.
+3. Turn snapping off for fine moves or enter X and Y in pixels from the upper left. Overlapping cabinets repeat source pixels. Pick covered panels in the wall view. Keep every active cabinet inside the input before applying.
+4. Choose **Port mapping**, select an output and drag through cabinets in cable order in either view. Check the sequence numbers at each turn. Blank panels do not use a position. Right-drag to release panels to automatic routing. Automatic routing skips ports that already have a manually drawn chain. Row and column snakes replace all paths. Power runs are independent.
+5. Check the pixel load and split long chains across ports if necessary. **Undo** reverses a change. **Cancel** discards this editing session. Choose **Apply** to keep both the pixel layout and data wiring. In the full editor, finish with **Create wall**, **Update wall** or **Use backdrop** as appropriate.
+6. Save the show. Check processor and port loads under **Show planner > Cable paths > LED walls**. Preview and regenerate existing cable runs after wiring changes. Check the LED port map under **Video switcher > Screens > Test patterns**. The map simulates the plan. Configure the hardware separately.
+
+[View the combined cabinet layout and port map](Guide/PortMap.png).
 
 ## Arrange a camera Multiview
 
@@ -586,7 +589,7 @@ Lighting places focused movers on trusses. Fixture previews use the models and d
 ## Set up a center LED backdrop
 
 1. In **Quick start** or **Advanced start**, check **LED backdrop**. Leave **Side screens** on for a three-screen show or clear it to use the backdrop alone. Both arrangements include cameras and an FOH switcher.
-2. Open **LED backdrop** to set the cabinet dimensions and native pixels per cabinet. Choose a grid preset or **Fit stage width**. This fits whole cabinets to the available width and keeps the current row count. The pixel map shows the resulting processor resolution. Check span, height and power below the controls.
+2. Open **LED backdrop** to set the cabinet dimensions and native pixels per cabinet. Choose a grid preset or **Fit stage width**. This fits whole cabinets to the available width and keeps the current row count. Check the resulting resolution, span, height and power. Use **Pixel map + ports** on this tab to [position cabinets and wire the backdrop](#map-an-led-wall).
 3. Choose **Flat**, **Faceted** for angles between cabinets, or **Smooth curve** for flexible cabinets. Negative angles pull the ends toward the audience. Start with **−4°** on a 12-column curved wall and check the amber trace in Top view. Select **Fit stage width** again if you change the curve or stage.
 4. **On stage** is the default. The rearmost cabinet surface sits on the back edge and the active span is centered. The planner includes the curved ends and full cabinet depth. **Back edge inset** moves the wall toward the audience. **Flush to back** resets it. Auto-sized decks grow to fit. For a fixed deck, reduce the bend or use **Fit stage width** if the wall is too large. Check any rear stair openings.
 5. Open **Full LED editor**. Click a cabinet or drag a rectangle. **Shift** extends the selection and **Ctrl** toggles a rectangle. **Blank** creates an opening and skips those cabinets in the signal chain while keeping the canvas coordinates. **Restore** fills the opening.

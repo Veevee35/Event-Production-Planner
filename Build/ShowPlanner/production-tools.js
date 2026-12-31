@@ -16,6 +16,23 @@ const percent=x=>x==null?'—':x.toFixed(1)+'%';
 const norm=v=>String(v||'').trim().toLowerCase();
 const specs={power:'Peak W',weight:'Weight kg',width:'Width mm',height:'Height mm',depth:'Depth mm',output:'Output rating',cost:'Show cost $',capital:'Purchase $',hire:'Rental revenue $'};
 const validDay=s=>text(s)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&Number.isFinite(Date.parse(s+'Z'))&&new Date(s+'Z').toISOString().slice(0,16)===s;
+// The native snapshot stores zero-based [column,row] pairs. Printed
+// positions count from one. Legacy snapshots have a rectangular envelope.
+function wallPositions(wall){
+ const cells=new Set();
+ if(wall.panelGrid!==undefined){
+  requireOk(Array.isArray(wall.panelGrid),'Invalid LED wall grid.');
+  for(const cell of wall.panelGrid){
+   requireOk(Array.isArray(cell)&&cell.length===2&&whole(cell[0],wall.columns-1)&&whole(cell[1],wall.rows-1),
+     'Cabinet outside the linked LED wall.');
+   const index=cell[1]*wall.columns+cell[0];
+   requireOk(!cells.has(index),'Duplicate LED cabinet position.');
+   cells.add(index);
+  }
+ }
+ return (row,col)=>whole(row,wall.rows)&&row>0&&whole(col,wall.columns)&&col>0&&
+   (wall.panelGrid===undefined||cells.has((row-1)*wall.columns+col-1));
+}
 function validate(db){
  for(const p of db.stock)if(p.spec){
   const x=p.spec;
@@ -30,7 +47,10 @@ function validate(db){
     text(t.dept)&&text(t.caseId)&&text(t.area)&&text(t.who)&&Array.isArray(t.after)&&t.after.every(id=>text(id))&&(!t.ready||validDay(t.ready)));
   }
   if(s.forecast)requireOk(costs.every(k=>s.forecast[k]==null||num(s.forecast[k]))&&num(s.forecast.reserve,100));
-  for(const x of s.production?.walls||[])requireOk(text(x.id)&&text(x.key)&&text(x.name,500)&&whole(x.columns,10000)&&whole(x.rows,10000)&&x.columns*x.rows>0);
+  for(const x of s.production?.walls||[]){
+   requireOk(text(x.id)&&text(x.key)&&text(x.name,500)&&whole(x.columns,10000)&&whole(x.rows,10000)&&x.columns*x.rows>0);
+   wallPositions(x);
+  }
   if(s.tileMap){
    requireOk(unique(s.tileMap,'asset')&&new Set(s.tileMap.map(t=>JSON.stringify([t.wall,t.row,t.col]))).size===s.tileMap.length);
    for(const t of s.tileMap)requireOk(text(t.wall)&&text(t.asset)&&text(t.batch)&&whole(t.row,10000)&&whole(t.col,10000)&&t.row&&t.col);
@@ -87,7 +107,7 @@ function cabinet(db,s,wallId,row,col,code,batch,reason='',action='Place'){
    code:a?.serial||a?.barcode||indexed?.asset,batch:b,reason});
  requireOk(text(reason,500)&&text(batch)&&['Place','Remove','Fault'].includes(action),'Check cabinet operation.');
  if(action==='Place'){
-  requireOk(wall&&whole(row,wall.rows)&&row>0&&whole(col,wall.columns)&&col>0,'Select a position on a linked wall.');
+  requireOk(wall&&wallPositions(wall)(row,col),'Select an occupied position on a linked wall.');
   const a=db.assets?.find(a=>norm(code)&&(norm(a.barcode)===norm(code)||norm(a.serial)===norm(code)));
   requireOk(a&&a.key===wall.key&&a.condition==='ready'&&(!a.showId||a.showId===s.id)&&!a.sealId,'Scan a matching, available cabinet. Open its sealed case first.');
   requireOk(!slots.some(x=>x.asset===a.id&&x!==indexed),'That cabinet already has a position.');
@@ -297,7 +317,9 @@ function render(ctx,work,key){
  }else if(key==='tiles'){
   const walls=s.production?.walls||[],wall=walls.find(w=>w.id===ui.tileWall)||walls[0];
   const slots=s.tileMap||[],units=new Map((db.assets||[]).map(a=>[a.id,a]));
-  const side=wall?slots.filter(x=>x.wall===wall.id):[],batches=new Set(side.map(x=>x.batch)),map=new Map(side.map(x=>[x.row+':'+x.col,x]));
+  const grids=new Map(walls.map(w=>[w.id,wallPositions(w)]));
+  const inGrid=t=>grids.get(t.wall)?.(t.row,t.col);
+  const side=wall?slots.filter(x=>x.wall===wall.id&&inGrid(x)):[],batches=new Set(side.map(x=>x.batch)),map=new Map(side.map(x=>[x.row+':'+x.col,x]));
   const page=Math.max(0,Math.min(ui.tilePage||0,Math.ceil((wall?.rows||1)/20)-1)),first=page*20+1;
   body=header('LED cabinet register','Front view · rows from top, columns from audience left. Serial assignments follow the booking.',btn('assets','Assets & returns')+btn('service','Maintenance')+btn('history','History CSV'));
   if(wall){
@@ -307,6 +329,7 @@ function render(ctx,work,key){
     '<div class="pt-map"><div style="grid-template-columns:repeat('+wall.columns+',100px)">'+
     Array.from({length:Math.min(20,wall.rows-first+1)*wall.columns},(_,i)=>{
      const row=first+Math.floor(i/wall.columns),col=1+i%wall.columns,t=map.get(row+':'+col),a=units.get(t?.asset);
+     if(!grids.get(wall.id)(row,col))return '<button disabled>'+row+' / '+col+'<small>No panel</small></button>';
      return '<button data-prod="pos'+i+'" class="'+(t?a?.condition==='ready'&&a?.key===wall.key?'pt-assigned':'pt-bad':'')+'">'+row+' · '+col+'<small>'+esc(a?.serial||a?.barcode||(t?'Missing':'Assign'))+'</small><small>'+esc(t?.batch)+'</small></button>';
     }).join('')+'</div></div>');
    actions.pos=i=>{
@@ -320,7 +343,7 @@ function render(ctx,work,key){
      });
    };
   }else body+='<p>Link or refresh a saved room with an LED wall. Register cabinets under the corresponding panel product in Assets & returns.</p>';
-  const stale=slots.filter(t=>!walls.some(w=>w.id===t.wall&&w.columns>=t.col&&w.rows>=t.row));
+  const stale=slots.filter(t=>!inGrid(t));
   if(stale.length)body+=card('Positions outside the refreshed design',table(['Serial','Row','Column'],stale.map(t=>[units.get(t.asset)?.barcode||t.asset,t.row,t.col]),i=>btn('drop'+i,'Remove from map')));
   stale.forEach((t,i)=>actions['drop'+i]=()=>ctx.confirmAction('Remove old position?','The cabinet history will remain available.',()=>{cabinet(db,s,t.wall,t.row,t.col,'','','Position removed from design','Remove');ctx.save()},'Remove'));
   const cols=['Time (UTC)','Action','Wall','Row','Column','Serial / code','Batch','Notes'],rows=(s.tileHistory||[]).slice().reverse().map(h=>[h.at,h.action,walls.find(w=>w.id===h.wall)?.name||h.wall,h.row,h.col,h.code,h.batch,h.reason]);

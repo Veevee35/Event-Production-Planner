@@ -115,7 +115,9 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 	UPROPERTY() TMap<int32,int32> OperatorStairs; // 0 rear, 1 map left, 2 map right
 	UPROPERTY() TMap<int32,int32> PTZHeads;       // one or two cameras on a common pole
 	static constexpr int32 MaxFeeds=12;
-	static constexpr float PlateSide=45.72f, StairWidth=91.44f, Tread=27.94f;
+	static constexpr float PlateSide=45.72f;
+	static constexpr float StairWidth=91.44f;
+	static constexpr float Tread=27.94f;
 	static int32 StairSteps(float Rise) { return FMath::Max(1,FMath::CeilToInt(Rise/20.32f-.001f)); }
 	int32 FeedCount() const
 	{
@@ -131,7 +133,9 @@ struct TSAVPREVISRUNTIME_API FTSAVEventVideo
 		for (int32 I=0;I<=Index;++I) if (PTZHeads.FindRef(I)==2) ++Number;
 		return Number;
 	}
-	static constexpr float RiserSide=121.92f, DefaultRise=60.96f, MaxRise=121.92f;
+	static constexpr float RiserSide=121.92f;
+	static constexpr float DefaultRise=60.96f;
+	static constexpr float MaxRise=121.92f;
 	static constexpr float CameraHeight=225.f;
 	UPROPERTY() int32 Columns = 8;
 	UPROPERTY() int32 Rows = 5;

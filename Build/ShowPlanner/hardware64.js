@@ -138,7 +138,8 @@ function mount(before,env){
  const simPlayer=title=>({digest:'0'.repeat(64),duration:90,position:12.4,title,age:0,playing:true});
  const demo={A:simPlayer('Opener'),B:simPlayer('Opener'),Bridge:simBridge};
  let demoAt=performance.now(),lastDisplay='';
- const request=args=>env.request({op:'hardware',...args});
+ let bookingEpoch=null;
+ const request=args=>env.request({op:'hardware',bookingEpoch:bookingEpoch??'',...args});
  const fresh=()=>!linked||stampAt>0&&performance.now()-stampAt<2300;
  const live=()=>linked&&fresh()&&env.ready()&&env.controls();
  const output=()=>!linked||live()&&armed>Date.now();
@@ -257,6 +258,7 @@ function mount(before,env){
  function disarm(){armed=0;disableRemote();el('tally').checked=false}
  function detach(){
   epoch++;disarm();releasePlayer();
+  bookingEpoch=null;
   linked=false;slots={};lastGood=null;stampAt=0;lastAction='';text('msg','');
   if(tallyWas)root.TSAVChannels?.publishTally?.(env.show,'','');
   tallyWas=false;
@@ -297,6 +299,12 @@ function mount(before,env){
    const r=await request(d);
    if(epoch!==generation||closing)return;
    if(performance.now()-start>1500)throw Error('Slow response. Review the network and re-enable controls.');
+   const nextEpoch=r.bookingEpoch??'';
+   if(bookingEpoch!==null&&nextEpoch!==bookingEpoch){
+    disarm();releasePlayer();lastGood=null;lastAction='';
+    fail('Booking replaced. Verify the new room before re-enabling controls.');
+   }
+   bookingEpoch=nextEpoch;
    slots=r.slots;
    stampAt=performance.now();
    if(r.action&&surfaceId&&deskId===surfaceId&&surface>Date.now()&&live()){
@@ -313,7 +321,7 @@ function mount(before,env){
    pulseError='';
   }catch(e){
    if(epoch!==generation||closing)return;
-   disarm();releasePlayer();slots={};stampAt=0;
+   disarm();releasePlayer();lastGood=null;slots={};stampAt=0;
    if(pulseError!==e.message)fail(e);pulseError=e.message;
   }finally{beat=false}
  }

@@ -57,7 +57,7 @@ async function run(){
     });
     const action=k=>page.locator('[data-eng="'+k+'"]').click();
     const view=k=>page.locator('[data-view="'+k+'"]').click();
-    const field=k=>page.locator('[name="'+k+'"]');
+    const field=k=>page.locator('.eng-body [name="'+k+'"]');
     const verify=(selector,text)=>page.waitForFunction(([sel,text])=>document.querySelector(sel)?.textContent.includes(text),[selector,text]);
     await page.goto(origin+'/index.html#test');
     await view('walllab');await field('backup').selectOption('loop');await action('run');

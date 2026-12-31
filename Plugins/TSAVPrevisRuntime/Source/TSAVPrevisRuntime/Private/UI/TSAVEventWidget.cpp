@@ -2525,7 +2525,7 @@ namespace TSAVWelcome
 			else if (Options.Backdrop.bEnabled && Options.Backdrop.bUseFantekTowers && Layout.BackdropBounds.Max.Z>840.)
 				Feedback(TEXT("Backdrop exceeds modeled tower travel. Lower the wall or select another support."),true);
 			else if (Layout.bReviewPatch)
-				Feedback(TEXT("Generic mode for preview only. Verify the fixture profile and DMX footprint before connecting a rig."),true);
+				Feedback(TEXT("Preview-only fixture selected. See the DMX patch for the mode and reason before connecting a rig."),true);
 			else if (Layout.bHasPixels)
 				Feedback(TEXT("Surface pixels glow without projecting a beam. For a wall wash choose a PAR or wash fixture."),false);
 			else if (Options.bAdvanced && Options.bVideo && !Options.Video.bProjection && Options.Video.bUseFantekTowers &&

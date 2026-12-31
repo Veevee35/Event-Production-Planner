@@ -10,6 +10,8 @@ On the site, select LED check, Preview, Walk-on or Lectern to follow the same op
 
 ## Maintain the lessons
 
+The [pre-show checklist](https://veevee35.github.io/Event-Production-Planner/pre-show.html) is a web-only companion to the numbered lessons. Edit `checks.mjs` to change its tasks. Each section uses the first linked lesson’s image and adds a return link to every listed lesson. Checklist marks last within the browser tab and do not change lesson progress. Run `node Docs/Tutorial/test-checks.cjs` after building the site with the [browser test dependencies](../../Build/QA/README.md) installed.
+
 Website numbers follow the chapter order and the position of each lesson in `directory.json`. Keep IDs stable so that bookmarks and progress still work. Choose one representative screenshot per chapter in `artwork.mjs`. Set its visible width and horizontal and vertical center as percentages of the source image. Check the framing at desktop and phone sizes. For new captures use sample shows without personal details, invitation codes or credentials.
 
 **All tools** draws the Show Planner tabs and Operations departments from the application. Keep the native menu index, walkthrough links and any tab aliases in build.mjs in sync. A missing guide target fails the build. The release workflow leaves downloads on the public release list until both assets are available.

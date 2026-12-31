@@ -9,6 +9,9 @@
 #include "EngineUtils.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "JsonObjectConverter.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVSceneGenerator.h"
@@ -107,6 +110,24 @@ namespace TSAVEdit
 	}
 }
 
+bool FTSAVEventEdit::DecodeRecipe(const FString& Source, FTSAVEventRecipe& Result)
+{
+	// The converter supplies defaults for missing fields. A present recipe
+	// must contain actual event options, even for a room with no members.
+	TSharedPtr<FJsonObject> Body;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Source),Body) || !Body ||
+		(!Body->HasTypedField<EJson::Object>(TEXT("options")) && !Body->HasTypedField<EJson::Object>(TEXT("Options"))) ||
+		!FJsonObjectConverter::JsonObjectToUStruct(Body.ToSharedRef(),&Result,0,0) || Result.Version!=1)
+		return false;
+	TSet<FGuid> Used;
+	for (const auto& Entry : Result.Members)
+	{
+		if (!Entry.Value.Id.IsValid() || Used.Contains(Entry.Value.Id)) return false;
+		Used.Add(Entry.Value.Id);
+	}
+	return true;
+}
+
 bool FTSAVEventEdit::Read(UWorld* World)
 {
 	using namespace TSAVEdit;
@@ -145,12 +166,9 @@ bool FTSAVEventEdit::Read(UWorld* World)
 	}
 	else
 	{
-		if (!FJsonObjectConverter::JsonObjectStringToUStruct(Doc->EventSetup,&Previous,0,0) || Previous.Version!=1) return false;
-		TSet<FGuid> Used;
+		if (!DecodeRecipe(Doc->EventSetup,Previous)) return false;
 		for (const auto& Entry:Previous.Members)
 		{
-			if (!Entry.Value.Id.IsValid() || Used.Contains(Entry.Value.Id)) return false;
-			Used.Add(Entry.Value.Id);
 			if (auto* Actor=Objects.FindRef(Entry.Value.Id)) Live.Add(Entry.Key,Actor);
 		}
 		ModelIds(Previous,true);

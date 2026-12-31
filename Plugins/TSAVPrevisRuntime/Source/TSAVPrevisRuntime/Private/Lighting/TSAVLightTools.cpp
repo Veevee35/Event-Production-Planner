@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Lighting/TSAVLightTools.h"
+#include "Lighting/TSAVArtChannels.h"
 #include "Core/TSAVUnits.h"
 #include "Lighting/TSAVBasicLights.h"
 #include "TSAVDMXFixture.h"
@@ -104,8 +105,12 @@ bool WritePatch(UWorld* World, FString& OutPath, FString& OutMessage)
 			Row.Status=TEXT("Invalid range");
 		else if (Def && !Def->IsLightOption())
 			Row.Status=TEXT("Non-light profile. Verify device and channel assignments");
-		else if (Fixture->GDTFModeName==TEXT("TSAV Safe 9 Channel") || (Def && Def->bUsesInvalidProfileFallback))
-			Row.Status=TEXT("Verify generic mode");
+		else if (Def)
+		{
+			const FString Problem=TSAVArtChannels::PreviewReason(*Def,*Fixture);
+			if (!Problem.IsEmpty()) Row.Status=TEXT("Preview only | ")+Problem;
+		}
+		else Row.Status=TEXT("Preview only | Unverified profile");
 	}
 	if (Rows.IsEmpty())
 	{

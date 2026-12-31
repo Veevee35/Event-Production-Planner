@@ -4,6 +4,7 @@ import {dirname, resolve, join, basename} from "node:path";
 import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {chapterArt,openingViews} from "./artwork.mjs";
+import {checks} from "./checks.mjs";
 const src=dirname(fileURLToPath(import.meta.url)), root=resolve(src,"../..");
 const read=f=>readFileSync(join(src,f),"utf8").replace(/^\uFEFF/,"");
 const out=resolve(root,"Saved/TutorialSite");
@@ -27,7 +28,7 @@ const {topics,routes}=JSON.parse(read("directory.json"));
 const source=Object.values(data).flat();
 const byId=new Map(source.map(l=>[l.id,l]));
 const lessons=[];
-const webVersion=version+"-chapters1";
+const webVersion=version+"-checks1";
 const groups=topics.map(({name,key,ids},i)=>{
   const items=ids.map(id=>{assert(byId.has(id),"Unknown lesson "+id);return byId.get(id)});
   const section={name,key,n:i+1,items,aliases:[]};
@@ -78,7 +79,7 @@ const releaseBase=repo+"/releases";
 const windowsMsi=releaseBase+"/download/v"+version+"/Event-Production-Planner-"+version+"-Win64.msi";
 const installer=(style="")=>`<a class="${style}" data-release="${version}" data-msi="${windowsMsi}" href="${releaseBase}">${icon("download")}<span>Windows releases</span></a>`;
 const checksum=`<a data-sha="${windowsMsi}.sha256" hidden>SHA-256</a>`;
-const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span>${installer()}${checksum}<a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
+const footer=`<footer><div class="wrap"><span>Event Production Planner <i> / </i> Windows guide · ${version}</span><a href="pre-show.html">Pre-show checks ${icon("right")}</a>${installer()}${checksum}<a href="${repo}/issues">Report an issue ${icon('external')}</a></div></footer>`;
 function page(file,name,desc,html,active="Tutorial",id=""){
   const title=name+" · Event Production Planner";
   emit(file,`<!doctype html>
@@ -120,7 +121,8 @@ page("index.html","The complete Windows tutorial",intro,`
 <div class="eyebrow"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Windows tutorial<span class="dot"></span>First event</div>
 <h1>Build your <br>first show<span>.</span></h1>
 <p>${intro}</p>
-<div class="buttons"><a class="primary" href="opening66.html?path=opening">Start the opening ${icon("right")}</a><a class="download" href="#chapters">Browse lessons ${icon("down")}</a></div></div>
+<div class="buttons"><a class="primary" href="opening66.html?path=opening">Start the opening ${icon("right")}</a><a class="download" href="#chapters">Browse lessons ${icon("down")}</a></div>
+<a href="pre-show.html" class="newchecks"><span>Windows ${version}</span> Pre-show checks ${icon("right")}</a></div>
 ${story}</div></section>
 <section class="wrap index" id="chapters">
 <a class="resume" id="start" hidden><span></span>${icon("right")}</a>
@@ -137,6 +139,33 @@ ${story}</div></section>
 function photo(image,caption,prime=false){
   return `<figure><a class="shot" href="${media(image)}" aria-label="Enlarge image. ${esc(caption)}"><img src="${media(image)}" alt="${esc(caption)}" ${prime?'fetchpriority="high"':'loading="lazy"'}><span>${icon("zoom")}</span></a><figcaption>${fmt(caption)}</figcaption></figure>`
 }
+const checkFor=new Map();
+for(const item of checks){
+  for(const [id] of item.links){
+    assert(byId.has(id)&&!checkFor.has(id),"Invalid checklist lesson "+id);
+    checkFor.set(id,item);
+  }
+}
+const checkHeading="Pre-show checks for Windows "+version;
+const checkIntro="Use a practice booking with external outputs disarmed. Work through these checks before you hand the show to the crew.";
+page("pre-show.html",checkHeading,checkIntro,`<article class="wrap resource showchecks" data-checks="${version}">
+  <div class="eyebrow">Windows ${version} / Operator guide</div>
+  <h1>Pre-show checks</h1><p class="intro">${checkIntro} <a href="practice.html">Get a sample show</a></p>
+  <div class="setup" id="setup"><strong>Do I need Unreal Engine or SuperStage?</strong>
+  <p>The Windows installer runs on its own. Lighting, patching, camera switching and Crew work without the editor. UE 5.8 is only needed for the separate SuperStage editor workflow.</p>
+  <div class="info"><span data-status>The Windows ${version} installer and checksum appear here once both are public.</span> ${installer()}${checksum}</div></div>
+  <nav class="checknav" aria-label="Jump to a check">${checks.map((item,i)=>`<a href="#${item.id}"><span>0${i+1}</span>${esc(item.title)}</a>`).join("")}</nav>
+  <div class="checktools js"><strong role="status" data-total></strong><button type="button" data-clear>Reset checks</button><button type="button" onclick="print()">${icon("print")} Print</button></div>
+  <p class="checkscope js">These marks belong to this browser tab. Reset them before starting another show.</p>
+  ${checks.map(({id,title,links,steps,caption,done},i)=>`<section id="${id}">
+    <div><div class="eyebrow">Check 0${i+1}</div><h2>${esc(title)}</h2>
+    ${steps.map(step=>`<p>${fmt(step)}</p>`).join("")}
+    <label><input type="checkbox" value="${id}" autocomplete="off"> ${esc(done)}</label></div>
+    <div>${photo(byId.get(links[0][0]).image,caption,!i)}
+    <nav aria-label="${esc(title)} lessons">${links.map(([key,text])=>`<a href="${byId.get(key).url}">${esc(text)} ${icon("right")}</a>`).join("")}</nav></div>
+  </section>`).join("")}
+  <a class="checkback" href="#main">${icon("left")} Return to checklist</a>
+</article>`);
 const notices={
  workspace:"Use Edit show to reopen the setup. Settings is on the top bar and under File.",
  fixtures:"A mixed slider moves each light from its current level. Type an exact percentage to match the group.",
@@ -169,6 +198,7 @@ function lesson(l){
  ${["cables","scenes"].includes(l.id)?`<a class="sample" href="practice.html#${l.id}">${icon('file')} Open the practice files ${icon('right')}</a>`:""}</div></div>
  ${demos[l.id]?`<section class="demo js" id="try"><div class="eyebrow">Browser exercise · Simulation only</div>${demos[l.id]}</section>`:""}
  <div class="check"><h2>${icon("check")} Check your work</h2><p>${fmt(l.check)}</p><button class="complete js" aria-pressed="false">${icon("check")} <span>Mark complete</span></button></div>
+ ${checkFor.has(l.id)?`<a class="newchecks" href="pre-show.html#${checkFor.get(l.id).id}"><span>Pre-show check</span> ${esc(checkFor.get(l.id).title)} ${icon("right")}</a>`:""}
  <nav class="end" aria-label="Continue tutorial">
  <a href="${prev?.url||"./#chapters"}">${icon("left")}<span><small>Previous${prev?" · "+prev.num:""}</small>${esc(prev?.title||"All topics")}</span></a>
  <a href="${next?.url||"practice.html"}"><span><small>Next${next?" · "+next.num:""}</small>${esc(next?.title||"Practice files")}</span>${icon("right")}</a></nav></article></div>`;

@@ -1,7 +1,8 @@
 param(
     [string] $UnrealRoot = 'D:\UE_5.9',
     [ValidateRange(30, 1800)] [int] $TimeoutSeconds = 180,
-    [switch] $Render
+    [switch] $Render,
+    [switch] $MemoryCache
 )
 $ErrorActionPreference = 'Stop'
 $TsavRoot = Split-Path -Parent $PSScriptRoot
@@ -20,6 +21,7 @@ $TsavArgs = @(
     ('-abslog="' + (Join-Path $TsavRunPath 'editor.log') + '"')
 )
 if ($Render) { $TsavArgs += '-TSAVNativeVisuals' } else { $TsavArgs += '-NullRHI' }
+if ($MemoryCache) { $TsavArgs += @('-DDC-ForceMemoryCache', '-NoZenAutoLaunch') }
 $TsavProcess = Start-Process -FilePath $TsavEditor -ArgumentList $TsavArgs -WindowStyle Hidden -PassThru
 if (-not $TsavProcess.WaitForExit($TimeoutSeconds * 1000)) {
     Stop-Process -Id $TsavProcess.Id

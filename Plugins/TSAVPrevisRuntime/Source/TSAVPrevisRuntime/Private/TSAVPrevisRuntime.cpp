@@ -17,6 +17,11 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Interaction/TSAVCommandSubsystem.h"
 #include "Interaction/TSAVSceneObjectComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -146,6 +151,26 @@ namespace TSAVPhase2Validation::Private
 					Project->GetProjectId()==DocumentId && !Files.FileExists(*Backup),TEXT("Checkpoint changed the original")))return;
 				const FString Draft=Project->DraftPath();
 				ON_SCOPE_EXIT { Files.Delete(*Draft); };
+				// Reject a readable outer document with damaged nested data.
+				// Check actor identity, the unsaved edit and the recovery checkpoint.
+				{
+					const FString Broken=File+TEXT(".bad.tsav");
+					ON_SCOPE_EXIT { Files.Delete(*Broken); };
+					const auto Session=Project->PlanSession;
+					FString Source, Serialized;
+					TSharedPtr<FJsonObject> Body;
+					if (!Require(FFileHelper::LoadFileToString(Source,*File) &&
+						FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Source),Body) && Body.IsValid(),
+						TEXT("Read show for damaged document check"))) return;
+					Body->SetStringField(TEXT("showPlan"),TEXT("{"));
+					if (!Require(FJsonSerializer::Serialize(Body.ToSharedRef(),TJsonWriterFactory<>::Create(&Serialized)) &&
+						FFileHelper::SaveStringToFile(Serialized,*Broken) && !Project->LoadProject(Broken) &&
+						Project->GetLoadProblem().Contains(TEXT("showPlan")) && Project->PlanSession==Session &&
+						Project->GetProjectId()==DocumentId && Project->IsDirty() && Project->DraftPath()==Draft &&
+						Files.FileExists(*Draft) && FindById(World,ObjectId)==Actor && Time->GetCues().Num()==1 &&
+						Project->Venue.Blocks.Num()==1,TEXT("A failed load changed the active project"))) return;
+					UE_LOG(LogTemp,Display,TEXT("TSAV_PROJECT_REJECT_PRESERVED_PASS"));
+				}
 				auto* Policy=UTSAVOutputPolicy::Find(World);
 				if(!Require(Policy && Project->OpenDraft(Draft) && Policy->All() && Project->GetCurrentProjectPath().IsEmpty() &&
 					Project->IsDirty() && Project->GetProjectId()!=DocumentId && Project->Venue.Blocks.Num()==1 &&

@@ -310,3 +310,34 @@ summary.cover:focus-visible{outline-offset:-4px}
  #topnav a{font-size:13px}
 }
 @media print{.quick,.resume,#pathbar{display:none}}
+.newchecks,.showchecks section nav a,.checktools button,.checkback{display:inline-flex;align-items:center;gap:8px}
+.newchecks{margin-top:23px;flex-wrap:wrap;color:#dfe5f0;font-size:15px;font-weight:600}
+.newchecks span{font:600 12px/1.5 var(--mono);color:var(--mint);border:1px solid #285556;border-radius:5px;padding:3px 8px;background:#112628}
+.newchecks svg,.checkback svg,.showchecks section nav svg{width:16px;color:var(--mint)}
+.showchecks .intro a,.showchecks .info a{color:var(--mint);text-decoration:underline;text-underline-offset:4px}
+.showchecks .setup{border-left:3px solid var(--violet);padding:15px 20px;background:#a9a4ff09}
+.showchecks .setup>strong{font-size:18px;color:var(--violet)}
+.showchecks .setup p{margin-top:4px}
+.showchecks .info{margin-top:8px}
+.checknav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;margin:30px 0}
+.checknav a{display:flex;align-items:baseline;gap:12px;font-weight:600}
+.checknav span,.checktools strong{font:600 14px/1.5 var(--mono);color:var(--mint)}
+.checktools{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap}
+.checktools strong{margin-right:auto}
+.checktools button{font-size:15px;padding:8px 0}
+.checkscope{font-size:14px;color:var(--dim);margin:4px 0 18px}
+.showchecks section nav{margin-top:18px;display:flex;gap:8px 20px;flex-wrap:wrap}
+.showchecks section nav a{color:var(--mint);font-size:15px;font-weight:550}
+.showchecks section nav a:hover{text-decoration:underline}
+.showchecks section .eyebrow{margin-bottom:10px}
+.showchecks section p{margin-bottom:14px}
+.showchecks label{margin-top:20px;display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:8px;background:var(--card);border:1px solid #343a49;cursor:pointer;font-weight:600}
+.showchecks label:has(input:checked){color:var(--mint);background:#112628;border-color:#285556}
+.showchecks input{width:20px;height:20px;flex-shrink:0;margin:2px 0 0}
+@media(max-width:740px){.checknav{grid-template-columns:1fr;margin:22px 0}.checktools{gap:8px 12px}.showchecks .setup{padding:12px 15px}}
+@media print{
+ .showchecks section{break-inside:avoid;padding:16px 0}
+ .showchecks section>div+div,.newchecks,.checknav,.checkback,.showchecks .info{display:none}
+ .showchecks section p{font-size:11pt;line-height:1.3;margin-bottom:7px}
+ .showchecks label,.showchecks label:has(input:checked),.showchecks .setup{background:white;color:black}
+}

@@ -286,12 +286,15 @@ function days(s){
   return out;
 }
 function rateRows(db,s){
-  const dates=days(s),bill=sum(dates.map(d=>d.factor));
+  // Day percentages have two decimal places. Accumulate integer basis
+  // points and round once, half up, after extending the full line in cents.
+  const dates=days(s),points=dates.reduce((n,d)=>n+Math.round(d.factor*10000),0),bill=points/10000;
   const stockMap=new Map(db.stock.map(p=>[p.key,p]));
   const lines=B.linesFor(s);
   return rows(reports(s).rates).map(r=>{
     const l=lines.get(r.key),qty= Math.max(0,(l?.qty||0)-(l?.ordered||0));
-    return {...r,qty,bill,amount:round(qty*r.rate*bill),name:stockMap.get(r.key)?.name||r.key,
+    const cents=BigInt(Math.round(r.rate*100))*BigInt(qty)*BigInt(points);
+    return {...r,qty,bill,amount:Number((cents+5000n)/10000n)/100,name:stockMap.get(r.key)?.name||r.key,
       category:'Equipment',schedule:qty+' × '+money(r.rate)+' × '+bill+' billable days'};
   });
 }

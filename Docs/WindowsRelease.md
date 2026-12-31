@@ -12,6 +12,16 @@ Run `python -B Build/Pack-Guide65.py` after editing tutorial lessons. Include th
 
 The development Production checks generate the demonstration shows under `Saved/GeneratedPractice`. The Shipping build takes its two examples from there. Saved projects and imported models stay outside the repository.
 
+Set up the [release test dependencies](../Build/QA/README.md) first, including Chromium, the Android test libraries and a JDK. Keep the locked test dependencies separate from the shipped app. Reserve the workstation for load and failover measurements. Supply at least one previous MSI, newest first. The release script now stops on a missing, skipped, timed-out or failed required group. It stores JUnit XML, JSON and per-command logs under `Checks-<version>` in the output directory. Review any failures and keep the evidence from each attempt.
+
+The build records the Git head, dirty state and input hashes in a private source manifest and writes `BuildIdentity.json` beside each Windows archive. The release checks compare both native executables with the build outputs, verify planner and server parity and reject source drift. After committing, use the following from the same build root to match the tested inputs to the release commit. Pass `--repository` when the release was assembled in a separate checkout.
+
+```powershell
+python -B Build/QA/provenance.py $manifest --dev $developmentArchive --shipping $shippingArchive --repository $checkout --commit $releaseCommit
+```
+
+Keep the private manifests outside the installer and Git. The comparison covers the listed source inputs. Verify the LFS assets, engine build and cooked content separately. Use [the disposable upgrade rehearsal](../Build/QA/README.md#windows-upgrade) and [field checks](../Build/QA/FieldTrials.md) for the remaining hands-on validation.
+
 1. Increment the three-part version in `Build/Installer/version.txt` and `Config/DefaultGame.ini`. Never replace the bytes of a published version.
 2. On Windows with Unreal Engine 5.9, matching C++ tools and 64-bit Python 3.10 and Node.js 22 or newer, run the following in PowerShell. Supply earlier MSIs to verify upgrade compatibility. The optional TSAV_VC_REDIST variable selects the Visual C++ x64 redistributable.
 

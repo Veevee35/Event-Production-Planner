@@ -1,5 +1,6 @@
 // Copyright TSAV. All Rights Reserved.
 #include "Scene/TSAVEventBuilder.h"
+#include "Lighting/TSAVArtChannels.h"
 #include "TSAVEventEdit.h"
 #include "Project/TSAVProjectSubsystem.h"
 #include "Scene/TSAVBackdropWall.h"
@@ -981,7 +982,7 @@ namespace TSAVEvent
 				Item->Channels=Def.ChannelSpan;
 				Item->bShowPack=!Def.SupplementSource.IsEmpty();
 				Item->bPixels=Def.ShowKind==TEXT("Pixels");
-				Item->bReview=Def.bReviewPatch || Def.bUsesInvalidProfileFallback || Def.GDTFModeName==TEXT("TSAV Safe 9 Channel");
+				Item->bReview=!TSAVArtChannels::CatalogWarning(Def).IsEmpty();
 				Item->Search=FString::Printf(TEXT("%s %s %s %dch %s %s %s %s %s"),
 					*Item->Brand,*Item->Name,*Item->Mode,Item->Channels,*Def.Revision,*Def.ShowKind,
 					Item->bShowPack ? TEXT("show pack") : TEXT("original"),Item->bReview ? TEXT("generic preview") : TEXT(""),*Item->Id.ToString()).ToLower();

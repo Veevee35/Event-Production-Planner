@@ -119,7 +119,8 @@ function projection(db,s){
     arr(db.shows).filter(x=>x.id!==s.id&&s.start&&x.start&&x.end>s.start&&x.start<s.end).map(x=>[x,arr(x.items).filter(i=>keys.has(i.key))])
     .filter(([,items])=>items.length).map(([x,items])=>[x.id,x.start,x.end,items,x.logistics?.holds,x.rentals])],
     lines.reduce((n,x)=>n+x.qty,0)+' units / '+lines.length+' lines');
-  set('budget',[s.budget,l.rates,l.days,db.rates],arr(s.budget?.lines).length+' cost lines');
+  // Preserve pre-upgrade signatures for bookings using the default day factors.
+  set('budget',[s.budget,l.rates,l.days,db.rates,...(l.factors?[l.factors]:[])],arr(s.budget?.lines).length+' cost lines');
   set('proposal',s.proposal);
   set('approval',[s.portal?.quote,s.portal?.reviews],s.portal?.quote?.stage);
   set('labor',s.timecards,arr(s.timecards).length+' shifts');

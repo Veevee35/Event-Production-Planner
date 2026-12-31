@@ -2,6 +2,7 @@
 
 #include "Project/TSAVProjectSubsystem.h"
 #include "Project/TSAVPlanningSubsystem.h"
+#include "Scene/TSAVEventEdit.h"
 #include "TSAVHistory.h"
 #include "TSAVOutputPolicy.h"
 #include "Lighting/TSAVArtNetOutput.h"
@@ -184,6 +185,7 @@ bool UTSAVProjectSubsystem::Checkpoint()
 
 bool UTSAVProjectSubsystem::OpenDraft(const FString& Path)
 {
+	LoadProblem.Reset();
 	if (!GetWorld() || !Path.EndsWith(TEXT(".draft")) ||
 		!FPaths::IsSamePath(FPaths::GetPath(Path),GetProjectsDirectory()/TEXT("Recovery"))) return false;
 	if (auto* Policy=UTSAVOutputPolicy::Find(this))
@@ -487,29 +489,58 @@ bool UTSAVProjectSubsystem::LoadProject(const FString& FilePath)
 
 bool UTSAVProjectSubsystem::RecoverProject(const FString& FilePath)
 {
+	LoadProblem.Reset();
 	if (FilePath.IsEmpty()) return false;
 	return LoadInternal(TSAVProject::Private::NormalizeProjectPath(FilePath, FString()) + TEXT(".bak"), true);
 }
 
 bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecover)
 {
+	LoadProblem.Reset();
+	auto Reject = [this](const TCHAR* Field, const TCHAR* Reason)
+	{
+		LoadProblem = FString::Printf(TEXT("%s (%s)"), Reason, Field);
+		UE_LOG(LogTSAVPrevisRuntime, Warning, TEXT("TSAV_PROJECT_REJECT %s"), *LoadProblem);
+		return false;
+	};
 	UWorld* World = GetWorld();
 	FString Input;
 	if (!World || !FFileHelper::LoadFileToString(Input, *TargetPath))
 	{
-		return false;
+		return Reject(TEXT("file"),TEXT("Could not read this show"));
 	}
 
 	TSharedPtr<FJsonObject> Root;
 	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Input);
 	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root)
 	{
-		return false;
+		return Reject(TEXT("file"),TEXT("Incomplete or invalid show data"));
 	}
 	int32 FormatVersion = 0;
 	if (!Root->TryGetNumberField(TEXT("formatVersion"), FormatVersion) || FormatVersion < 1 || FormatVersion > TSAVProject::Private::CurrentFormatVersion)
 	{
-		return false;
+		return Reject(TEXT("formatVersion"),TEXT("Unsupported show version"));
+	}
+
+	// Legacy rooms can omit these fields. When present, validate their
+	// payloads before spawning actors, changing outputs or clearing a draft.
+	FString LoadedPlan=TEXT("{}"), LoadedSetup;
+	if (Root->HasField(TEXT("showPlan")))
+	{
+		if (!Root->HasTypedField<EJson::String>(TEXT("showPlan")) || !Root->TryGetStringField(TEXT("showPlan"), LoadedPlan))
+			return Reject(TEXT("showPlan"),TEXT("Invalid planning data type"));
+		if (LoadedPlan.IsEmpty()) LoadedPlan=TEXT("{}");
+		TSharedPtr<FJsonObject> Plan;
+		if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(LoadedPlan),Plan) || !Plan ||
+			(Plan->HasField(TEXT("state")) && !Plan->HasTypedField<EJson::Object>(TEXT("state"))))
+			return Reject(TEXT("showPlan"),TEXT("The saved plan is incomplete or unreadable"));
+	}
+	if (Root->HasField(TEXT("eventSetup")))
+	{
+		FTSAVEventRecipe Recipe;
+		if (!Root->HasTypedField<EJson::String>(TEXT("eventSetup")) || !Root->TryGetStringField(TEXT("eventSetup"),LoadedSetup) ||
+			(!LoadedSetup.IsEmpty() && !FTSAVEventEdit::DecodeRecipe(LoadedSetup,Recipe)))
+			return Reject(TEXT("eventSetup"),TEXT("The saved event layout is invalid or unsupported"));
 	}
 
 	TArray<AActor*> ActorsToDestroy;
@@ -524,30 +555,35 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	FGuid LoadedProjectId; FString LoadedIdText, LoadedProjectName;
 	if (!Root->TryGetObjectField(TEXT("project"), ProjectJson)
 		|| !(*ProjectJson)->TryGetStringField(TEXT("id"), LoadedIdText) || !FGuid::Parse(LoadedIdText, LoadedProjectId) || !LoadedProjectId.IsValid()
-		|| !(*ProjectJson)->TryGetStringField(TEXT("name"), LoadedProjectName)) return false;
+		|| !(*ProjectJson)->TryGetStringField(TEXT("name"), LoadedProjectName)) return Reject(TEXT("project"),TEXT("Invalid project identity"));
 	const TArray<TSharedPtr<FJsonValue>>* Objects = nullptr;
-	if (!Root->TryGetArrayField(TEXT("objects"), Objects)) return false;
+	if (!Root->TryGetArrayField(TEXT("objects"), Objects)) return Reject(TEXT("objects"),TEXT("Missing scene object list"));
 	FTSAVHouseSettings Lighting;
 	const TSharedPtr<FJsonObject>* Settings=nullptr;
 	const TSharedPtr<FJsonObject>* House=nullptr;
-	if(Root->TryGetObjectField(TEXT("settings"),Settings) && (*Settings)->HasField(TEXT("houseLights")))
+	if (Root->HasField(TEXT("settings")) && !Root->TryGetObjectField(TEXT("settings"),Settings))
+		return Reject(TEXT("settings"),TEXT("Invalid show settings"));
+	if(Settings && (*Settings)->HasField(TEXT("houseLights")))
 	{
 		if(!(*Settings)->TryGetObjectField(TEXT("houseLights"),House) ||
-			!FJsonObjectConverter::JsonObjectToUStruct(House->ToSharedRef(),&Lighting,0,0) || !Lighting.IsValid())return false;
+			!FJsonObjectConverter::JsonObjectToUStruct(House->ToSharedRef(),&Lighting,0,0) || !Lighting.IsValid())
+			return Reject(TEXT("settings.houseLights"),TEXT("Invalid house lighting settings"));
 	}
 	FTSAVVenuePatch VenueCopy;
 	if (Settings && (*Settings)->HasField(TEXT("venueDMX")))
 	{
 		const TSharedPtr<FJsonObject>* SavedVenue=nullptr;
 		if (!(*Settings)->TryGetObjectField(TEXT("venueDMX"),SavedVenue) ||
-			!FJsonObjectConverter::JsonObjectToUStruct(SavedVenue->ToSharedRef(),&VenueCopy,0,0) || !VenueCopy.Valid()) return false;
+			!FJsonObjectConverter::JsonObjectToUStruct(SavedVenue->ToSharedRef(),&VenueCopy,0,0) || !VenueCopy.Valid())
+			return Reject(TEXT("settings.venueDMX"),TEXT("Invalid venue DMX reservations"));
 	}
 	FTSAVTimelineData Schedule;
 	if (Root->HasField(TEXT("timeline")))
 	{
 		const TSharedPtr<FJsonObject>* TimelineJson=nullptr;
 		if (!Root->TryGetObjectField(TEXT("timeline"),TimelineJson) ||
-			!FJsonObjectConverter::JsonObjectToUStruct(TimelineJson->ToSharedRef(),&Schedule,0,0) || !Schedule.Validate()) return false;
+			!FJsonObjectConverter::JsonObjectToUStruct(TimelineJson->ToSharedRef(),&Schedule,0,0) || !Schedule.Validate())
+			return Reject(TEXT("timeline"),TEXT("Invalid timeline data"));
 	}
 	// Stage and validate every replacement before destroying the current scene.
 	TArray<AActor*> StagedActors;
@@ -575,7 +611,8 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 			}
 			FString ClassPath, ObjectIdText; FGuid ObjectId;
 			if (!ObjectJson->TryGetStringField(TEXT("class"), ClassPath) || !ObjectJson->TryGetStringField(TEXT("id"), ObjectIdText)
-				|| !FGuid::Parse(ObjectIdText, ObjectId) || !ObjectId.IsValid() || SeenIds.Contains(ObjectId)) return false;
+				|| !FGuid::Parse(ObjectIdText, ObjectId) || !ObjectId.IsValid() || SeenIds.Contains(ObjectId))
+				return Reject(TEXT("objects.id"),TEXT("Invalid or duplicate scene object"));
 			SeenIds.Add(ObjectId);
 			// Projects describe the runtime's scene actors. Never spawn arbitrary gameplay or editor classes.
 			if (!ClassPath.StartsWith(TEXT("/Script/TSAVPrevisRuntime.TSAV")) && !ClassPath.StartsWith(TEXT("/Script/TSAVLEDTools.TSAV"))
@@ -640,10 +677,8 @@ bool UTSAVProjectSubsystem::LoadInternal(const FString& TargetPath, bool bRecove
 	World->GetSubsystem<UTSAVHouseLights>()->Restore(Lighting);
 	PlanSession = FGuid::NewGuid();
 	PlanRevision = 0;
-	PlanJson = TEXT("{}");
-	Root->TryGetStringField(TEXT("showPlan"), PlanJson);
-	EventSetup.Reset();
-	Root->TryGetStringField(TEXT("eventSetup"), EventSetup);
+	PlanJson = MoveTemp(LoadedPlan);
+	EventSetup = MoveTemp(LoadedSetup);
 	ProjectId = bRecover ? FGuid::NewGuid() : LoadedProjectId;
 	ProjectName = bRecover ? LoadedProjectName.Left(88) + TEXT(" (recovered)") : LoadedProjectName;
 	// Resolve cross-actor video routes after every switcher and camera has been restored.

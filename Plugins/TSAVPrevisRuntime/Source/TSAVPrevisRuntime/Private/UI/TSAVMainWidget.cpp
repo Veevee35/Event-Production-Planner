@@ -7,6 +7,7 @@
 #include "UI/TSAVCalculation.h"
 #include "UI/TSAVMathField.h"
 #include "Lighting/TSAVFixtureSharing.h"
+#include "Lighting/TSAVArtChannels.h"
 #include "TSAVPanelStyle.h"
 #include "TSAVWindowButtons.h"
 #include "Components/NativeWidgetHost.h"
@@ -1086,11 +1087,11 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 	{
 		if (!Definition.IsLightOption() && Definition.ShowKind!=TEXT("Other")) continue;
 		++LightCount;
-		const TCHAR* Quality=Definition.ShowKind==TEXT("Other") ? (Definition.bReviewPatch?TEXT("Accessory / unpatched"):TEXT("Control or accessory / no beam")) :
+		FString Quality=Definition.ShowKind==TEXT("Other") ? (Definition.bReviewPatch?TEXT("Accessory / unpatched"):TEXT("Control or accessory / no beam")) :
 			Definition.ShowKind==TEXT("Pixels") ? TEXT("Emissive pixels / no beam") :
-			(Definition.bReviewPatch || Definition.bUsesInvalidProfileFallback || Definition.GDTFModeName==TEXT("TSAV Safe 9 Channel")) ?
-			TEXT("Generic mode for preview only. Verify the DMX patch.") :
 			Definition.bUsesPrimitiveFallback ? (Definition.bUsesEmbeddedModel ? TEXT("Mixed geometry") : TEXT("Simplified geometry")) : TEXT("Imported geometry");
+		const FString Issue=TSAVArtChannels::CatalogWarning(Definition);
+		if (Definition.IsLightOption() && !Issue.IsEmpty()) Quality=TEXT("Preview only / ")+Issue;
 		const FString Searchable = FString::Printf(
 			TEXT("%s %s %s %s %s"),
 			*Definition.Manufacturer.ToString(),
@@ -1098,7 +1099,7 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 			*Definition.GDTFModeName,
 			*Definition.Revision,
 			*Definition.DefinitionId.ToString()).ToLower() + (Definition.SupplementSource.IsEmpty()?TEXT(" built-in"):TEXT(" imported new show pack ")+Definition.SupplementSource.ToLower());
-		if (Terms.ContainsByPredicate([&](const FString& Term){ return !Searchable.Contains(Term) && !FString(Quality).Contains(Term,ESearchCase::IgnoreCase); }))
+		if (Terms.ContainsByPredicate([&](const FString& Term){ return !Searchable.Contains(Term) && !Quality.Contains(Term,ESearchCase::IgnoreCase); }))
 		{
 			continue;
 		}
@@ -1111,7 +1112,7 @@ void UTSAVMainWidget::RefreshFixtureBrowser(const FString& SearchText)
 			Definition.GDTFModeName.IsEmpty() ? TEXT("Default mode") : *Definition.GDTFModeName,
 			Definition.ChannelSpan,
 			Definition.Universe,
-			Definition.Address, Quality));
+			Definition.Address, *Quality));
 
 		UTSAVFixtureOptionButton* Button = WidgetTree->ConstructWidget<UTSAVFixtureOptionButton>();
 		Button->InitializeForDefinition(Definition.DefinitionId);

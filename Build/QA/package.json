@@ -1,0 +1,12 @@
+{
+  "name": "event-production-planner-qa",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.20" },
+  "devDependencies": {
+    "@companion-module/base": "1.15.1",
+    "jsdom": "26.1.0",
+    "playwright": "1.62.1",
+    "ws": "8.23.4"
+  }
+}

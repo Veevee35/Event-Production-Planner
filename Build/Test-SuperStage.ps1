@@ -1,14 +1,17 @@
 param(
     [string] $UnrealRoot = 'C:\UE_5.8',
     [switch] $AsObject,
+    [switch] $Staged,
     [switch] $EditorSmoke,
     [switch] $RenderSmoke,
+    [switch] $MemoryCache,
     [switch] $FixtureOutputProbe,
     [ValidateRange(30, 1800)]
     [int] $TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
 $TsavRoot = Split-Path -Parent $PSScriptRoot
+if ($Staged -or $EditorSmoke) { $TsavRoot = Join-Path $TsavRoot 'Saved\SuperStage58' }
 $TsavPluginRoot = Join-Path $TsavRoot 'Plugins\SuperStage'
 $TsavDescriptorPath = Join-Path $TsavPluginRoot 'SuperStage.uplugin'
 if (-not (Test-Path -LiteralPath $TsavDescriptorPath)) {
@@ -42,6 +45,8 @@ $TsavResult = [pscustomobject]@{
 if ($AsObject) { return $TsavResult }
 $TsavResult | Format-List
 if ($EditorSmoke) {
+    & python -B "$PSScriptRoot\QA\native_editor.py" --engine $UnrealRoot --superstage
+    if ($LASTEXITCODE -ne 0) { throw 'Build the isolated SuperStage editor before running smoke tests.' }
     $TsavExpectedTests = @('TSAV.SuperStage.EditorIntegration', 'TSAV.SuperStage.SharedPatch', 'TSAV.LightingConsole.PatchPlan')
     if ($FixtureOutputProbe) { $TsavExpectedTests += 'TSAV.SuperStage.FixtureOutputProbe' }
     $TsavTestFilter = $TsavExpectedTests -join '+'
@@ -63,7 +68,8 @@ Output=(bEnabled=False,LocalIp="127.0.0.1",RemoteIp="127.0.0.1",Port=13654,Start
     $TsavSmokeArgs = @(
         ('"' + $TsavProject + '"'),
         '/Engine/Maps/Entry',
-        '-EnablePlugins=SuperStage', '-Unattended', '-NoSound', '-NoSplash',
+        '-EnablePlugins=SuperStage', '-Unattended', '-NoSound', '-NoSplash', '-stdout', '-FullStdOutLogOutput',
+        ('-UserDir="' + $TsavRunPath + '"'),
         ('-DEFEDITORPERPROJECTUSERSETTINGSINI="' + $TsavNetworkIni + '"'),
         ('-EDITORPERPROJECTUSERSETTINGSINI="' + $TsavUserIni + '"'),
         ('-ExecCmds="Automation RunTests ' + $TsavTestFilter + '"'),
@@ -72,15 +78,21 @@ Output=(bEnabled=False,LocalIp="127.0.0.1",RemoteIp="127.0.0.1",Port=13654,Start
         ('-abslog="' + (Join-Path $TsavRunPath 'editor.log') + '"')
     )
     $TsavSmokeArgs += $(if ($RenderSmoke) { '-RenderOffscreen' } else { '-NullRHI' })
-    $TsavSmokeProcess = Start-Process -FilePath $TsavEditor -ArgumentList $TsavSmokeArgs -WindowStyle Hidden -PassThru
+    if ($MemoryCache) { $TsavSmokeArgs += @('-DDC-ForceMemoryCache', '-NoZenAutoLaunch') }
+    $TsavSmokeProcess = Start-Process -FilePath $TsavEditor -ArgumentList $TsavSmokeArgs -WindowStyle Hidden -PassThru -WorkingDirectory $TsavRoot -RedirectStandardOutput "$TsavRunPath\stdout.log" -RedirectStandardError "$TsavRunPath\stderr.log"
+    # Windows PowerShell needs an open handle to retain ExitCode after WaitForExit.
+    $null = $TsavSmokeProcess.Handle
     if (-not $TsavSmokeProcess.WaitForExit($TimeoutSeconds * 1000)) {
         Stop-Process -Id $TsavSmokeProcess.Id
         throw "SuperStage smoke test timed out. See $TsavRunPath"
     }
     $TsavReportFile = Join-Path $TsavRunPath 'index.json'
-    if (-not (Test-Path -LiteralPath $TsavReportFile)) { throw "No automation report produced. See $TsavRunPath" }
+    if (-not (Test-Path -LiteralPath "$TsavRunPath\editor.log") -and -not (Test-Path -LiteralPath $TsavReportFile)) {
+        throw "UE 5.8 exited before creating its editor log (exit $($TsavSmokeProcess.ExitCode)). Run in a normal Windows user session. UE 5.8 can fail before startup if it cannot store its per-user settings. See $TsavRunPath"
+    }
+    if (-not (Test-Path -LiteralPath $TsavReportFile)) { throw "No automation report produced (exit $($TsavSmokeProcess.ExitCode)). See $TsavRunPath" }
     $TsavReport = Get-Content -LiteralPath $TsavReportFile -Raw | ConvertFrom-Json
-    $TsavPassedTests = @($TsavReport.tests | Where-Object { $_.fullTestPath -in $TsavExpectedTests -and $_.state -eq 'Success' })
+    $TsavPassedTests = @($TsavReport.tests | Where-Object { $_.fullTestPath -in $TsavExpectedTests -and $_.state -eq 'Success' } | Select-Object -ExpandProperty fullTestPath -Unique)
     if ($TsavSmokeProcess.ExitCode -ne 0 -or $TsavReport.failed -gt 0 -or $TsavPassedTests.Count -ne $TsavExpectedTests.Count) {
         throw "SuperStage smoke test failed. See $TsavRunPath"
     }

@@ -1,6 +1,6 @@
 # Connect EPP Crew to the Windows planner
 
-In Event Production Planner 6.10.0, open **Crew** in the 3D viewer. Use EPP Crew 0.3.0 on Android. Choose a test booking for your first run. The built-in host stores crew data for that booking on this PC. For a temporary room with sample cues, use [standalone practice](#standalone-practice).
+In Event Production Planner 6.10.1, open **Crew** in the 3D viewer. Use EPP Crew 0.3.0 on Android. Choose a test booking for your first run. The built-in host stores crew data for that booking on this PC. For a temporary room with sample cues, use [standalone practice](#standalone-practice).
 
 ## Connect a Galaxy S24 Ultra by USB
 
@@ -11,7 +11,7 @@ In Event Production Planner 6.10.0, open **Crew** in the 3D viewer. Use EPP Crew
 5. On the phone, tap **Scan pairing code** and allow camera access. Scan the QR on the trusted PC or a printed card from your crew lead. Alternatively, [paste the email invitation](#use-a-personal-email-invitation). Check the server address and tap **Connect**. Close the QR dialog on the PC and keep each code private.
 6. In the planner, open **Crew channels** and join voice on a channel shared with the phone. Use a headset at each station. Test the microphone, messages and monitoring below.
 
-On Windows 6.9.0 the server is under **Event calendar > Crew server**. Use Windows 6.10.0 for reusable printed cards and email invitations. If the planner is connected to an existing production server, use that server's booking and assigned personal key. Local hosting and phone pairing are for local bookings.
+On Windows 6.9.0 the server is under **Event calendar > Crew server**. Use Windows 6.10.1 for reusable printed cards and email invitations. If the planner is connected to an existing production server, use that server's booking and assigned personal key. Local hosting and phone pairing are for local bookings.
 
 ## Use a personal email invitation
 

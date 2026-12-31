@@ -158,7 +158,6 @@ function readStock(db,text){
   // Discard planner-only columns. Do not let an upload modify a show's pull.
   return rows.map(r=>{
     if((totals.get(r.key)?.tagged||0)>(r.owned??Infinity))throw Error('Owned cannot be below the number of asset tags for '+r.name+'.');
-    if(r.owned!=null&&count(r.reserved)+count(r.service)>r.owned)throw Error('Check outside holds and repair counts for '+r.name+'.');
     return Object.fromEntries(stockFields.map(k=>[k,r[k]??(k==='owned'?null:['reserved','service'].includes(k)?0:'')]));
   });
 }

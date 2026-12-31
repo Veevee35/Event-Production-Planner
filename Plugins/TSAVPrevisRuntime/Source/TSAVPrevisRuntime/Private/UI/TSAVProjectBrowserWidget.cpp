@@ -370,7 +370,8 @@ namespace TSAVProjects
 				{
 					bProtect = false;
 					bReplace = false;
-					Message = TEXT("This event is unreadable or incompatible. The current scene is intact. Try the previous save or another file.");
+					Message = Project->GetLoadProblem().IsEmpty() ? TEXT("This event is unreadable or incompatible") : Project->GetLoadProblem();
+					Message += TEXT(". The current scene is intact. Try the previous save or another file.");
 					return;
 				}
 				if (auto* Controller = Cast<ATSAVPlayerController>(Player.Get())) Controller->ViewAngle();

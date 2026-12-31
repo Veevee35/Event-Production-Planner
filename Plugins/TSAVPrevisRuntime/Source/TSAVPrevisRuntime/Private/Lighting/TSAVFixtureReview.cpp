@@ -67,7 +67,7 @@ struct FReview
 	TSet<FName> Sources;
 	TArray<FString> Errors, Notes;
 	FString Cards;
-	FString CSV = TEXT("Index,Definition,Make,Model,Mode,Universe,Address,Channels,Embedded,Primitive,SafeMode,InvalidSource,VisibleParts,RepeatedLenses,Xcm,Ycm,Zcm,PanTravel,TiltTravel,Sheet,Row,Column,Errors,Review\r\n");
+	FString CSV = TEXT("Index,Definition,Make,Model,Mode,Universe,Address,Channels,Embedded,Primitive,SafeMode,InvalidSource,VisibleParts,RepeatedLenses,Xcm,Ycm,Zcm,PanTravel,TiltTravel,Sheet,Row,Column,Errors,Review,PatchUniverse,PatchStart,PatchEnd,PatchChannels,ModeChannels,OutputIssue\r\n");
 	FString PartCSV = TEXT("Index,Definition,Role,Mesh,ScaleX,ScaleY,ScaleZ,PivotXcm,PivotYcm,PivotZcm,CenterXcm,CenterYcm,CenterZcm,SizeXcm,SizeYcm,SizeZcm\r\n");
 	FVector Size = FVector::ZeroVector;
 	int32 DMXReady = 0, DMXSkipped = 0;
@@ -458,15 +458,20 @@ struct FReview
 	void AddCard(const FTSAVDMXFixtureDefinition& Def, bool bSafe, bool bEncodes)
 	{
 		const FString Page = FString::Printf(TEXT("Fixtures-%02d.png"), Index / PerPage + 1);
+		const auto* Patch=Current.IsValid()?Current->GetFixturePatch():nullptr;
+		const auto* Mode=Patch?Patch->GetActiveMode():nullptr;
+		const FString PatchText=Patch ? FString::Printf(TEXT("U%d.%03d-%03d &middot; Patch %d ch &middot; Active mode %d ch"),
+			Patch->GetUniverseID(),Patch->GetStartingChannel(),Patch->GetStartingChannel()+Patch->GetChannelSpan()-1,
+			Patch->GetChannelSpan(),Mode ? Mode->ChannelSpan : 0) : TEXT("Unpatched");
 		Cards += FString::Printf(
 			TEXT("<article class='%s %s %s %s %s'><a class='plate' href='%s' target='_blank' rel='noopener' aria-label='Open sheet for model %d'>")
 			TEXT("<span>#%03d</span><i style='width:%dpx;height:%dpx;background-image:url(%s);background-position:-%dpx -%dpx'></i></a>")
-			TEXT("<div><small>%s</small><h2>%s</h2><p>%s</p><p>U%d &middot; Address %d &middot; %d channels</p>")
+			TEXT("<div><small>%s</small><h2>%s</h2><p>%s &middot; Catalog %d ch</p><p>%s</p>")
 			TEXT("<p>%.1f &times; %.1f &times; %.1f cm</p>%s<strong>%s</strong><em>%s</em><details><summary>Source ID</summary>%s</details></div></article>\n"),
 			Errors.IsEmpty() ? TEXT("pass") : TEXT("fail"), Def.bUsesPrimitiveFallback ? TEXT("primitive") : TEXT(""),
 			bSafe ? TEXT("generic") : TEXT(""), Notes.ContainsByPredicate([](const FString& Note) { return Note.StartsWith(TEXT("Check ")); }) ? TEXT("review") : TEXT(""), bEncodes ? TEXT("output") : (Def.IsLightOption()?TEXT("offline"):TEXT("")), *Page, Index + 1, Index + 1, Tile, Tile,
 			*Page, (Index % Side) * Tile, (Index % PerPage / Side) * Tile, *EscapeHTML(Def.Manufacturer.ToString()),
-			*EscapeHTML(Def.DisplayName.ToString()), *EscapeHTML(Def.GDTFModeName), Def.Universe, Def.Address, Def.ChannelSpan,
+			*EscapeHTML(Def.DisplayName.ToString()), *EscapeHTML(Def.GDTFModeName), Def.ChannelSpan, *PatchText,
 			Size.X, Size.Y, Size.Z, Current.IsValid() && Current->GetRepeatedLensCount() ?
 			*FString::Printf(TEXT("<p>%d lens faces</p>"), Current->GetRepeatedLensCount()) : TEXT(""),
 			Errors.IsEmpty() ? TEXT("Checks passed") : *EscapeHTML(FString::Join(Errors, TEXT(" / "))),
@@ -520,16 +525,13 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 		else if (Def.ShowKind==TEXT("Pixels")) Notes.Add(TEXT("Emissive surface"));
 		else if (!Def.IsLightOption()) Notes.Add(TEXT("Excluded from light picker"));
 		bool bEncodes=false;
+		const auto* Patch=Current.IsValid()?Current->GetFixturePatch():nullptr;
+		const auto* Mode=Patch?Patch->GetActiveMode():nullptr;
+		FString Reason;
 		if(Def.IsLightOption() && Current.IsValid())
 		{
-			TArray<uint8> Bytes;
-			Bytes.SetNumZeroed(512);
-			FString Reason;
-			if(bSafe||Def.bUsesInvalidProfileFallback||Def.bReviewPatch||!Current->GetFixturePatch()||!Current->GetFixturePatch()->GetActiveMode()||
-				!Current->GetFixturePatch()->GetActiveMode()->ModeName.Equals(Def.GDTFModeName,ESearchCase::IgnoreCase))
-				Reason=TEXT("Verify patch and mode");
-			else
-				bEncodes=TSAVArtChannels::Write(*Current.Get(),Bytes,false,Reason)&&TSAVArtChannels::Write(*Current.Get(),Bytes,true,Reason);
+			Reason=TSAVArtChannels::PreviewReason(Def,*Current.Get());
+			bEncodes=Reason.IsEmpty();
 			if(bEncodes) { ++DMXReady; Notes.Add(TEXT("Art-Net encode passed")); }
 			else { ++DMXSkipped; Notes.Add(TEXT("Preview only - ")+Reason); }
 		}
@@ -539,7 +541,7 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 			++Failures;
 			UE_LOG(LogTSAVPrevisRuntime, Error, TEXT("Fixture %d %s: %s"), Index + 1, *Def.DefinitionId.ToString(), *FString::Join(Errors, TEXT(" | ")));
 		}
-		CSV += FString::Printf(TEXT("%d,%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%s,%s\r\n"),
+		CSV += FString::Printf(TEXT("%d,%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%s,%s"),
 			Index + 1, *Quote(Def.DefinitionId.ToString()), *Quote(Def.Manufacturer.ToString()), *Quote(Def.DisplayName.ToString()),
 			*Quote(Def.GDTFModeName), Def.Universe, Def.Address, Def.ChannelSpan, Def.bUsesEmbeddedModel, Def.bUsesPrimitiveFallback,
 			bSafe, Def.bUsesInvalidProfileFallback, NumParts, Current.IsValid() ? Current->GetRepeatedLensCount() : 0, Size.X, Size.Y, Size.Z,
@@ -547,6 +549,10 @@ count.textContent=n+' of '+cards.length}search.oninput=filter.onchange=update;up
 			Current.IsValid() ? Current->TiltMaxDegrees - Current->TiltMinDegrees : 0.f,
 			bSheets ? Index / PerPage + 1 : 0, bSheets ? Index % PerPage / Side + 1 : 0, bSheets ? Index % Side + 1 : 0,
 			*Quote(FString::Join(Errors, TEXT(" | "))), *Quote(FString::Join(Notes, TEXT(" | "))));
+		CSV += FString::Printf(TEXT(",%d,%d,%d,%d,%d,%s\r\n"),
+			Patch?Patch->GetUniverseID():0,Patch?Patch->GetStartingChannel():0,
+			Patch?Patch->GetStartingChannel()+Patch->GetChannelSpan()-1:0,Patch?Patch->GetChannelSpan():0,
+			Mode?Mode->ChannelSpan:0,*Quote(Reason));
 		if (Current.IsValid()) Current->Destroy();
 		Current.Reset();
 		++Index;

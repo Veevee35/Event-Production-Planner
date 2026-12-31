@@ -4,6 +4,10 @@ Launch `Start-Event-Production-Planner-Editor.cmd` to use the [built-in tools](T
 
 ## Start the integrated editor
 
+**When to use UE 5.8.** Keep it for the optional SuperStage 26H2.6 panels, vendor actors and licensed tools. Planner on Windows runs independently. Use UE 5.9 for normal development, the built-in console and Windows builds. No vendor sign-in is required for these workflows.
+
+For 6.10.1, first build the separate project under `Saved/SuperStage58` with the command below. Repeat after changing native sources. To check the build without opening the editor, add `-ValidateOnly`. Keep authored projects and assets outside this generated folder. The 5.8 build and module checks passed. The editor exited before a smoke report on the test workstation, including with SuperStage disabled. The older integration results below are historical.
+
 Double-click `Start-Event-Production-Planner-SuperStage.cmd` in the project root. In Unreal, open **Tools > SuperStage** for the installed vendor panels, lighting library, and content browser shortcuts. The original SuperStage toolbar and Window menu remain the entry points for its complete workflows. Sign in through the vendor's own panel to activate the features included in your account.
 
 To use a different engine location or compile Event Production Planner first, run this command.
@@ -106,7 +110,7 @@ The installer rejects unsafe archive paths/links, verifies extraction with 7-Zip
 - `TSAV.LightingConsole.PatchPlan` checks consecutive patching, universe rollover, exact starting address, overlap rejection, channel footprints, and universe limits.
 - `TSAV.SuperStage.SharedPatch` checks actual vendor actor patching, imported console records, internal console ID resolution, Undo, external address refresh, native/vendor raw fader rebuilding, output enable/disable, and grand master/blackout values at the vendor console API. These checks exercise a temporary actor in the unattended Entry map and do not save the user's scene or repack the native catalog.
 - `TSAV.SuperStage.FixtureOutputProbe` is a separate, optional diagnostic that requires a working vendor session. It checks fixture registration/evaluation and raw dimmer/blackout readback. It currently fails on this unactivated workstation. A component's authored intensity is not used as proof of rendered output. Passing this probe would still require the viewport acceptance check above.
-- Latest combined run: the three integration/patch tests passed; the fixture-output probe failed (zero registered/evaluated fixtures, raw readback `-1`). Report: `Saved/SuperStageReview/Run-60cfe17184f0404fa3470547e9b0c923/index.json`.
+- In an earlier combined run, three integration and patch tests passed. The fixture-output probe reported zero registered or evaluated fixtures and a raw readback of `-1`.
 - Added the missing `GameFeatureData` Asset Manager rule required by the enabled editor plugin stack; the subsequent run had no logged startup errors.
 - No external DMX console, NDI sender, laser hardware, or vendor account entitlement is exercised by these checks. A NullRHI load check does not validate rendered lighting/effects.
 
@@ -126,7 +130,7 @@ The smoke process uses a temporary map and its own vendor network defaults, with
 
 The supplied vendor assets log warnings for the missing `Super/Projector/LT_Maping` texture and legacy `EInfiniteRotationMode::Stop` values in Aurora Fan assets. The complete extraction was verified; these references originate in the supplied release. No vendor assets were rewritten to conceal them. External NDI senders that are offline also produce media warnings in Event Production Planner.
 
-Local run evidence is under `Saved/SuperStageReview` (ignored by Git).
+Local run evidence is under `Saved/SuperStage58/Saved/SuperStageReview` (ignored by Git).
 
 ## Vendor references
 

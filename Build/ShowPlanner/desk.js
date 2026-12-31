@@ -100,6 +100,13 @@ function mergeGear(db,show,data,project){
     prior.delete(p.key);
   }
   for(const old of prior.values())if(old.manual)items.push({...old,sourceQty:0,sourceOrdered:0});
+  // Only an uninterrupted request can retain its hold. Use copy-on-write
+  // because the link preview shares the original booking's logistics.
+  if(show.logistics?.holds?.length){
+    const existing=new Set(show.items.filter(i=>i.qty>0).map(i=>i.key));
+    const retained=new Set(items.filter(i=>i.qty>0&&existing.has(i.key)).map(i=>i.key));
+    show.logistics={...show.logistics,holds:show.logistics.holds.filter(h=>retained.has(h.key))};
+  }
   Object.assign(show,{project,stamp:data.stamp,identity:data.identity,legacy:data.legacy,items});
   if(data.production)show.production=root.TSAVOperations.mergeSnapshot(show.production,data.production);
 }
@@ -783,11 +790,28 @@ async function review(){
   for(const p of ctx.db.stock)p.owned=10000;
   s.events=rows.map(r=>({...r,id:uid()}));
   s.events.find(r=>r.type==='truck').vehicle='Truck 02';
+  s.production.tasks.push({id:'qa-task',name:'Patch confidence video',department:'Video',who:'QA',due:'Prep',requires:[],done:false});
+  s.production.cables.push({id:'QA-001',from:'Switcher',to:'Confidence',media:'SDI',department:'Video',fingerprint:'qa-line'});
+  TSAVAssets.register(ctx.db,{key:'seat',barcode:'QA-CHAIR-1',serial:'QA-SEAT-1',home:'Shop'},{id:'qa-unit'});
   Object.assign(ctx.ui.calendar,{day,view:'month',all:true});
   save();
   await writing;
   const persisted=await call('desk/load');
   check(!failed&&persisted.db.shows[0].events.length===rows.length&&persisted.tag===tag,'Reload failed');
+  // Compare the exported packet with the records on disk, independently of
+  // the field reader. The native exporter numbers repeated filenames.
+  const booking=persisted.db.shows.find(x=>x.id===s.id);
+  const ids=items=>items.map(x=>x.id);
+  const keys=new Set(booking.items.filter(x=>x.qty).map(x=>x.key));
+  const index={id:booking.id,events:ids(booking.events),trips:ids(booking.events.filter(e=>e.type==='truck')),
+    cables:ids([...booking.production.cables,...(booking.fleet?.lines||[])]),tasks:ids(booking.production.tasks),
+    units:ids(persisted.db.assets.filter(a=>!a.sealId&&keys.has(a.key)&&a.condition==='ready'&&!a.showId))};
+  const populated=TSAVOperations.mobileData(persisted.db,booking);
+  for(const k of ['events','trips','cables','tasks','units']){
+    check(index[k].length&&JSON.stringify([...index[k]].sort())===JSON.stringify(ids(populated[k]).sort()),'Missing field data for '+k);
+  }
+  check((await call('export',{name:'Field-index.json',text:JSON.stringify(index)})).file,'Field index export failed');
+  check((await call('export',{name:'Field-guide.html',offline:true,text:JSON.stringify(populated)})).file,'Populated field export failed');
   const previous=await call('desk/previous');
   check(previous.tag.startsWith('recover-')&&validate(previous.db).shows[0].name==='Ballroom','Automatic backup missing');
   const recovered=await call('desk/save',{tag:previous.tag,db:previous.db});

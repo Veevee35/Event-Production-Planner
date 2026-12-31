@@ -135,7 +135,8 @@ async function run(opts){
   if(sending||Date.now()-pressed<300)throw Error('Wait before pressing another key.');
   sending=true;pressed=Date.now();
   try{
-   await api({task:'send',slot:'Surface',sid:desk.sid,bridge:sid,button,nonce:randomUUID(),version:state.version});
+   await api({task:'send',slot:'Surface',sid:desk.sid,bridge:sid,button,nonce:randomUUID(),
+    version:state.version,bookingEpoch:state.bookingEpoch});
   }finally{sending=false}
  };
  if(opts.in){

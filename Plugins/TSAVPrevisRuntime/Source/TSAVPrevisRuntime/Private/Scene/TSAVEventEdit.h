@@ -32,6 +32,7 @@ struct FTSAVEventEdit
 	FTSAVEventRecipe Previous;
 	TMap<FString,AActor*> Live;
 	bool bInferred=false;
+	static bool DecodeRecipe(const FString& Source, FTSAVEventRecipe& Result);
 	bool Read(UWorld* World);
 	bool Prepare(const FTSAVEventOptions& Options,const TArray<AActor*>& Staged,FString& Setup,FString& Error);
 private:

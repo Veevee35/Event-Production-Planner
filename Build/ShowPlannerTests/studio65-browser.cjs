@@ -9,8 +9,14 @@ let browser,page;
 const problems=[];
 async function run(){
  const sample=path.join(work,'Plan1.jpg');
- const image=fs.readFileSync(fs.existsSync(sample)?sample:path.join(work,'Tmp/Reference.jpg')).toString('base64');
  browser=await chromium.launch();page=await browser.newPage({viewport:{width:1520,height:960}});
+ const reference=fs.existsSync(sample)?sample:path.join(work,'Tmp/Reference.jpg');
+ const image=fs.existsSync(reference)?fs.readFileSync(reference).toString('base64'):await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=1120;canvas.height=790;
+  const pen=canvas.getContext('2d');pen.fillStyle='white';pen.fillRect(0,0,1120,790);
+  pen.strokeRect(95,95,930,590);pen.fillStyle='black';pen.fillRect(95,729,930,2);
+  return canvas.toDataURL('image/jpeg').split(',')[1];
+ });
  page.setDefaultTimeout(8500);
  page.on('pageerror',e=>problems.push(e.message));
  await page.route('**/api/studio65',async route=>{

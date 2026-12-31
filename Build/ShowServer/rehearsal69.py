@@ -4,6 +4,7 @@ import re
 import secrets
 import threading
 import time
+import live
 
 
 class Returns:
@@ -11,13 +12,14 @@ class Returns:
         self.lock = threading.Lock()
         self.rooms = {}
 
-    def clear(self, show):
+    def clear(self, show, epoch):
         with self.lock:
-            self.rooms.pop(show, None)
+            self.rooms.pop((show, epoch), None)
 
     def request(self, db, user, req, check, text, desk, field):
         show, op = text(req.get('show'), 2000), req.get('op')
         check(db.execute('SELECT 1 FROM active_show WHERE id=?', (show,)).fetchone(), 'Booking unavailable.', 404)
+        key = (show, live.generation(db, show))
         publish = user['role'] in desk
         if not publish:
             check(op == 'read' and user['role'] in field and user['assignment'] == show and
@@ -52,7 +54,7 @@ class Returns:
             now = time.monotonic()
             for expired in [key for key,r in self.rooms.items() if now-r['at']>6]:
                 del self.rooms[expired]
-            room = self.rooms.get(show)
+            room = self.rooms.get(key)
             if op == 'read':
                 if not room or not room['picture'] or now-room['at'] > 2.5:
                     return dict(live=False)
@@ -63,12 +65,12 @@ class Returns:
                 check(not room, 'Another rehearsal is active. Stop it before linking this booking.', 409)
                 check(len(self.rooms)<16, 'Too many active rehearsals.', 429)
                 token = secrets.token_urlsafe(24)
-                self.rooms[show] = dict(owner=user['id'],token=token,at=now,picture=None,stamp='')
+                self.rooms[key] = dict(owner=user['id'],token=token,at=now,picture=None,stamp='')
                 return dict(lease=token)
             check(room and room['owner']==user['id'] and room['token']==req.get('lease'),
                   'Rehearsal ended. Link this booking again.',409)
             if op == 'stop':
-                del self.rooms[show]
+                del self.rooms[key]
             else:
                 # A slow render or a stalled socket can bunch two successive captures.
                 # Retain the last good image and the lease until the next display interval.

@@ -136,7 +136,7 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 		if(U<Route.First||U>=Route.First+Route.Count){if(!bLive)++Result.Outside;continue;}
 		auto Fail=[&](const FString& Reason)
 		{
-			Result.Error=FString::Printf(TEXT("U%d.%03d   %s   %s"),U,A,*It->FixtureDefinitionId.ToString().Left(60),*Reason);return false;
+			Result.Error=FString::Printf(TEXT("U%d.%03d-%03d   %s   %s"),U,A,A+N-1,*It->FixtureDefinitionId.ToString().Left(60),*Reason);return false;
 		};
 		if(A<1||N<1||N>512||A>513-N||!P->GetActiveMode())return Fail(TEXT("Invalid DMX address or mode."));
 		const FTSAVArtPatchEntry Entry{P,It->FixtureDefinitionId,U,A,N,P->GetActiveModeIndex()};
@@ -150,10 +150,9 @@ bool UTSAVArtNetOutput::Collect(const FTSAVArtRoute& Route,FTSAVArtReview& Resul
 		else
 		{
 			const auto* Def=Catalog->FindFixture(It->FixtureDefinitionId);
-			if(!Def||!Def->IsLightOption()||It->IsShowAccessory()||Def->bReviewPatch||Def->bUsesInvalidProfileFallback||
-				Def->GDTFModeName==TEXT("TSAV Safe 9 Channel")||P->GetActiveMode()->ModeName==TEXT("TSAV Safe 9 Channel")||
-				!P->GetActiveMode()->ModeName.Equals(Def->GDTFModeName,ESearchCase::IgnoreCase))
-				return Fail(TEXT("Unverified, preview-only or non-light profile. Move it to an unused universe or select a verified mode."));
+			if(!Def||It->IsShowAccessory()) return Fail(TEXT("Unverified profile or accessory. Choose a verified light."));
+			const FString Problem=TSAVArtChannels::ProfileProblem(*Def,P);
+			if (!Problem.IsEmpty()) return Fail(Problem);
 			auto& Bits=Used.FindOrAdd(U);
 			if(Bits.IsEmpty())Bits.Init(false,512);
 			for(int32 J=A-1;J<A-1+N;++J)

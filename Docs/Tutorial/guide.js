@@ -32,6 +32,31 @@ async function publicDownloads(){
   if(status)status.textContent="Compare the MSI with its SHA-256 checksum before installing.";
 }
 publicDownloads().catch(()=>{});
+const checklist=$("[data-checks]");
+if(checklist){
+  const boxes=all("input[type=checkbox]",checklist), clear=$("[data-clear]",checklist);
+  const key="planner-show-checks-"+checklist.dataset.checks;
+  function updateChecks(){
+    const checked=boxes.filter(box=>box.checked).map(box=>box.value);
+    $("[data-total]",checklist).textContent=checked.length+" of "+boxes.length+" checked";
+    clear.disabled=!checked.length;
+    try{sessionStorage.setItem(key,JSON.stringify(checked))}catch{}
+  }
+  function readChecks(){
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(key));
+      if(Array.isArray(saved))for(const box of boxes)box.checked=saved.includes(box.value);
+    }catch{}
+    updateChecks();
+  }
+  for(const box of boxes)box.addEventListener("change",updateChecks);
+  clear.addEventListener("click",()=>{
+    for(const box of boxes)box.checked=false;
+    updateChecks();
+  });
+  readChecks();
+  addEventListener("pageshow",event=>{if(event.persisted)readChecks()});
+}
 const id=document.body.dataset.lesson;
 const byId=new Map(lessons.map(l=>[l.id,l]));
 const sectionNumber=t=>/^\d+\.\d+$/.test(t);
@@ -140,9 +165,19 @@ function results(){
     return {l,score:points.includes(0)?-1:points.reduce((a,b)=>a+b,0)};
   }).filter(r=>r.score>=0).sort((a,b)=>b.score-a.score);
   hits.replaceChildren();
+  const guideVersion=$("a[data-release]").dataset.release;
+  const keywords=["windows",guideVersion,"v"+guideVersion,"pre-show","checks","checklist","update","superstage","unreal","engine"];
+  const showChecks=terms.length&&terms.every(term=>keywords.includes(term));
   const summary=document.createElement("p");summary.role="status";
-  summary.textContent=found.length?`${found.length} lesson${found.length===1?"":"s"}`:"No matches. Try a tool name like DMX or a task like seating.";
+  summary.textContent=showChecks?`${found.length+1} result${found.length?"s":""}`:found.length?`${found.length} lesson${found.length===1?"":"s"}`:"No matches. Try a tool name like DMX or a task like seating.";
   hits.append(summary);
+  if(showChecks){
+    const a=document.createElement("a"), b=document.createElement("b"), small=document.createElement("small");
+    a.href="pre-show.html";
+    b.textContent="Pre-show checks for Windows "+guideVersion;
+    small.textContent="Operator guide";
+    a.append(b,small);hits.append(a);
+  }
   for(const {l} of found){
     const a=document.createElement("a"), b=document.createElement("b"), small=document.createElement("small");
     a.href=l.url;b.textContent=lessonLabel(l);small.textContent=l.group;a.append(b,small);

@@ -174,7 +174,10 @@ class ProcessTests(unittest.TestCase):
             work=Path(td)
             program=[sys.executable,'-B',str(Path(server.__file__).resolve())]
             def cli(*args):
-                return subprocess.check_output([*program,*args],cwd=work,text=True,timeout=10).strip()
+                # Provision the disposable witness and pairing file before measuring
+                # recovery. A cold interpreter can take >10s during a native build.
+                timeout = 30 if args[0] in ('init', 'pair') else 10
+                return subprocess.check_output([*program,*args],cwd=work,text=True,timeout=timeout).strip()
             with contextlib.ExitStack() as sockets:
                 ports=[]
                 for _ in range(4):

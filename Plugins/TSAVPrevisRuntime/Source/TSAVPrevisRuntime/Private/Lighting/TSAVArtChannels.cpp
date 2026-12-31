@@ -2,6 +2,7 @@
 #include "Lighting/TSAVArtChannels.h"
 
 #include "TSAVDMXFixture.h"
+#include "TSAVDMXFixtureCatalog.h"
 #include "Dom/JsonObject.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Library/DMXEntityFixtureType.h"
@@ -9,6 +10,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/Csv/CsvParser.h"
 
 namespace TSAVArtChannels
 {
@@ -242,6 +244,63 @@ namespace TSAVArtChannels
 		};
 	}
 
+	FString CatalogWarning(const FTSAVDMXFixtureDefinition& Definition)
+	{
+		if (Definition.bUsesInvalidProfileFallback) return TEXT("Invalid source profile. Replace it before output.");
+		if (Definition.bReviewPatch || Definition.GDTFModeName==TEXT("TSAV Safe 9 Channel"))
+			return TEXT("Verify patch and mode.");
+		// Only use the packaged review when its definition, mode and footprint
+		// still match. A missing or stale sheet must never authorize output.
+		struct FNote { FString Mode, Reason; int32 Span; };
+		static const TMap<FName,FNote> Notes=[]()
+		{
+			TMap<FName,FNote> Result;
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text,*(FPaths::RootDir()/TEXT("FixtureReview/Fixtures.csv")))) return Result;
+			const FCsvParser Parser(MoveTemp(Text));
+			const auto& Rows=Parser.GetRows();
+			if (Rows.IsEmpty()) return Result;
+			const int32 ReasonIndex=Rows[0].IndexOfByPredicate([](const TCHAR* Name){return FCString::Strcmp(Name,TEXT("OutputIssue"))==0;});
+			if (ReasonIndex<8) return Result;
+			for (int32 I=1;I<Rows.Num();++I)
+			{
+				const auto& Row=Rows[I];
+				if (!Row.IsValidIndex(ReasonIndex) || !*Row[ReasonIndex]) continue;
+				Result.Add(FName(Row[1]),FNote{FString(Row[4]),FString(Row[ReasonIndex]),FCString::Atoi(Row[7])});
+			}
+			return Result;
+		}();
+		const auto* Note=Notes.Find(Definition.DefinitionId);
+		return Note && Note->Mode==Definition.GDTFModeName && Note->Span==Definition.ChannelSpan ? Note->Reason : FString();
+	}
+
+	FString ProfileProblem(const FTSAVDMXFixtureDefinition& Definition, const UDMXEntityFixturePatch* Patch)
+	{
+		const auto* Mode=Patch ? Patch->GetActiveMode() : nullptr;
+		if (!Mode) return TEXT("No active DMX mode.");
+		if (!Definition.IsLightOption()) return TEXT("Non-light profile.");
+		if (Definition.bUsesInvalidProfileFallback) return TEXT("Invalid source profile. Replace it before output.");
+		if (Definition.bReviewPatch || Definition.GDTFModeName==TEXT("TSAV Safe 9 Channel") ||
+			Mode->ModeName==TEXT("TSAV Safe 9 Channel")) return TEXT("Verify patch and mode.");
+		if (!Mode->ModeName.Equals(Definition.GDTFModeName,ESearchCase::IgnoreCase))
+			return FString::Printf(TEXT("Catalog mode %s differs from active mode %s."),*Definition.GDTFModeName,*Mode->ModeName);
+		const int32 Width=Patch->GetChannelSpan();
+		if (Definition.ChannelSpan!=Width || Width!=Mode->ChannelSpan)
+			return FString::Printf(TEXT("Footprint mismatch. Catalog %d ch, patch %d ch, active mode %d ch. Verify the profile before output."),
+				Definition.ChannelSpan,Width,Mode->ChannelSpan);
+		return {};
+	}
+
+	FString PreviewReason(const FTSAVDMXFixtureDefinition& Definition, ATSAVDMXFixture& Fixture)
+	{
+		FString Reason=ProfileProblem(Definition,Fixture.GetFixturePatch());
+		if (!Reason.IsEmpty()) return Reason;
+		TArray<uint8> Bytes;
+		Bytes.SetNumZeroed(512);
+		if (!Write(Fixture,Bytes,false,Reason) || !Write(Fixture,Bytes,true,Reason)) return Reason;
+		return {};
+	}
+
 	bool Write(ATSAVDMXFixture& Fixture, TArray<uint8>& Slots, bool bBlackout, FString& Error)
 	{
 		using namespace Private;
@@ -251,8 +310,13 @@ namespace TSAVArtChannels
 		const FDMXFixtureMode* Mode=Patch ? Patch->GetActiveMode() : nullptr;
 		if (!Mode) return Fail(TEXT("This fixture needs a DMX patch and an active mode."));
 		const int32 Start=Patch->GetStartingChannel(), Span=Mode->ChannelSpan;
-		if (Slots.Num()!=512 || Start<1 || Span<1 || Span>512 || Start>513-Span || Patch->GetChannelSpan()!=Span)
-			return Fail(TEXT("Check the start address and footprint. The fixture must fit one 512-channel universe."));
+		if (Slots.Num()!=512) return Fail(TEXT("The output buffer must contain exactly 512 channels."));
+		if (Start<1 || Span<1 || Span>512 || Start>513-Span || Patch->GetChannelSpan()!=Span)
+		{
+			Error=FString::Printf(TEXT("U%d.%03d, patch %d ch, active mode %d ch. Check that the widths match and fit one universe."),
+				Patch->GetUniverseID(),Start,Patch->GetChannelSpan(),Span);
+			return false;
+		}
 		const auto& Matrix=Mode->FixtureMatrixConfig;
 		if (Mode->bFixtureMatrixEnabled && (Fixture.GetMatrixDimensions()==FIntPoint::ZeroValue || Matrix.CellAttributes.IsEmpty()))
 			return Fail(TEXT("The active matrix has invalid dimensions or no cell channels."));

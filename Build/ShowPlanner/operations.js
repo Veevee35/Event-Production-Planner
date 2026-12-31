@@ -96,7 +96,8 @@ function snapshot(ctx,payload){
     }catch(e){audit.Seating=['Review the seating register. '+e.message]}
   }
   const walls=ctx.scene.devices.filter(d=>d.key?.startsWith('panel:')&&d.columns&&d.rows)
-    .map(d=>({id:d.id,key:d.key,name:d.name||d.model,columns:d.columns,rows:d.rows}));
+    .map(d=>({id:d.id,key:d.key,name:d.name||d.model,columns:d.columns,rows:d.rows,
+      ...(d.panelGrid===undefined?{}:{panelGrid:d.panelGrid.map(cell=>cell.slice())})}));
   const placement=ctx.scene.devices.filter(d=>!d.part&&d.id&&d.key&&d.category!=='Venue'&&
     [d.x,d.y,d.z].every(Number.isFinite)).map(({id,key,name,model,x,y,z,yaw,qty})=>
     ({id,key,name:name||model||key,x,y,z,yaw:yaw||0,qty:qty??1}));

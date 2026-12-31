@@ -32,7 +32,7 @@ let revision=1,plan={state:{cable:{runs:[{id:'r',name:'FOH trunk to stage',from:
    if(!fs.existsSync(file))return route.abort();
    return route.fulfill({path:file});
  });
- const field=k=>page.locator('[name="'+k+'"]'),set=(k,v)=>field(k).fill(String(v));
+ const field=k=>page.locator('.eng-body [name="'+k+'"]'),set=(k,v)=>field(k).fill(String(v));
  const view=k=>page.locator('[data-view="'+k+'"]').click(),act=k=>page.locator('[data-eng="'+k+'"]').click();
  const has=(selector,v)=>page.waitForFunction(([s,v])=>document.querySelector(s)?.textContent.includes(v),[selector,v]);
  const result=v=>has('.eng-result',v),save=async()=>{await act('save');await has('.eng-status','saved');await has('#sync','Synced')};

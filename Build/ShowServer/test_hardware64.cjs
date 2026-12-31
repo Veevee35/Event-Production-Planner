@@ -167,6 +167,24 @@ async function run(){
  await press('pairStop');await wait('health','Matched · paused');
  await field(b,'free').click();await wait('b','Offline');
  await a.close();await b.close();
+ // Drop and restore the same booking between status reports. Even a bridge
+ // with unchanged source IDs must require a deliberate arm at the desk.
+ const operation=async body=>{
+  const response=await fetch(origin+'/api',{method:'POST',signal:AbortSignal.timeout(6000),
+   headers:{Authorization:'Bearer '+lead,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  assert.equal(response.status,200);return response.json();
+ };
+ const before=await operation({action:'load'});
+ const removed=await operation({action:'save',tag:before.tag,db:{...before.db,shows:[]}});
+ await operation({action:'save',tag:removed.tag,db:before.db});
+ await tab('switch');await wait('linkState','Monitor only');
+ assert.equal(await control('cut').isDisabled(),true);
+ await until(async()=>!(await panel('/status'))[1].armed);
+ await wait('linkState','Simulated bridge');
+ await press('arm');await wait('linkState','Outputs armed');
+ await press('previewKey');await wait('preview','Camera 3');
+ await press('arm');
+ console.log('Restoring a booking disabled live controls until the caller explicitly rearmed them.');
  await press('link');assert.deepEqual(errors,[]);
  console.log('Rehearsal chase and two live browser players passed file match, start, drift, alignment, transfer and stop.');
 }

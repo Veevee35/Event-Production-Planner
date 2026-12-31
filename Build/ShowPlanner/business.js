@@ -13,6 +13,10 @@ const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const money=n=>usd.format(n);
 const times=s=>(s||'').replace('T',' ');
 const amount=n=>Math.round(n*100)/100;
+// Match ShowServer.publish. Two-decimal quantities and prices give an exact
+// integer product for every valid line. Round half up once, at the line.
+const hundredths=n=>Math.round(n*100);
+const extension=(qty,price)=>Math.floor((hundredths(qty)*hundredths(price)+50)/100)/100;
 const sum=arr=>amount(arr.reduce((n,v)=>n+v,0));
 const delta=v=>(v>0?'+':'')+money(v);
 const hrs=h=>Number(h.toFixed(2))+' h';
@@ -42,14 +46,14 @@ function checkQuote(q){
   distinct(q.lines);
   for(const l of q.lines){
     required(nonempty(l.name)&&txt(l.detail)&&[-1,0,1,2].includes(l.tier)&&['included','optional','selected'].includes(l.option),'Check package name, tier and option.');
-    required(currency(l.qty)&&l.qty>0&&currency(l.price)&&currency(amount(l.qty*l.price)),'Check package quantity and unit price.');
+    required(currency(l.qty)&&hundredths(l.qty)>0&&currency(l.price)&&currency(extension(l.qty,l.price)),'Check package quantity and unit price.');
   }
   for(const t of prices(q))required(currency(t.total),'Tier total is too large.');
 }
 function prices(q){
   return q.tiers.map((name,index)=>{
-    const lines=q.lines.filter(l=>l.tier===-1||l.tier===index).map(l=>({...l,total:amount(l.qty*l.price)}));
-    const sub=kind=>sum(lines.filter(l=>l.option===kind).map(l=>l.total));
+    const lines=q.lines.filter(l=>l.tier===-1||l.tier===index).map(l=>({...l,total:extension(l.qty,l.price)}));
+    const sub=kind=>lines.reduce((n,l)=>n+(l.option===kind?hundredths(l.total):0),0)/100;
     const base=sub('included'),extras=sub('selected');
     return {name,lines,base,extras,total:amount(base+extras),optional:sub('optional')};
   });
@@ -333,7 +337,7 @@ function proposals(ctx,work){
     '<div class="op-tiles">'+plans.map((t,i)=>'<article class="op-tile"><span>'+esc(t.name)+'</span><strong>'+money(t.total)+'</strong><small>'+
     money(t.base)+' base + '+money(t.extras)+' upgrades</small><small>'+money(t.optional)+' optional</small>'+
     button('adopt-'+i,'Use for budget','small',!!s.originalEstimate||!t.lines.some(l=>l.option!=='optional'))+'</article>').join('')+'</div>'+
-    (q.lines.length?table(['Package','Tier','Selection','Qty','Unit price','Total'],q.lines.map(l=>[l.name,q.tiers[l.tier]||'All tiers',optionLabel[l.option],l.qty,money(l.price),money(amount(l.qty*l.price))]),i=>
+    (q.lines.length?table(['Package','Tier','Selection','Qty','Unit price','Total'],q.lines.map(l=>[l.name,q.tiers[l.tier]||'All tiers',optionLabel[l.option],l.qty,money(l.price),money(extension(l.qty,l.price))]),i=>
       small('edit-'+i,'Edit')+(q.lines[i].option==='included'?'':small('toggle-'+i,q.lines[i].option==='selected'?'Exclude':'Include'))):
       none('Start with a shared base, add tier-specific packages and choose which upgrades to include.'))+
     '<p class="op-message">Export creates a printable HTML estimate. Pricing a package leaves stock reservations unchanged.'+

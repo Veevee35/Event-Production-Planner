@@ -5,7 +5,6 @@ import contextlib
 import datetime
 import hashlib
 import json
-import math
 from pathlib import Path
 import re
 import secrets
@@ -19,6 +18,7 @@ import channels
 import deltas
 import cluster
 import live
+import hardware64
 import studio
 import resilience
 import reliability65
@@ -218,6 +218,14 @@ def save(db, user, data, changes=None):
     return deltas.record(db,version,changes)
 
 
+def quote_hundredths(value):
+    """Match the planner's nonnegative two-decimal quantity and USD bounds."""
+    need(type(value) in (int, float) and 0 <= value <= 100000000, 'Check the proposal quantity and price.')
+    units = round(value * 100)
+    need(abs(value - units / 100) < .000001, 'Use two decimal places for quantities and prices.')
+    return units
+
+
 def publish(db, user, p, data):
     s = booking(data, p['show'])
     channel, identity, stamp = p['audience'], uid(), now()
@@ -234,16 +242,22 @@ def publish(db, user, p, data):
         tier, index = p['tier'], p['tier']['index']
         proposal = s.get('proposal') or {}
         need(type(index) is int and 0 <= index < 3, 'Choose an estimate tier.')
-        need(type(tier['amount']) in (int, float) and math.isfinite(tier['amount']) and tier['amount'] >= 0,
-             'Check the proposal price.')
+        quoted = quote_hundredths(tier['amount'])
         lines = [{k: row[k] for k in ('name', 'detail', 'qty', 'price', 'option')}
                  for row in proposal['lines'] if row['tier'] in (-1, index)]
         need(lines and any(l['option'] != 'optional' for l in lines), 'Add a priced package.')
-        expected = sum(round(i['qty'] * i['price'] + 1e-10, 2) for i in lines if i['option'] != 'optional')
-        need(abs(tier['amount'] - expected) < 0.009, 'Quote total changed. Refresh and try again.')
+        # Same as business.js: integer hundredths times cents, half up per line.
+        expected = 0
+        for line in lines:
+            qty, price = quote_hundredths(line['qty']), quote_hundredths(line['price'])
+            need(qty > 0, 'Enter a positive package quantity.')
+            if line['option'] != 'optional':
+                expected += (qty * price + 50) // 100
+        need(quoted == expected, 'Quote total changed. Refresh and try again.')
+        amount = expected / 100
         image = p.get('image', '')
         photo(image)
-        info = {'show': s['name'], 'venue': s.get('venue', ''), 'client': proposal.get('client',''), 'amount': tier['amount'],
+        info = {'show': s['name'], 'venue': s.get('venue', ''), 'client': proposal.get('client',''), 'amount': amount,
                 'tier': proposal['tiers'][index], 'lines': lines, 'design': text(p['design'], 5000),
                 'image': image, **{k: proposal.get(k, '') for k in ('company','ref','terms','expires')}}
         portal = s.setdefault('portal', {})
@@ -261,7 +275,7 @@ def publish(db, user, p, data):
                 text(fact['detail'],200,True)
             s['impact'] = {'version':1,'reference':reference,'history':[]}
         portal['quote'] = {'id':identity, 'tier':index, 'client':info['client'], 'recipient':client[0], 'stage':'Pending',
-                           'amount':tier['amount'], 'at':stamp, 'basis':basis}
+                           'amount':amount, 'at':stamp, 'basis':basis}
         result = save(db, user, data)
     db.execute('UPDATE packet SET current=0 WHERE booking=? AND audience=? AND current=1', (s['id'],channel))
     db.execute('INSERT INTO packet VALUES (?,?,?,?,?,1)', (identity,s['id'],channel,encode(info),stamp))
@@ -332,6 +346,26 @@ def field_event(user, data, p):
         update['units'].append({'id':key,'code':unit['code'],'before':unit['before'],'action':action})
         result['summary'] = action+' • '+str(unit.get('barcode') or unit.get('name') or unit['code'])
     return {**result,'update':update}
+
+
+def same_reply(saved, req):
+    """Compare the submitted fields, ignoring network metrics and server-generated summaries."""
+    if saved.get('note', '') != req.get('note', '') or saved.get('image', '') != req.get('image', ''):
+        return False
+    kind = saved['kind']
+    if kind == 'client':
+        return req.get('kind') == saved['summary']
+    if kind != req.get('kind'):
+        return False
+    if kind == 'task':
+        return req.get('item') == saved['update']['tasks'][0]['id']
+    if kind == 'unit':
+        item = saved['update']['units'][0]
+        return (req.get('item'), req.get('status')) == (item['id'], item['action'])
+    if kind == 'line':
+        line = saved['update']['lines'][0]
+        return (req.get('item'), req.get('status'), req.get('end', '')) == (line['code'], line['status'], line['end'])
+    return kind == 'note'
 
 
 def authenticated(db, key):
@@ -610,7 +644,7 @@ def request(path, key, req):
     action = req['action']
     if action == 'intercom':
         return intercom(path, key, req)
-    deleted = set()
+    deleted = {}
     reading = action in ('load','poll','status','packet','image','login','health','station','companion','network65','gateway65') or (
         action == 'live' and live.reading(req)) or (action=='studio' and req.get('op') in studio.READ)
     with transaction(path, not reading) as db:
@@ -655,9 +689,11 @@ def request(path, key, req):
             need(action in ('packet','reply'), 'This account can only view its assigned publication.', 403)
             if action=='reply':
                 identity = text(req['id'],80)
-                previous = db.execute('SELECT account FROM reply WHERE id=?',(identity,)).fetchone()
+                previous = db.execute('SELECT account,packet,data FROM reply WHERE id=?',(identity,)).fetchone()
                 if previous:
-                    need(previous[0] == user['id'], 'Duplicate report ID.',409)
+                    need(previous['account'] == user['id'] and previous['packet'] == req.get('packet')
+                         and same_reply(json.loads(previous['data']), req),
+                         'This receipt already belongs to a different report. Review the unsent copy.', 409)
                     return {'accepted':identity}
             data = latest(db) if role=='client' else None
             channel = own_packet(db, user, data)
@@ -709,10 +745,9 @@ def request(path, key, req):
                         need(s.get('portal',{}).get('quote') == old.get(s['id'],{}).get('portal',{}).get('quote'),
                              'Refresh the workspace before editing a proposal.',409)
                     studio.protect(db,old,data,need)
-                    deleted = old.keys()-{x['id'] for x in data['shows']}
-                    for k in deleted:
+                    for k in old.keys()-{x['id'] for x in data['shows']}:
                         db.execute('UPDATE packet SET current=-1 WHERE booking=?',(k,))
-                        live.delete(db,k)
+                        deleted[k] = live.delete(db,k)
                         channels.clear64(db,k)
                         studio.remove(db,k)
                         db.execute('DELETE FROM channel_priority WHERE booking=?',(k,))
@@ -786,7 +821,10 @@ def request(path, key, req):
         channels.contacts_changed(path,show=req['show'] if req['role'] in FIELD else None)
     elif action=='publish' and req['audience']=='field':
         channels.contacts_changed(path,show=req['show'])
-    for k in deleted:
+    for k, epoch in deleted.items():
+        hardware64.clear(path, k, epoch)
+        if getattr(host, 'returns', None):
+            host.returns.clear(k, epoch)
         channels.invalidate(path,show=k)
     return result
 
@@ -858,6 +896,7 @@ class ProductionServer(ThreadingHTTPServer):
             self.monitor.recorder.close()
             self.monitor.close()
         self.monitor = resilience.Monitor(path)
+        self.monitor.returns = self.returns
         self.monitor.recorder = reliability65.Recorder(self.monitor.path,transaction)
 
     def server_close(self):
@@ -916,6 +955,10 @@ class Handler(BaseHTTPRequestHandler):
     def output(self, status, raw=b'', mime='application/json'):
         self.meter(0,len(raw))
         self.send_response(status)
+        if status == 503:
+            self.send_header('Retry-After', '1')
+            if self.close_connection:
+                self.send_header('Connection', 'close')
         origin = self.headers.get('Origin','')
         gateways=getattr(getattr(getattr(self.server,'monitor',None),'recorder',None),'gateways',[])
         if self.path == '/api' and (origin in gateways or re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}',origin)):
@@ -959,8 +1002,6 @@ class Handler(BaseHTTPRequestHandler):
         self.output(204 if self.path=='/api' else 404)
 
     def do_POST(self):
-        if not self.available():
-            return
         # Don't reuse connections on which the body was rejected before reading.
         reuse = not self.close_connection
         self.close_connection = True
@@ -974,6 +1015,10 @@ class Handler(BaseHTTPRequestHandler):
                  and 0 < size <= MAX_BODY, 'Send JSON under 96 MB.',413)
             raw = self.rfile.read(size)
             need(len(raw)==size, 'Incomplete request.')
+            # A close with unread request bytes can turn a standby's valid
+            # 503 into a TCP reset on Windows. Drain the bounded body first.
+            if not self.available():
+                return
             self.close_connection = not reuse
             req = json.loads(raw)
             need(isinstance(req,dict), 'Expected a JSON object.')

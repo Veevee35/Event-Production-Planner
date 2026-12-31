@@ -1,6 +1,7 @@
 """Transient, single-consumer control endpoints. Never replay commands after a reconnect."""
 import json
 import math
+from pathlib import Path
 import re
 import threading
 import time
@@ -40,7 +41,12 @@ def describe(slot, data, need):
                 position=pos, playing=data.get('playing') is True, error=label(data.get('error')))
 
 
-def request(db, user, show, req, need):
+def clear(path, show, epoch):
+    with _lock:
+        _rooms.pop((Path(path).resolve(), show, epoch), None)
+
+
+def request(db, user, show, req, need, epoch):
     # Called after authentication, role and booking checks. No persistent station data.
     path = db.execute('PRAGMA database_list').fetchone()[2]
     row = db.execute('SELECT version,data FROM live_board WHERE booking=?',(show,)).fetchone()
@@ -50,7 +56,11 @@ def request(db, user, show, req, need):
     version = row[0] if row else 0
     task = req.get('task','view')
     need(task in ('view','pulse','leave','send'), 'Unknown adapter operation.')
-    key = (path, show)
+    key = (Path(path), show, epoch)
+    # Only the bridge may resume passive status reporting on a restored
+    # booking. A caller must see the new booking and arm the controls again.
+    if task == 'send' or (task in ('pulse','leave') and req.get('slot') != 'Bridge'):
+        need(req.get('bookingEpoch','') == epoch, 'Booking replaced. Review the room and re-enable controls.', 409)
     with _lock:
         now = int(time.monotonic()*1000)
         for room_id, slots in list(_rooms.items()):
@@ -62,7 +72,8 @@ def request(db, user, show, req, need):
         room = _rooms.get(key,{})
         if owner and room.get('Surface',{}).get('user') != owner:
             room.pop('Surface', None)
-        result = dict(phase=cue.get('phase',''), cue=cue.get('title',''), sequence=cue.get('sequence',''), version=version)
+        result = dict(phase=cue.get('phase',''), cue=cue.get('title',''), sequence=cue.get('sequence',''),
+                      version=version, bookingEpoch=epoch)
         if task != 'view':
             slot = req.get('slot')
             need(slot in ('Bridge','Surface','A','B'), 'Select a live endpoint.')

@@ -66,6 +66,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Event Production Planner|Project")
 	bool LoadProject(const FString& FilePath = FString());
+	const FString& GetLoadProblem() const { return LoadProblem; }
 
 	UFUNCTION(BlueprintPure, Category = "Event Production Planner|Project")
 	FString GetCurrentProjectPath() const { return CurrentProjectPath; }
@@ -88,6 +89,7 @@ public:
 private:
 	FTSTicker::FDelegateHandle CheckpointTimer;
 	FString ActiveDraft;
+	FString LoadProblem;
 	void ClearCheckpoint();
 	bool WriteProject(const FString& FilePath,bool bDraft);
 	bool LoadInternal(const FString& TargetPath, bool bRecover);

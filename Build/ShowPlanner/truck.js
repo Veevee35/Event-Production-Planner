@@ -264,7 +264,7 @@ const Units=globalThis.TSAVUnits || require("./units.js");
     const truck=readTruck(ctx), v=truck.vehicle, u=units(truck.unit);
     const items=ctx.items().map(row=>({id:String(row.key),label:label(row.name)||String(row.key),
       category:row.category, qty:count(row.qty), mass:amount(row.massKg),
-      estimated:!!row.massEstimated}));
+      estimated:!!(row.massEstimated||row.estimated)}));
     const prep=prepare(truck.cases,items), plan=pack(v,prep.cases);
     const loose = prep.balance.reduce((s,b)=>s+Math.max(0,b.delta),0);
     const excess = prep.balance.filter(b=>b.delta<0).length+prep.missing.size;

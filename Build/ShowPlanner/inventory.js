@@ -10,7 +10,11 @@ function collect(ctx,all=true){
  const add=i=>{
  if(!i?.key)return;
  if(!merged.has(i.key)) merged.set(i.key,{...i,required:0});
- merged.get(i.key).required+=num(i.qty);
+ const row=merged.get(i.key);
+ // A shared SKU can occur on both a measured and an estimated assembly.
+ // Neither source order nor a stock count verifies a loaded case.
+ if(i.estimated||i.massEstimated)row.massEstimated=true;
+ row.required+=num(i.qty);
  };
  for(const d of ctx.scene.devices){
   if(d.qty===0)continue;
@@ -120,9 +124,15 @@ function importRows(ctx,text,{allowUncounted=false}={}){
   const prior=match[0],key=prior?.key||record.key||'stock:'+norm(record.stockId||record.name||record.model);
   if(!prior&&!record.key&&(key==='stock:'||byKey.has(key)||saved.has(key)))throw Error('Use a unique product key for row '+(n+2)+'.');
   if(changes.has(key))throw Error('Use one row per product. Duplicate at row '+(n+2)+'.');
-  changes.set(key,{...saved.get(key),...record,key,name:record.name||prior?.name||record.model||record.stockId||key,generated:prior?.generated||/^(?:cable\||power\||distro:)/.test(key)});
+  const next={...saved.get(key),...record,key,name:record.name||prior?.name||record.model||record.stockId||key,generated:prior?.generated||/^(?:cable\||power\||distro:)/.test(key)};
+  changes.set(key,next);
  }
- return [...changes.values()];
+ const result=[...changes.values()];
+ for(const [n,next] of result.entries()){
+  if(next.owned!=null&&num(next.reserved)+num(next.service)>next.owned)
+   throw Error('Row '+(n+2)+' ('+next.name+'): outside holds and repair counts exceed owned.');
+ }
+ return result;
 }
 function render(el,ctx){
  const {esc:e}=ctx,u=Units.forScene(ctx);

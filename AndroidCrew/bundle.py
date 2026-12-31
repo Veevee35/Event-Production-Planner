@@ -1,4 +1,4 @@
-"""Package the signed Android phone test and a disposable 6.10.0 server. Never copy signing material."""
+"""Package the signed Android phone test and a disposable 6.10.1 server. Never copy signing material."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -24,7 +24,7 @@ def bundle(work, server, out):
         raise ValueError("Incorrect APK filename")
     contents = {
         APK: checked(work / APK, digest), APK + ".sha256": checksum,
-        "PlannerServer.zip": checked(server, "88ab0930ec09e6548a78a9e49b4451e800cdce76a9adecd1d81f2fa5eb68a3a0"),
+        "PlannerServer.zip": checked(server, "2c18418f1636b3b7c1ca3d882fbaf0af41efcb54c0a0e519a97e008b2857740f"),
         "lib/" + WHEEL: checked(work / "lib" / WHEEL, "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7"),
     }
     for name in ("README.md", "Practice.py", "Start-Practice.cmd", "Install-S24.py", "Install-S24.cmd"):

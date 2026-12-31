@@ -356,6 +356,83 @@ nav.onclick=e=>{
  if(e.target.closest('[data-popout]'))return manage('detach',active);
  const k=e.target.closest('[data-tab]')?.dataset.tab;if(k){go(k);window.scrollTo(0,0)}
 };
+// A portable backup is external input. Do not let the normal rendering
+// fallbacks silently replace broken lists with empty ones on the next save.
+// Check present sections only, retaining older plans and unrelated additions.
+function checkBackup(state){
+ const fail=key=>{throw Error('Invalid '+key+' in this plan.')};
+ const object=(v,key)=>{if(!v||typeof v!=='object'||Array.isArray(v))fail(key);return v};
+ const array=(v,key)=>{if(!Array.isArray(v))fail(key);return v};
+ const records=(v,key,id)=>{
+   const seen=new Set();
+   for(const entry of array(v,key)){
+     object(entry,key);
+     if(!id)continue;
+     const value=entry[id];
+     if(typeof value!=='string'||!value.trim()||seen.has(value))fail(key+' '+id);
+     seen.add(value);
+   }
+   return v;
+ };
+ const lists=(v,keys,prefix)=>{
+   for(const key of keys.split(' '))if(Object.hasOwn(v,key))records(v[key],prefix+'.'+key);
+ };
+ for(const key of ['floor','inventory','cable','coverage','rigging','power','truck','crew','engineering','impact','designChecks','studio65'])
+   if(Object.hasOwn(state,key))object(state[key],key);
+ if(state.floor)TSAVFloor.reconcile(ctx.scene,state.floor);
+ if(state.inventory)for(const item of records(state.inventory.list,'inventory.list','key')){
+   for(const k of ['owned','service','reserved','extra','ordered']){
+     if(item[k]!=null&&(!Number.isSafeInteger(item[k])||item[k]<0))fail('inventory '+k);
+   }
+   if(item.owned!=null&&(item.reserved||0)+(item.service||0)>item.owned)fail('inventory counts');
+ }
+ if(state.pa!==undefined)for(const a of records(state.pa,'PA loads','id'))if(a.shares!==undefined)object(a.shares,'PA cable shares');
+ if(state.coverage?.beams!==undefined)object(state.coverage.beams,'coverage.beams');
+ if(state.rigging){
+   records(state.rigging.links,'rigging.links','id');
+   records(state.rigging.points,'rigging.points');
+ }
+ const cable=state.cable;
+ if(cable){
+   if(cable.stock!==undefined)array(cable.stock,'cable.stock');
+   if(cable.ports!==undefined)records(cable.ports,'cable.ports','id');
+   if(cable.runs!==undefined)for(const run of records(cable.runs,'cable.runs','id')){
+     object(run.from,'cable origin');object(run.to,'cable destination');
+     if(run.via!==undefined)records(run.via,'cable bends');
+     for(const line of records(run.cables,'cable lines'))if(line.crewIds!==undefined)array(line.crewIds,'crew cable IDs');
+   }
+ }
+ if(state.power){
+   lists(state.power,'services panels ratings assignments led','power');
+   for(const panel of state.power.panels||[])records(panel.branches,'power branches','id');
+   for(const wall of state.power.led||[])if(wall.panels!==undefined)records(wall.panels,'LED ratings','id');
+ }
+ if(state.truck){
+   if(state.truck.vehicle!==undefined)object(state.truck.vehicle,'truck.vehicle');
+   lists(state.truck,'cases','truck');
+   for(const box of state.truck.cases||[])if(box.contents!==undefined)records(box.contents,'case contents');
+ }
+ const crew=state.crew;
+ if(crew){
+   lists(crew,'versions scans','crew');
+   for(const k of ['next','leads','marks'])if(crew[k]!==undefined)object(crew[k],'crew.'+k);
+   for(const sheet of [crew,...(crew.versions||[])]){
+     lists(sheet,'cases runs gear','crew packet');
+     if(sheet.tasks===undefined)continue;
+     for(const task of records(sheet.tasks,'crew tasks','id')){
+       if(task.requires!==undefined&&!array(task.requires,'crew prerequisites').every(v=>typeof v==='string'))fail('crew prerequisite ID');
+     }
+     TSAVCrew.taskPlan(sheet.tasks);
+   }
+ }
+ if(state.engineering)lists(state.engineering,'speakers zones rigs circuits routes notes designs surveys projection radio measurements adjustments videoPlans cameraPlans traces faultStudies shots receivers64 blend64 fiber64 sync64 heat64','engineering');
+ if(state.studio65){
+   for(const key of ['looks','queue','audienceCues'])records(state.studio65[key],'studio65.'+key);
+   for(const job of state.studio65.queue)object(job.from,'render queue camera');
+   lists(state.studio65,'options','studio65');
+ }
+ if(state.impact)TSAVImpact.validate({shows:[{production:{model:object(state.impact.reference,'change reference')}}]});
+}
 function overview(el){
  const all=ctx.items().filter(i=>i.qty>0), shortage=all.filter(i=>i.shortage>0);
  const paths=TSAVCable.paths(ctx), rig=TSAVPA.loads(ctx);
@@ -383,12 +460,13 @@ function overview(el){
    try{const f=await pick('json');if(!f)return;if(f.size>maxPlanBytes)throw Error('Choose a plan under 40 MB.');
    const p=JSON.parse(await f.text(),(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v);
    if(p.format!=='tsav-plan-1'||!p.state||Array.isArray(p.state)||typeof p.state!=='object')throw Error('Choose an exported Show-plan.json.');
+   checkBackup(p.state);
+   const imported={session,revision,cableEdited:true,plan:{state:p.state,paths:TSAVCable.paths({...ctx,state:p.state})}};
+   if(new Blob([JSON.stringify(imported)]).size>maxPlanBytes)throw Error('The restored plan and its cable paths exceed 40 MB.');
    if(!confirm('Replace the planning data in this room with '+String(p.name)+'? Check that device links match.'))return;
    const prev=ctx.state;
    try{
      ctx.state=p.state;
-     const imported={session,revision,cableEdited:true,plan:{state:ctx.state,paths:TSAVCable.paths(ctx)}};
-     if(new Blob([JSON.stringify(imported)]).size>maxPlanBytes)throw Error('The restored plan and its cable paths exceed 40 MB.');
      delete ctx.crewView;go('overview');save();
    }catch(e){ctx.state=prev;go('overview');throw e}
    }catch(e){toast('Plan import failed. '+e.message)}

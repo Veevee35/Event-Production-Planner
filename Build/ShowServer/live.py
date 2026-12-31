@@ -6,6 +6,7 @@ import time
 import hardware64
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS live_generation(booking TEXT PRIMARY KEY, epoch TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS live_board(booking TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS live_display(booking TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS live_event(
@@ -28,9 +29,20 @@ def reading(req):
     return req.get('op') in ('list','poll','layout','timeline','rooms','hardware')
 
 
+def generation(db, show):
+    row = db.execute('SELECT epoch FROM live_generation WHERE booking=?', (show,)).fetchone()
+    return row[0] if row else ''
+
+
 def delete(db, show):
+    # Deletion and replacement can both commit between two pulses. A new
+    # generation fences old commands even on a replicated worker and leaves
+    # the old room intact if the enclosing save is rolled back.
+    prior = generation(db, show)
+    db.execute('INSERT OR REPLACE INTO live_generation VALUES (?,?)', (show, secrets.token_hex(16)))
     for table in ('live_board','live_object','live_station','live_display','live_event'):
         db.execute('DELETE FROM '+table+' WHERE booking=?',(show,))
+    return prior
 
 
 def txt(value, need, limit=100, optional=False):
@@ -260,6 +272,9 @@ def prepare(b,r,need,now,user):
             need(len(rows)<200,'This booking already has 200 presenters.')
             person=dict(name=name,history=[])
             rows.append(person)
+        elif not mic and person.get('stage') != 'Mic returned':
+            # A blank optional field is not an instruction to release a pack.
+            mic = person.get('mic', '')
         if mic and stage!='Mic returned':
             need(not any(x!=person and x.get('mic','').casefold()==mic.casefold() and
                          x.get('stage')!='Mic returned' for x in rows),'That mic is assigned to another presenter.',409)
@@ -368,7 +383,7 @@ def request(db,user,req,need):
     need(db.execute('SELECT 1 FROM active_show WHERE id=?',(show,)).fetchone(),'Booking unavailable.',404)
     if op=='hardware':
         need(desk,'Planner access required for device control.',403)
-        return hardware64.request(db,user,show,req,need)
+        return hardware64.request(db,user,show,req,need,generation(db,show))
     if op in ('layout','claim','move','release','leave'):
         need(desk,'A planner key is required for design changes.',403)
         return layout(db,user,req,need,show,now)
@@ -596,4 +611,6 @@ def operate(b,r,need,desk,now,user,stations,version):
         if timer['start']:
             timer.update(elapsed=timer['elapsed']+now-timer['start'],start=None)
         if phase=='Cancel':
-            b['air']=b['clock']=None
+            b['clock']=None
+    if phase=='Cancel' and (b.get('air') or {}).get('id')==current['id']:
+        b['air']=None

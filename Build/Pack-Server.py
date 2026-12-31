@@ -15,9 +15,14 @@ entries.update({name:root / 'ShowServer' / name for name in companions})
 for image in ('PixelMap','PortMap','Advanced67','Guests67','Stage67','Review67','Chase67','LightShow67','Switcher67','Opening66','Patterns66','Ids66','Processor66','Podium66','Standby64','Inspector64','Resolve64','Distributed64','Tour64','Venues64','Rider64','Margin64','Package64'):
     name='Guide/'+image+'.png'
     entries[name]=root.parent/'Docs'/name
+def payload(path):
+    # Keep the Android practice-kit fingerprint stable across Windows checkouts.
+    raw = path.read_bytes()
+    return raw if path.suffix == '.png' else raw.replace(b'\r\n', b'\n')
+
 with zipfile.ZipFile(kit, 'w') as archive:
     for name,path in entries.items():
-        archive.writestr(zipfile.ZipInfo(name), path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr(zipfile.ZipInfo(name), payload(path), compress_type=zipfile.ZIP_DEFLATED)
 with zipfile.ZipFile(kit) as archive:
-    if archive.namelist() != list(entries) or any(archive.read(n) != p.read_bytes() for n,p in entries.items()):
+    if archive.namelist() != list(entries) or any(archive.read(n) != payload(p) for n,p in entries.items()):
         raise RuntimeError("Invalid server kit")

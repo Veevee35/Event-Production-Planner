@@ -693,7 +693,7 @@ bool UTSAVPlanningSubsystem::Handle(const FString& Path,const FString& Body,FStr
     if(Path==TEXT("/api/station"))
     {
         const auto Memory=FPlatformMemory::GetStats();
-        Out->SetStringField(TEXT("build"),TEXT("6.10.0"));
+        Out->SetStringField(TEXT("build"),TEXT("6.10.1"));
         Out->SetStringField(TEXT("gpu"),FPlatformMisc::GetPrimaryGPUBrand());
         Out->SetStringField(TEXT("processor"),FPlatformMisc::GetCPUBrand());
         Out->SetNumberField(TEXT("cpu"),FPlatformTime::GetCPUTime().CPUTimePct);

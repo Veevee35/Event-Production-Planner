@@ -78,8 +78,13 @@ function rulePreview(r,{missing,failed,seconds}){
  if(r.over>0)rows.push(seconds>=r.over?'Alert live crew to overrun':'No overrun alert yet');
  return rows;
 }
+function roomLabels(rows){
+ const counts=new Map(),key=s=>s.name.trim().toLowerCase();
+ for(const row of rows)counts.set(key(row),(counts.get(key(row))||0)+1);
+ return new Map(rows.map(row=>[row.id,counts.get(key(row))>1?row.name+' ('+row.id+')':row.name]));
+}
 function roomReview(pack,travel){
- const names=new Map((pack.plan||[]).map(s=>[s.id,s.name])),talks=[],hops=[],conflicts=[],unknown=[];
+ const names=roomLabels(pack.plan||[]),talks=[],hops=[],conflicts=[],unknown=[];
  const trim=s=>s?.trim().toLowerCase().replace(/\s+/g,' ');
  const rooms=pack.rooms.map(b=>{
   const plan=timing(b,pack.now),room=names.get(b.id)||b.id;
@@ -115,7 +120,7 @@ function roomReview(pack,travel){
  const stock=new Map((pack.stock||[]).map(s=>[s.key,s]));
  const timed=[];
  for(const row of pack.plan||[]){
-  if(!row.start||!row.end||row.start>=row.end){unknown.push(row.name);continue}
+  if(!row.start||!row.end||row.start>=row.end){unknown.push(names.get(row.id));continue}
   timed.push(row);
  }
  const peaks=new Map();
@@ -124,14 +129,14 @@ function roomReview(pack,travel){
   for(const row of timed.filter(t=>t.start<=at&&at<t.end)){
    for(const i of row.items){
     if(!Number.isFinite(i.qty)||i.qty<=0)continue;
-    const u=used.get(i.key)||{names:new Set(),qty:0};
-    u.names.add(row.name);u.qty+=i.qty;used.set(i.key,u);
+    const u=used.get(i.key)||{ids:new Set(),qty:0};
+    u.ids.add(row.id);u.qty+=i.qty;used.set(i.key,u);
    }
   }
   for(const [key,u] of used){
    const item=stock.get(key);
-   if(u.names.size>1&&Number.isFinite(item?.owned)&&u.qty>item.owned&&(peaks.get(key)?.qty||0)<u.qty){
-    peaks.set(key,{name:item.name,need:u.qty-item.owned,qty:u.qty,at,rooms:[...u.names]});
+   if(u.ids.size>1&&Number.isFinite(item?.owned)&&u.qty>item.owned&&(peaks.get(key)?.qty||0)<u.qty){
+    peaks.set(key,{name:item.name,need:u.qty-item.owned,qty:u.qty,at,rooms:[...u.ids].map(id=>names.get(id))});
    }
   }
  }
@@ -594,10 +599,11 @@ function mount(host,user,request,gear,ctx){
   async function listRooms(){
    if(subscriptions.length)return;
    const shows=ctx.db?.shows||(await request({op:'list'})).shows;
+   const labels=roomLabels(shows);
    subscriptions=shows.filter(x=>x.id===show||prefs.rooms?.includes(x.id)).map(x=>x.id);
    if(!subscriptions.includes(show))subscriptions.unshift(show);
    set('choices',shows.map(v=>'<label><input type="checkbox" name="other" value="'+esc(v.id)+'"'+
-      (subscriptions.includes(v.id)?' checked':'')+(show===v.id?' disabled':'')+'>'+esc(v.name)+'</label>').join(''));
+      (subscriptions.includes(v.id)?' checked':'')+(show===v.id?' disabled':'')+'>'+esc(labels.get(v.id))+'</label>').join(''));
   }
   async function pollRooms(force=false){
    const ms=root.TSAVChannels?.syncInterval?.(5000)||5000;
@@ -662,7 +668,7 @@ function mount(host,user,request,gear,ctx){
   };
   form('visit').namedItem('name').onchange=e=>{
    const person=board.presenters?.find(p=>p.name.toLowerCase()===e.target.value.trim().toLowerCase());
-   form('visit').mic.value=person?.mic||'';
+   form('visit').mic.value=person?.stage==='Mic returned'?'':person?.mic||'';
    form('visit').stage.value=visitStages[(visitStages.indexOf(person?.stage)+1)%visitStages.length];
   };
 

@@ -16,6 +16,7 @@
 #include "Interaction/TSAVSelectionSubsystem.h"
 #include "Library/DMXEntityFixturePatch.h"
 #include "Lighting/TSAVArtNetOutput.h"
+#include "Lighting/TSAVArtChannels.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "UI/TSAVDialogStyle.h"
@@ -499,11 +500,13 @@ namespace TSAVPatchUI
 				{
 					if(!D.IsLightOption() || D.ChannelSpan<1 || D.ChannelSpan>512)continue;
 					const FString Name=D.Manufacturer.ToString()+TEXT(" ")+D.DisplayName.ToString();
+					const FString Issue=TSAVArtChannels::CatalogWarning(D);
 					const FString Mode=FString::Printf(TEXT("%d ch   /   %s%s"),D.ChannelSpan,
-						D.bReviewPatch?TEXT("Verify mode   /   "):TEXT(""),*D.GDTFModeName);
+						Issue.IsEmpty()?TEXT(""):TEXT("Preview only   /   "),*D.GDTFModeName)
+						+ (Issue.IsEmpty()?FString():TEXT("   /   ")+Issue);
 					if(!Matches(Name+TEXT(" ")+Mode+TEXT(" ")+D.DefinitionId.ToString()))continue;
 					if(++N>VisibleProfiles)continue;
-					Row(Name,Mode,D.bReviewPatch?Amber:Mint,[this,Id=D.DefinitionId]{return Id==Adding;},
+					Row(Name,Mode,Issue.IsEmpty()?Mint:Amber,[this,Id=D.DefinitionId]{return Id==Adding;},
 						[this,Id=D.DefinitionId]{Adding=Id;Update();});
 				}
 				if(N>VisibleProfiles)Rows->AddSlot().AutoHeight()[Action(
@@ -512,10 +515,13 @@ namespace TSAVPatchUI
 			else if(!bNew)for(int32 I=0;I<Fixtures.Num();++I)
 			{
 				const auto& F=Fixtures[I];
-				const FString Line=FString::Printf(TEXT("U%d.%03d-%03d   /   %d ch%s"),F.Universe,F.Start,F.Start+F.Span-1,F.Span,
+				FString Line=FString::Printf(TEXT("U%d.%03d-%03d   /   %d ch%s"),F.Universe,F.Start,F.Start+F.Span-1,F.Span,
 					F.bEditable?TEXT(""):TEXT("   /   Read only"));
+				const auto* Def=Profiles.IsValid() && F.Head.IsValid()?Profiles->FindFixture(F.Head->FixtureDefinitionId):nullptr;
+				const FString Issue=Def?TSAVArtChannels::PreviewReason(*Def,*F.Head.Get()):FString(TEXT("Unverified profile"));
+				if (!Issue.IsEmpty()) Line+=TEXT("   /   Preview only   /   ")+Issue;
 				if(!Matches(F.Name+TEXT(" ")+Line))continue;
-				Row(F.Name,Line,Palette[I%UE_ARRAY_COUNT(Palette)],[this,H=F.Head]{return Selected.Contains(H);},[this,I]
+				Row(F.Name,Line,Issue.IsEmpty()?Palette[I%UE_ARRAY_COUNT(Palette)]:Amber,[this,H=F.Head]{return Selected.Contains(H);},[this,I]
 				{
 					const auto Mods=FSlateApplication::Get().GetModifierKeys();
 					Pick(I,Mods.IsShiftDown() || Mods.IsControlDown());

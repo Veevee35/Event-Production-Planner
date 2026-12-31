@@ -2,7 +2,9 @@
 
 Plan and preview live events in 3D on Windows.
 
-**Windows 6.10.0** puts **Crew** next to **Show planner** in the 3D viewer. [Start a crew server](Docs/Standalone.md#pair-a-phone-and-rehearse-a-camera-cut), email personal invitations with **Copy info** or print reusable QR cards. Turn on **Rehearsal mode** to follow Program, Preview and Multiview on a phone. The [EPP Crew Android test app](AndroidCrew/README.md) is a separate install. See the [release notes](Releases/v6.10.0.md).
+**Windows 6.10.1** checks damaged shows before opening them, clears old switcher commands and rehearsal video when a booking changes, and corrects stock, truck, LED and quote calculations. See the [release notes](Releases/v6.10.1.md) and [regression tests](Build/QA/README.md).
+
+**Crew** sits next to **Show planner** in the 3D viewer. [Start a crew server](Docs/Standalone.md#pair-a-phone-and-rehearse-a-camera-cut), email personal invitations with **Copy info** or print reusable QR cards. Turn on **Rehearsal mode** to follow Program, Preview and Multiview on a phone. The [EPP Crew Android test app](AndroidCrew/README.md) is a separate install.
 
 **Windows 6.0.1** updates seated and standing guests and refreshes the [Windows tutorial screenshots](https://veevee35.github.io/Event-Production-Planner/seating.html).
 
@@ -125,6 +127,8 @@ After compiling the editor, run `Build/Test-TSAVLighting.ps1`. Add `-Render` for
 Run `Build/Test-TSAVPackage.ps1 -Render` to check saved projects, undo, camera routing, LED walls, event generation and the complete lighting catalog in isolated sessions. It records event screenshots and a searchable fixture gallery under `Saved/NativePackageReview`.
 
 ## Optional SuperStage editor integration
+
+The Windows app needs neither Unreal Editor nor SuperStage. Use UE 5.9 for standard development and packaging. Keep UE 5.8 only for the separate SuperStage 26H2.6 editor workflow. On first use, build the isolated project with `Build/Start-TSAVSuperStage.ps1 -Build`. The [pre-show checklist](https://veevee35.github.io/Event-Production-Planner/pre-show.html) uses the built-in Windows tools.
 
 Launch **Start-Event-Production-Planner-SuperStage.cmd** to open Event Production Planner in Unreal Editor with the complete locally installed SuperStage 26H2.6 suite. **Tools > SuperStage** exposes its registered panels and content library alongside the native tools. Activate licensed features through SuperStage's own sign-in panel. See [setup, validation, and runtime limitations](Docs/SUPERSTAGE_INTEGRATION.md).
 

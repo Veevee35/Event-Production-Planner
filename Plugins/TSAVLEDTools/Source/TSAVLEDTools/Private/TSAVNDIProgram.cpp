@@ -15,7 +15,9 @@
 #include "MediaTexture.h"
 #include "Misc/App.h"
 #include "NDIMediaOutput.h"
+#if __has_include("NDIMediaSubsystem.h")
 #include "NDIMediaSubsystem.h"
+#endif
 #include "TSAVMediaSurfaceActor.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -239,13 +241,18 @@ FString ATSAVVideoSwitcher::GetNDIProgramStatus() const
 {
 	if (!NDIProgram) return NDIError.IsEmpty() ? TEXT("Off   /   1080p30 video only") : NDIError;
 	if (NDIProgram->Capture->GetState() != EMediaCaptureState::Capturing) return TEXT("Starting NDI...");
-	const auto* Subsystem = GEngine ? GEngine->GetEngineSubsystem<UNDIMediaSubsystem>() : nullptr;
 	FString Status = TEXT("Live");
+#if __has_include("NDIMediaSubsystem.h")
+	const auto* Subsystem = GEngine ? GEngine->GetEngineSubsystem<UNDIMediaSubsystem>() : nullptr;
 	if (Subsystem)
 	{
 		const int32 Count = Subsystem->GetNumberOfConnections(NDIProgram->Output.Get());
 		Status += FString::Printf(TEXT("   /   %d receiver%s"), Count, Count == 1 ? TEXT("") : TEXT("s"));
 	}
+#else
+	// The UE 5.8 NDI output supports sending but cannot report connected receivers.
+	Status += TEXT("   /   Receiver count unavailable");
+#endif
 	if (!NDIProgram->Signal.IsEmpty()) Status += TEXT("   /   ") + NDIProgram->Signal;
 	return Status;
 }

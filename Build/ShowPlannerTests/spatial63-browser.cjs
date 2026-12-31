@@ -50,7 +50,7 @@ let revision=1;
     return route.fulfill({path:filePath});
   });
   const view=k=>page.locator('[data-view="'+k+'"]').click(),act=k=>page.locator('[data-eng="'+k+'"]').click();
-  const field=k=>page.locator('[name="'+k+'"]'),set=(k,v)=>field(k).fill(String(v));
+  const field=k=>page.locator('.eng-body [name="'+k+'"]'),set=(k,v)=>field(k).fill(String(v));
   const has=(selector,v)=>page.waitForFunction(([s,v])=>document.querySelector(s)?.textContent.includes(v),[selector,v]);
   const shot=async id=>{
     if(!process.env.PLANNER_SPATIAL_SHOTS)return;
